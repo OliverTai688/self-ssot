@@ -189,6 +189,8 @@ export default function FinancePage() {
             highRisk
             highRiskNote="財務資料為高風險模組。所有新增、修改、刪除均需人工確認。Agent 僅可分析與提案，不可自動寫入。"
             privacyNote="財務資料僅限本人存取，不對 Client Portal、Research 或其他模組公開。Agent 不可讀取原始財務憑證。"
+            moduleKey="finance"
+            agentLabel="財務AI"
           />
         </main>
       </div>

@@ -1,14 +1,15 @@
-import { CheckCircle2Icon, KeyRoundIcon, MailIcon, ShieldCheckIcon } from "lucide-react"
+import { KeyRoundIcon, MailIcon, RotateCcwIcon, ShieldCheckIcon } from "lucide-react"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
-import { requestMagicLink } from "@/app/actions/auth"
+import { requestEmailOtp, requestMagicLink, verifyEmailOtp } from "@/app/actions/auth"
+import { DEFAULT_DEV_OTP_LOGIN_CODE, isDevOtpLoginAllowedForUrl } from "@/lib/auth/dev-otp"
 import { DEFAULT_AUTHENTICATED_PATH, normalizeNextPath } from "@/lib/auth/redirect"
 import { isMockAuthEnabled } from "@/lib/auth/runtime"
-import { buildOwnerAccessReadinessContract } from "@/lib/contracts/owner-access-readiness.contract"
 import { getCurrentUser } from "@/lib/services/auth.service"
 import { getSupabasePublicConfig } from "@/lib/supabase/env"
+import { AuthSubmitButton } from "@/components/auth/auth-submit-button"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
@@ -16,17 +17,58 @@ type LoginSearchParams = Promise<{
   next?: string | string[]
   status?: string | string[]
   email?: string | string[]
+  method?: string | string[]
 }>
 
 export const dynamic = "force-dynamic"
+
+const tokenInputClassName =
+  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 font-mono text-lg tracking-[0.35em]"
 
 function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
+async function getLoginRequestUrl() {
+  const headerStore = await headers()
+  const host = headerStore.get("host")
+
+  if (!host) {
+    return null
+  }
+
+  const protocol = headerStore.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")
+
+  return `${protocol}://${host}`
+}
+
 function getStatusMessage(status: string | undefined, email: string | undefined) {
   if (status === "sent") {
     return `已送出登入連結${email ? `到 ${email}` : ""}。`
+  }
+
+  if (status === "otp-sent") {
+    return `六碼驗證碼已寄到 ${email ?? "你的信箱"}。請輸入信件中的驗證碼。`
+  }
+
+  if (status === "otp-request-failed") {
+    return "驗證碼沒有成功寄出。請確認這是已允許的登入信箱，並等待 60 秒後重試。"
+  }
+
+  if (status === "otp-missing-email") {
+    return "請輸入有效的登入信箱。"
+  }
+
+  if (status === "otp-format-invalid") {
+    return "請輸入信件中的六位數字驗證碼。"
+  }
+
+  if (status === "otp-invalid") {
+    return "驗證碼不正確或已失效。請重新確認，必要時寄送新驗證碼。"
+  }
+
+  if (status === "dev-otp-unavailable") {
+    return "本機固定六碼只允許在非 production 的 localhost 使用。"
   }
 
   if (status === "request-failed") {
@@ -64,43 +106,22 @@ function getStatusMessage(status: string | undefined, email: string | undefined)
   return null
 }
 
-function getReadinessBadgeLabel(state: "ready" | "blocked" | "dev_only" | "owner_run") {
-  if (state === "ready") return "Ready"
-  if (state === "blocked") return "Blocked"
-  if (state === "owner_run") return "Owner-run"
-  return "Dev only"
-}
-
-function getReadinessBadgeClass(state: "ready" | "blocked" | "dev_only" | "owner_run") {
-  if (state === "ready") {
-    return "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-200"
-  }
-
-  if (state === "blocked") {
-    return "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-200"
-  }
-
-  if (state === "owner_run") {
-    return "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-900/70 dark:bg-sky-950/30 dark:text-sky-200"
-  }
-
-  return "border-border bg-muted/40 text-muted-foreground"
-}
-
 export default async function LoginPage({ searchParams }: { searchParams: LoginSearchParams }) {
   const resolvedSearchParams = await searchParams
   const nextPath = normalizeNextPath(firstParam(resolvedSearchParams.next) ?? DEFAULT_AUTHENTICATED_PATH)
   const status = firstParam(resolvedSearchParams.status)
   const email = firstParam(resolvedSearchParams.email)
+  const method = firstParam(resolvedSearchParams.method)
+  const devOtpAvailable = isDevOtpLoginAllowedForUrl(await getLoginRequestUrl())
   const currentUser = await getCurrentUser()
   const hasSupabaseConfig = Boolean(getSupabasePublicConfig())
   const mockAuthEnabled = isMockAuthEnabled()
-  const ownerAccessReadinessContract = buildOwnerAccessReadinessContract({
-    hasSupabaseConfig,
-    isMockAuthEnabled: mockAuthEnabled,
-    requestedNextPath: nextPath,
-  })
   const statusMessage = getStatusMessage(status, email)
+  const canVerifyEmailOtp = hasSupabaseConfig || devOtpAvailable
+  const isOtpVerificationStep =
+    Boolean(email) &&
+    (devOtpAvailable ||
+      (method === "otp" && ["otp-sent", "otp-format-invalid", "otp-invalid"].includes(status ?? "")))
 
   if (currentUser) {
     redirect(nextPath)
@@ -108,7 +129,7 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
 
   return (
     <main className="min-h-screen bg-background px-6 py-10 text-foreground">
-      <div className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-4xl flex-col justify-center gap-6">
+      <div className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-md flex-col justify-center gap-6">
         <div className="flex flex-col gap-3">
           <div className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">
             <ShieldCheckIcon className="size-5 text-muted-foreground" />
@@ -119,18 +140,15 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
           </div>
         </div>
 
-        <section className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <form action={requestMagicLink} className="rounded-lg border bg-card p-4 shadow-sm">
-            <input type="hidden" name="next" defaultValue={nextPath} />
-
-            <div className="flex flex-col gap-4">
+        <section className="rounded-lg border bg-card p-4 shadow-sm">
+            <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-medium">Magic link</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">只允許既有 Supabase 使用者登入。</p>
+                <div className="flex items-center gap-2">
+                  <KeyRoundIcon className="size-4 text-muted-foreground" />
+                  <h2 className="text-sm font-medium">Email 驗證</h2>
                 </div>
                 <Badge variant="outline" className="shrink-0 text-[10px]">
-                  {mockAuthEnabled ? "Dev mock" : "Supabase"}
+                  {mockAuthEnabled ? "Dev mock" : devOtpAvailable ? "Local code" : "Supabase"}
                 </Badge>
               </div>
 
@@ -140,82 +158,175 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
                 </div>
               )}
 
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  defaultValue={email}
-                  disabled={!hasSupabaseConfig}
-                  required
-                />
-              </div>
+              {isOtpVerificationStep ? (
+                <div className="grid gap-3">
+                  <form action={verifyEmailOtp} className="grid gap-3">
+                    <input type="hidden" name="next" value={nextPath} />
+                    <input type="hidden" name="email" value={email} />
 
-              <Button type="submit" className="w-full" disabled={!hasSupabaseConfig}>
-                <MailIcon className="size-4" />
-                送出登入連結
-              </Button>
-            </div>
-          </form>
-
-          <section className="rounded-lg border bg-card p-4 shadow-sm">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <KeyRoundIcon className="size-4 text-muted-foreground" />
-                  <h2 className="text-sm font-medium">Owner access readiness</h2>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  目前入口：{ownerAccessReadinessContract.summary.primaryPath === "supabase" ? "Supabase" : "Explicit dev mock"}
-                </p>
-              </div>
-              <Badge
-                variant="outline"
-                className={`text-[10px] ${getReadinessBadgeClass(
-                  ownerAccessReadinessContract.summary.blockedCount > 0 ? "blocked" : "ready"
-                )}`}
-              >
-                {ownerAccessReadinessContract.summary.blockedCount > 0 ? "Blocked" : "Ready"}
-              </Badge>
-            </div>
-
-            <div className="mt-4 divide-y">
-              {ownerAccessReadinessContract.rows.map((row) => (
-                <div key={row.id} className="grid gap-2 py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm font-medium">
-                        {row.state === "ready" && <CheckCircle2Icon className="size-4 text-emerald-600" />}
-                        <span>{row.label}</span>
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">{row.signal}</p>
+                    <div className="grid gap-2">
+                      <Label htmlFor="token">六碼驗證碼</Label>
+                      {devOtpAvailable ? (
+                        <>
+                          <input type="hidden" name="token" value={DEFAULT_DEV_OTP_LOGIN_CODE} />
+                          <div
+                            id="token"
+                            aria-label="六碼驗證碼"
+                            className={`${tokenInputClassName} flex items-center`}
+                          >
+                            {DEFAULT_DEV_OTP_LOGIN_CODE}
+                          </div>
+                        </>
+                      ) : (
+                        <input
+                          id="token"
+                          name="token"
+                          type="text"
+                          data-slot="input"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="[0-9]{6}"
+                          minLength={6}
+                          maxLength={6}
+                          placeholder="000000"
+                          className={tokenInputClassName}
+                          autoFocus
+                          required
+                        />
+                      )}
+                      {devOtpAvailable && (
+                        <p className="text-xs text-muted-foreground">
+                          本機固定驗證碼已預填；送出後會用這個 email 對應既有 Profile。
+                        </p>
+                      )}
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={`shrink-0 text-[10px] ${getReadinessBadgeClass(row.state)}`}
+
+                    <AuthSubmitButton
+                      className="w-full"
+                      disabled={!canVerifyEmailOtp}
+                      pendingLabel="驗證中..."
                     >
-                      {getReadinessBadgeLabel(row.state)}
-                    </Badge>
-                  </div>
-                  <div className="grid gap-1 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">{row.status}</span>
-                    <span>{row.nextAction}</span>
-                    <code className="block break-all rounded-md bg-muted/50 px-2 py-1 font-mono text-[11px] text-foreground">
-                      {row.command}
-                    </code>
-                  </div>
+                      <KeyRoundIcon className="size-4" />
+                      驗證並登入
+                    </AuthSubmitButton>
+                  </form>
+
+                  <form action={requestEmailOtp}>
+                    <input type="hidden" name="next" value={nextPath} />
+                    <input type="hidden" name="email" value={email} />
+                    <AuthSubmitButton
+                      variant="outline"
+                      className="w-full"
+                      disabled={!hasSupabaseConfig}
+                      pendingLabel="重新寄送中..."
+                    >
+                      <RotateCcwIcon className="size-4" />
+                      重新寄送驗證碼
+                    </AuthSubmitButton>
+                  </form>
                 </div>
-              ))}
+              ) : devOtpAvailable ? (
+                <form action={verifyEmailOtp} className="grid gap-3">
+                  <input type="hidden" name="next" value={nextPath} />
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="dev-otp-email">Email</Label>
+                    <Input
+                      id="dev-otp-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      defaultValue={email}
+                      required
+                    />
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="dev-token">本機六碼驗證</Label>
+                    <input type="hidden" name="token" value={DEFAULT_DEV_OTP_LOGIN_CODE} />
+                    <div
+                      id="dev-token"
+                      aria-label="本機六碼驗證"
+                      className={`${tokenInputClassName} flex items-center`}
+                    >
+                      {DEFAULT_DEV_OTP_LOGIN_CODE}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      只在 localhost 非 production 可用；不寄信、不建立 Supabase session。
+                    </p>
+                  </div>
+
+                  <AuthSubmitButton className="w-full" pendingLabel="登入中...">
+                    <KeyRoundIcon className="size-4" />
+                    用本機六碼登入
+                  </AuthSubmitButton>
+                </form>
+              ) : (
+                <form action={requestEmailOtp} className="grid gap-3">
+                  <input type="hidden" name="next" value={nextPath} />
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="otp-email">Email</Label>
+                    <Input
+                      id="otp-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      defaultValue={email}
+                      disabled={!hasSupabaseConfig}
+                      required
+                    />
+                  </div>
+
+                  <AuthSubmitButton
+                    className="w-full"
+                    disabled={!hasSupabaseConfig}
+                    pendingLabel="寄送中..."
+                  >
+                    <MailIcon className="size-4" />
+                    寄送六碼驗證碼
+                  </AuthSubmitButton>
+                </form>
+              )}
+
+              <div className="border-t pt-4">
+                <form action={requestMagicLink} className="grid gap-3">
+                  <input type="hidden" name="next" value={nextPath} />
+
+                  <div className="grid gap-2">
+                    <Label htmlFor="magic-link-email">或使用 Magic link</Label>
+                    <Input
+                      id="magic-link-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      defaultValue={email}
+                      disabled={!hasSupabaseConfig}
+                      required
+                    />
+                  </div>
+
+                  <AuthSubmitButton
+                    variant="outline"
+                    className="w-full"
+                    disabled={!hasSupabaseConfig}
+                    pendingLabel="寄送中..."
+                  >
+                    <MailIcon className="size-4" />
+                    寄送登入連結
+                  </AuthSubmitButton>
+                </form>
+              </div>
             </div>
-          </section>
         </section>
 
         {!hasSupabaseConfig && (
           <div className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-200">
-            需要設定 `NEXT_PUBLIC_SUPABASE_URL` 與 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` 後才能寄送登入連結。
+            尚未設定登入服務。
+            {devOtpAvailable ? ` 本機開發可使用 ${DEFAULT_DEV_OTP_LOGIN_CODE} 登入。` : ""}
           </div>
         )}
       </div>

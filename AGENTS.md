@@ -383,17 +383,23 @@ When a task completes, update:
 
 Preserve historical docs. Do not delete superseded docs unless explicitly asked.
 
-## 15. 20-Minute Launch Automation
+## 15. 10-Minute Gate A/B/C Development Automation
 
-This repo has an active Codex heartbeat automation:
+This repo has a Codex heartbeat automation for the owner-directed AI Work Desktop contraction:
 
 - Automation id: `personal-os-20m-aggressive-launch-loop`
-- Cadence: every 20 minutes
+- Cadence: every 10 minutes
 - Strategy file: `docs/2_agent-input/generated/agent-loop/development-strategy.md`
 - State file: `docs/2_agent-input/generated/agent-loop/loop-state.json`
 - Formal plan: `docs/05_execution-plans/PLN-063_thirty-loop-launch-automation-plan.md`
+- Gate prompt: `docs/2_agent-input/generated/agent-loop/prompts/owner-ai-work-desktop-gate-loop.md`
+- Gate state: `docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json`
 
-The automation objective is to reach a complete online operating experience and then mature it through the next 30-loop research target in `RES-001` and the SaaS/OS surface standard in `RES-002`, including frontstage, member/owner settings, admin/operator page, backend architecture, BFF/API surfaces, auth, persistence, verification, per-module AI agent workspaces, owner-controlled agent operation API/CLI contracts, internal multi-agent coordination, and NANDA-aligned agent protocol readiness for every AI/agent surface.
+The automation objective is to reach, in order: Gate A `OWNER_PRIVATE_AI_WORK_DESKTOP_READY`, Gate B `COMPANY_TEAM_PILOT_READY`, and Gate C `HARDENED_INTERNAL_ROLLOUT_READY`. The exact criteria, sub-agent roles, Gmail notification rule, safety boundaries, and closeout format are authoritative in the gate prompt and gate-state files above. `RPT-062` and `PLN-067` define the product scenario and staged implementation path.
+
+Each wakeup may use at most three bounded sub-agents for independent explorer/research, trust/architecture review, QA/verification, or one disjoint worker slice. Sub-agents must not overlap edits, revert unrelated dirty changes, stage, commit, push, mutate production services, or bypass approvals. The primary agent owns integration, review, verification, evidence, and gate decisions.
+
+When Gate A first becomes genuinely achieved, the automation is authorized to send exactly one Gmail message to the authenticated Gmail account's own mailbox with the Gate A report attached when supported, otherwise with the complete report body and path. Gmail unavailability must remain `PENDING_CONNECTION`/retryable and must never be reported as sent. Gate A achievement does not imply Gate B or Gate C.
 
 When formal launch proof remains blocked by owner/operator setup, use `RES-005` to continue conditional L3 product maturity through interface, scenario, and architecture viewframe tasks. This may advance conditional product maturity, but it must not upgrade formal `launchLevels.current` to L1/L3/L4 without `AUTH-005`, `WORK-009` or `WORK-007`, and `DEPLOY-002` evidence.
 

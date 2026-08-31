@@ -1,7 +1,6 @@
 import "server-only"
 
 import {
-  AGENT_BUS_OPERATION_BINDINGS,
   AGENT_BUS_TASK_TEMPLATES,
   AGENT_TASK_MESSAGE_BUS_CONTRACT,
   type AgentBusTask,
@@ -22,24 +21,24 @@ const HIGH_RISK_LEVELS = ["HIGH", "CRITICAL"] as const
 const COMMAND_CENTER_GROUPS = [
   {
     id: "launch-proof-squad",
-    label: "Launch proof squad",
-    description: "Auth, Work, QA, and DevOps review the shortest path to launch proof.",
+    label: "上線驗證小組",
+    description: "Auth、Work、QA、DevOps 共同檢視上線驗證的最短路徑。",
     participantAgentLabels: ["AuthPermissionAgent", "WorkAgent", "QAAgent", "DevOpsAgent"],
     recommendedOperationIds: ["work.proof.preflight", "agent.ops.describe-contract"],
     boundary: "Proof planning only; no Supabase, DB, browser, or deployment mutation.",
   },
   {
     id: "source-workflow-squad",
-    label: "Source workflow squad",
-    description: "Ingestion, Workflow, and QA inspect source intake and automation boundaries.",
+    label: "來源工作流小組",
+    description: "Ingestion、Workflow、QA 共同檢視來源匯入與自動化邊界。",
     participantAgentLabels: ["IngestionAgent", "WorkflowAgent", "QAAgent"],
     recommendedOperationIds: ["ai-input.source-workflow.review", "workflow.queue.plan"],
     boundary: "Connector and workflow recommendations only; no OAuth, webhook, provider, or DB writes.",
   },
   {
     id: "high-risk-review-board",
-    label: "High-risk review board",
-    description: "Finance, Life, Company, Client Portal, Auth, and QA review sensitive proposals.",
+    label: "高風險審查小組",
+    description: "Finance、Life、Company、Client Portal、Auth、QA 共同檢視敏感提案。",
     participantAgentLabels: [
       "FinanceAgent",
       "LifeAgent",
@@ -58,8 +57,8 @@ const COMMAND_CENTER_GROUPS = [
   },
   {
     id: "relationship-growth-cell",
-    label: "Relationship growth cell",
-    description: "Chamber, Research, and Product agents shape relationship and knowledge proposals.",
+    label: "關係經營小組",
+    description: "Chamber、Research、Product 共同形成關係與知識相關提案。",
     participantAgentLabels: ["ChamberAgent", "ResearchAgent", "ProductManagerAgent"],
     recommendedOperationIds: ["chamber.relationship.plan", "research.workspace.plan"],
     boundary: "Proposal drafting only; owner reviews before messages, publishing, or CRM sync.",
@@ -107,13 +106,14 @@ function toModuleLabel(moduleKey: string) {
 }
 
 function toCommandRow(command: ModuleAgentCommand): AgentCommandCenterCommandRow {
-  const busBinding = AGENT_BUS_OPERATION_BINDINGS.find(
-    (binding) => binding.operationId === command.id
-  )
   const taskTemplate = findTaskTemplate(command)
 
   return {
     operationId: command.id,
+    // Owner-facing display fields are always Traditional Chinese. The English
+    // agent-facing equivalents (command.agentInstructionLabel, .agentProposalOutputs,
+    // .agentBlockedWrites) are what flow into AGENT_BUS_OPERATION_BINDINGS /
+    // AGENT_BUS_TASK_TEMPLATES for the internal agent bus instead.
     label: command.label,
     moduleKey: command.moduleKey,
     ownerAgent: command.ownerAgent,
@@ -124,8 +124,8 @@ function toCommandRow(command: ModuleAgentCommand): AgentCommandCenterCommandRow
     taskTemplateId: taskTemplate?.id ?? null,
     lifecycleState: taskTemplate?.state ?? "draft",
     participantAgentLabels: findParticipantLabels(command),
-    proposalOutputs: busBinding?.proposalOutputs ?? command.proposalOutputs,
-    blockedActions: busBinding?.blockedActions ?? command.blockedWrites,
+    proposalOutputs: command.proposalOutputs,
+    blockedActions: command.blockedWrites,
     sourceRefs: command.sourceRefs,
     cliDryRunCommand: command.cliDryRunCommand,
     httpDryRun: {
@@ -207,13 +207,13 @@ export function buildOwnerAgentCommandCenterContract(): OwnerAgentCommandCenterC
     modes: [
       {
         id: "single_agent",
-        label: "Single agent",
-        description: "Route a bounded command to one module owner agent and return proposal output.",
+        label: "單一 Agent",
+        description: "將受控指令路由至單一模組擁有者 Agent，並回傳提案輸出。",
       },
       {
         id: "group_agent",
-        label: "Group agents",
-        description: "Route a bounded command to an internal review group and return a joint proposal packet.",
+        label: "群組 Agent",
+        description: "將受控指令路由至內部審查群組，並回傳共同提案封包。",
       },
     ],
     groups: COMMAND_CENTER_GROUPS,

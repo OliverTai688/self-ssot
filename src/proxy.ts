@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import {
+  DEV_OTP_COOKIE_NAME,
+  decodeDevOtpCookieEmail,
+  isDevOtpLoginAllowedForUrl,
+} from "@/lib/auth/dev-otp"
 import { createLoginPath, isProtectedAppPath } from "@/lib/auth/redirect"
 import { isMockAuthEnabled } from "@/lib/auth/runtime"
 import { updateSupabaseSession } from "@/lib/supabase/proxy"
@@ -12,6 +17,14 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("x-personal-os-path", nextPath)
 
   if (isMockAuthEnabled()) {
+    return NextResponse.next({ request: { headers: requestHeaders } })
+  }
+
+  const hasLocalDevOtpSession =
+    isDevOtpLoginAllowedForUrl(request.url) &&
+    Boolean(decodeDevOtpCookieEmail(request.cookies.get(DEV_OTP_COOKIE_NAME)?.value))
+
+  if (hasLocalDevOtpSession) {
     return NextResponse.next({ request: { headers: requestHeaders } })
   }
 

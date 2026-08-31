@@ -182,6 +182,7 @@ export default function ChamberPage() {
             settings={chamberSettings}
             privacyNote="聯絡人資料不對 Client Portal 或 Research 公開。外部共享前需明確標記。"
             moduleKey="chamber"
+            agentLabel="商會AI"
           />
         </main>
       </div>

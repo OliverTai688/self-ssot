@@ -150,6 +150,21 @@ enum ProjectHealth {
   @@map("project_health")
 }
 
+enum ProjectPhaseNodeStatus {
+  UPCOMING
+  ACTIVE
+  DONE
+
+  @@map("project_phase_node_status")
+}
+
+enum ProjectMilestoneStatus {
+  UPCOMING
+  COMPLETED
+
+  @@map("project_milestone_status")
+}
+
 enum TaskStatus {
   TODO
   IN_PROGRESS
@@ -318,16 +333,135 @@ enum SourceRetentionClass {
   @@map("source_retention_class")
 }
 
+enum StorageProvider {
+  CLOUDFLARE_R2
+  SUPABASE_STORAGE
+
+  @@map("storage_provider")
+}
+
+enum FileScanStatus {
+  NOT_REQUIRED
+  PENDING
+  PASSED
+  FAILED
+
+  @@map("file_scan_status")
+}
+
+enum LibraryAssetVisibility {
+  PRIVATE
+  CLIENT_VISIBLE
+
+  @@map("library_asset_visibility")
+}
+
+enum WorkspaceType {
+  PERSONAL
+  TEAM
+
+  @@map("workspace_type")
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+
+  @@map("workspace_status")
+}
+
+enum WorkspaceMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+  GUEST
+
+  @@map("workspace_member_role")
+}
+
+enum WorkspaceMembershipStatus {
+  ACTIVE
+  SUSPENDED
+  LEFT
+  REMOVED
+
+  @@map("workspace_membership_status")
+}
+
+enum ProjectAccessMode {
+  PRIVATE
+  WORKSPACE_VISIBLE
+
+  @@map("project_access_mode")
+}
+
+enum ProjectAccessRole {
+  VIEWER
+  COMMENTER
+  EDITOR
+  MANAGER
+
+  @@map("project_access_role")
+}
+
+enum ProjectAccessGrantStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("project_access_grant_status")
+}
+
+enum CollaborationInvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+
+  @@map("collaboration_invitation_status")
+}
+
+enum ProjectFeedbackTargetType {
+  PROJECT
+  TASK
+  NOTE
+  DELIVERABLE
+  FILE
+  MEDIA
+
+  @@map("project_feedback_target_type")
+}
+
+enum ProjectFeedbackStatus {
+  ACTIVE
+  RESOLVED
+  WITHDRAWN
+  DELETED
+
+  @@map("project_feedback_status")
+}
+
+enum ProjectMemoryCandidateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+  INVALIDATED
+
+  @@map("project_memory_candidate_status")
+}
+
 // ─── MODELS ───────────────────────────────────────────────────────────────────
 
 model Profile {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email     String   @unique
-  fullName  String?  @map("full_name")
-  avatarUrl String?  @map("avatar_url")
-  role      UserRole @default(CLIENT)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authUserId String?  @unique @map("auth_user_id") @db.Uuid
+  email      String   @unique
+  fullName   String?  @map("full_name")
+  avatarUrl  String?  @map("avatar_url")
+  role       UserRole @default(CLIENT)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   permissions     UserModulePermission[]
   projects        Project[]
@@ -340,6 +474,18 @@ model Profile {
   dataUnitProposals DataUnitProposal[]
   moduleWriteIntents ModuleWriteIntent[] @relation("ModuleWriteIntentOwner")
   approvedModuleWriteIntents ModuleWriteIntent[] @relation("ModuleWriteIntentApprover")
+  academicPeople AcademicPerson[]
+  fileAssets FileAsset[]
+  mediaAssets MediaAsset[]
+  createdWorkspaces Workspace[] @relation("WorkspaceCreatedBy")
+  workspaceMemberships WorkspaceMembership[] @relation("WorkspaceMembershipProfile")
+  invitedWorkspaceMemberships WorkspaceMembership[] @relation("WorkspaceMembershipInvitedBy")
+  sentCollaborationInvitations CollaborationInvitation[] @relation("CollaborationInvitationInvitedBy")
+  acceptedCollaborationInvitations CollaborationInvitation[] @relation("CollaborationInvitationAcceptedBy")
+  grantedProjectAccess ProjectAccessGrant[] @relation("ProjectAccessGrantGrantedBy")
+  authoredProjectFeedback ProjectFeedback[] @relation("ProjectFeedbackAuthor")
+  editedProjectFeedbackVersions ProjectFeedbackVersion[] @relation("ProjectFeedbackVersionEditor")
+  reviewedProjectMemoryCandidates ProjectMemoryCandidate[] @relation("ProjectMemoryCandidateReviewer")
 
   @@map("profiles")
 }
@@ -358,31 +504,244 @@ model UserModulePermission {
 }
 
 model Project {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerId     String        @map("owner_id") @db.Uuid
-  owner       Profile       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId     String            @map("owner_id") @db.Uuid
+  owner       Profile           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  workspaceId String?           @map("workspace_id") @db.Uuid
+  workspace   Workspace?        @relation("WorkspaceProjects", fields: [workspaceId], references: [id], onDelete: Restrict)
+  accessMode  ProjectAccessMode @default(PRIVATE) @map("access_mode")
   name        String
-  clientName  String?       @map("client_name")
+  clientName  String?           @map("client_name")
   description String?
-  status      ProjectStatus @default(ACTIVE)
-  phase       ProjectPhase  @default(PLANNING)
-  health      ProjectHealth @default(GOOD)
-  visibility  VisibilityType @default(INTERNAL_ONLY)
-  clientToken String?       @map("client_token")
-  startedAt   DateTime?     @map("started_at")
-  dueAt       DateTime?     @map("due_at")
-  nextAction  String?       @map("next_action")
-  companyAxis String?       @map("company_axis")
-  tasksDone   Int           @default(0) @map("tasks_done")
-  tasksTotal  Int           @default(0) @map("tasks_total")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  status      ProjectStatus     @default(ACTIVE)
+  phase       ProjectPhase      @default(PLANNING)
+  health      ProjectHealth     @default(GOOD)
+  visibility  VisibilityType    @default(INTERNAL_ONLY)
+  clientToken String?           @map("client_token")
+  startedAt   DateTime?         @map("started_at")
+  dueAt       DateTime?         @map("due_at")
+  nextAction  String?           @map("next_action")
+  companyAxis String?           @map("company_axis")
+  tasksDone   Int               @default(0) @map("tasks_done")
+  tasksTotal  Int               @default(0) @map("tasks_total")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
 
   tasks        ProjectTask[]
   notes        ProjectNote[]
   deliverables ProjectDeliverable[]
+  phaseNodes   ProjectPhaseNode[]
+  collaborationInvitations CollaborationInvitation[] @relation("CollaborationInvitationProject")
+  accessGrants ProjectAccessGrant[] @relation("ProjectAccessGrants")
+  feedback ProjectFeedback[] @relation("ProjectFeedbackProject")
+  memoryCandidates ProjectMemoryCandidate[] @relation("ProjectMemoryCandidateProject")
+
+  @@index([workspaceId, status], map: "projects_workspace_status_idx")
 
   @@map("projects")
+}
+
+model Workspace {
+  id                       String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type                     WorkspaceType
+  name                     String
+  slug                     String            @unique
+  status                   WorkspaceStatus   @default(ACTIVE)
+  defaultProjectAccessRole ProjectAccessRole @default(VIEWER) @map("default_project_access_role")
+  aiFeedbackMemoryEnabled  Boolean           @default(false) @map("ai_feedback_memory_enabled")
+  createdByProfileId       String            @map("created_by_profile_id") @db.Uuid
+  createdBy                Profile           @relation("WorkspaceCreatedBy", fields: [createdByProfileId], references: [id], onDelete: Restrict)
+  createdAt                DateTime           @default(now()) @map("created_at")
+  updatedAt                DateTime           @updatedAt @map("updated_at")
+
+  memberships     WorkspaceMembership[]     @relation("WorkspaceMembershipWorkspace")
+  invitations     CollaborationInvitation[] @relation("CollaborationInvitationWorkspace")
+  projects        Project[]                 @relation("WorkspaceProjects")
+  feedback        ProjectFeedback[]         @relation("ProjectFeedbackWorkspace")
+  memoryCandidates ProjectMemoryCandidate[] @relation("ProjectMemoryCandidateWorkspace")
+
+  @@index([status, type], map: "workspaces_status_type_idx")
+  @@map("workspaces")
+}
+
+model WorkspaceMembership {
+  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId        String                    @map("workspace_id") @db.Uuid
+  workspace          Workspace                 @relation("WorkspaceMembershipWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  profileId          String                    @map("profile_id") @db.Uuid
+  profile            Profile                   @relation("WorkspaceMembershipProfile", fields: [profileId], references: [id], onDelete: Cascade)
+  role               WorkspaceMemberRole       @default(MEMBER)
+  status             WorkspaceMembershipStatus @default(ACTIVE)
+  invitedByProfileId String?                   @map("invited_by_profile_id") @db.Uuid
+  invitedBy          Profile?                  @relation("WorkspaceMembershipInvitedBy", fields: [invitedByProfileId], references: [id], onDelete: SetNull)
+  joinedAt           DateTime?                 @map("joined_at")
+  suspendedAt        DateTime?                 @map("suspended_at")
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+
+  projectGrants ProjectAccessGrant[] @relation("ProjectAccessGrantMembership")
+
+  @@unique([workspaceId, profileId], map: "workspace_memberships_workspace_profile_unique")
+  @@index([profileId, status], map: "workspace_memberships_profile_status_idx")
+  @@map("workspace_memberships")
+}
+
+model CollaborationInvitation {
+  id                  String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String                        @map("workspace_id") @db.Uuid
+  workspace           Workspace                     @relation("CollaborationInvitationWorkspace", fields: [workspaceId], references: [id], onDelete: Cascade)
+  normalizedEmail     String                        @map("normalized_email")
+  tokenDigest         String                        @unique @map("token_digest")
+  workspaceRole       WorkspaceMemberRole           @default(MEMBER) @map("workspace_role")
+  projectId           String?                       @map("project_id") @db.Uuid
+  project             Project?                      @relation("CollaborationInvitationProject", fields: [projectId], references: [id], onDelete: Restrict)
+  projectRole         ProjectAccessRole?            @map("project_role")
+  status              CollaborationInvitationStatus @default(PENDING)
+  invitedByProfileId  String                        @map("invited_by_profile_id") @db.Uuid
+  invitedBy           Profile                       @relation("CollaborationInvitationInvitedBy", fields: [invitedByProfileId], references: [id], onDelete: Restrict)
+  acceptedByProfileId String?                       @map("accepted_by_profile_id") @db.Uuid
+  acceptedBy          Profile?                      @relation("CollaborationInvitationAcceptedBy", fields: [acceptedByProfileId], references: [id], onDelete: Restrict)
+  expiresAt           DateTime                      @map("expires_at")
+  acceptedAt          DateTime?                     @map("accepted_at")
+  revokedAt           DateTime?                     @map("revoked_at")
+  createdAt           DateTime                      @default(now()) @map("created_at")
+  updatedAt           DateTime                      @updatedAt @map("updated_at")
+
+  @@index([workspaceId, normalizedEmail, status], map: "collaboration_invitations_workspace_email_status_idx")
+  @@index([expiresAt, status], map: "collaboration_invitations_expiry_status_idx")
+  @@map("collaboration_invitations")
+}
+
+model ProjectAccessGrant {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId          String                   @map("project_id") @db.Uuid
+  project            Project                  @relation("ProjectAccessGrants", fields: [projectId], references: [id], onDelete: Cascade)
+  membershipId       String                   @map("membership_id") @db.Uuid
+  membership         WorkspaceMembership      @relation("ProjectAccessGrantMembership", fields: [membershipId], references: [id], onDelete: Cascade)
+  role               ProjectAccessRole
+  status             ProjectAccessGrantStatus @default(ACTIVE)
+  grantedByProfileId String                   @map("granted_by_profile_id") @db.Uuid
+  grantedBy          Profile                  @relation("ProjectAccessGrantGrantedBy", fields: [grantedByProfileId], references: [id], onDelete: Restrict)
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime                 @updatedAt @map("updated_at")
+
+  @@unique([projectId, membershipId], map: "project_access_grants_project_membership_unique")
+  @@index([membershipId, role, status], map: "project_access_grants_membership_role_status_idx")
+  @@map("project_access_grants")
+}
+
+model ProjectFeedback {
+  id               String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId      String                    @map("workspace_id") @db.Uuid
+  workspace        Workspace                 @relation("ProjectFeedbackWorkspace", fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId        String                    @map("project_id") @db.Uuid
+  project          Project                   @relation("ProjectFeedbackProject", fields: [projectId], references: [id], onDelete: Cascade)
+  authorProfileId  String                    @map("author_profile_id") @db.Uuid
+  author           Profile                   @relation("ProjectFeedbackAuthor", fields: [authorProfileId], references: [id], onDelete: Restrict)
+  targetType       ProjectFeedbackTargetType @map("target_type")
+  targetId         String?                   @map("target_id") @db.Uuid
+  body             String
+  status           ProjectFeedbackStatus     @default(ACTIVE)
+  aiUseEligible    Boolean                   @default(false) @map("ai_use_eligible")
+  aiUseReason      String?                   @map("ai_use_reason")
+  currentVersion   Int                       @default(1) @map("current_version")
+  createdAt        DateTime                  @default(now()) @map("created_at")
+  updatedAt        DateTime                  @updatedAt @map("updated_at")
+  deletedAt        DateTime?                 @map("deleted_at")
+
+  versions         ProjectFeedbackVersion[] @relation("ProjectFeedbackVersions")
+
+  @@index([workspaceId, projectId, status], map: "project_feedback_workspace_project_status_idx")
+  @@index([authorProfileId, createdAt], map: "project_feedback_author_created_idx")
+  @@map("project_feedback")
+}
+
+model ProjectFeedbackVersion {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  feedbackId        String          @map("feedback_id") @db.Uuid
+  feedback          ProjectFeedback @relation("ProjectFeedbackVersions", fields: [feedbackId], references: [id], onDelete: Cascade)
+  version           Int
+  body              String
+  editedByProfileId String          @map("edited_by_profile_id") @db.Uuid
+  editedBy          Profile         @relation("ProjectFeedbackVersionEditor", fields: [editedByProfileId], references: [id], onDelete: Restrict)
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  memoryCandidates ProjectMemoryCandidate[] @relation("ProjectMemoryCandidateFeedbackVersion")
+
+  @@unique([feedbackId, version], map: "project_feedback_versions_feedback_version_unique")
+  @@map("project_feedback_versions")
+}
+
+model ProjectMemoryCandidate {
+  id                  String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String                       @map("workspace_id") @db.Uuid
+  workspace           Workspace                    @relation("ProjectMemoryCandidateWorkspace", fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId           String                       @map("project_id") @db.Uuid
+  project             Project                      @relation("ProjectMemoryCandidateProject", fields: [projectId], references: [id], onDelete: Restrict)
+  feedbackId          String                       @map("feedback_id") @db.Uuid
+  feedbackVersion     Int                          @map("feedback_version")
+  feedbackVersionRecord ProjectFeedbackVersion    @relation("ProjectMemoryCandidateFeedbackVersion", fields: [feedbackId, feedbackVersion], references: [feedbackId, version], onDelete: Restrict)
+  summary             String
+  proposedRule        String?                      @map("proposed_rule")
+  status              ProjectMemoryCandidateStatus @default(PENDING)
+  proposedByAgentId   String                       @map("proposed_by_agent_id")
+  reviewedByProfileId String?                      @map("reviewed_by_profile_id") @db.Uuid
+  reviewedBy          Profile?                     @relation("ProjectMemoryCandidateReviewer", fields: [reviewedByProfileId], references: [id], onDelete: Restrict)
+  reviewedAt          DateTime?                    @map("reviewed_at")
+  invalidatedAt       DateTime?                    @map("invalidated_at")
+  createdAt           DateTime                     @default(now()) @map("created_at")
+  updatedAt           DateTime                     @updatedAt @map("updated_at")
+
+  @@index([workspaceId, projectId, status], map: "project_memory_candidates_workspace_project_status_idx")
+  @@index([feedbackId, feedbackVersion], map: "project_memory_candidates_feedback_version_idx")
+  @@map("project_memory_candidates")
+}
+
+/// Cross-module append-only operating audit envelope from DBS-006. Persisted
+/// writers are limited by reviewed migration/service catalogs: the no-secret
+/// workspace creation event and TEAMCOLLAB-006 invitation lifecycle.
+model OperatingAuditEvent {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurredAt            DateTime @default(now()) @map("occurred_at")
+  receivedAt            DateTime @default(now()) @map("received_at")
+  actorType             String   @map("actor_type")
+  actorRef              String?  @map("actor_ref")
+  actorDisplay          String?  @map("actor_display")
+  sessionRef            String?  @map("session_ref")
+  requestRef            String?  @map("request_ref")
+  ipAddressHash         String?  @map("ip_address_hash")
+  userAgentHash         String?  @map("user_agent_hash")
+  moduleKey             String   @map("module_key")
+  action                String
+  targetType            String   @map("target_type")
+  targetRef             String?  @map("target_ref")
+  targetDisplay         String?  @map("target_display")
+  result                String
+  riskLevel             String   @map("risk_level")
+  approvalLevel         String   @map("approval_level")
+  humanApprovalRequired Boolean  @map("human_approval_required")
+  sourceKind            String   @map("source_kind")
+  sourceRef             String?  @map("source_ref")
+  agentRef              String?  @map("agent_ref")
+  operationId           String?  @map("operation_id")
+  proposalRef           String?  @map("proposal_ref")
+  proofRef              String?  @map("proof_ref")
+  beforeRef             String?  @map("before_ref")
+  afterRef              String?  @map("after_ref")
+  metadata              Json     @default("{}")
+  redactionVersion      String   @map("redaction_version")
+  retentionClass        String   @map("retention_class")
+  previousEventHash     String?  @map("previous_event_hash")
+  eventHash             String?  @map("event_hash")
+
+  @@unique([actorRef, action, requestRef], map: "operating_audit_events_actor_action_request_unique")
+  @@index([moduleKey, occurredAt], map: "operating_audit_events_module_occurred_idx")
+  @@index([actorType, occurredAt], map: "operating_audit_events_actor_occurred_idx")
+  @@index([action, occurredAt], map: "operating_audit_events_action_occurred_idx")
+  @@index([result, riskLevel, occurredAt], map: "operating_audit_events_result_risk_occurred_idx")
+  @@index([targetType, targetRef, occurredAt], map: "operating_audit_events_target_occurred_idx")
+  @@index([operationId, occurredAt], map: "operating_audit_events_operation_occurred_idx")
+  @@map("operating_audit_events")
 }
 
 model ProjectTask {
@@ -437,6 +796,83 @@ model ProjectDeliverable {
   updatedAt   DateTime            @updatedAt @map("updated_at")
 
   @@map("project_deliverables")
+}
+
+model ProjectPhaseNode {
+  id         String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId  String                 @map("project_id") @db.Uuid
+  project    Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  phase      ProjectPhase
+  label      String
+  startDate  DateTime               @map("start_date")
+  endDate    DateTime               @map("end_date")
+  status     ProjectPhaseNodeStatus @default(UPCOMING)
+  createdAt  DateTime               @default(now()) @map("created_at")
+  updatedAt  DateTime               @updatedAt @map("updated_at")
+
+  milestones ProjectMilestone[]
+
+  @@index([projectId, startDate], map: "project_phase_nodes_project_start_idx")
+  @@map("project_phase_nodes")
+}
+
+model ProjectMilestone {
+  id          String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phaseNodeId String                  @map("phase_node_id") @db.Uuid
+  phaseNode   ProjectPhaseNode        @relation(fields: [phaseNodeId], references: [id], onDelete: Cascade)
+  title       String
+  date        DateTime
+  status      ProjectMilestoneStatus  @default(UPCOMING)
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+
+  @@index([phaseNodeId, date], map: "project_milestones_phase_node_date_idx")
+  @@map("project_milestones")
+}
+
+model FileAsset {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId         String                 @map("owner_id") @db.Uuid
+  owner           Profile                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  displayName     String                 @map("display_name")
+  storageProvider StorageProvider        @default(CLOUDFLARE_R2) @map("storage_provider")
+  bucket          String
+  objectKey       String                 @map("object_key")
+  mimeType        String?                @map("mime_type")
+  sizeBytes       Int?                   @map("size_bytes")
+  contentHash     String?                @map("content_hash")
+  scanStatus      FileScanStatus         @default(NOT_REQUIRED) @map("scan_status")
+  visibility      LibraryAssetVisibility @default(PRIVATE)
+  deletedAt       DateTime?              @map("deleted_at")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  @@index([ownerId], map: "file_assets_owner_idx")
+  @@unique([bucket, objectKey], map: "file_assets_object_key_unique")
+  @@map("file_assets")
+}
+
+model MediaAsset {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId         String                 @map("owner_id") @db.Uuid
+  owner           Profile                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  displayName     String                 @map("display_name")
+  storageProvider StorageProvider        @default(CLOUDFLARE_R2) @map("storage_provider")
+  bucket          String
+  objectKey       String                 @map("object_key")
+  mimeType        String?                @map("mime_type")
+  sizeBytes       Int?                   @map("size_bytes")
+  contentHash     String?                @map("content_hash")
+  scanStatus      FileScanStatus         @default(NOT_REQUIRED) @map("scan_status")
+  visibility      LibraryAssetVisibility @default(PRIVATE)
+  durationSeconds Int?                   @map("duration_seconds")
+  deletedAt       DateTime?              @map("deleted_at")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  @@index([ownerId], map: "media_assets_owner_idx")
+  @@unique([bucket, objectKey], map: "media_assets_object_key_unique")
+  @@map("media_assets")
 }
 
 model SourceConnection {
@@ -889,6 +1325,10 @@ model AgentMessage {
 
 model AcademicPerson {
   id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // Nullable pending TENANT-003 backfill migration; every future write must set this.
+  // See ARC-033 and RES-020 — a global, ownerless row here would be visible to every tenant.
+  ownerId               String?  @db.Uuid @map("owner_id")
+  owner                 Profile? @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name                  String
   academicRole          String?  @map("academic_role")
   affiliation           String?

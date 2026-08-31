@@ -26,7 +26,13 @@ const DEMO_PROFILE_NAME = "Admin User"
 const DEMO_PROFILE_ROLE: UserRole = "OWNER"
 const DEMO_SEED_NAMESPACE = "personal-os:v0.1:work-demo"
 
-type SeedEntityKind = "project" | "task" | "note" | "deliverable"
+type SeedEntityKind =
+  | "workspace"
+  | "membership"
+  | "project"
+  | "task"
+  | "note"
+  | "deliverable"
 
 function deterministicUuid(kind: SeedEntityKind, sourceId: string) {
   const bytes = crypto
@@ -157,12 +163,70 @@ async function main() {
 
   const ownerId = profile.id
 
+  // Keep the seeded Work dataset inside the demo owner's personal workspace.
+  // TEAMCOLLAB-004 intentionally does not seed team members or invitations.
+  const preferredWorkspaceId = seedUuid("workspace", DEMO_PROFILE_EMAIL)
+  const personalWorkspaceSlug = `personal-${ownerId.replaceAll("-", "")}`
+
+  const workspace = await prisma.workspace.upsert({
+    where: { slug: personalWorkspaceSlug },
+    update: {
+      type: "PERSONAL",
+      name: `${DEMO_PROFILE_NAME}'s workspace`,
+      slug: personalWorkspaceSlug,
+      status: "ACTIVE",
+      defaultProjectAccessRole: "VIEWER",
+      aiFeedbackMemoryEnabled: false,
+      createdByProfileId: ownerId,
+    },
+    create: {
+      id: preferredWorkspaceId,
+      type: "PERSONAL",
+      name: `${DEMO_PROFILE_NAME}'s workspace`,
+      slug: personalWorkspaceSlug,
+      status: "ACTIVE",
+      defaultProjectAccessRole: "VIEWER",
+      aiFeedbackMemoryEnabled: false,
+      createdByProfileId: ownerId,
+    },
+  })
+
+  const workspaceId = workspace.id
+  const membershipId = seedUuid("membership", `${workspaceId}:${ownerId}`)
+
+  await prisma.workspaceMembership.upsert({
+    where: {
+      workspaceId_profileId: {
+        workspaceId,
+        profileId: ownerId,
+      },
+    },
+    update: {
+      workspaceId,
+      profileId: ownerId,
+      role: "OWNER",
+      status: "ACTIVE",
+      joinedAt: profile.createdAt,
+      suspendedAt: null,
+    },
+    create: {
+      id: membershipId,
+      workspaceId,
+      profileId: ownerId,
+      role: "OWNER",
+      status: "ACTIVE",
+      joinedAt: profile.createdAt,
+    },
+  })
+
   // 1. Projects
   console.log(`Seeding ${mockProjectsFull.length} projects...`)
   for (const project of mockProjectsFull) {
     const projectId = seedUuid("project", project.id)
     const data = {
       ownerId,
+      workspaceId,
+      accessMode: "PRIVATE" as const,
       name: project.name,
       clientName: project.clientName ?? null,
       description: project.description ?? null,

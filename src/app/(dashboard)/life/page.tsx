@@ -192,6 +192,8 @@ export default function LifePage() {
             highRisk
             highRiskNote="生活、健康與個人記憶屬於高隱私資料。Agent 只能提案，不可自動同步、匯出或寫入其他模組。"
             privacyNote="生活模組為私人資料。健康、節律與個人記憶資料不對 Client Portal、Research、Work 或任何外部系統公開。"
+            moduleKey="life"
+            agentLabel="生活AI"
           >
             <section className="rounded-lg border bg-background">
               <div className="border-b px-4 py-3">

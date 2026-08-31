@@ -1,7 +1,7 @@
 # Personal OS Document Index
 
 **Document ID:** `MAN-001`
-**Last updated:** 2026-06-25
+**Last updated:** 2026-08-23
 **Purpose:** Master navigation index for the formal Personal OS documentation library.
 
 ---
@@ -87,6 +87,10 @@
 | [ARC-030_module-resource-index-bff-contract.md](../02_architecture-and-rules/ARC-030_module-resource-index-bff-contract.md) | Shared module resource index BFF contract for search, filters, sort, selection, actions, detail panels, states, and audit refs |
 | [ARC-031_ai-input-source-workflow-bff-split-contract.md](../02_architecture-and-rules/ARC-031_ai-input-source-workflow-bff-split-contract.md) | AI Input Source Workflow BFF split contract for protected read DTOs, schema review, disposable proof, proposal actions, connector boundaries, and audit mapping |
 | [ARC-032_internal-multi-agent-task-message-bus-contract.md](../02_architecture-and-rules/ARC-032_internal-multi-agent-task-message-bus-contract.md) | Internal multi-agent task/message bus contract for tasks, participants, lifecycle, proposals, audit mapping, and AGENT-011 implementation boundaries |
+| [ARC-035_owner-ai-work-desktop-chat-context-package-contract.md](../02_architecture-and-rules/ARC-035_owner-ai-work-desktop-chat-context-package-contract.md) | Owner AI Work Desktop chat ContextPackage contract for `OWNEROS-002A`: durable chat/context DTOs, BFF authorization, Personal Private visibility, audit, NANDA boundary, and no-runtime checker |
+| [ARC-036_simplified-saas-operating-surface-design-pattern.md](../02_architecture-and-rules/ARC-036_simplified-saas-operating-surface-design-pattern.md) | Simplified SaaS operating surface design pattern for Gate A/B/C UI convergence: one primary job, command bar, resource index, detail/proposal pane, records/audit, settings/boundaries, concise copy, honest state language, and checker-backed follow-up tasks |
+| [ARC-037_owneros-core-surface-bff-view-model-contract.md](../02_architecture-and-rules/ARC-037_owneros-core-surface-bff-view-model-contract.md) | OwnerOS core surface BFF/view-model contract for `OWNEROS-BFF-001` and the `OWNEROS-UI-003` foundation: dashboard, AI Input, settings, and admin shared layout slots, UI-safe DTO boundaries, BFF invariants, NANDA posture, runtime-disabled flags, and checker-backed follow-up tasks |
+| [ARC-038_module-shell-tab-standardization.md](../02_architecture-and-rules/ARC-038_module-shell-tab-standardization.md) | Fixed 5-tab order for every `ModuleOperatingShell` module surface — 專案/檔案‧媒體/{module}AI/紀錄/邊界 — with the overview+operation merge, always-on library tab, per-module Agent tab label mapping (工作AI, 學術AI, 公司AI, 商會AI, 財務AI, 生活AI, 自我AI), and 設定→邊界 rename |
 | [AUT-001_source-intake-security-privacy.md](../02_architecture-and-rules/AUT-001_source-intake-security-privacy.md) | Source intake security and privacy policy |
 | [AUT-002_auth-runtime-strategy.md](../02_architecture-and-rules/AUT-002_auth-runtime-strategy.md) | Auth runtime strategy and fail-closed mock boundary |
 | [AUT-003_module-permission-source.md](../02_architecture-and-rules/AUT-003_module-permission-source.md) | Hybrid module permission source and UI-safe snapshot contract |
@@ -114,6 +118,7 @@
 |---|---|
 | [REF-001_one-month-fitness-plan.md](../03_feature-reference/REF-001_one-month-fitness-plan.md) | Fitness plan reference |
 | [REF-002_bni-share/](../03_feature-reference/REF-002_bni-share/) | BNI share reference material |
+| [REF-003_ui-screen-registry.md](../03_feature-reference/REF-003_ui-screen-registry.md) | Single authoritative UI Screen ID registry, route/source map, refactor status, and confirmed global UI decisions |
 
 ## 04 Playbook
 
@@ -152,6 +157,8 @@
 | [PLN-061_current-sprint.md](../05_execution-plans/PLN-061_current-sprint.md) | Current sprint |
 | [PLN-062_phase-plan.md](../05_execution-plans/PLN-062_phase-plan.md) | Phase plan |
 | [PLN-063_thirty-loop-launch-automation-plan.md](../05_execution-plans/PLN-063_thirty-loop-launch-automation-plan.md) | 30-loop aggressive launch automation plan |
+| [PLN-068_chinese-first-simplified-saas-ui-convergence-plan.md](../05_execution-plans/PLN-068_chinese-first-simplified-saas-ui-convergence-plan.md) | Chinese-first simplified SaaS UI convergence target and staged plan |
+| [PLN-069_saas-ui-convergence-schedule-and-governance-report.md](../05_execution-plans/PLN-069_saas-ui-convergence-schedule-and-governance-report.md) | Multi-stage SaaS UI convergence schedule with RBAC, AI governance, browser verification, and owner acceptance plan |
 
 ## 06 Audits And Reports
 
@@ -218,6 +225,11 @@
 | [RPT-059_loop-185-launch-level-review.md](../06_audits-and-reports/RPT-059_loop-185-launch-level-review.md) | Loop 185 launch-level review after admin overview loader split, fresh proof-chain decision, Manual Ops/C3 confirmation, and LOOP-186 research-to-task routing |
 | [RPT-060_loop-186-admin-detail-route-maturity-gap-review.md](../06_audits-and-reports/RPT-060_loop-186-admin-detail-route-maturity-gap-review.md) | Loop 186 RES-001/RES-002 admin detail route maturity gap review and ADMIN-007 loading/section-index routing |
 | [RPT-061_loop-188-admin-detail-section-loader-split-gap-review.md](../06_audits-and-reports/RPT-061_loop-188-admin-detail-section-loader-split-gap-review.md) | Loop 188 admin detail section loader split gap review and ADMIN-009 section route split routing |
+| [RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md](../06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md) | Owner AI Work Desktop scenario-system contraction audit, internal company-sharing gap matrix, v1 agent set, and company rollout acceptance gates |
+| [RPT-063_loop-219-launch-level-review-and-next-phase-routing.md](../06_audits-and-reports/RPT-063_loop-219-launch-level-review-and-next-phase-routing.md) | Loop 219 launch-level review, fresh proof-chain decision, no-upgrade reasons, Manual Ops separation, and next-phase UI/BFF routing to OWNEROS-AIINPUT-UI-001 |
+| [RPT-064_loop-227-short-launch-review-and-owner-conversation-routing.md](../06_audits-and-reports/RPT-064_loop-227-short-launch-review-and-owner-conversation-routing.md) | Loop 227 short launch-level review and OWNEROS-002B OwnerConversation BFF/runtime contract routing for durable chat plus Inbox return path |
+| [RPT-065_pln-069-saas-ui-convergence-completion-report.md](../06_audits-and-reports/RPT-065_pln-069-saas-ui-convergence-completion-report.md) | PLN-069 UI-L4 local protected SaaS interface convergence completion report with PersonalOS product summary, RBAC route/API inventory, and next development recommendations |
+| [RPT-066_simplified-saas-ui-handoff-report.md](../06_audits-and-reports/RPT-066_simplified-saas-ui-handoff-report.md) | Corrective Simplified SaaS UI handoff report reopening PLN-069 after owner UX rejection, with route-by-route redesign targets and prompt for Claude or the next UI agent |
 
 ## 07 Research And Design
 
