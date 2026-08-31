@@ -2181,3 +2181,14 @@ Verification:
 - Gate B requires the Owner plus every active company member and at least one invited non-owner; the current named pilot is the Owner plus one marketing partner.
 - Gate C enforces 180 active days followed by indefinite database/R2 archive, database soft archive for product deletion, and no terminal purge without explicit Owner authorization.
 - All agent work remains internal/protected, `externalRegisterable: false`, with no external agent database access.
+
+## OWNEROS-AUTO-003 Gate Loop Activation Acceptance
+
+- Product Owner explicitly authorizes resume after `OWNEROS-AUTO-002` passes.
+- The existing automation is updated in place to `ACTIVE`; no duplicate is created and the cadence remains 10 minutes.
+- Release worktree path, branch, checkpoint ancestry, clean state, and dependency runtime all pass.
+- Gmail profile is freshly reverified without sending a message; the Gate A email remains `NOT_TRIGGERED` and is reverified again immediately before the eventual exactly-once attachment send.
+- Repository loop state, Gate activation state, app automation status, and TOML status agree on `ACTIVE`.
+- Initial run lease is `IDLE`; Gate A/B/C remain `NOT_ACHIEVED`; Active UI remains `NONE`.
+- `pnpm gate:activation:check` passes and records an internal-only lifecycle/observability artifact.
+- No deployment, migration, DB/provider write, test email, public output, terminal purge, external agent database access, external registration, or Gate claim occurs during activation.
