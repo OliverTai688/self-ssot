@@ -1,7 +1,7 @@
 # Personal OS Aggressive Launch Development Strategy
 
 Date: 2026-08-31
-Status: PREFLIGHT_CONFIGURED_HEARTBEAT_PAUSED
+Status: ACTIVE_10_MIN_GATE_HEARTBEAT
 
 ## 1. North Star
 
@@ -25,7 +25,7 @@ Complete experience means the user can operate the system through:
 
 - Automation id: `personal-os-20m-aggressive-launch-loop`
 - Cadence: every 10 minutes (owner reset on 2026-08-18; automation id retained for continuity)
-- Mode: Codex heartbeat on the current task; currently `PAUSED`
+- Mode: Codex heartbeat on the current task; `ACTIVE` after explicit Owner authorization
 - Release worktree: `/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release`
 - Release branch/checkpoint: `codex/gate-loop-release-baseline-20260831`, descendant of `900620e1f4b324e1e817edb24415f25f634f2301`
 - Strategy: one reviewable implementation increment per wakeup
@@ -37,7 +37,7 @@ Complete experience means the user can operate the system through:
 - Research cadence: every third loop runs a research-to-task gap review against `RES-001` and the `RES-002` SaaS/OS surface standard; if it coincides with a fifth-loop launch review, combine both reviews
 - UI governance: `REF-003` is the only Screen ID source; no UI slice may begin without an owner-named UI ID and an approved `saas-ui-refactor-director` proposal
 
-Resume is a separate owner action. Preflight synchronization does not start the schedule, send Gmail, deploy, apply migrations, or activate providers.
+Resume was explicitly authorized on 2026-08-31. Activation starts only the reviewable heartbeat; it does not send Gmail, deploy, apply migrations, or activate product providers.
 
 ## 3. Development Bias
 

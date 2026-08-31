@@ -1,19 +1,22 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-08-31T13:00:00+08:00",
-  "status": "PREFLIGHT_CONFIGURED_HEARTBEAT_PAUSED",
+  "updatedAt": "2026-08-31T23:32:37+08:00",
+  "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
     "kind": "heartbeat",
     "cadence": "FREQ=MINUTELY;INTERVAL=10",
     "strategy": "owner_ai_work_desktop_gate_a_b_c",
     "targetThread": "019ee440-3ddc-7ab2-973f-2e9ed416aaa2",
-    "status": "PAUSED",
+    "status": "ACTIVE",
     "releaseWorktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
     "releaseBranch": "codex/gate-loop-release-baseline-20260831",
     "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
-    "resumeRequiresExplicitOwnerAuthorization": true
+    "resumeRequiresExplicitOwnerAuthorization": false,
+    "ownerResumeAuthorizedAt": "2026-08-31T23:20:00+08:00",
+    "activatedAt": "2026-08-31T23:32:37+08:00",
+    "dependencyRuntime": "READY_SHARED_SYMLINK"
   },
   "deliveryGates": {
     "stateFile": "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json",

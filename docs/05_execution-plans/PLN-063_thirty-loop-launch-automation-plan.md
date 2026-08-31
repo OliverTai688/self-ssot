@@ -2,7 +2,7 @@
 
 **Document ID:** `PLN-063`
 **Last updated:** 2026-08-31
-**Status:** Preflight configured; heartbeat paused pending explicit resume
+**Status:** Active after explicit Product Owner resume authorization
 
 ---
 
@@ -42,7 +42,7 @@ The ordered delivery targets are:
 
 Gate A's first verified transition authorizes one Gmail self-notification with the final report. Provider failure never counts as delivery and is retried idempotently from gate state.
 
-The automation remains `PAUSED` through this preflight. No scheduled execution begins until the owner separately authorizes resume after the release-worktree, state, Gmail-freshness, and provider/deployment prerequisites are reviewed.
+The Product Owner explicitly authorized resume on 2026-08-31 after the release-worktree preflight, dependency runtime, and Gmail profile checks passed. The existing automation is now `ACTIVE`; this does not authorize production DB/provider/deployment/public-output actions outside the Gate prompt.
 
 ## 2. Operating Strategy
 
