@@ -2,6 +2,16 @@
 
 ## 2026-08-31
 
+### OWNEROS-AUTO-003 — Approved Ten-Minute Gate Loop Activation
+
+- Product Owner explicitly authorized opening the Gate A → B → C loop after the release preflight.
+- Prepared the release worktree dependency runtime with an ignored symlink to the existing main-workspace `node_modules`; no dependency or lockfile changed.
+- Reverified Gmail profile connectivity without storing the address or sending a test message. Gate A notification remains `NOT_TRIGGERED` and requires another immediate pre-send verification.
+- Updated the existing automation in place to `ACTIVE` at 10 minutes; no duplicate automation was created.
+- Added `scripts/check-owner-ai-work-desktop-activation.mjs` and `pnpm gate:activation:check`; the clean release check passed 10/10 at `b12edba9e9dba0606332ce9783ddaa385a2ae45c`.
+- NANDA lifecycle changed only from paused to internal protected runtime. Identity, capabilities, endpoints, auth/trust and registry exposure did not expand; `externalRegisterable: false`.
+- Gate A/B/C remain `NOT_ACHIEVED`; Active UI remains `NONE`; initial run lease is `IDLE`. No email, deploy, migration, DB/provider write, public output, terminal purge, external agent database access, external registration, push, or main-worktree reset occurred.
+
 ### OWNEROS-AUTO-002 — Gate Loop Release Baseline Preflight
 
 - Product Owner approved one release-baseline preflight without activating the heartbeat.

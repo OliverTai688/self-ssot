@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-08-31T23:32:37+08:00",
+  "updatedAt": "2026-08-31T23:35:04+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -16,7 +16,9 @@
     "resumeRequiresExplicitOwnerAuthorization": false,
     "ownerResumeAuthorizedAt": "2026-08-31T23:20:00+08:00",
     "activatedAt": "2026-08-31T23:32:37+08:00",
-    "dependencyRuntime": "READY_SHARED_SYMLINK"
+    "dependencyRuntime": "READY_SHARED_SYMLINK",
+    "activationVerifiedAt": "2026-08-31T23:35:04+08:00",
+    "activationVerifiedCommit": "b12edba9e9dba0606332ce9783ddaa385a2ae45c"
   },
   "deliveryGates": {
     "stateFile": "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json",

@@ -40,6 +40,10 @@
     "gmailProfileVerifiedAt": "2026-08-31T23:29:00+08:00",
     "activeUiId": null,
     "firstScheduledRunObserved": false,
+    "verifiedAt": "2026-08-31T23:35:04+08:00",
+    "verifiedCommit": "b12edba9e9dba0606332ce9783ddaa385a2ae45c",
+    "activationCheckStatus": "PASS_ACTIVE",
+    "activationCheckCount": 10,
     "activationReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-activation.md",
     "activationProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-activation.json"
   },

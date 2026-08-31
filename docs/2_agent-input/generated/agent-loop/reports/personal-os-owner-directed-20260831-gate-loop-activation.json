@@ -1,8 +1,8 @@
 {
   "id": "OWNEROS-AUTO-003",
   "runId": "owner-directed-20260831-gate-loop-activation",
-  "generatedAt": "2026-08-31T23:32:37+08:00",
-  "status": "ACTIVE_PENDING_CLEAN_VERIFICATION",
+  "generatedAt": "2026-08-31T23:35:04+08:00",
+  "status": "PASS_ACTIVE",
   "ownerAuthorization": {
     "authorized": true,
     "authorizedAt": "2026-08-31T23:20:00+08:00"
@@ -42,7 +42,9 @@
     "endpointsChanged": false
   },
   "verification": {
-    "activationCheck": "PENDING_CLEAN_COMMIT",
+    "activationCheck": "PASS_ACTIVE",
+    "verifiedCommit": "b12edba9e9dba0606332ce9783ddaa385a2ae45c",
+    "checkCount": 10,
     "blockingIds": []
   },
   "externalActions": {

@@ -7,7 +7,8 @@
 - Activation base commit: `1f606c0f72`
 - Automation id: `personal-os-20m-aggressive-launch-loop`
 - Cadence: every 10 minutes
-- Status: `ACTIVE_PENDING_CLEAN_VERIFICATION`
+- Status: `PASS_ACTIVE`
+- Verified commit: `b12edba9e9dba0606332ce9783ddaa385a2ae45c`
 - Gate A/B/C: all remain `NOT_ACHIEVED`
 - Active UI: `NONE`
 - Sub-agents: none
@@ -47,4 +48,4 @@ The first scheduled run has not yet been observed. The first three scheduled out
 
 ## Final Verification
 
-`pnpm gate:activation:check` must run from the clean post-activation commit. The machine companion is updated to `PASS_ACTIVE` only after that command succeeds.
+`pnpm gate:activation:check` passed 10/10 from clean commit `b12edba9e9dba0606332ce9783ddaa385a2ae45c`. It verified release identity, clean status, dependency runtime, ACTIVE app/repo lifecycle, idle lease, fresh fail-closed Gmail, three non-achieved Gates, Active UI `NONE`, and internal-only NANDA posture.
