@@ -107,7 +107,9 @@ const checks = [
     pass:
       loopState.status === "PREFLIGHT_CONFIGURED_HEARTBEAT_PAUSED" &&
       loopState.automation?.status === "PAUSED" &&
-      preflight.status === "CONFIGURED_PAUSED" &&
+      ["CONFIGURED_PAUSED", "PASS_PAUSED_READY_FOR_OWNER_REVIEW"].includes(
+        preflight.status,
+      ) &&
       preflight.normalHeartbeatAllowed === false,
     actual: `${loopState.status}/${loopState.automation?.status}/${preflight.status}`,
   },

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-08-31T12:50:54+08:00",
+  "updatedAt": "2026-08-31T13:00:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -10,7 +10,7 @@
   },
   "preflight": {
     "taskId": "OWNEROS-AUTO-002",
-    "status": "CONFIGURED_PAUSED",
+    "status": "PASS_PAUSED_READY_FOR_OWNER_REVIEW",
     "automationExpectedStatus": "PAUSED",
     "releaseWorktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
     "releaseBranch": "codex/gate-loop-release-baseline-20260831",
@@ -20,7 +20,11 @@
     "uiRegistryRequired": true,
     "activeUiId": null,
     "normalHeartbeatAllowed": false,
-    "resumeRequiresExplicitOwnerAuthorization": true
+    "resumeRequiresExplicitOwnerAuthorization": true,
+    "verifiedAt": "2026-08-31T12:58:02+08:00",
+    "verifiedCommit": "d574a82199216acb606d272af102b96146d2e3ee",
+    "reportPath": "docs/06_audits-and-reports/RPT-067_gate-loop-release-baseline-preflight.md",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-preflight.json"
   },
   "proofPolicy": {
     "maxAgeHours": 72,
