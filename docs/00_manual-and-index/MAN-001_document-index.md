@@ -230,6 +230,7 @@
 | [RPT-064_loop-227-short-launch-review-and-owner-conversation-routing.md](../06_audits-and-reports/RPT-064_loop-227-short-launch-review-and-owner-conversation-routing.md) | Loop 227 short launch-level review and OWNEROS-002B OwnerConversation BFF/runtime contract routing for durable chat plus Inbox return path |
 | [RPT-065_pln-069-saas-ui-convergence-completion-report.md](../06_audits-and-reports/RPT-065_pln-069-saas-ui-convergence-completion-report.md) | PLN-069 UI-L4 local protected SaaS interface convergence completion report with PersonalOS product summary, RBAC route/API inventory, and next development recommendations |
 | [RPT-066_simplified-saas-ui-handoff-report.md](../06_audits-and-reports/RPT-066_simplified-saas-ui-handoff-report.md) | Corrective Simplified SaaS UI handoff report reopening PLN-069 after owner UX rejection, with route-by-route redesign targets and prompt for Claude or the next UI agent |
+| [RPT-067_gate-loop-release-baseline-preflight.md](../06_audits-and-reports/RPT-067_gate-loop-release-baseline-preflight.md) | Paused Gate A/B/C release-baseline preflight, dedicated worktree contract, Owner-decision promotion, freshness reset, automation safety, and resume blockers |
 
 ## 07 Research And Design
 

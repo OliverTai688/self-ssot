@@ -6,17 +6,20 @@ Run one reviewable Personal OS delivery loop for `OWNEROS` Gate A → Gate B →
 
 On every wakeup:
 
-1. Read root `AGENTS.md` completely and obey all required-reading, Strategic Review, Research-To-Task, BFF-first, high-risk, NANDA, verification, documentation, and owner-evidence rules.
-2. Read:
+1. Run only from release worktree `/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release` on branch `codex/gate-loop-release-baseline-20260831`, and verify `HEAD` descends from checkpoint `900620e1f4b324e1e817edb24415f25f634f2301`. If the path, branch, ancestry, or clean-start check fails, do not write or send; report `RELEASE_BASELINE_REQUIRED` and exit.
+2. Read root `AGENTS.md` completely and obey all required-reading, Strategic Review, Research-To-Task, BFF-first, high-risk, NANDA, verification, documentation, and owner-evidence rules.
+3. Read `docs/03_feature-reference/REF-003_ui-screen-registry.md`. The Registry is the only Screen ID source. Do not select an Active UI or edit a product page unless the Product Owner names one UI ID and approves that screen's Review proposal under `saas-ui-refactor-director`.
+4. Read `docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-owner-decisions-20260830.md`; OD-01 through OD-07 are authoritative within their recorded scope.
+5. Read:
    - `docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md`
    - `docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md`
    - `docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json`
    - active strategy, loop state, sprint, backlog, acceptance, and the latest three relevant evidence reports.
-3. Inspect `git status --short --branch`. Preserve all unrelated user/agent changes. Never reset, discard, stage, commit, or push unless the owner separately authorizes it.
-4. Acquire the gate-state run lease before doing work. If another run is `RUNNING` and started less than 30 minutes ago, do not start a second loop; report overlap avoidance and exit. A lease may be marked stale/recovered only after 60 minutes with no completion evidence.
-5. Record a run id, start commit, and the initial dirty path/hash inventory. Touch only files explicitly owned by the selected slice. If a target is already dirty and ownership is unclear, switch to a disjoint/read-only proof or stop for direction. Recheck the target hashes before integration and closeout; unexpected overlap stops the write.
-6. Run the Strategic Review Gate and score the top three candidate slices by gate leverage, risk reduction, end-to-end completeness, proof value, and reversibility.
-7. Select exactly one narrow slice that advances the earliest incomplete gate. Static documents alone cannot complete a runtime acceptance item.
+6. Inspect `git status --short --branch`. Preserve all unrelated user/agent changes. Never reset, discard, stage, commit, or push unless the owner separately authorizes it. A normal heartbeat begins only from a clean release worktree; unexpected dirty paths are an overlap stop.
+7. Acquire the gate-state run lease before doing work. If another run is `RUNNING` and started less than 30 minutes ago, do not start a second loop; report overlap avoidance and exit. A lease may be marked stale/recovered only after 60 minutes with no completion evidence.
+8. Record a run id, start commit, and the initial dirty path/hash inventory. Touch only files explicitly owned by the selected slice. If a target is already dirty and ownership is unclear, switch to a disjoint/read-only proof or stop for direction. Recheck the target hashes before integration and closeout; unexpected overlap stops the write.
+9. Run the Strategic Review Gate and score the top three candidate slices by gate leverage, risk reduction, end-to-end completeness, proof value, and reversibility.
+10. Select exactly one narrow slice that advances the earliest incomplete gate. Static documents alone cannot complete a runtime acceptance item.
 
 ## 2. Bounded Sub-Agent Environment
 
@@ -65,14 +68,14 @@ Gate A also requires a formal launch review of at least `L1_PRIVATE_ONLINE_WORK_
 
 ### Gate B — `COMPANY_TEAM_PILOT_READY`
 
-An owner and at least two real company members can safely collaborate:
+The owner and every active company member can safely collaborate; the proof group must include at least one invited non-owner:
 
 1. invitation-gated Google onboarding, Personal Workspace, Team Workspace switching, position/responsibility metadata, and offboarding;
 2. shared Work project detail/actions/files according to effective workspace/project role;
 3. Personal Private, Team Project, Company Internal, and C-level visibility/inheritance/declassification rules with cross-user negative tests;
 4. internal Work-AI Public Space with explicit goal/context package, role perspective, full transcript, human intervention, C-level filtering, and proposal-only downstream writes;
 5. member-visible agent daily/weekly summaries within the same authorization boundary;
-6. owner plus two-to-three-member integrated pilot evidence across all applicable `RPT-062 §3.4` gates.
+6. integrated pilot evidence for the owner plus every active company member, with at least one invited non-owner, across all applicable `RPT-062 §3.4` gates.
 
 ### Gate C — `HARDENED_INTERNAL_ROLLOUT_READY`
 
@@ -80,7 +83,7 @@ The company can expand internal use with operational confidence:
 
 1. reviewed production migrations and rollback-forward recovery;
 2. backup/restore proof, monitoring/error handling, rate/usage limits, provider outage/retry/revoke behavior, and incident runbook;
-3. append-only no-secret audit, retention/deletion/export policy, session/grant revocation, and offboarding recovery;
+3. append-only no-secret audit, session/grant revocation, offboarding recovery, export/restore/legal-hold behavior, and the approved retention lifecycle: active for 180 days, then indefinite database/R2 archive, product deletion as database soft archive, and no terminal purge without explicit Owner authorization;
 4. adversarial isolation proof across AI retrieval, search, files/signed URLs, Inbox, diaries, Public Space, logs, and errors;
 5. accessibility/mobile/loading/empty/error states for the complete core journey;
 6. named internal pilot findings closed with no unresolved P0/P1 security, permission, data-loss, or availability blocker.
@@ -107,8 +110,9 @@ The owner has authorized this one Gate A completion email. No other external ema
 
 - Follow all `AGENTS.md` high-risk approval requirements.
 - Existing owner answers or explicit approvals may be used only within their recorded scope.
-- Stop for ambiguous C-level authority, Company publication authority, Public Space triggers, retention/offboarding, valuable DB migration/apply, production provider activation, public output, irreversible writes, or external agent collaboration.
-- The unresolved decisions in `RPT-062 §3.5` remain `OWNER_INPUT_REQUIRED`. Work may continue on disjoint Gate A slices, but must skip dependent Company publication, C-level, Public Space, and retention/offboarding runtime. If the same owner-input blocker prevents meaningful progress for three consecutive heartbeats, pause this automation and ask the owner instead of generating more adjacent documents.
+- OD-01 through OD-04 resolve the prior product-direction questions for C-level authority, Company publication, Public Space triggers, and retention. They authorize contract/research/task progression only; production migration/apply, provider activation, public output, terminal purge, permission changes, high-risk final writes, and external agent collaboration still require their existing explicit approvals and proof gates.
+- Product pages must not contain rule manuals, architecture explanations, launch-gate prose, task IDs, proof instructions, raw capability fields, or long governance explanations. Put full explanations in the web user manual and operator diagnostics in Admin; preserve concise decision-required safety, permission, and destructive-action messages.
+- If an implementation reveals a new ambiguous authority, inheritance, declassification, restore/export/legal-hold, offboarding ownership, or AI-trigger policy detail outside OD-01 through OD-04, stop that slice for owner direction. If the same owner-input blocker prevents meaningful progress for three consecutive heartbeats, pause this automation and ask the owner instead of generating adjacent documents.
 - All v1 agents remain internal/protected and `externalRegisterable: false`.
 - External agents never access the database directly.
 - Never claim a gate from documentation, mock data, screenshots without actor proof, stale evidence, or a single happy path without negative authorization tests.

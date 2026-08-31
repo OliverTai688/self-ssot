@@ -1,8 +1,8 @@
 # Scenario-System Contraction And Internal Sharing Gap Audit
 
 **Document ID:** `RPT-062`  
-**Last updated:** 2026-08-18  
-**Status:** Owner direction recorded; runtime gaps audited; implementation not started  
+**Last updated:** 2026-08-31
+**Status:** Owner direction and governance decisions recorded; runtime gaps remain
 **Scope:** Private owner use first, followed by company-internal member sharing  
 **Companion plan:** `PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md`
 
@@ -307,7 +307,7 @@ Classification for this report: **governance/documentation proposal only**. It c
 
 ## 3.1 Definition Of “Internally Shareable”
 
-“A link can open” is not sufficient. The company-internal milestone is reached only when at least an owner and two or three real members can safely complete the following journey:
+“A link can open” is not sufficient. The company-internal milestone is reached only when the Owner and every active company member can safely complete the following journey, with at least one invited non-owner in the proof group:
 
 1. receive or qualify for an invitation;
 2. sign in with Google;
@@ -350,7 +350,7 @@ Still required:
 - negative tests against guessed IDs, search leakage, AI retrieval leakage, signed URLs, and derived summaries;
 - service-layer replacement of owner-only Work detail checks with capability-aware project authorization.
 
-This is a high-risk boundary. Runtime work must stop until the open governance questions in §3.5 are answered.
+This is a high-risk boundary. §3.5 now records the Owner's direction; runtime work must still stop for schema/apply risk or any authority/inheritance/declassification behavior outside those decisions.
 
 ### C. Durable Conversation And Context
 
@@ -444,7 +444,7 @@ The shortest safe path is:
 5. **Learning loop:** diaries, daily/weekly summary, Rule/Skill candidates.
 6. **Source continuity:** LINE, Drive, Gmail.
 7. **Team intelligence:** internal Public Space with human intervention and C-level filtering.
-8. **Pilot proof:** owner plus two or three members on a deployed/private environment.
+8. **Pilot proof:** owner plus every active company member, with at least one invited non-owner, on a deployed/private environment.
 
 Connector work can be developed alongside the core data plane, but connector availability must not substitute for durable conversation, authorization, and module records.
 
@@ -467,21 +467,14 @@ Connector work can be developed alongside the core data plane, but connector ava
 
 Until all launch-critical gates pass, share only with a named pilot group and label unavailable/mock surfaces honestly.
 
-## 3.5 Questions Requiring Owner Decision Before Related Runtime Work
+## 3.5 Owner Decisions Resolved On 2026-08-30
 
-These are not blockers to this documentation task, but they are stop conditions for the named implementation slices:
+The authoritative decision packet is `docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-owner-decisions-20260830.md`. These decisions resolve product direction but do not by themselves authorize production migration/apply, provider activation, public output, terminal purge, or high-risk final writes:
 
-1. **C-level authority:** Who may grant or remove C-level clearance?  
-   Recommended default: company Owner, or an explicitly designated C-level administrator; every change requires audit and cannot remove the last authorized owner.
-
-2. **Formal Company knowledge:** Who may turn a private/draft proposal into shared company truth?  
-   Recommended default: members may propose; Company Admin or Owner approves publication and visibility.
-
-3. **Public Space triggering:** Is an AI Public Space discussion manual, scheduled, or both?  
-   Recommended default: support both, but every scheduled discussion is created from a visible owner/member-approved template and can be paused.
-
-4. **Retention and offboarding:** How long should personal conversations, imported sources, AI private discussions, Inbox threads, and agent diaries remain after a member leaves?  
-   Recommended default: immediately revoke active access and credentials; retain company-owned audit/formal records per policy; quarantine or transfer personal/team artifacts through an explicit review rather than silently deleting or reassigning them.
+1. **C-level authority:** the company Owner or an explicitly designated C-level administrator may grant/remove clearance; every change is audited and the last authorized Owner cannot be removed.
+2. **Formal Company knowledge:** members may propose; Company Admin or Owner approves publication and visibility.
+3. **Public Space triggering:** manual, scheduled, and AI-initiated starts are allowed only inside an approved goal/template and policy envelope; runs remain visible, pauseable, rate-limited, fully transcribed, and proposal-only downstream.
+4. **Retention and offboarding:** active data remains active for 180 days, then enters indefinite archive. Product deletion is database soft archive; R2 objects remain archived. Permanent deletion requires explicit Owner-authorized terminal purge; no automated hard-delete job is allowed. Restore roles, export-before-purge, legal hold, cached provider snapshots, and audit retention remain Gate C implementation details.
 
 ## 3.6 What This Audit Changes
 
@@ -495,4 +488,3 @@ This report changes the development direction by:
 - converting the remaining gaps into `OWNEROS-001..007` in `PLN-067` and `PLN-060` Phase 21.
 
 It does **not** add database schema, migration, OAuth, connector runtime, route/action, AI runtime, permission behavior, production deployment, or launch evidence.
-

@@ -2163,7 +2163,9 @@ Verification:
 
 ## OWNEROS-AUTO-001 Ten-Minute Gate Automation Acceptance
 
-- Existing automation id `personal-os-20m-aggressive-launch-loop` is updated, not duplicated; it remains a heartbeat on the same Codex task, is `ACTIVE`, and has `FREQ=MINUTELY;INTERVAL=10`.
+- Existing automation id `personal-os-20m-aggressive-launch-loop` is updated, not duplicated; it remains a heartbeat on the same Codex task, is `PAUSED` during preflight, and retains `FREQ=MINUTELY;INTERVAL=10` for a later explicit resume.
+- Normal scheduled loops run only from the dedicated clean release worktree/branch recorded in the Gate prompt/state, verify checkpoint ancestry, and stop on unexpected dirty overlap.
+- `REF-003` is the only Screen ID source; a UI slice requires an owner-named UI ID plus an approved `saas-ui-refactor-director` proposal, and full rule explanations stay in the web manual/Admin rather than product pages.
 - Every wakeup reads root `AGENTS.md` plus the authoritative Gate prompt/state and selects one narrow slice for the earliest incomplete Gate.
 - A run lease prevents overlapping 10-minute executions; a dirty-path/hash inventory prevents accidental overwrite of existing work.
 - At most three bounded independent sub-agents may handle explorer/research, trust/architecture, QA/verification, or one disjoint worker role; the primary agent owns shared state, integration, evidence, Gate decisions, and Gmail send.
@@ -2171,9 +2173,11 @@ Verification:
 - Gate A, B, and C are binary/all-of and require current runtime/negative evidence; mock, static, proposal-only, conditional, stale, or isolated happy-path proof cannot achieve a Gate.
 - Aggregate `pnpm gate:a:check`, `gate:b:check`, and `gate:c:check` proof checkers are required before the corresponding Gate may achieve; `OWNEROS-GATE-001` owns their implementation and does not itself achieve a Gate.
 - Gate state starts with A/B/C `NOT_ACHIEVED`; automation setup does not change launch level or delivery Gate status.
-- Gmail connector is connected, recipient is the authenticated account through `to: "me"`, and MIME Markdown attachments are supported.
+- Gmail was previously connected and MIME Markdown attachments were supported; because verification is stale, it must be reverified immediately before any allowed send.
 - Gate A first achievement creates human Markdown plus machine JSON proof, same-commit/environment evidence, SHA-256 and deterministic notification id; it reconciles Sent mail before sending and only the primary agent may send.
 - The Gate A email must include the Markdown report as an attachment. Attachment/provider failure remains retryable and cannot silently degrade to body-only or be reported as sent.
 - Setup sends no email. The automation is authorized for exactly the Gate A completion notification and no other external email.
-- `RPT-062 §3.5` owner decisions remain stop conditions; three consecutive no-progress owner-input blocks pause the automation instead of generating repeated adjacent documentation.
+- `RPT-062 §3.5` product decisions are resolved by OD-01 through OD-04. Production DB/provider/deployment/public/high-risk actions and new ambiguities outside those decisions remain stop conditions; three consecutive no-progress owner-input blocks pause the automation instead of generating repeated adjacent documentation.
+- Gate B requires the Owner plus every active company member and at least one invited non-owner; the current named pilot is the Owner plus one marketing partner.
+- Gate C enforces 180 active days followed by indefinite database/R2 archive, database soft archive for product deletion, and no terminal purge without explicit Owner authorization.
 - All agent work remains internal/protected, `externalRegisterable: false`, with no external agent database access.

@@ -1,8 +1,8 @@
 # Owner AI Work Desktop And Company Sharing Contraction Plan
 
 **Document ID:** `PLN-067`  
-**Last updated:** 2026-08-18  
-**Status:** Active product contraction plan; runtime implementation not started  
+**Last updated:** 2026-08-31
+**Status:** Active product contraction plan; Owner governance decisions resolved; runtime proof incomplete
 **Primary input:** `RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md`  
 **Launch impact:** Defines the shortest path from owner use to a named internal company pilot; no launch-level upgrade
 
@@ -59,7 +59,7 @@ The plan finishes one integrated path before expanding dormant modules.
 - External agents never access the database directly.
 - All internal agents remain `externalRegisterable: false`.
 - Mock data is never silently substituted in formal mode.
-- Ambiguous schema, C-level authority, public output, or retention decisions stop before runtime implementation.
+- Ambiguous schema or any authority/retention behavior outside the recorded Owner decisions stops before runtime implementation.
 
 ## 4. Delivery Stages
 
@@ -97,13 +97,13 @@ Scope:
 
 Exit:
 
-- Owner and at least two real member accounts can sign in and switch personal/team contexts.
+- The Owner and every active company member can sign in and switch personal/team contexts; the proof group includes at least one invited non-owner.
 - Unauthorized project, asset, conversation, company, and C-level reads fail closed.
 - Grant/revoke/offboard operations are audited.
 
 Stop:
 
-- Do not implement C-level runtime until the owner answers `RPT-062 §3.5` questions 1 and 4.
+- Apply OD-01 and OD-04 from the Owner decision packet; stop for any authority, declassification, restore/export/legal-hold, or offboarding behavior not covered there.
 - Do not apply a production migration without reviewed migration impact and explicit approval.
 
 ### Stage 2 — Durable Conversation, Context, And File Links
@@ -153,7 +153,7 @@ Exit:
 
 Stop:
 
-- Do not implement Company publication runtime until the owner answers `RPT-062 §3.5` question 2.
+- Apply OD-02 from the Owner decision packet; production schema/apply and final shared Company writes still require their normal high-risk review and approval.
 
 ### Stage 4 — External Source Continuity
 
@@ -221,7 +221,7 @@ Exit:
 
 Stop:
 
-- Do not implement runtime until the owner answers `RPT-062 §3.5` questions 1, 3, and 4.
+- Apply OD-01, OD-03, and OD-04 from the Owner decision packet; AI-initiated and scheduled runs must remain visible, pauseable, rate-limited, fully transcribed, inside an approved policy envelope, and proposal-only downstream.
 - No cross-organization participants, external agent endpoint, or registry write.
 
 ### Stage 7 — Named Internal Pilot And Production Proof
@@ -231,7 +231,7 @@ Primary task: `OWNEROS-007`.
 Scope:
 
 - private deployed environment;
-- owner plus two or three named Team members;
+- owner plus every active company member, with at least one invited non-owner (current named pilot: Owner plus one marketing partner);
 - scripted integrated acceptance journey;
 - isolation/adversarial tests;
 - migration, backup/restore, monitoring, provider failure, revoke/offboard proof;
@@ -251,11 +251,11 @@ Formal launch level changes only through the existing launch review process and 
 |---|---|---:|---|---|---|---|
 | `OWNEROS-001` | Scenario-system contraction audit and staged plan | P0 | Low | DONE | Owner direction, code/docs audit | `RPT-062`, `PLN-067`, backlog/acceptance/index/evidence updates exist; no runtime claim |
 | `OWNEROS-002` | Durable unified/module chat and authorized ContextPackage first slice | P0 | High | TODO | Auth/session proof, conversation research/schema/auth review | Protected persisted conversation reloads; references are server-authorized; direct AI action is authenticated/audited |
-| `OWNEROS-003` | Cross-surface visibility lattice and C-level contract | P0 | High | BLOCKED_DECISION | Owner answers §3.5 Q1/Q2/Q4 | Capability matrix, inheritance/declassification, AI/search/file negative fixtures; no runtime before decision |
+| `OWNEROS-003` | Cross-surface visibility lattice and C-level contract | P0 | High | TODO | OD-01/OD-02/OD-04 recorded; auth/schema review still required | Capability matrix, inheritance/declassification, AI/search/file negative fixtures; no production apply before review |
 | `OWNEROS-004` | Inbox free-text async thread and low-risk action policy | P0 | High | TODO | `OWNEROS-002/003`, EVENTOPS/audit contracts | Reply returns to origin; action preview/result/audit exist; high-risk writes remain gated |
 | `OWNEROS-005` | Agent diary, daily/weekly rollup, and Rule/Skill candidate loop | P1 | High | TODO | Durable agent task/message/audit runtime | Sourced diaries and rollups; reviewed versioned candidate activation/rollback |
-| `OWNEROS-006` | Internal AI Public Space with scoped context and intervention | P1 | High | BLOCKED_DECISION | `OWNEROS-002/003/004`, owner answers §3.5 Q1/Q3/Q4 | Full transcript/intervention; scoped context; C-level negative proof; proposal-only writes |
-| `OWNEROS-007` | Owner plus 2–3 member integrated pilot acceptance harness | P0 launch gate | High | TODO | Stages 1–6 and deployment readiness | All 12 `RPT-062 §3.4` gates produce owner/member evidence |
+| `OWNEROS-006` | Internal AI Public Space with scoped context and intervention | P1 | High | TODO | `OWNEROS-002/003/004`, OD-01/OD-03/OD-04 recorded | Full transcript/intervention; scoped context; C-level negative proof; proposal-only writes |
+| `OWNEROS-007` | Owner plus every active member integrated pilot acceptance harness | P0 launch gate | High | TODO | Stages 1–6 and deployment readiness; at least one invited non-owner | All 12 `RPT-062 §3.4` gates produce owner/member evidence |
 
 ## 6. Existing Backlog Reuse
 
@@ -273,7 +273,7 @@ When one of those task families changes the integrated user journey, it must als
 
 ## 7. First Implementation Slice Recommendation
 
-After the owner answers the visibility/retention questions, the recommended first runtime slice is `OWNEROS-002` narrowly scoped to:
+With the visibility/retention direction now recorded, the recommended first runtime slice is `OWNEROS-002` narrowly scoped to:
 
 1. a protected UI-safe conversation/thread/message contract;
 2. one Personal Private unified chat persisted behind `requireUser()`;
@@ -307,6 +307,8 @@ Runtime stages must add the smallest relevant type, contract, authorization, sch
 - overlap safety: run lease plus dirty-path/hash gate; shared state/governance files remain primary-agent owned;
 - completion: binary/all-of runtime evidence for Gate A owner use, Gate B team pilot, and Gate C hardened internal rollout;
 - email: one authorized Gate A completion message to Gmail `to: "me"`, with deterministic notification id, Sent reconciliation, Markdown attachment, proof path/hash, and fail-closed retry behavior;
-- stop: unresolved C-level, Company publication, Public Space trigger, and retention/offboarding work remains `OWNER_INPUT_REQUIRED`.
+- release baseline: normal heartbeats run only from the dedicated clean release worktree/branch recorded in the gate prompt;
+- UI control: `REF-003` is the only Screen ID source; no product-page edit without an owner-named UI ID and approved screen proposal;
+- stop: Owner decisions resolve the product direction, but production DB/provider/deploy/public/high-risk writes and new ambiguities remain approval-gated.
 
 The setup itself sends no email and does not advance any delivery gate.

@@ -110,6 +110,7 @@
     "gate:b:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate b",
     "gate:c:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate c",
     "gate:all:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate all",
+    "gate:preflight:check": "node scripts/check-owner-ai-work-desktop-preflight.mjs",
     "postinstall": "prisma generate",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",

@@ -1,10 +1,31 @@
 {
-  "version": 1,
-  "updatedAt": "2026-08-23T11:52:30+08:00",
+  "version": 2,
+  "updatedAt": "2026-08-31T12:50:54+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
-    "automationPrompt": "docs/2_agent-input/generated/agent-loop/prompts/owner-ai-work-desktop-gate-loop.md"
+    "automationPrompt": "docs/2_agent-input/generated/agent-loop/prompts/owner-ai-work-desktop-gate-loop.md",
+    "ownerDecisions": "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-owner-decisions-20260830.md",
+    "uiRegistry": "docs/03_feature-reference/REF-003_ui-screen-registry.md"
+  },
+  "preflight": {
+    "taskId": "OWNEROS-AUTO-002",
+    "status": "CONFIGURED_PAUSED",
+    "automationExpectedStatus": "PAUSED",
+    "releaseWorktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+    "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+    "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
+    "originalMainCommit": "463c6a15f7c95f28c334b61d139748e9ee554bb0",
+    "ownerDecisionsRecorded": true,
+    "uiRegistryRequired": true,
+    "activeUiId": null,
+    "normalHeartbeatAllowed": false,
+    "resumeRequiresExplicitOwnerAuthorization": true
+  },
+  "proofPolicy": {
+    "maxAgeHours": 72,
+    "currentEvidenceStatus": "STALE_REBASE_REQUIRED",
+    "reason": "Last Gate evidence predates the 2026-08-31 release baseline and may not be reused for achievement."
   },
   "gates": {
     "gateA": {
@@ -36,7 +57,7 @@
         "B3_VISIBILITY_AND_CLEVEL_NEGATIVE_PROOF",
         "B4_INTERNAL_AI_PUBLIC_SPACE",
         "B5_AUTHORIZED_MEMBER_AGENT_SUMMARIES",
-        "B6_OWNER_PLUS_TWO_TO_THREE_MEMBER_PILOT"
+        "B6_OWNER_PLUS_ALL_ACTIVE_MEMBERS_MIN_ONE_NON_OWNER_PILOT"
       ]
     },
     "gateC": {
@@ -71,10 +92,11 @@
       "lastError": null
     },
     "gmailConnection": {
-      "status": "CONNECTED",
+      "status": "CONNECTED_STALE_REVERIFY_REQUIRED",
       "recipient": "me",
       "attachmentCapability": "MIME_TEXT_MARKDOWN_ATTACHMENT",
-      "lastVerifiedAt": "2026-08-18T17:03:24+08:00"
+      "lastVerifiedAt": "2026-08-18T17:03:24+08:00",
+      "reverifyBeforeSend": true
     }
   },
   "proofCheckers": {

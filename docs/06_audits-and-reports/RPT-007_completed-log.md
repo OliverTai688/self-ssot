@@ -2,6 +2,14 @@
 
 ## 2026-08-31
 
+### OWNEROS-AUTO-002 — Gate Loop Release Baseline Preflight
+
+- Product Owner approved one release-baseline preflight without activating the heartbeat.
+- Created local branch `codex/gate-loop-release-baseline-20260831` and worktree `/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release`; checkpoint `900620e1f4b324e1e817edb24415f25f634f2301` faithfully preserves the prior dirty main tree. Nothing was pushed.
+- Promoted OD-01 through OD-07 into the Gate audit/plan/prompt/state: Gate B now covers the Owner plus every active company member with at least one invited non-owner; Gate C uses 180 active days then indefinite database/R2 archive and forbids automated terminal purge.
+- Updated the existing automation in place to target the release worktree/branch while retaining the 10-minute cadence and `PAUSED` status. Added `pnpm gate:preflight:check` for fail-closed release path, branch, ancestry, clean-state, automation, Gate, freshness, Gmail, pilot, UI Registry, and internal-only agent checks.
+- Gate A/B/C remain `NOT_ACHIEVED`; Gmail connection evidence is stale and must be reverified before any allowed send. No email, deploy, migration, DB/provider write, public output, terminal purge, external registration, or scheduled run occurred.
+
 ### UIREG-001 — Unique UI Screen Registry
 
 - Product Owner explicitly approved establishing the sole Personal OS UI Registry.
