@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-08-31T23:32:37+08:00",
+  "updatedAt": "2026-08-31T23:55:10+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -39,7 +39,7 @@
     },
     "gmailProfileVerifiedAt": "2026-08-31T23:29:00+08:00",
     "activeUiId": null,
-    "firstScheduledRunObserved": false,
+    "firstScheduledRunObserved": true,
     "verifiedAt": "2026-08-31T23:35:04+08:00",
     "verifiedCommit": "b12edba9e9dba0606332ce9783ddaa385a2ae45c",
     "activationCheckStatus": "PASS_ACTIVE",
@@ -141,26 +141,44 @@
     "gmailSendAttempted": false,
     "externalRegisterable": false
   },
+  "initialRunQuality": {
+    "taskId": "OWNEROS-AUTO-004",
+    "status": "PASS_WITH_WARNINGS",
+    "score": 96,
+    "checkedAt": "2026-08-31T23:55:10+08:00",
+    "checkerCommand": "pnpm gate:initial-runs:check",
+    "latestMachineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-228-20260831-initial-run-quality.json",
+    "latestMachineProofSha256": "c7fc81cd1a96392e66b9f8be4ebd33a126b3f27369be302b992f9ae7bb546be9",
+    "latestEvidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-228-20260831-initial-run-quality.md",
+    "latestEvidenceReportSha256": "cd5c3f2bb83a72d483a5256300c0d7299962e7e0f4b33b55fa69abe09f20f55d",
+    "warningIds": [
+      "REQUIRED_READING_PRD_004_MISSING"
+    ],
+    "gateAchievementChanged": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false,
+    "blockerIds": []
+  },
   "runLease": {
     "status": "IDLE",
-    "runId": "gate-loop-20260823T114153-owner-conversation-runtime",
-    "startedAt": "2026-08-23T11:41:53+08:00",
-    "completedAt": "2026-08-23T11:52:30+08:00",
-    "startCommit": "463c6a15f7c95f28c334b61d139748e9ee554bb0",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-gate-loop-20260823T114153-owner-conversation-runtime.json",
-    "overlapAvoidedAt": "2026-08-23T11:41:53+08:00",
+    "runId": "gate-loop-20260831T234209-initial-run-quality",
+    "startedAt": "2026-08-31T23:42:09+08:00",
+    "completedAt": "2026-08-31T23:55:10+08:00",
+    "startCommit": "917080daac52bc92887e408f2ce463a2a4c226be",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-gate-loop-20260831T234209-initial-run-quality.json",
+    "overlapAvoidedAt": "2026-08-31T23:42:09+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "gate-loop-20260823T114153-owner-conversation-runtime",
+    "runId": "gate-loop-20260831T234209-initial-run-quality",
     "status": "COMPLETED",
-    "selectedTask": "LOOP-227-LAUNCH-REVIEW-OWNEROS-002B-OWNER-CONVERSATION-RUNTIME",
-    "startedAt": "2026-08-23T11:41:53+08:00",
-    "completedAt": "2026-08-23T11:52:30+08:00",
-    "startCommit": "463c6a15f7c95f28c334b61d139748e9ee554bb0",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-gate-loop-20260823T114153-owner-conversation-runtime.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-227-20260823-owner-conversation-runtime.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-227-20260823-owner-conversation-runtime.md",
+    "selectedTask": "OWNEROS-AUTO-004-INITIAL-GATE-LOOP-RUN-QUALITY-GUARD",
+    "startedAt": "2026-08-31T23:42:09+08:00",
+    "completedAt": "2026-08-31T23:55:10+08:00",
+    "startCommit": "917080daac52bc92887e408f2ce463a2a4c226be",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-gate-loop-20260831T234209-initial-run-quality.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-228-20260831-initial-run-quality.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-228-20260831-initial-run-quality.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -175,10 +193,11 @@
       "A7_LINE_DRIVE_GMAIL_OWNER_PROOF_EVIDENCE_MISSING",
       "A8_PRIVATE_DEPLOYED_NO_MOCK_CORE_PROOF_EVIDENCE_MISSING",
       "GATE_A_DEPLOYED_COMMIT_ENV_MISSING",
-      "GATE_A_FORMAL_L1_NOT_RECORDED"
+      "GATE_A_FORMAL_L1_NOT_RECORDED",
+      "REQUIRED_READING_PRD_004_MISSING"
     ],
-    "machineProofSha256": "8d91d4607a1261f172c2ec5c40a697f02ea7c616f968ac8cb681ad03b1bc73cc",
-    "evidenceReportSha256": "3cbbadad2b23ae4c7aed6637562befc97979e2bb17eeb882f16aa2272252b4da",
+    "machineProofSha256": "c7fc81cd1a96392e66b9f8be4ebd33a126b3f27369be302b992f9ae7bb546be9",
+    "evidenceReportSha256": "cd5c3f2bb83a72d483a5256300c0d7299962e7e0f4b33b55fa69abe09f20f55d",
     "gmailSendAttempted": false
   },
   "safety": {

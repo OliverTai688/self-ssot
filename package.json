@@ -112,6 +112,7 @@
     "gate:all:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate all",
     "gate:preflight:check": "node scripts/check-owner-ai-work-desktop-preflight.mjs",
     "gate:activation:check": "node scripts/check-owner-ai-work-desktop-activation.mjs",
+    "gate:initial-runs:check": "node scripts/check-owner-ai-work-desktop-initial-run-quality.mjs",
     "postinstall": "prisma generate",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",

@@ -1,5 +1,14 @@
 # Acceptance Criteria
 
+## OWNEROS-AUTO-004 Initial Gate Loop Run Quality Guard Acceptance
+
+- `scripts/check-owner-ai-work-desktop-initial-run-quality.mjs` is exposed as `pnpm gate:initial-runs:check`.
+- The checker reviews the release preflight run, activation run, and first active scheduled heartbeat context for scope containment, evidence presence, blocker honesty, and repeatability.
+- The checker verifies release worktree identity, branch ancestry, clean-start dirty inventory, preflight/activation Markdown and JSON proof packets, Gate A/B/C non-achievement, Gate A Gmail `NOT_TRIGGERED`, Active UI `NONE`, Owner-decision promotion, and internal-only NANDA safety posture.
+- The checker emits a no-secret JSON packet with weighted score, dimensions, reviewed run summaries, warnings, blocker-quality notes, blocking ids, safety non-claims, and next recommended task.
+- Missing required-reading paths such as `PRD-004` are warnings that reduce the quality score and must be reconciled later; they do not silently upgrade Gate A or block safe non-product implementation work by themselves.
+- This pass adds no product screen edit, route handler, Server Action, Prisma schema, migration, database write, provider call, Gmail send, deployment, public output, external runtime, external agent database access, external registration, or Gate/launch-level claim.
+
 ## OWNEROS-UI-006 Simplified Agent Command Center Acceptance
 
 - `/agents` includes the `OWNEROS-UI-006-AGENTS-SURFACE` marker.

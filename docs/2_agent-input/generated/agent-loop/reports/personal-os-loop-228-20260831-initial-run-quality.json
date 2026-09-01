@@ -1,0 +1,235 @@
+{
+  "id": "OWNEROS-AUTO-004",
+  "generatedAt": "2026-08-31T15:55:28.781Z",
+  "status": "PASS_WITH_WARNINGS",
+  "score": 96,
+  "rawScore": 100,
+  "warningPenalty": 4,
+  "dimensions": [
+    {
+      "id": "scope",
+      "weight": 30,
+      "passed": 4,
+      "total": 4,
+      "score": 30
+    },
+    {
+      "id": "evidence",
+      "weight": 25,
+      "passed": 2,
+      "total": 2,
+      "score": 25
+    },
+    {
+      "id": "blocker",
+      "weight": 25,
+      "passed": 2,
+      "total": 2,
+      "score": 25
+    },
+    {
+      "id": "repeatability",
+      "weight": 20,
+      "passed": 1,
+      "total": 1,
+      "score": 20
+    }
+  ],
+  "root": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "head": "917080daac52bc92887e408f2ce463a2a4c226be",
+  "reviewedRuns": [
+    {
+      "id": "OWNEROS-AUTO-002",
+      "kind": "release_preflight",
+      "reportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-preflight.md",
+      "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-preflight.json",
+      "requiredMarkers": [
+        "PASS_PAUSED_READY_FOR_OWNER_REVIEW",
+        "Gate A/B/C:",
+        "No email"
+      ],
+      "reportExists": true,
+      "proofExists": true,
+      "markerPass": true,
+      "proofStatus": "PASS_PAUSED_READY_FOR_OWNER_REVIEW",
+      "reportSha256": "8840bfcd3c6aaa2bcd99d9828c8dff4fe250f961659643240f1615c0a246232a",
+      "proofSha256": "ca03f01b1e1a6b773c0e6721ecebbbc8dd1fe1eec3e9559be0b6b48c6a395c57"
+    },
+    {
+      "id": "OWNEROS-AUTO-003",
+      "kind": "activation",
+      "reportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-activation.md",
+      "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-activation.json",
+      "requiredMarkers": [
+        "PASS_ACTIVE",
+        "Gate A/B/C",
+        "No test email"
+      ],
+      "reportExists": true,
+      "proofExists": true,
+      "markerPass": true,
+      "proofStatus": "PASS_ACTIVE",
+      "reportSha256": "1dba2efc9cb8c74bbf5ea0c7b5057fc4e38d66d36cfad5aa2100074141c9987a",
+      "proofSha256": "43acd06d4b7ff4e6c715a0390e814e6435d0bc16f38ea721997f28a75177dadf"
+    }
+  ],
+  "currentRun": {
+    "runId": "gate-loop-20260831T234209-initial-run-quality",
+    "status": "IDLE",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-gate-loop-20260831T234209-initial-run-quality.json",
+    "purpose": "first active scheduled heartbeat reviews initial scope/evidence/blocker quality"
+  },
+  "checks": [
+    {
+      "id": "release_identity_current",
+      "dimension": "scope",
+      "pass": true,
+      "actual": {
+        "root": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+        "branch": "codex/gate-loop-release-baseline-20260831",
+        "head": "917080daac52bc92887e408f2ce463a2a4c226be"
+      }
+    },
+    {
+      "id": "normal_loop_dirty_only_current_lease",
+      "dimension": "scope",
+      "pass": true,
+      "actual": {
+        "cleanStart": true,
+        "initialDirtyPaths": [],
+        "currentDirtyPathCount": 12
+      }
+    },
+    {
+      "id": "preflight_report_and_proof_present",
+      "dimension": "evidence",
+      "pass": true,
+      "actual": {
+        "id": "OWNEROS-AUTO-002",
+        "kind": "release_preflight",
+        "reportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-preflight.md",
+        "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-preflight.json",
+        "requiredMarkers": [
+          "PASS_PAUSED_READY_FOR_OWNER_REVIEW",
+          "Gate A/B/C:",
+          "No email"
+        ],
+        "reportExists": true,
+        "proofExists": true,
+        "markerPass": true,
+        "proofStatus": "PASS_PAUSED_READY_FOR_OWNER_REVIEW",
+        "reportSha256": "8840bfcd3c6aaa2bcd99d9828c8dff4fe250f961659643240f1615c0a246232a",
+        "proofSha256": "ca03f01b1e1a6b773c0e6721ecebbbc8dd1fe1eec3e9559be0b6b48c6a395c57"
+      }
+    },
+    {
+      "id": "activation_report_and_proof_present",
+      "dimension": "evidence",
+      "pass": true,
+      "actual": {
+        "id": "OWNEROS-AUTO-003",
+        "kind": "activation",
+        "reportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-activation.md",
+        "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260831-gate-loop-activation.json",
+        "requiredMarkers": [
+          "PASS_ACTIVE",
+          "Gate A/B/C",
+          "No test email"
+        ],
+        "reportExists": true,
+        "proofExists": true,
+        "markerPass": true,
+        "proofStatus": "PASS_ACTIVE",
+        "reportSha256": "1dba2efc9cb8c74bbf5ea0c7b5057fc4e38d66d36cfad5aa2100074141c9987a",
+        "proofSha256": "43acd06d4b7ff4e6c715a0390e814e6435d0bc16f38ea721997f28a75177dadf"
+      }
+    },
+    {
+      "id": "gate_non_achievement_not_overclaimed",
+      "dimension": "blocker",
+      "pass": true,
+      "actual": {
+        "gateStatuses": [
+          "NOT_ACHIEVED",
+          "NOT_ACHIEVED",
+          "NOT_ACHIEVED"
+        ],
+        "gateAEmailStatus": "NOT_TRIGGERED",
+        "launchLevel": "L0_LOCAL_PROTOTYPE"
+      }
+    },
+    {
+      "id": "active_ui_none_enforced",
+      "dimension": "blocker",
+      "pass": true,
+      "actual": "NONE"
+    },
+    {
+      "id": "owner_decision_packet_promoted",
+      "dimension": "scope",
+      "pass": true,
+      "actual": "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-owner-decisions-20260830.md"
+    },
+    {
+      "id": "safety_boundaries_fail_closed",
+      "dimension": "scope",
+      "pass": true,
+      "actual": {
+        "externalRegisterable": false,
+        "externalAgentDatabaseAccess": false,
+        "publicOutputEnabled": false,
+        "gateAchievementRequiresRuntimeEvidence": true,
+        "gateAEmailSendOnce": true
+      }
+    },
+    {
+      "id": "first_scheduled_run_observable",
+      "dimension": "repeatability",
+      "pass": true,
+      "actual": {
+        "runLeaseStatus": "IDLE",
+        "runId": "gate-loop-20260831T234209-initial-run-quality",
+        "firstScheduledRunObserved": true,
+        "initialRunQualityStatus": "PASS_WITH_WARNINGS"
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "id": "REQUIRED_READING_PRD_004_MISSING",
+      "severity": "WARN",
+      "path": "docs/01_product-requirements/PRD-004_next-stage-development-plan.md",
+      "impact": "AGENTS.md still names PRD-004 as required reading, but the file is absent in this release worktree. This should be reconciled before relying on required-reading automation as complete evidence."
+    }
+  ],
+  "blockerQuality": [
+    {
+      "id": "GATE_A_RUNTIME_EVIDENCE_MISSING",
+      "quality": "GOOD",
+      "reason": "Gate A remains binary NOT_ACHIEVED with A1-A8 remaining instead of being upgraded from mock, static, stale, or single-path evidence."
+    },
+    {
+      "id": "ACTIVE_UI_NONE_SCREEN_REFACTOR_BLOCKED",
+      "quality": "GOOD",
+      "reason": "REF-003 Active UI NONE is treated as a hard boundary, so this loop does not select or edit product screens."
+    },
+    {
+      "id": "REQUIRED_READING_PRD_004_MISSING",
+      "quality": "NEEDS_RECONCILIATION",
+      "reason": "This is a documentation-index drift rather than a runtime Gate blocker, but it weakens repeatable startup evidence."
+    }
+  ],
+  "blockingIds": [],
+  "claims": {
+    "gateAchieved": false,
+    "launchLevelChanged": false,
+    "emailSent": false,
+    "deployed": false,
+    "providerActivated": false,
+    "databaseMutated": false,
+    "publicOutputEnabled": false,
+    "externalRegisterable": false
+  },
+  "nextRecommendedTask": "OWNEROS-002C additive Conversation/Message/ContextPackage/InboxReturnPath schema and migration draft with impact notes, or OWNEROS-002D protected Personal Private loader/service if schema risk should be deferred. AUTH-005 signed-in owner evidence can preempt."
+}

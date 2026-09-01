@@ -2,6 +2,14 @@
 
 ## 2026-08-31
 
+### OWNEROS-AUTO-004 — Initial Gate Loop Run Quality Guard
+
+- Completed the first active Gate heartbeat's requested review of initial run scope, evidence, and blocker quality.
+- Added `scripts/check-owner-ai-work-desktop-initial-run-quality.mjs` and `pnpm gate:initial-runs:check`.
+- The checker verifies release identity, checkpoint ancestry, clean-start dirty inventory, preflight and activation reports plus JSON proof, Gate A/B/C non-achievement, Gate A Gmail `NOT_TRIGGERED`, Active UI `NONE`, Owner-decision promotion, internal-only NANDA safety, and no product/deploy/provider/Gmail/database/public-output claims.
+- Verification output: `PASS_WITH_WARNINGS`, score 96/100. The only warning is `REQUIRED_READING_PRD_004_MISSING` because `AGENTS.md` names `docs/01_product-requirements/PRD-004_next-stage-development-plan.md`, but the release worktree does not contain that file.
+- Gate A/B/C remain `NOT_ACHIEVED`; Active UI remains `NONE`; no Gmail, deploy, migration, DB/provider write, public output, terminal purge, external agent database access, external registration, or product screen edit occurred.
+
 ### OWNEROS-AUTO-003 — Approved Ten-Minute Gate Loop Activation
 
 - Product Owner explicitly authorized opening the Gate A → B → C loop after the release preflight.
