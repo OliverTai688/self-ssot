@@ -391,7 +391,7 @@
       "COMPANY_PRIVATE_SHARED_PERSISTENCE_SCHEMA_AND_REPOSITORY_PENDING",
       "COMPANY_003_SCHEMA_MIGRATION_REVIEW_PENDING"
     ],
-    "machineProofSha256": "547933d927bc8b9a4dc0c00ec329029423f29522861544ea9d3b717857ec4049",
+    "machineProofSha256": "87f627e1a3a98ddc8e23355cf5faeee213767a263bc05502ecc4dc7d5dcc21f4",
     "evidenceReportSha256": "62167782565a065701e5e6391a607aa1c22f18d93e73ee766788c3dd9652dd9e",
     "gmailSendAttempted": false
   },
@@ -561,6 +561,7 @@
     "companyPublicationOrClearanceWrite": false,
     "providerOrDeploymentMutation": false,
     "publicOutputEnabled": false,
+    "gateEvidenceTestedCommit": "c8f7c96bd3ae17b696e4f64984bc9f640cecd918",
     "gateA4Achieved": false,
     "gateB3Achieved": false,
     "gateC3Achieved": false,

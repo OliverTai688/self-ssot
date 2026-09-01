@@ -33,6 +33,7 @@
     "schemaOrMigrationChanged": false,
     "productUiChanged": false,
     "companyPublicationOrClearanceWrite": false,
+    "gateEvidenceTestedCommit": "c8f7c96bd3ae17b696e4f64984bc9f640cecd918",
     "gateA4Achieved": false
   },
   "artifacts": {
@@ -54,7 +55,7 @@
     },
     "gateAll": {
       "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-gate-all.json",
-      "sha256": "af1d5bdd954997d300eabb9b62ff4a49a79c47b00e967d93ff1f447366802b4b"
+      "sha256": "cbaf0efef949ce649e8bad5d98cdc16355420024846b94c792c3a616cd2699d9"
     },
     "dirtyInventory": {
       "path": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T191000-loop-250-company-002.json",
