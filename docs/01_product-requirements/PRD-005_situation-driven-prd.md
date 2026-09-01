@@ -508,6 +508,8 @@ PKM 領域的常見失敗模式：花三個週末打造完美的 Notion Dashboar
 
 `OWNEROS-009` 則把 Owner 指定的 LINE、Google Drive 與 Gmail 收斂成同一個 protected source-continuity BFF：輸入只有 opaque connection selector 與 expected provider，owner 身分由 `requireUser()` 取得；server-side connection 必須通過 Personal Private、active/connected、provider-specific scope、consent v1、180 日保留與 cursor/replay 檢查。deterministic fixture 只輸出 normalized metadata/provenance proposal，不讀正文、native provider ID、raw cursor、payload 或 secret，產品預設 repository/adapter 仍為 disabled。
 
+`AIINPUT-CONN-005` 把未來正式來源持久化拆成 Provider Account、server-only Credential Binding、Source Connection、immutable Scope/Policy versions、current Cursor projection 與 append-only Run/Audit evidence。所有 protected 操作都先 `requireUser()` 並由 server 推導 owner；來源連線第一階段只屬於 Personal Private，分享只能透過之後明確的 context/repackaging grant。系統保留既有 `source_connections` 欄位與 `GOOGLE_DOCS` provenance，不把舊 metadata/ref 自動當成帳號或 scope；新連線只把 Google Docs 視為 Drive file subtype。資料自最後一次實質人工核准變更起 active 180 日後進入資料庫封存，刪除要求也轉為封存而非終端刪除。這仍是 `HUMAN_REVIEW_REQUIRED` proposal，未啟用 DB、RLS、OAuth、token、webhook、polling 或 provider runtime。
+
 Research 核心的第一個正式接點由 `RESEARCH-BFF-019` 補上：list/detail 請求先在 server-only façade 經 `requireUser()` 取得 Profile scope，再呼叫已通過 disposable PostgreSQL 證據的 selected-field repository；disabled／fixture／formal mode 必須精確配對，missing 與 cross-owner 不做區分，回傳資料會重新白名單映射成 14-key UI-safe DTO。產品預設仍為 disabled，尚未構成 signed-in、configured、reload-surviving 的研究流程。
 
 Conversation／diary／candidate／source-connection persistence、正式 DB read/write、real provider activation、durable Inbox 回寫與正式 skill activation 仍未啟用，因此這些能力只是 Gate A2/A5/A6/A7 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response、Inbox round-trip、agent-learning loop 或 LINE／Drive／Gmail continuity 已可驗收。

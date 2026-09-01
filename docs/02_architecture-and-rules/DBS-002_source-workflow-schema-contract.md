@@ -545,3 +545,34 @@ This proposal is complete when:
 - DATTR-024 BFF surface is outlined.
 - Safety rules and open questions are recorded.
 - No Prisma schema, migration, connector runtime, or module SSOT write is added in this pass.
+
+## 13. AIINPUT-CONN-005 Account/Connection Persistence Refinement
+
+`RES-041`, `SCH-010`, `AUT-010` and `MIG-012` supersede only the coarse `SourceConnection` account/scope/cursor shape in this document; the rest of the Source Workflow object graph remains active context.
+
+The refined boundary is:
+
+```txt
+SourceProviderAccount
+  -> SourceCredentialBinding (opaque server reference only)
+  -> SourceConnection
+    -> immutable SourceConnectionScopeVersion
+    -> immutable SourceConnectionPolicyVersion
+    -> mutable current SourceSyncCursor projection
+    -> append-only SourceConnectionRunEvidence
+    -> exact reviewed OperatingAuditEvent action
+```
+
+Required invariants:
+
+- owner and provider homogeneity are enforced by composite foreign keys, not only service prose;
+- RSS is the only active accountless provider in this track;
+- current scope/policy pointers reference versions of the same connection;
+- active provider subject and normalized scope duplicates are blocked by partial unique indexes while revoked/archive history remains insertable;
+- every new lineage relation uses Restrict; delete requests become archive transitions;
+- active retention is 180 days from the last substantive human-approved change, after which the aggregate is archived without terminal purge;
+- existing `source_connections` columns, SourceAsset/AIWorkflowRun relations and `GOOGLE_DOCS` provenance remain compatible until target-specific reconciliation;
+- credential/scope/cursor references, hashes and provider-native IDs are never selected into normal UI DTOs;
+- product database/provider/credential/RLS runtime remains disabled.
+
+The seven Source Workflow tables already exist through migration `20260722084811_add_file_media_assets`. Future work must follow the expand/reconcile/enforce/contract paths in `MIG-012`; it cannot apply a clean create-all assumption or automatic legacy backfill.

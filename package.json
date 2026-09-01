@@ -95,6 +95,7 @@
     "ai-input:source-control:check": "node scripts/check-ai-input-source-control-matrix.mjs",
     "ai-input:connection-wizard:check": "node scripts/check-ai-input-connection-wizard.mjs",
     "ai-input:connection-manifest:check": "node scripts/check-ai-input-connection-manifest-bff.mjs",
+    "ai-input:connection-persistence-schema-review:check": "node scripts/check-source-connection-persistence-schema-review.mjs",
     "ai-input:service-authz:check": "node scripts/check-ai-input-source-workflow-service-authz.mjs",
     "ai-input:persistence-sequence:check": "node scripts/check-ai-input-source-workflow-persistence-sequence.mjs",
     "ai-input:migration-draft:check": "node scripts/check-ai-input-source-workflow-migration-draft.mjs",

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-02T01:20:00+08:00",
+  "updatedAt": "2026-09-02T01:40:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 260,
-    "completedLoops": 260,
-    "normalLoopsSinceLastLevelReview": 1,
+    "currentLoop": 261,
+    "completedLoops": 261,
+    "normalLoopsSinceLastLevelReview": 2,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "research_to_task_gap_review_plus_source_connection_persistence_boundary_unless_exact_owner_approval_or_fresh_auth_evidence_preempts",
-    "nextLoopNumber": 261,
+    "nextLoopType": "consolidated_owner_handoff_and_pause_adjacent_fixture_work_unless_exact_durable_auth_or_deploy_authority_preempts",
+    "nextLoopNumber": 262,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 260 completed R2STORE-012 with 101 passing exact-mode and untrusted-result cases, but persisted context grants, configured R2 and signed-in round-trip evidence remain absent. Loop 261 owes RES-001/RES-002 plus AIINPUT-CONN-005 source-connection persistence boundary research unless exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval, or fresh AUTH-005 evidence, preempts within scope. If no durable/Auth/deploy authority is ready after that review, Loop 262 must issue one consolidated owner handoff and pause rather than add another adjacent fixture slice.",
-    "lastCompletedTask": "R2STORE-012-FILE-MEDIA-RESOLVER-EXECUTION-REPOSITORY-MODE-HARDENING",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-260-20260902-library-asset-context-resolver-hardening.md",
+    "nextRecommendedTask": "Loop 261 completed the RES-001/RES-002 source-connection persistence boundary and converted it into AIINPUT-CONN-005A, but no durable/Auth/deploy authority is currently available. Loop 262 must first consume fresh AUTH-005 evidence or an exact OWNEROS-002C, R2STORE-010, COMPANY-003, AIINPUT-CONN-005A or DEPLOY-002 approval; otherwise it must issue one consolidated owner handoff and pause adjacent fixture, proposal and readiness work.",
+    "lastCompletedTask": "AIINPUT-CONN-005-SOURCE-CONNECTION-PERSISTENCE-BOUNDARY-REVIEW",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-261-20260902-aiinput-connection-persistence-schema-review.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -143,8 +143,8 @@
     "reviewPrompt": "docs/2_agent-input/generated/agent-loop/prompts/whole-site-gap-review-loop.md",
     "lastReviewAt": "2026-09-02T01:00:00+08:00",
     "lastReviewReport": "docs/06_audits-and-reports/RPT-090_loop-259-launch-level-and-gate-routing-review.md",
-    "lastResearchReviewAt": "2026-09-02T00:20:00+08:00",
-    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-089_loop-258-inbox-return-trust-boundary-hardening.md",
+    "lastResearchReviewAt": "2026-09-02T01:40:00+08:00",
+    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-092_loop-261-source-connection-persistence-boundary-review.md",
     "policy": "Run four narrow implementation loops, then one launch-level review loop. Every third loop in the next maturity phase must also run a RES-001 research-to-task gap review and apply RES-002 when maturing SaaS/OS operating surfaces; combine research and launch reviews when they coincide. Reset normalLoopsSinceLastLevelReview to 0 after each launch review. After loop 30, keep fifth-loop reviews short and focused on shortest-path convergence while using RES-001, RES-002, and RES-005 to prevent proof-waitpoint stagnation. If architecture/proof/evidence-heavy loops repeat and the owner flags missing scenario/interface progress, the next no-proof fallback must improve a scenario journey, runtime interaction, conditional L3 viewframe, or real-data/BFF slice before another architecture-only artifact."
   },
   "strategyFiles": {
@@ -278,9 +278,9 @@
     "activation": "Activate when completedLoops >= 30 and launchLevels.current is below the final target.",
     "mode": "POST_30_CONVERGENCE",
     "activeSince": "2026-06-21T03:40:58+08:00",
-    "activeReason": "Loop 260 closed the bounded File/Media resolver dependency and result trust drift, but formal launch remains L0_LOCAL_PROTOTYPE because signed-in owner Auth, approved durable conversation/file/Research/Company data, real R2/connectors, current-release deployment and owner acceptance evidence remain unproven. Loop 261 must convert the source-connection persistence gap into an executable boundary; after it, exact durability/Auth/deploy authority or a consolidated owner handoff is required. Source-connection OAuth, provider calls, configured DB permission writes, public output and external registration remain disabled.",
+    "activeReason": "Loop 261 converted the source-connection persistence gap into a seven-model schema, authorization, retention and migration boundary with 17 mutation self-tests, but formal launch remains L0_LOCAL_PROTOTYPE because signed-in owner Auth, approved durable conversation/file/Research/Company/source data, real R2/connectors, current-release deployment and owner acceptance evidence remain unproven. Exact durability/Auth/deploy authority or a consolidated owner handoff is now required. Source-connection OAuth, provider calls, configured DB permission writes, public output and external registration remain disabled.",
     "currentShortestPathBlockers": [
-      "Loop 260 R2STORE-012 passes 101 protected resolver cases but does not persist context grants or call configured R2. Gate A/B/C remain 0/8, 0/6 and 0/6. Loop 261 owes RES-001/RES-002 plus AIINPUT-CONN-005; exact AUTH-005 evidence or OWNEROS-002C/R2STORE-010/COMPANY-003/DEPLOY-002 approval preempts. If no durable authority appears after that review, Loop 262 must consolidate the owner handoff and pause instead of adding another fixture/readiness slice.",
+      "Loop 261 AIINPUT-CONN-005 passes 17 source-connection schema mutation self-tests and defines the provider-account, credential-reference, connection, immutable scope/policy, cursor, run-evidence, authz and 180-day archive boundary, but it does not edit Prisma, apply a migration, write credentials or call providers. Gate A/B/C remain 0/8, 0/6 and 0/6. Loop 262 must consume exact durable/Auth/deploy authority or consolidate the owner handoff and pause adjacent fixture/proposal work.",
       "TEAMCOLLAB-003 through TEAMCOLLAB-006 are implemented/configured up to existing-Profile manual-link invitation lifecycle: configured PERSONAL/member/Project scope, custom invariants, append-only audit protection, reconciled Prisma history, create-team readiness, invitation catalog, and disposable service proof pass. The shortest remaining proof is signed-in owner named TEAM create/select plus second-existing-Profile invite/accept; provider/new-user onboarding, suspend/remove, transfer, feedback, and AI-memory runtime remain separately gated.",
       "AUTH-010 application runtime and static/browser proof are complete; provider completion requires the hosted Magic Link template to render {{ .Token }} while retaining {{ .ConfirmationURL }}, followed by one real inbox OTP sign-in.",
       "A successful AUTH-010 session can feed the existing /auth/status?proof=1 owner handoff and advance AUTH-005; formal launch remains L0 until AUTH-005, Work proof, and DEPLOY-002 evidence exist.",
@@ -561,6 +561,7 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 261 completed AIINPUT-CONN-005 plus the RES-001/RES-002 cadence: the provider-account and source-connection persistence, authorization, credential, immutable scope/policy, retention and migration boundary now has 17 passing mutation self-tests, while Prisma, configured DB, credentials, providers and all Gate criteria remain unchanged.",
     "Loop 260 completed R2STORE-012: auth-first exact execution/repository/presigner tuples, disabled and mismatch zero-call behavior, runtime repository/presigner validation, exact fixture URL allowlist and 101 passing cases close an A3/C4 prerequisite without durable storage, real R2 or Gate change.",
     "Loop 259 completed the required fifth-normal-loop launch/Gate review: formal L0, Manual Ops M1, conditional C3, Gate A/B/C 0/8, 0/6, 0/6, Gmail NOT_TRIGGERED and human acceptance false remain current at start commit 1410aa74. R2STORE-012 is the Loop 260 runtime fallback; after one bounded hardening, exact durability/Auth/deploy work or an owner handoff is required.",
     "Loop 258 completed OWNEROS-004C plus RES-001/RES-002 cadence: auth-first Inbox return execution, exact disabled/fixture pairing, disabled zero-call behavior, defensive receipt remap and 46 passing adversarial cases close a runtime trust drift without durability or Gate change."

@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260902T013000-loop-261-aiinput-conn-005",
+  "loop": 261,
+  "taskId": "AIINPUT-CONN-005",
+  "status": "completed_research_schema_auth_migration_review_human_review_required_no_gate_change",
+  "startedAt": "2026-09-02T01:30:00+08:00",
+  "completedAt": "2026-09-02T01:40:00+08:00",
+  "startCommit": "32322c9816d650c071ff5646a937bb712785b242",
+  "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+  "releaseBaselineAncestorVerified": true,
+  "selectedTask": {
+    "score": 23,
+    "maxScore": 25,
+    "reason": "Loop 261 owed the RES-001 and RES-002 research cadence, and the missing durable LINE, Google Drive and Gmail connection boundary was the highest-leverage review-only slice that could be completed without a configured database, provider activation or an unapproved high-risk write."
+  },
+  "proof": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-261-20260902-aiinput-connection-persistence-schema-review-proof.json",
+    "sha256": "44e6ecb712879e46da8ae831f654b745d87095c819414139f3fc58ff3251df80",
+    "status": "PASS_PROPOSAL_READY_FOR_HUMAN_REVIEW",
+    "proposedModels": 7,
+    "negativeSelfTestsPassed": 17,
+    "negativeSelfTestsTotal": 17
+  },
+  "gateEvidence": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-261-20260902-gate-all.json",
+    "sha256": "032380eea8c31bde8cb2fffea9a27ad303e09242d6469a5193428bb04a974419",
+    "testedCommit": "32322c9816d650c071ff5646a937bb712785b242",
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "allCriteriaBlocked": true,
+    "gmailSendAttempted": false,
+    "humanAcceptanceReady": false
+  },
+  "reports": {
+    "evidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-261-20260902-aiinput-connection-persistence-schema-review.md",
+    "evidenceSha256": "fd3792df1529852462902f8c27dec3e779fe54723d09f7ae20e10eff26ef1ac",
+    "formalPath": "docs/06_audits-and-reports/RPT-092_loop-261-source-connection-persistence-boundary-review.md",
+    "formalSha256": "d2b55900e18a07b2ca3cb82ac0292d92c9434e8805f073269d12a253c033034c",
+    "researchPath": "docs/07_research-and-design/RES-041_source-connection-persistence-and-loop-261-maturity-research.md",
+    "researchSha256": "6798eccf90416f852653a848c1381af008b0e055a121381e7078f13e4c2ebf9c"
+  },
+  "capabilityDelta": {
+    "existingAccidentalSourceWorkflowMigrationReconciled": true,
+    "providerAccountSeparatedFromConnection": true,
+    "credentialReferenceSeparatedFromRawSecret": true,
+    "immutableScopeAndPolicyVersionsDefined": true,
+    "sameOwnerProviderAndConnectionLineageDefined": true,
+    "retentionArchiveAndNoPurgeDefined": true,
+    "googleDocsCompatibilityBoundaryDefined": true,
+    "configuredPersistenceOrProviderRuntimeEnabled": false
+  },
+  "verification": {
+    "sourceConnectionSchemaReview": "PASS_17_OF_17_MUTATION_SELF_TESTS",
+    "sourceWorkflowSchemaReview": "PASS",
+    "sourceWorkflowSplit": "PASS",
+    "sourceWorkflowServiceRuntime": "PASS",
+    "sourceWorkflowRlsAuditStorage": "PASS",
+    "sourceWorkflowConnectorRuntime": "PASS",
+    "sourceWorkflowMigrationDraft": "PASS_AFTER_OPERATING_AUDIT_EVENT_RECONCILIATION",
+    "sourceConnectionManifest": "PASS",
+    "sourceContinuityBff": "PASS_39_OF_39",
+    "operatingAudit": "PASS",
+    "auditStorageReview": "PASS",
+    "semanticHarness": "PASS_12_NORMAL_12_NEGATIVE_13_SELF_TESTS",
+    "agentRegistry": "PASS_15_MANIFESTS_ZERO_EXTERNAL",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "typecheck": "PASS",
+    "productionBuild": "PASS",
+    "gateAll": "PASS_INCOMPLETE_20_OF_20_BLOCKED",
+    "jsonParse": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "nanda": {
+    "applies": true,
+    "lifecycle": "governance_schema_auth_review",
+    "endpoints": [],
+    "registryStatus": "not_registered",
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "safety": {
+    "configuredDatabaseReadExecuted": false,
+    "databaseWriteExecuted": false,
+    "credentialWriteExecuted": false,
+    "providerOrNetworkExecuted": false,
+    "prismaSchemaEdited": false,
+    "executableMigrationCreated": false,
+    "productUiChanged": false,
+    "activeUiId": null,
+    "routeOrServerActionAdded": false,
+    "authOrEnvironmentChanged": false,
+    "deploymentChanged": false,
+    "permissionOrPublicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false,
+    "gmailSendAttempted": false,
+    "subagentsUsed": 0,
+    "dirtyOverlapDetected": false
+  },
+  "next": {
+    "researchCadenceSatisfied": true,
+    "exactApproval": "APPROVE_AIINPUT_CONN_005_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION",
+    "preemption": "Fresh AUTH-005 signed-in owner evidence or an exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval remains higher Gate leverage and takes priority within its explicit scope.",
+    "fallback": "Loop 262 must produce one consolidated owner handoff and pause adjacent fixture or proposal work if no exact durable, Auth or deployment authority is available."
+  }
+}

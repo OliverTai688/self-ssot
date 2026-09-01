@@ -2136,11 +2136,17 @@
 
 ## AIINPUT-CONN-005 Source Connection Persistence Boundary Review Acceptance
 
-- A formal schema/auth/audit review separates provider accounts, credential references, source connections, versioned scopes, policies, cursors, run evidence, and operating audit events before any persistence runtime is enabled.
-- Owner/workspace authorization, cross-owner denial, duplicate identity, account reuse, connection revoke impact, retention, cascade behavior, and redacted read DTO boundaries are explicit and testable.
-- Legacy `GOOGLE_DOCS` source values are inventoried and mapped reversibly to Google Drive folder connections while retaining Docs/Sheets/Slides subtype and provenance; destructive enum/value removal is not accepted in this task.
-- Credentials remain server-only opaque references. Browser token input/storage, provider discovery, OAuth callbacks, webhooks, polling, provider API calls, activation, and configured database writes remain disabled.
-- The task produces formal `SCH`/`AUT`/`MIG` proposal artifacts and an executable static checker. It stops before Prisma edits, deployable migrations, migration or RLS apply, provider runtime, public/module final writes, and external registration.
+Status: `HUMAN_REVIEW_REQUIRED`. Gate A7 and Gate C1/C2/C3 remain `NOT_ACHIEVED`; human acceptance and Gmail notification remain untriggered.
+
+- `RES-041`, `SCH-010`, `AUT-010` and `MIG-012` separate provider accounts, credential references, source connections, immutable scope/policy versions, cursor projections, append-only run evidence and operating audit history before any persistence runtime is enabled.
+- The review records that seven Source Workflow tables already exist through migration `20260722084811_add_file_media_assets`; future work uses target-specific expand/reconcile/enforce/contract paths and never assumes an empty valuable database.
+- `requireUser()` is first for protected operations. Owner scope is derived on the server; cross-owner/provider/account/version failures coalesce; RSS/account XOR, account reuse, duplicate identity/scope, revoke impact, current-version lineage and fixed redacted DTO boundaries are explicit.
+- All new/evolved lineage foreign keys are `Restrict`; immutable scope/policy/run rows are append-only; cursor advance is evidence-linked; delete requests become archive transitions.
+- Active retention is exactly 180 days from the latest substantive human-approved change, then archive. Sync/health/cursor events do not reset retention and no automatic terminal purge exists.
+- Legacy `GOOGLE_DOCS` values remain in the enum. New creation is rejected; only exact owner-reviewed Drive provenance may be remapped while retaining Docs/Sheets/Slides subtype and original provenance. Ambiguous refs/metadata receive no automatic backfill.
+- Credentials, scope envelopes and cursors remain server-only opaque references. Browser token input/storage, provider discovery, OAuth callbacks, webhooks, polling, provider API calls, activation, RLS and configured database writes remain disabled.
+- `pnpm ai-input:connection-persistence-schema-review:check` must pass the structural packet and negative mutation tests without any Prisma or migration-directory implementation.
+- The next disposable-only step requires `APPROVE_AIINPUT_CONN_005_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION`. It does not authorize configured/production DB apply, Supabase/RLS, credentials, provider/network runtime, UI/routes, public/module final writes or external registration.
 
 ## INTERFACE-003 Interface Checker Drift Acceptance
 

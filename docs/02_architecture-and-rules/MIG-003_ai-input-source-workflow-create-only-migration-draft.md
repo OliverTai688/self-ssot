@@ -31,6 +31,8 @@ The draft covers:
 
 It does not add a persisted `OperatingAuditEvent` table because persisted audit storage remains gated by `AUDIT-OPS-004` and the future `DATTR-024K-RLS-AUDIT-STORAGE` slice.
 
+**2026-09-02 reconciliation:** that sentence remains historically correct for the original `DATTR-024H` draft. `OperatingAuditEvent` was later added through the separately reviewed `TEAMCOLLAB-005B1`/`TEAMCOLLAB-006` migrations and exact Work workspace/invitation writer catalog documented in `DBS-006`, `MIG-006` and `MIG-008`. Its existence does not retroactively add audit storage to this Source Workflow draft and does not authorize any AI Input connector audit action or writer. The migration-draft checker now accepts only that exact later lineage and fails if the model exists without the corresponding append-only create migration, invitation catalog migration and `DBS-006` implementation markers.
+
 ## Artifacts
 
 | Artifact | Role |

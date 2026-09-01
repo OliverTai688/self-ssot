@@ -1,0 +1,122 @@
+{
+  "taskId": "AIINPUT-CONN-005",
+  "status": "PASS_PROPOSAL_READY_FOR_HUMAN_REVIEW",
+  "generatedAt": "2026-09-01T14:46:28.528Z",
+  "proposalOnly": true,
+  "humanReviewRequired": true,
+  "proposedModelCount": 7,
+  "proposedModels": [
+    "SourceProviderAccount",
+    "SourceCredentialBinding",
+    "SourceConnection",
+    "SourceConnectionScopeVersion",
+    "SourceConnectionPolicyVersion",
+    "SourceSyncCursor",
+    "SourceConnectionRunEvidence"
+  ],
+  "negativeSelfTestsPassed": 17,
+  "negativeSelfTestsTotal": 17,
+  "selfTests": [
+    {
+      "id": "missing-account-model",
+      "status": "PASS"
+    },
+    {
+      "id": "missing-credential-ref",
+      "status": "PASS"
+    },
+    {
+      "id": "cascade-added",
+      "status": "PASS"
+    },
+    {
+      "id": "set-null-added",
+      "status": "PASS"
+    },
+    {
+      "id": "raw-refresh-token-added",
+      "status": "PASS"
+    },
+    {
+      "id": "legacy-column-compatibility-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "cross-owner-child-fk-weakened",
+      "status": "PASS"
+    },
+    {
+      "id": "same-connection-scope-pointer-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "same-connection-run-policy-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "retention-base-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "active-account-unique-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "provider-account-xor-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "terminal-delete-introduced",
+      "status": "PASS"
+    },
+    {
+      "id": "approval-phrase-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "auth-first-weakened",
+      "status": "PASS"
+    },
+    {
+      "id": "rls-apply-enabled",
+      "status": "PASS"
+    },
+    {
+      "id": "external-registration-enabled",
+      "status": "PASS"
+    }
+  ],
+  "currentSourceWorkflowTablesAlreadyExist": true,
+  "accidentalMigrationId": "20260722084811_add_file_media_assets",
+  "activeRetentionDays": 180,
+  "terminalPurgeAllowed": false,
+  "prismaSchemaEdited": false,
+  "executableMigrationCreated": false,
+  "configuredDatabaseReadAuthorized": false,
+  "configuredDatabaseWriteAuthorized": false,
+  "providerRuntimeAuthorized": false,
+  "credentialWriteAuthorized": false,
+  "rlsPolicyApplyAuthorized": false,
+  "gateA7Achieved": false,
+  "gateC1Achieved": false,
+  "gateC2Achieved": false,
+  "gateC3Achieved": false,
+  "humanAcceptanceReady": false,
+  "gmailSendAttempted": false,
+  "nanda": {
+    "applies": true,
+    "lifecycle": "governance_schema_auth_review",
+    "endpoints": [],
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false,
+    "registrationStatus": "not-registered"
+  },
+  "approvalRequest": "APPROVE_AIINPUT_CONN_005_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION",
+  "files": {
+    "research": "docs/07_research-and-design/RES-041_source-connection-persistence-and-loop-261-maturity-research.md",
+    "schema": "docs/02_architecture-and-rules/SCH-010_source-provider-account-and-connection-persistence-schema-proposal.md",
+    "authorization": "docs/02_architecture-and-rules/AUT-010_source-provider-account-and-connection-authorization-contract.md",
+    "migration": "docs/02_architecture-and-rules/MIG-012_source-provider-account-additive-migration-review.md"
+  },
+  "issues": []
+}

@@ -1,5 +1,15 @@
 # Completed Log
 
+### AIINPUT-CONN-005 — Source Connection Persistence Boundary Review
+
+- Completed the due Loop 261 `RES-001`/`RES-002` research cadence in `RES-041` and reconciled the seven Source Workflow tables already present through migration `20260722084811_add_file_media_assets`.
+- Added `SCH-010`, `AUT-010` and `MIG-012`: seven full account/credential/connection/scope/policy/cursor/run model blocks, same-owner/provider/version constraints, immutable history, cursor/run evidence, Restrict lineage, exact 180-day archive and no terminal purge.
+- Preserved every existing SourceConnection physical field/relation and `GOOGLE_DOCS` provenance; ambiguous legacy refs/metadata cannot be automatically backfilled.
+- Added `pnpm ai-input:connection-persistence-schema-review:check`, passing seven-model structural checks and 17/17 negative mutations.
+- Reconciled the old Source Workflow migration checker with the exact later TEAMCOLLAB OperatingAuditEvent create/append-only/catalog evidence; it does not enable an AI Input audit writer.
+- Gate A7 and Gate C1/C2/C3 remain incomplete. Status is `HUMAN_REVIEW_REQUIRED`; `APPROVE_AIINPUT_CONN_005_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION` is the exact next disposable-only phrase.
+- No Prisma/schema/migration SQL, configured DB/RLS, credential/provider/network, UI/route, public/external/Gmail state changed.
+
 ### R2STORE-012 — File/Media Resolver Mode And Result Hardening
 
 - Made authentication the first protected resolver operation and exact-paired execution, repository and presigner dependencies into two allowlisted tuples.

@@ -21,6 +21,18 @@ const SPRINT_PATH = path.join(ROOT, "docs/05_execution-plans/PLN-061_current-spr
 const TASKS_PATH = path.join(ROOT, "tasks.md");
 const COMPLETED_LOG_PATH = path.join(ROOT, "docs/06_audits-and-reports/RPT-007_completed-log.md");
 const PACKAGE_JSON_PATH = path.join(ROOT, "package.json");
+const AUDIT_CONTRACT_PATH = path.join(
+  ROOT,
+  "docs/02_architecture-and-rules/DBS-006_operating-audit-event-schema-contract.md",
+);
+const AUDIT_CREATE_MIGRATION_PATH = path.join(
+  ROOT,
+  "prisma/migrations/20260727170000_team_workspace_creation_audit/migration.sql",
+);
+const AUDIT_CATALOG_MIGRATION_PATH = path.join(
+  ROOT,
+  "prisma/migrations/20260727183000_team_workspace_invitation_audit_catalog/migration.sql",
+);
 
 const REQUIRED_MODELS = [
   "SourceConnection",
@@ -169,6 +181,9 @@ const sprintText = readText(SPRINT_PATH);
 const tasksText = readText(TASKS_PATH);
 const completedLogText = readText(COMPLETED_LOG_PATH);
 const packageJsonText = readText(PACKAGE_JSON_PATH);
+const auditContractText = readText(AUDIT_CONTRACT_PATH);
+const auditCreateMigrationText = readText(AUDIT_CREATE_MIGRATION_PATH);
+const auditCatalogMigrationText = readText(AUDIT_CATALOG_MIGRATION_PATH);
 
 for (const [label, text, filePath] of [
   ["Prisma schema", prismaSchemaText, PRISMA_SCHEMA_PATH],
@@ -182,6 +197,9 @@ for (const [label, text, filePath] of [
   ["tasks.md", tasksText, TASKS_PATH],
   ["RPT-007", completedLogText, COMPLETED_LOG_PATH],
   ["package.json", packageJsonText, PACKAGE_JSON_PATH],
+  ["DBS-006", auditContractText, AUDIT_CONTRACT_PATH],
+  ["audit create migration", auditCreateMigrationText, AUDIT_CREATE_MIGRATION_PATH],
+  ["audit catalog migration", auditCatalogMigrationText, AUDIT_CATALOG_MIGRATION_PATH],
 ]) {
   if (text === null) {
     errors.push(`Missing ${label}: ${relative(filePath)}`);
@@ -220,13 +238,32 @@ if (prismaSchemaText !== null) {
   }
 
   if (prismaSchemaText.includes("model OperatingAuditEvent {")) {
-    errors.push("Prisma schema adds OperatingAuditEvent, but audit storage is still gated by AUDIT-OPS-004.");
+    const laterAuditImplementationReady =
+      auditContractText?.includes("TEAMCOLLAB-005B1") &&
+      auditContractText.includes("TEAMCOLLAB-006") &&
+      auditContractText.includes("Prisma model: implemented") &&
+      auditCreateMigrationText?.includes('CREATE TABLE "operating_audit_events"') &&
+      auditCreateMigrationText.includes('operating_audit_events_append_only') &&
+      auditCatalogMigrationText?.includes('operating_audit_events_teamcollab_action_catalog_check') &&
+      auditCatalogMigrationText.includes("workspace.member.invited");
+    if (!laterAuditImplementationReady) {
+      errors.push(
+        "OperatingAuditEvent exists without the exact later TEAMCOLLAB-005B1/006 audit contract and migration evidence.",
+      );
+    } else {
+      warnings.push(
+        "OperatingAuditEvent is a later scoped TEAMCOLLAB-005B1/006 implementation, not part of DATTR-024H and not authorization for Source Workflow audit writers.",
+      );
+    }
   }
 
   evidence.prisma = {
     path: relative(PRISMA_SCHEMA_PATH),
     models: REQUIRED_MODELS,
     enums: REQUIRED_ENUMS,
+    operatingAuditModelStatus: prismaSchemaText.includes("model OperatingAuditEvent {")
+      ? "later_scoped_teamcollab_implementation"
+      : "absent_as_in_original_dattr_024h_slice",
   };
 }
 
