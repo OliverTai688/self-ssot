@@ -2289,6 +2289,32 @@ Verification:
 - `pnpm exec tsc --noEmit --pretty false`
 - `git diff --check`
 
+## OWNEROS-009 Protected LINE, Drive And Gmail Source Continuity Acceptance
+
+Status: `DONE` at protected deterministic-fixture scope. Gate A7 and Gate C2 remain `NOT_ACHIEVED`.
+
+- The caller request contains only `preview_incremental_continuity`, an opaque connection selector and expected provider. It cannot supply owner/workspace identity, role, provider account/native source ID, scope, consent, retention, cursor, credentials or payload.
+- The server-only BFF resolves `requireUser()` before validation/repository work, derives the owner predicate from the authenticated Profile and rechecks returned owner plus connection identity before disclosing lifecycle or invoking an adapter.
+- Eligible connections are Personal Private, `active_owner_consented`, connected, provider/scope coherent, consent v1, redaction v1, exactly 180-day retention and cursor coherent. Paused, revoked, blocked, reauth, cross-owner, missing and malformed states fail closed.
+- LINE group, Google Drive folder and Gmail query fixtures use one provider-neutral adapter request containing only sequential connection/scope tokens and cursor version. Adapter provider, event/source kind, cursor advance, replay status, size, unique opaque refs, timestamp and no-payload/no-native-ID/no-secret flags are validated before mapping.
+- Success is an unpersisted, owner-review-required normalized metadata/provenance proposal. UI-safe result and draft audit contain no source body, raw provider payload, native provider ID, raw cursor, secret, raw owner identity or provider exception.
+- Product defaults use a disabled repository and disabled adapters. Runtime/NANDA posture keeps formal DB read/write, real provider/network/secret execution, routes/actions, module final writes, public output, external agent DB access and registration disabled; `externalRegisterable=false`.
+- `pnpm owner:source-continuity:proof` passes 39 positive/negative/no-leak cases. Gate A7 still requires real consent/setup, selected ingest, provenance, revoke/failure recovery, configured persistence, signed-in owner round trip and deployed evidence for all three providers.
+- No product UI or UI Registry state, Prisma/migration/configured DB, environment/Auth/provider/deployment/DNS/Gmail, public/shared/C-level/external state, Gate or launch-level claim changes.
+
+Verification:
+
+- `pnpm owner:source-continuity:proof`
+- `pnpm ai-input:connection-manifest:check`
+- `pnpm ai-input:connector-boundary:check`
+- `pnpm ai-input:connector-runtime:check`
+- `pnpm agent:registry:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `git diff --check`
+
 ## OWNEROS-004B Protected Inbox Free-Text Return Acceptance
 
 Status: `DONE` at protected disposable-fixture scope. Gate A5 and Gate A remain `NOT_ACHIEVED`.

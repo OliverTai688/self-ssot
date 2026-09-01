@@ -506,7 +506,9 @@ PKM 領域的常見失敗模式：花三個週末打造完美的 Notion Dashboar
 
 `OWNEROS-005A` 把五個核心夥伴固定對齊既有 `ProductManagerAgent`、`IngestionAgent`、`WorkAgent`、`ResearchAgent`、`CompanyAgent` 身分，經 protected Personal Private source repository 形成 source-linked focus-day diary、每 agent 週報與 system rollup。只有三次以上、跨至少兩日的 verified correction／successful method 才能形成 inactive versioned Rule/Skill candidate；owner-only review、test gate、fixture-only activation、rejection 與 rollback 可被 deterministic proof 驗證，但正式 governance activation 一律拒絕且不修改 `AGENTS.md`、任何 `SKILL.md` 或 runtime rule。
 
-Conversation／diary／candidate persistence、正式 DB read/write、real provider activation、durable Inbox 回寫與正式 skill activation 仍未啟用，因此這些能力只是 Gate A2/A5/A6 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response、Inbox round-trip 或 agent-learning loop 已可驗收。
+`OWNEROS-009` 則把 Owner 指定的 LINE、Google Drive 與 Gmail 收斂成同一個 protected source-continuity BFF：輸入只有 opaque connection selector 與 expected provider，owner 身分由 `requireUser()` 取得；server-side connection 必須通過 Personal Private、active/connected、provider-specific scope、consent v1、180 日保留與 cursor/replay 檢查。deterministic fixture 只輸出 normalized metadata/provenance proposal，不讀正文、native provider ID、raw cursor、payload 或 secret，產品預設 repository/adapter 仍為 disabled。
+
+Conversation／diary／candidate／source-connection persistence、正式 DB read/write、real provider activation、durable Inbox 回寫與正式 skill activation 仍未啟用，因此這些能力只是 Gate A2/A5/A6/A7 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response、Inbox round-trip、agent-learning loop 或 LINE／Drive／Gmail continuity 已可驗收。
 
 ---
 

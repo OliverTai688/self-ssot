@@ -184,6 +184,11 @@ Stop:
 
 - OAuth, webhook, polling, provider APIs and production secret writes require connector runtime approval and reviewed deployment configuration.
 
+Loop 256 prerequisite result:
+
+- `OWNEROS-009` adds one protected `requireUser()`-first composition for LINE, Google Drive and Gmail with owner-scoped injected connection records, provider-neutral tokenized adapter requests and normalized no-body provenance receipts.
+- All product defaults remain disabled and 39 deterministic positive/negative cases pass. This is a runtime boundary prerequisite only; it does not satisfy Stage 4 exit or Gate A7 without real provider consent/runtime, configured persistence, revoke/recovery, signed-in owner and deployed proof.
+
 ### Stage 5 — Inbox, Agent Runtime, Diary, And Skill Loop
 
 Primary tasks: `OWNEROS-004`, `OWNEROS-005`; dependencies include the `AGENT`, `EVENTOPS`, `DATTR`, and `AIDEVTEAM` contract families.
@@ -269,6 +274,7 @@ Formal launch level changes only through the existing launch review process and 
 | `R2STORE-010` | Durable multi-context asset-grant schema and signed-download review | P0 | High | HUMAN_REVIEW_REQUIRED | `OWNEROS-003`, `R2STORE-009`, OD-04 | `RES-035`/`SCH-008`/`MIG-010` and no-apply checker pass; exact disposable implementation approval remains required |
 | `R2STORE-011` | Protected multi-context asset resolver and presigner fixture | P0 | Medium | DONE | `OWNEROS-003`, `R2STORE-010` | 53 cases prove one File/Media object across Personal/Team/Company/C-level contexts, authorization-before-lifecycle and network-disabled 300-second fake presign; persistent repository/real R2 remain off |
 | `OWNEROS-008` | Work/Research/Company protected owner-path convergence harness | P0 | Medium | DONE | `OWNEROS-003`, module BFF/service contracts | 40 cases prove existing Work service, Research selected-field mapper, Company visibility capability, explicit no-mock unavailable states and cross-owner/private/shared/C-level failures without UI/schema/provider writes |
+| `OWNEROS-009` | Protected LINE/Drive/Gmail owner-source continuity BFF fixture | P0 | Medium | DONE | `AIINPUT-CONN-004`, `ARC-015`, `AUT-007`, `ARC-028`; no provider/schema/UI approval | 39 cases prove `requireUser()`-first owner scope, exact provider/scope/consent/180-day/cursor/replay gates, tokenized deterministic adapters and no-body/native-ID/raw-cursor/payload/secret output while product runtime stays disabled |
 | `COMPANY-002` | Company private/shared protected read BFF | P0 | Medium | DONE | `OWNEROS-003/008`, OD-01/02/04, `AUT-009` | 35 cases prove identity-before-repository, Personal Private/approved Company Internal/C-level reads, active-retention/publication gates, minimal DTO and no-secret failure behavior while the product repository remains unavailable |
 | `COMPANY-003` | Company persistence schema and migration review | P0 | High | HUMAN_REVIEW_REQUIRED — Loop 252 review complete, no apply | `COMPANY-002`, `PLN-028`, OD-01/02/04 | `RES-039`, `SCH-009` and `MIG-011` define the six-model no-apply boundary; exact disposable implementation approval remains required |
 | `COMPANY-004` | Company membership/publication BFF and formal repository handoff hardening | P0 | Medium | DONE | `COMPANY-002/003`, `AUT-009`, Team capability | Active Team Guest is excluded from Company Internal/C-level; approved publication plus active exact C-level clearance remain all-of; exact-mode `formal_database` handoff and read truth pass 41 cases while default persistence stays disabled |

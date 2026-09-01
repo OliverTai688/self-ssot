@@ -1,5 +1,13 @@
 # Completed Log
 
+### OWNEROS-009 — Protected LINE, Drive And Gmail Source Continuity BFF Fixture
+
+- Added a caller-minimal contract and server-only composition that resolves `requireUser()` first, derives owner scope server-side, and accepts only an opaque connection selector plus expected provider.
+- Active connected Personal Private records must match exact LINE group, Drive folder or Gmail query scope, consent v1, 180-day retention, redaction version and coherent cursor before an adapter can run.
+- Injected deterministic adapters receive tokenized connection/scope refs rather than owner identity or native scope IDs and return metadata/provenance proposals with no source body, provider call, payload, secret, native ID or raw cursor.
+- `pnpm owner:source-continuity:proof` passes 39 cases across all three providers plus cross-owner, lifecycle, reauth, provider/scope/consent/retention/cursor/replay/stale/contract/failure and no-leak negatives. The product default repository/adapters remain disabled.
+- Gate A7/C2 remain `NOT_ACHIEVED`; real provider consent/runtime, configured persistence, revoke/recovery, owner/deployed proof and Gate evidence remain pending. No UI/Registry, schema/migration, configured DB, env/Auth/provider/deploy/DNS/Gmail/public/external state changed.
+
 ### ENV-006 — Current Launch Evidence And Completed Work Consumer Alignment
 
 - Completed the Loop 255 `RES-001`/`RES-002` cadence with three same-issue lenses: packet chronology, Work completion authority and compatibility/fail-closed acceptance.

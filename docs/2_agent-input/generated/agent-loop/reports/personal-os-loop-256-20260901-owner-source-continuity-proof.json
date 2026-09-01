@@ -1,0 +1,215 @@
+{
+  "taskId": "OWNEROS-009",
+  "status": "PASS_PROTECTED_LINE_DRIVE_GMAIL_CONTINUITY_FIXTURE",
+  "checkedAt": "2026-09-01T14:30:00.000Z",
+  "caseCount": 39,
+  "cases": [
+    {
+      "id": "line_owner_continuity_fixture_ready",
+      "passed": true
+    },
+    {
+      "id": "google_drive_owner_continuity_fixture_ready",
+      "passed": true
+    },
+    {
+      "id": "gmail_owner_continuity_fixture_ready",
+      "passed": true
+    },
+    {
+      "id": "adapter_request_uses_tokens_not_owner_or_native_scope_identity",
+      "passed": true
+    },
+    {
+      "id": "require_user_resolves_before_request_validation",
+      "passed": true
+    },
+    {
+      "id": "unauthenticated_request_stops_before_repository",
+      "passed": true
+    },
+    {
+      "id": "repository_owner_scope_comes_only_from_authenticated_user",
+      "passed": true
+    },
+    {
+      "id": "cross_owner_record_coalesces_to_connection_unavailable",
+      "passed": true
+    },
+    {
+      "id": "mismatched_connection_record_coalesces_to_unavailable",
+      "passed": true
+    },
+    {
+      "id": "paused_connection_blocks_before_adapter",
+      "passed": true
+    },
+    {
+      "id": "revoked_connection_blocks_before_adapter",
+      "passed": true
+    },
+    {
+      "id": "blocked_connection_blocks_before_adapter",
+      "passed": true
+    },
+    {
+      "id": "reauth_required_connection_blocks",
+      "passed": true
+    },
+    {
+      "id": "expected_provider_mismatch_blocks",
+      "passed": true
+    },
+    {
+      "id": "provider_scope_kind_mismatch_blocks",
+      "passed": true
+    },
+    {
+      "id": "non_personal_private_scope_blocks",
+      "passed": true
+    },
+    {
+      "id": "invalid_consent_version_blocks",
+      "passed": true
+    },
+    {
+      "id": "non_180_day_retention_blocks",
+      "passed": true
+    },
+    {
+      "id": "invalid_cursor_blocks",
+      "passed": true
+    },
+    {
+      "id": "missing_and_unavailable_repository_coalesce",
+      "passed": true
+    },
+    {
+      "id": "product_default_repository_is_explicitly_unavailable",
+      "passed": true
+    },
+    {
+      "id": "disabled_adapter_blocks_without_execution",
+      "passed": true
+    },
+    {
+      "id": "adapter_exception_maps_to_typed_safe_failure",
+      "passed": true
+    },
+    {
+      "id": "typed_adapter_failure_is_safe",
+      "passed": true
+    },
+    {
+      "id": "adapter_provider_mismatch_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_stale_cursor_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_invalid_cursor_advance_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_replay_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_raw_payload_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_native_provider_id_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_secret_material_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_wrong_event_kind_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_wrong_source_kind_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_invalid_observed_at_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_duplicate_item_refs_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "adapter_over_limit_fails_closed",
+      "passed": true
+    },
+    {
+      "id": "success_output_and_audit_have_no_body_identity_secret_native_id_or_raw_cursor",
+      "passed": true
+    },
+    {
+      "id": "runtime_and_nanda_claim_no_db_provider_network_public_or_external_runtime",
+      "passed": true
+    },
+    {
+      "id": "service_has_no_direct_prisma_db_provider_sdk_or_environment_import",
+      "passed": true
+    }
+  ],
+  "providers": [
+    "line",
+    "google_drive",
+    "gmail"
+  ],
+  "runtime": {
+    "protectedServerCompositionCreated": true,
+    "requireUserAtEntry": true,
+    "callerSuppliedOwnerIdAllowed": false,
+    "fixtureRepositoryEnabledForProof": true,
+    "formalDatabaseReadEnabled": false,
+    "databaseWriteEnabled": false,
+    "realProviderExecutionEnabled": false,
+    "networkCallEnabled": false,
+    "providerSecretReadEnabled": false,
+    "rawProviderPayloadReadEnabled": false,
+    "routeHandlerCreated": false,
+    "serverActionCreated": false,
+    "moduleFinalWriteEnabled": false,
+    "publicOutputEnabled": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "nanda": {
+    "identity": "owner-source-continuity-bff-fixture",
+    "provider": "fixture:line-drive-gmail",
+    "lifecycle": "internal_protected_fixture",
+    "endpoints": [],
+    "protocols": [
+      "internal_bff_service_contract"
+    ],
+    "capabilities": [
+      "resolve_owner_scoped_source_connection",
+      "preview_normalized_source_continuity_fixture",
+      "emit_no_secret_provenance_receipt"
+    ],
+    "skills": [
+      "source_continuity_review"
+    ],
+    "auth": "requireUser_plus_owner_scoped_connection_authorization",
+    "trust": "deterministic_injected_adapters_no_network",
+    "observability": "no_body_no_secret_draft_audit_envelope",
+    "registryStatus": "not_registered",
+    "externalRegisterable": false
+  },
+  "gateClaims": {
+    "gateA7Achieved": false,
+    "gateC2Achieved": false,
+    "gateAAchieved": false,
+    "gmailSendAttempted": false
+  }
+}
