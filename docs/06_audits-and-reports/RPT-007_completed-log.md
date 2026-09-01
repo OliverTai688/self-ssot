@@ -2,6 +2,14 @@
 
 ## 2026-09-01
 
+### LOOP-237 — Launch-Level And Gate A Routing Review
+
+- Refreshed loop-specific launch/Auth/Work/preemption/owner-plan/freshness evidence and retained formal L0, Manual Ops M1, conditional C3, Gate A/B/C `NOT_ACHIEVED`, Gmail `NOT_TRIGGERED`, and human acceptance false.
+- Confirmed Formal Library static BFF/no-mock proof passes 21/21, connector contracts remain runtime-disabled, internal agent registry/API/command/bus checks pass, and the A2/A5/A6 private vertical remains a disposable 15-case proof only.
+- Ranked the remaining actor-journey gaps and selected `OWNEROS-003` visibility/capability contract plus two-user/two-workspace negative proof as Loop 238's highest shared safe prerequisite.
+- Added `RPT-069` and routed the following three loops to `R2STORE-010`, `R2STORE-011`, and `OWNEROS-008`; Auth evidence or the exact conversation-schema disposable implementation approval may preempt.
+- Did not run the real R2 upload/delete smoke test and made no product UI, schema/migration, DB/provider/deploy/Gmail/public/permission/external write or Gate claim.
+
 ### OWNEROS-QA-002 — A2/A5/A6 Protected Private Vertical Harness
 
 - Completed the due Loop 236 `RES-001`/`RES-002` gap review in `RES-033` and selected the isolated-component integration gap as the highest safe Gate A prerequisite.

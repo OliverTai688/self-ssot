@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T05:56:36.973Z",
+  "sourceCommand": "pnpm launch:check --json",
+  "secretPolicy": {
+    "printsSecrets": false,
+    "excludedValues": [
+      "Supabase URLs",
+      "Supabase publishable or anon keys",
+      "database URLs",
+      "database hosts",
+      "cookies",
+      "tokens",
+      "raw auth claims",
+      "profile IDs"
+    ]
+  },
+  "readiness": {
+    "generatedAt": "2026-09-01T05:56:36.969Z",
+    "overallStatus": "blocked",
+    "checks": {
+      "supabasePublicUrlPresent": false,
+      "supabasePublishableOrAnonKeyPresent": false,
+      "databaseUrlPresent": false,
+      "databaseUrlParseable": false,
+      "migrationDatabaseUrlPresent": false,
+      "migrationDatabaseUrlParseable": false,
+      "databaseHostPresent": false,
+      "databaseHostDnsChecked": false,
+      "databaseHostResolves": false,
+      "databaseHostError": "NO_HOST",
+      "requestedAuthMode": "supabase",
+      "effectiveAuthMode": "supabase",
+      "deploymentMarkerPresent": false
+    },
+    "rows": [
+      {
+        "status": "blocked",
+        "label": "Supabase public URL",
+        "signal": "NEXT_PUBLIC_SUPABASE_URL is missing.",
+        "nextAction": "Set NEXT_PUBLIC_SUPABASE_URL in the launch environment."
+      },
+      {
+        "status": "blocked",
+        "label": "Supabase publishable key",
+        "signal": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY is missing.",
+        "nextAction": "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; use NEXT_PUBLIC_SUPABASE_ANON_KEY only for legacy projects."
+      },
+      {
+        "status": "blocked",
+        "label": "Runtime database URL",
+        "signal": "DATABASE_URL is missing.",
+        "nextAction": "Set DATABASE_URL for the Prisma-backed app runtime."
+      },
+      {
+        "status": "blocked",
+        "label": "Migration database URL",
+        "signal": "No DIRECT_DATABASE_URL or DATABASE_URL is available for Prisma CLI.",
+        "nextAction": "Set DIRECT_DATABASE_URL for migrations or DATABASE_URL for disposable/local verification."
+      },
+      {
+        "status": "blocked",
+        "label": "Database host DNS",
+        "signal": "The selected database host does not resolve (NO_HOST).",
+        "nextAction": "Fix the database URL host, network/DNS access, or provide a disposable PostgreSQL URL."
+      },
+      {
+        "status": "ready",
+        "label": "Auth runtime mode",
+        "signal": "Requested auth mode is supabase; effective mode is supabase.",
+        "nextAction": "Use /auth/status after signing in to prove Supabase session to Profile mapping."
+      },
+      {
+        "status": "warn",
+        "label": "Deployment marker",
+        "signal": "VERCEL_ENV is missing in this local check.",
+        "nextAction": "For deployed proof, run this check in the launch environment as well."
+      }
+    ],
+    "nextActions": [
+      "Set NEXT_PUBLIC_SUPABASE_URL in the launch environment.",
+      "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; use NEXT_PUBLIC_SUPABASE_ANON_KEY only for legacy projects.",
+      "Set DATABASE_URL for the Prisma-backed app runtime.",
+      "Set DIRECT_DATABASE_URL for migrations or DATABASE_URL for disposable/local verification.",
+      "Fix the database URL host, network/DNS access, or provide a disposable PostgreSQL URL.",
+      "For deployed proof, run this check in the launch environment as well."
+    ]
+  },
+  "proofSummary": {
+    "overallStatus": "blocked",
+    "blockedLabels": [
+      "Supabase public URL",
+      "Supabase publishable key",
+      "Runtime database URL",
+      "Migration database URL",
+      "Database host DNS"
+    ],
+    "warnLabels": [
+      "Deployment marker"
+    ],
+    "canRunAuth005": false,
+    "canRunWork007": false,
+    "canClaimL1": false,
+    "expectedStrictExitCode": 1,
+    "loop20ReviewInput": "Review should keep launch level below L1 and prioritize remaining blocked labels."
+  },
+  "nextActions": [
+    "Set NEXT_PUBLIC_SUPABASE_URL in the launch environment.",
+    "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; use NEXT_PUBLIC_SUPABASE_ANON_KEY only for legacy projects.",
+    "Set DATABASE_URL for the Prisma-backed app runtime.",
+    "Set DIRECT_DATABASE_URL for migrations or DATABASE_URL for disposable/local verification.",
+    "Fix the database URL host, network/DNS access, or provide a disposable PostgreSQL URL.",
+    "For deployed proof, run this check in the launch environment as well."
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "taskId": "LOOP-237-LAUNCH-LEVEL-AND-GATE-A-ROUTING-REVIEW",
+  "runId": "goal-20260901T135332-loop-237-launch-review",
+  "reviewedAt": "2026-09-01T14:00:00+08:00",
+  "startCommit": "8b5363f8d31029d303539c9f2439fdccd8c189e7",
+  "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+  "conditionalManualOps": "M1_MANUAL_OPS_READY",
+  "conditionalProductMaturity": "C3_ARCHITECTURE_GATE_READY",
+  "gates": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "humanAcceptanceReady": false,
+    "gmailStatus": "NOT_TRIGGERED"
+  },
+  "proofFreshness": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
+  "lastFiveLoops": [
+    { "loop": 232, "class": "review_and_evidence" },
+    { "loop": 233, "class": "qa_implementation_and_negative_proof" },
+    { "loop": 234, "class": "runtime_service_and_fixture_proof" },
+    { "loop": 235, "class": "runtime_service_and_fixture_proof" },
+    { "loop": 236, "class": "integration_harness_and_research_review" }
+  ],
+  "antiRepetition": "PASS",
+  "evidence": {
+    "launch": "blocked_missing_target_environment",
+    "auth": "blocked_missing_target_environment_and_signed_in_status",
+    "workTarget": "needs_operator_input",
+    "formalLibrary": "PASS_STATIC_BFF_21_OF_21_NO_RUNTIME_GATE_CLAIM",
+    "connectors": "PASS_CONTRACT_AND_APPROVAL_READINESS_RUNTIME_DISABLED",
+    "agentRegistry": "PASS_INTERNAL_ONLY_EXTERNAL_REGISTERABLE_FALSE",
+    "privateVertical": "PASS_FIXTURE_15_OF_15_NO_GATE_CLAIM",
+    "workEvidenceChecker": "FAILED_STALE_DISPLAY_MARKERS",
+    "gateAggregate": "NOT_ACHIEVED"
+  },
+  "verification": {
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "typecheckSequentialRerun": "PASS",
+    "buildSequentialRerun": "PASS",
+    "initialConcurrentTypecheckBuild": "TYPECHECK_FAILED_GENERATED_NEXT_TYPES_RACE"
+  },
+  "topGaps": [
+    { "rank": 1, "id": "AUTH-005", "severity": 3, "leverage": 3, "state": "OWNER_ENV_INPUT_REQUIRED" },
+    { "rank": 2, "id": "OWNEROS-002C", "severity": 3, "leverage": 3, "state": "EXACT_DISPOSABLE_IMPLEMENTATION_APPROVAL_REQUIRED" },
+    { "rank": 3, "id": "OWNEROS-003", "severity": 3, "leverage": 3, "state": "READY_NEXT_SAFE_CONTRACT_AND_FIXTURE" },
+    { "rank": 4, "id": "R2STORE-010_011", "severity": 3, "leverage": 3, "state": "RESEARCH_THEN_PROTECTED_FIXTURE" },
+    { "rank": 5, "id": "OWNEROS-008", "severity": 3, "leverage": 3, "state": "AFTER_VISIBILITY_CONTRACT" },
+    { "rank": 6, "id": "A7_CONNECTORS", "severity": 3, "leverage": 3, "state": "RUNTIME_ACTIVATION_APPROVAL_REQUIRED" },
+    { "rank": 7, "id": "DEPLOY-002", "severity": 3, "leverage": 3, "state": "BLOCKED_DOWNSTREAM" },
+    { "rank": 8, "id": "GATE_B_TEAM_AND_PUBLIC_SPACE", "severity": 3, "leverage": 2, "state": "AFTER_GATE_A" },
+    { "rank": 9, "id": "GATE_C_HARDENING", "severity": 3, "leverage": 2, "state": "AFTER_NAMED_PILOT" },
+    { "rank": 10, "id": "WORK_EVIDENCE_CHECKER_DRIFT", "severity": 2, "leverage": 1, "state": "DEFER_NO_UI_PROSE_RESTORE" }
+  ],
+  "selectedNextTask": "OWNEROS-003",
+  "nextFourNormalLoops": [
+    { "loop": 238, "taskId": "OWNEROS-003" },
+    { "loop": 239, "taskId": "R2STORE-010" },
+    { "loop": 240, "taskId": "R2STORE-011" },
+    { "loop": 241, "taskId": "OWNEROS-008" }
+  ],
+  "preemptions": [
+    "AUTH-005_OWNER_EVIDENCE",
+    "APPROVE_OWNEROS_002C_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION"
+  ],
+  "nanda": {
+    "registryStatus": "internal_only",
+    "externalRegisterable": false,
+    "runtimeEndpoints": 0,
+    "nextTaskImpactsTrustAndCapabilityFields": true
+  },
+  "safety": {
+    "productUiEdited": false,
+    "schemaEdited": false,
+    "databaseWritten": false,
+    "r2SmokeRun": false,
+    "providerActivated": false,
+    "deploymentPerformed": false,
+    "gmailSendAttempted": false,
+    "publicOutputEnabled": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "warnings": [
+    "REQUIRED_READING_PRD_004_MISSING",
+    "WORK_EVIDENCE_CHECKER_STALE_DISPLAY_MARKERS"
+  ]
+}

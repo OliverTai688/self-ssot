@@ -234,6 +234,7 @@
 | [RPT-066_simplified-saas-ui-handoff-report.md](../06_audits-and-reports/RPT-066_simplified-saas-ui-handoff-report.md) | Corrective Simplified SaaS UI handoff report reopening PLN-069 after owner UX rejection, with route-by-route redesign targets and prompt for Claude or the next UI agent |
 | [RPT-067_gate-loop-release-baseline-preflight.md](../06_audits-and-reports/RPT-067_gate-loop-release-baseline-preflight.md) | Paused Gate A/B/C release-baseline preflight, dedicated worktree contract, Owner-decision promotion, freshness reset, automation safety, and resume blockers |
 | [RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md](../06_audits-and-reports/RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md) | Loop 232 current-commit launch/Gate review, human-acceptance gap ranking, legacy acceptance-checker drift finding, and next four-loop convergence route |
+| [RPT-069_loop-237-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-069_loop-237-launch-level-and-gate-a-routing-review.md) | Loop 237 fresh launch/Gate review, actor-journey evidence matrix, Gate A gap ranking, and visibility-to-file/core-module next four-loop route |
 
 ## 07 Research And Design
 
