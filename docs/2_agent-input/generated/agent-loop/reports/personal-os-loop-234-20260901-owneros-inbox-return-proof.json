@@ -1,0 +1,96 @@
+{
+  "taskId": "OWNEROS-004B",
+  "status": "PASS_PROTECTED_INBOX_RETURN_FIXTURE_NO_DURABILITY_CLAIM",
+  "checkedAt": "2026-09-01T05:12:36.000Z",
+  "caseCount": 22,
+  "cases": [
+    { "id": "action_shaped_text_is_recorded_as_proposal_without_action", "passed": true },
+    { "id": "result_and_audit_omit_body_owner_workspace_and_secret", "passed": true },
+    { "id": "same_request_replays_exactly_once", "passed": true },
+    { "id": "same_request_id_with_different_content_conflicts", "passed": true },
+    { "id": "concurrent_duplicate_creates_one_fixture_entry", "passed": true },
+    { "id": "cross_owner_is_coalesced_to_conversation_unavailable", "passed": true },
+    { "id": "wrong_inbox_origin_item_is_blocked", "passed": true },
+    { "id": "non_inbox_conversation_is_blocked", "passed": true },
+    { "id": "closed_return_path_is_blocked", "passed": true },
+    { "id": "archived_thread_is_blocked", "passed": true },
+    { "id": "non_free_text_policy_is_coalesced_by_protected_loader", "passed": true },
+    { "id": "missing_high_risk_block_is_coalesced_by_protected_loader", "passed": true },
+    { "id": "missing_low_risk_draft_permission_is_rejected_by_executor", "passed": true },
+    { "id": "missing_owner_review_block_is_rejected_by_executor", "passed": true },
+    { "id": "empty_text_is_rejected", "passed": true },
+    { "id": "oversized_text_is_rejected", "passed": true },
+    { "id": "secret_like_text_is_rejected", "passed": true },
+    { "id": "malformed_ids_are_rejected_before_loading", "passed": true },
+    { "id": "default_repository_is_explicitly_unavailable", "passed": true },
+    { "id": "raw_repository_failure_maps_to_safe_result", "passed": true },
+    { "id": "unauthenticated_loader_rejection_propagates", "passed": true },
+    { "id": "runtime_and_nanda_claim_no_durable_ui_provider_public_or_external_write", "passed": true }
+  ],
+  "fixture": {
+    "entryCount": 2,
+    "entries": [
+      {
+        "conversationRef": "oc_inbox_return_001",
+        "inboxItemRef": "inbox_owner_item_001",
+        "returnPathRef": "return_owner_item_001",
+        "requestRef": "req_owner_reply_001",
+        "messageRef": "fixture-message:req_owner_reply_001",
+        "bodyLength": 23,
+        "contentFingerprint": "ddbcec61f1f9aaa29cadca1a3b576fb0feebc43998ec5b3b384001fa1758074e"
+      },
+      {
+        "conversationRef": "oc_inbox_return_001",
+        "inboxItemRef": "inbox_owner_item_001",
+        "returnPathRef": "return_owner_item_001",
+        "requestRef": "req_owner_reply_002",
+        "messageRef": "fixture-message:req_owner_reply_002",
+        "bodyLength": 23,
+        "contentFingerprint": "ddbcec61f1f9aaa29cadca1a3b576fb0feebc43998ec5b3b384001fa1758074e"
+      }
+    ]
+  },
+  "runtime": {
+    "protectedServiceCreated": true,
+    "requireUserViaProtectedLoader": true,
+    "personalPrivateOnly": true,
+    "callerSuppliedOwnerIdAllowed": false,
+    "freeTextProposalEnabled": true,
+    "actionExecutionEnabled": false,
+    "approvalMutationEnabled": false,
+    "disposableFixtureWriteEnabled": true,
+    "durablePersistenceEnabled": false,
+    "conversationDatabaseWriteEnabled": false,
+    "routeHandlerCreated": false,
+    "serverActionCreated": false,
+    "providerExecutionEnabled": false,
+    "productUiChanged": false,
+    "publicOutputEnabled": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "nanda": {
+    "identity": "owner-ai-work-desktop-inbox-return-executor",
+    "provider": "none",
+    "lifecycle": "internal_protected_proposal_fixture",
+    "endpoints": [],
+    "protocols": ["internal_bff_service_contract"],
+    "capabilities": [
+      "validate_personal_private_inbox_return",
+      "append_disposable_proposal_exactly_once",
+      "emit_no_body_audit_receipt"
+    ],
+    "skills": ["owner_inbox_reply_routing"],
+    "auth": "requireUser_via_protected_conversation_loader_plus_return_path_checks",
+    "trust": "personal_private_proposal_only_no_autonomous_action",
+    "observability": "deterministic_fixture_proof_and_no_body_audit_envelope",
+    "registryStatus": "not_registered",
+    "externalRegisterable": false
+  },
+  "gateClaims": {
+    "gateA5Achieved": false,
+    "gateAAchieved": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false
+  }
+}

@@ -2,6 +2,14 @@
 
 ## 2026-09-01
 
+### OWNEROS-004B — Protected Inbox Free-Text Return Executor
+
+- Completed `RES-031` and implemented a typed server-only Personal Private Inbox return executor composed with the existing `requireUser()`-protected conversation loader.
+- Added a disabled default repository and disposable in-memory fixture repository; bounded free text is proposal-only, action execution and approval mutation remain false, and no durable persistence is claimed.
+- Enforced matching origin/item, open/non-archived lifecycle, `free_text_only`, low-risk draft allowance, owner-review/high-risk blocks, exactly-once replay and conflicting-idempotency rejection.
+- `pnpm owner:inbox-return:proof` passes 22 positive/negative cases; loader/runtime/chat/semantic regressions, TypeScript, Prisma validate/generate and production build pass.
+- Gate A5 and Gate A/B/C remain `NOT_ACHIEVED`, Gmail remains `NOT_TRIGGERED`, and no product UI, Prisma/migration/configured DB, provider, deploy, public/shared/C-level output, external registration, Gmail send or launch-level claim changed.
+
 ### OWNEROS-QA-001 — Semantic Acceptance Harness Convergence
 
 - Completed the mandatory Loop 233 research-to-task cadence in `RES-030` and replaced stale display-copy/component assertions with current route → BFF/service → UI-safe model/action → boundary semantics.

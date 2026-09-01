@@ -271,3 +271,4 @@ Affected AgentFacts-lite fields:
 3. `OWNEROS-002D`: implement the protected Personal Private server loader/service with `requireUser()`, UI-safe mapping, disabled production repository, and fixture-based cross-owner/context/origin negative proof. Completed without schema or DB runtime.
 4. `OWNEROS-004A`: bind Inbox free-text return UI to the protected thread DTO without autonomous final writes.
 5. `OWNEROS-002E`: add provider fixture boundary and audited no-secret AI request envelope. Stop before real provider activation without owner approval.
+6. `OWNEROS-004B`: completed the protected server-only Inbox free-text return executor with origin/lifecycle/policy checks, disposable exactly-once repository proof, proposal-only receipts, and no durable/UI/provider/Gate claim.

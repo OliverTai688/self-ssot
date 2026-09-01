@@ -502,7 +502,9 @@ PKM 領域的常見失敗模式：花三個週末打造完美的 Notion Dashboar
 
 目前 `OWNEROS-002D` 已提供可測試的 protected loader、Personal Private mapper、跨使用者／非 Personal context／Inbox origin 負向驗證與 fail-closed unavailable state。`OWNEROS-002E` 再把通過授權與遮蔽的 owner message/context 轉成零網路 deterministic provider fixture，成功結果只形成待 owner review 的提案，並留下不含正文、payload、secret 或 raw identity 的 draft audit envelope；disabled/failure/timeout/unsafe paths 皆回傳 typed safe state。
 
-Conversation persistence、正式 DB read/write、real provider activation 與 Inbox 回寫仍未啟用，因此這些能力只是 Gate A2/A5 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response 或 Inbox round-trip 已可驗收。
+`OWNEROS-004B` 進一步提供 protected Inbox free-text return executor：經 `OWNEROS-002D` 驗證的 open Personal Private Inbox return path 才能把文字記為 proposal-only entry；action-shaped 文字不會執行動作或改變批准狀態；同一 request id 重送只產生一筆，同 id 不同內容則 fail closed。預設 repository 仍停用，只有 disposable fixture 能寫入，回傳 receipt/audit 不含正文、owner/workspace identity、secret 或 raw failure。
+
+Conversation persistence、正式 DB read/write、real provider activation 與 durable Inbox 回寫仍未啟用，因此這些能力只是 Gate A2/A5 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response 或 Inbox round-trip 已可驗收。
 
 ---
 

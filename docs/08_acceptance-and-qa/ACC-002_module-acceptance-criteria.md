@@ -2243,6 +2243,34 @@ Verification:
 - `pnpm exec tsc --noEmit --pretty false`
 - `git diff --check`
 
+## OWNEROS-004B Protected Inbox Free-Text Return Acceptance
+
+Status: `DONE` at protected disposable-fixture scope. Gate A5 and Gate A remain `NOT_ACHIEVED`.
+
+- `RES-031` records the product/BFF/auth/idempotency decision: owner text returns to the originating Personal Private conversation as a proposal, never as implicit approval or autonomous execution.
+- `src/lib/contracts/owner-ai-work-desktop-inbox-return.contract.ts` defines caller-minimal request, repository boundary, safe receipt, typed failure, no-body audit, runtime flags, stop conditions, and internal AgentFacts-lite posture.
+- The server-only executor composes the `OWNEROS-002D` loader, so `requireUser()`, owner/workspace scope, Personal Private visibility, return-path graph, and missing/cross-owner coalescing remain upstream security boundaries.
+- Only an open, non-archived `/inbox` return thread with matching Inbox item, `free_text_only`, `low_risk_draft` allowance, and explicit owner-review/high-risk blocks can append.
+- Action-shaped text is stored only inside the disposable fixture proposal; `actionExecuted=false`, `approvalStateChanged=false`, and `ownerReviewRequired=true` remain invariant.
+- Same conversation/request/content replay returns the same message receipt without a second entry; same request id with changed content fails with `idempotency_conflict`; a concurrent duplicate creates one entry.
+- Empty, oversized, secret-like, malformed, cross-owner, wrong item/surface, closed, archived, invalid policy, disabled repository, repository failure, and unauthenticated cases fail closed.
+- Result and audit omit reply body, raw owner/workspace identity, secrets, and raw repository errors. The default repository is unavailable; fixture storage and audit are explicitly non-durable.
+- `pnpm owner:inbox-return:proof` passes 22 positive/negative cases. Durable DB-backed reload, signed-in owner browser round trip, deployed evidence, real audit persistence, and Gate proof remain pending.
+- No product UI, UI Registry state, Prisma schema/migration, configured DB, route handler, Server Action, provider, deployment, public/shared/C-level output, external agent access/registration, Gmail, Gate, or launch level changed.
+
+Verification:
+
+- `pnpm owner:inbox-return:proof`
+- `pnpm owner:conversation-loader:proof`
+- `pnpm owner:conversation-runtime:check`
+- `pnpm owner:chat-context:check`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.
