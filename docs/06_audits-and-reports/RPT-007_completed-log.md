@@ -2,6 +2,15 @@
 
 ## 2026-09-01
 
+### WORK-009 — Disposable Work Refresh Proof
+
+- Passed the real guarded Docker disposable Work proof: a newly created local proof-marked PostgreSQL target received existing migrations and the existing harness completed with child exit 0.
+- Reconnected through a new Prisma client; project, done task, pinned note and delivered/client-visible file markers are true; derived progress is `1/1`.
+- Cleanup passed with zero remaining profiles/projects/tasks/notes/deliverables, and the newly created container plus loop port were removed.
+- `WORK-009` is complete; `WORK-007`, signed-in Auth/Profile, Research/Company real paths, deployment, Gate A/B/C, Gmail and human acceptance remain incomplete.
+- The older Work evidence/source/router checks do not recognize the current child filename/current protected BFF shape and are routed to Loop 244 `WORK-016`; product UI rule prose must not be restored.
+- No configured/valuable DB, product UI, repository schema/migration, provider, deploy, Gmail, public output, permission final write or external access/registration changed.
+
 ### LOOP-242 — Launch-Level And Gate A Routing Review
 
 - Completed the combined launch-level and `RES-001`/`RES-002` cadence review in `RPT-074`; formal L0, Manual Ops M1, conditional C3, Gate A/B/C `NOT_ACHIEVED`, Gmail `NOT_TRIGGERED` and human acceptance false remain truthful.

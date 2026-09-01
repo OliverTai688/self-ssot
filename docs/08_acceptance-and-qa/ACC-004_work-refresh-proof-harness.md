@@ -1,8 +1,8 @@
 # Work Refresh Proof Harness
 
 **Document ID:** `ACC-004`
-**Last updated:** 2026-06-22
-**Status:** Active for `WORK-008`, `WORK-009`, `WORK-010`, `WORK-011`, `WORK-012`, and `WORK-013`
+**Last updated:** 2026-09-01
+**Status:** `WORK-009` disposable refresh proof passed; `WORK-007` owner browser proof remains pending
 
 ## Purpose
 
@@ -241,6 +241,18 @@ Dry-run output should be treated as safe evidence that the harness is wired but 
 `WORK-008` does not replace the final `WORK-007` browser/manual refresh verification.
 
 `WORK-008` is the strongest safe fallback while Supabase public env/session, deployment proof, or a safe DB write target remains unavailable. Once launch or disposable DB proof is approved, `WORK-007` should still verify the full owner browser journey through `/work` and `/work/[projectId]`.
+
+## Loop 243 WORK-009 Evidence
+
+Loop 243 ran the guarded Docker path against a uniquely named local proof-marked PostgreSQL target. The Docker runner, local helper and child Work proof all report `status: "passed"`; refresh after reconnect is true; derived progress is `1/1`; project, done-task, pinned-note and delivered/client-visible-file markers are true; cleanup reports zero remaining proof rows; and the newly created container was removed.
+
+Authoritative evidence:
+
+- `docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-proof-docker-run.json`
+- `docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-proof-local-helper.json`
+- `docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json`
+
+This closes `WORK-009` only. It does not close the signed-in owner browser acceptance in `WORK-007`, Auth/Profile proof, deployment, Research/Company persistence, Gate A, L1 or human acceptance.
 
 ## Research Basis
 

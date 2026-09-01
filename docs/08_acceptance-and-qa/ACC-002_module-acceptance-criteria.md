@@ -926,6 +926,12 @@
 
 ## WORK-014 Latest Work Proof Evidence Resolver Acceptance
 
+### Loop 243 runtime proof status
+
+- `WORK-009` now has a passing local disposable DB proof under `ACC-004`: run mode, refresh after reconnect, derived progress `1/1`, expected task/note/deliverable markers, zero remaining proof rows and Docker container removal all pass.
+- This passing packet is Work persistence proof only. `WORK-007`, `AUTH-005`, `DEPLOY-002`, Research/Company real owner paths, Gate A, L1 and human acceptance remain incomplete.
+- `WORK-016` must make the resolver recognize the current `work-refresh-proof` filename, validate current protected BFF/service semantics instead of removed page copy/component names, and route launch evidence from the passing proof without product UI edits or false claims.
+
 - Loop 129 implementation: `WORK-014-LATEST-PROOF-EVIDENCE-RESOLVER` adds a server-only no-secret latest Work proof evidence resolver in `src/lib/services/work-proof-evidence.service.ts`.
 - `src/lib/contracts/work-proof-evidence.contract.ts` exports `WorkProofLatestEvidenceContract`, evidence family types, whitelisted generated proof directories, and prohibited exposure labels.
 - `scripts/check-work-proof-evidence.mjs` exists and is exposed as `pnpm work:proof-evidence:check`.

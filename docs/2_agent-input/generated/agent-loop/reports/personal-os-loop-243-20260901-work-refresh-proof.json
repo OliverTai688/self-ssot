@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T07:27:47.248Z",
+  "mode": "run",
+  "status": "passed",
+  "secretPolicy": {
+    "printsSecrets": false,
+    "excludedValues": [
+      "database URLs",
+      "database hosts",
+      "profile IDs",
+      "project IDs",
+      "task IDs",
+      "note IDs",
+      "deliverable IDs",
+      "tokens",
+      "cookies"
+    ]
+  },
+  "target": {
+    "source": "WORK_PROOF_DATABASE_URL"
+  },
+  "setup": {
+    "command": "pnpm db:deploy",
+    "status": "passed"
+  },
+  "marker": "WORK-008-2026-09-01T07-27-45-527Z-25b6dbb0",
+  "writeCounts": {
+    "profiles": 1,
+    "projects": 1,
+    "tasks": 1,
+    "notes": 1,
+    "deliverables": 1
+  },
+  "refresh": {
+    "refreshed": true,
+    "derivedProgress": {
+      "tasksDone": 1,
+      "tasksTotal": 1
+    },
+    "markersFound": {
+      "project": true,
+      "doneTask": true,
+      "pinnedNote": true,
+      "deliveredClientVisibleFile": true
+    }
+  },
+  "cleanup": {
+    "cleanup": "passed",
+    "remaining": {
+      "profiles": 0,
+      "projects": 0,
+      "tasks": 0,
+      "notes": 0,
+      "deliverables": 0
+    }
+  }
+}

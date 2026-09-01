@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T07:27:47.290Z",
+  "taskId": "WORK-011",
+  "mode": "run",
+  "status": "passed",
+  "canRunLocalProof": true,
+  "target": {
+    "inputKind": "existing_target",
+    "source": "WORK_PROOF_LOCAL_TARGET_URL",
+    "provided": true,
+    "parseable": true,
+    "protocolAllowed": true,
+    "hostClass": "local",
+    "databaseNameHasProofMarker": true,
+    "databaseNameLooksValuable": false
+  },
+  "databaseCreation": {
+    "available": false,
+    "requested": false,
+    "performed": false,
+    "alreadyExisted": false
+  },
+  "childProof": {
+    "command": "pnpm work:proof -- --setup --run --json",
+    "exitCode": 0,
+    "proofOut": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json",
+    "outputCapturedButNotEmbedded": true
+  },
+  "safety": {
+    "targetSafe": true,
+    "missing": [],
+    "warnings": [],
+    "doesNotUseDatabaseUrlSilently": true,
+    "doesNotAllowRemoteTargets": true,
+    "requiresProofMarker": true,
+    "injectsConfirmationOnlyIntoChildProcess": true,
+    "printsSecrets": false,
+    "excludedValues": [
+      "database URLs",
+      "database hosts",
+      "profile IDs",
+      "project IDs",
+      "task IDs",
+      "note IDs",
+      "deliverable IDs",
+      "tokens",
+      "cookies"
+    ]
+  },
+  "nextActions": [
+    "Inspect the child proof packet for status=passed, refresh markers, and cleanup.cleanup=passed.",
+    "Use the child proof packet as WORK-009 evidence only if it reports status=passed."
+  ]
+}

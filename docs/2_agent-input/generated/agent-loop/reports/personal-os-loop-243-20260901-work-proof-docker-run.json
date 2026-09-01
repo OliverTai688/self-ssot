@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T07:27:47.536Z",
+  "taskId": "WORK-012",
+  "mode": "run",
+  "status": "passed",
+  "canRunDockerProof": true,
+  "docker": {
+    "cliAvailable": true,
+    "daemonAvailable": true,
+    "errorCategory": null,
+    "imageSource": "default_postgres_16_alpine",
+    "imageWasCustomized": false,
+    "containerNameHasProofMarker": true,
+    "requestedPort": "25432"
+  },
+  "target": {
+    "inputKind": "docker_local_container",
+    "hostClass": "local",
+    "externalTargetProvided": false,
+    "externalTargetParseable": false,
+    "externalTargetProtocolAllowed": false,
+    "databaseNameHasProofMarker": true,
+    "databaseNameLooksValuable": false,
+    "targetUrlRedacted": true,
+    "hostRedacted": true
+  },
+  "dockerLifecycle": {
+    "existedBeforeRun": false,
+    "startAttempted": true,
+    "startExitCode": 0,
+    "postgresReady": true,
+    "readinessAttempts": 2,
+    "cleanup": {
+      "attempted": true,
+      "removed": true,
+      "exitCode": 0
+    }
+  },
+  "childProof": {
+    "started": true,
+    "command": "pnpm work:proof:local-disposable -- --run --setup",
+    "helperOut": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-proof-local-helper.json",
+    "proofOut": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json",
+    "exitCode": 0,
+    "outputCapturedButNotEmbedded": true
+  },
+  "safety": {
+    "targetSafe": true,
+    "missing": [],
+    "warnings": [],
+    "createsOnlyLocalDockerTarget": true,
+    "refusesExternalTargetUrls": true,
+    "doesNotUseDatabaseUrlSilently": true,
+    "requiresProofMarker": true,
+    "injectsConfirmationOnlyIntoChildProcess": true,
+    "printsSecrets": false,
+    "excludedValues": [
+      "database URLs",
+      "database hosts",
+      "database passwords",
+      "Docker socket paths",
+      "profile IDs",
+      "project IDs",
+      "task IDs",
+      "note IDs",
+      "deliverable IDs",
+      "tokens",
+      "cookies",
+      "raw Docker stderr"
+    ]
+  },
+  "nextActions": [
+    "Inspect the child Work proof packet for status=passed and cleanup.cleanup=passed.",
+    "Use that child proof as WORK-009 evidence only if it reports a passing run."
+  ]
+}

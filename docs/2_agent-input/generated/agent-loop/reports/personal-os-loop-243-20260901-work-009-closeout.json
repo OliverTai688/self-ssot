@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T16:00:00+08:00",
+  "taskId": "WORK-009",
+  "runId": "goal-20260901T154500-loop-243-work-009",
+  "startCommit": "604021db6b1e264157f12f70484cc3cf6199d4a1",
+  "status": "PASSED_DISPOSABLE_WORK_REFRESH_PROOF",
+  "proof": {
+    "dockerRunnerStatus": "passed",
+    "localHelperStatus": "passed",
+    "childProofStatus": "passed",
+    "refreshed": true,
+    "tasksDone": 1,
+    "tasksTotal": 1,
+    "projectMarker": true,
+    "doneTaskMarker": true,
+    "pinnedNoteMarker": true,
+    "deliveredClientVisibleFileMarker": true,
+    "proofRowsCleanup": "passed",
+    "remainingProofRows": 0,
+    "containerExistedBeforeRun": false,
+    "containerRemoved": true,
+    "hostPortReleased": true
+  },
+  "evidence": {
+    "dockerPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-proof-docker-run.json",
+    "dockerSha256": "4c7ac92a8fa842538c5b33f99f323c5e21f720379f7869bcd038a0b6e2740219",
+    "localHelperPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-proof-local-helper.json",
+    "localHelperSha256": "1db1141d34c20c73a52768bec84a926d9bbd6dff8e44fb6f6b3ec58014267116",
+    "childProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json",
+    "childProofSha256": "69ebda8409c2105faba3ca83adf6a37552e31a872319009838360887ac98e9ef"
+  },
+  "checkerDrift": {
+    "workProofEvidenceChecker": true,
+    "workSourceChecker": true,
+    "launchRouterCompletionState": true,
+    "nextTask": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT"
+  },
+  "launch": {
+    "formalLevel": "L0_LOCAL_PROTOTYPE",
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "humanAcceptanceReady": false,
+    "gmailStatus": "NOT_TRIGGERED"
+  },
+  "safety": {
+    "configuredDatabaseTouched": false,
+    "repositorySchemaOrMigrationChanged": false,
+    "productUiEdited": false,
+    "providerCalled": false,
+    "deploymentMutated": false,
+    "gmailSendAttempted": false,
+    "publicOutputChanged": false,
+    "externalRegisterable": false,
+    "printsSecrets": false
+  }
+}

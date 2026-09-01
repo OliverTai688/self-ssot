@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T15:40:00+08:00",
+  "updatedAt": "2026-09-01T16:00:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 242,
-    "completedLoops": 242,
-    "normalLoopsSinceLastLevelReview": 0,
+    "currentLoop": 243,
+    "completedLoops": 243,
+    "normalLoopsSinceLastLevelReview": 1,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "normal_proof_loop",
-    "nextLoopNumber": 243,
+    "nextLoopType": "normal_qa_alignment_loop",
+    "nextLoopNumber": 244,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 242 completed the combined launch and RES-001/RES-002 review. Formal L0, Manual Ops M1, conditional C3 and Gate A/B/C remain unchanged, but the Docker disposable Work runner now reports canRunDockerProof=true against a local proof-marked non-valuable target. Run WORK-009 in Loop 243 with --run --setup and loop-specific packets; require passing child refresh plus cleanup before any Work proof claim. AUTH-005 owner evidence may preempt.",
-    "lastCompletedTask": "LOOP-242-LAUNCH-LEVEL-AND-GATE-A-ROUTING-REVIEW",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-242-20260901-launch-level-review.md",
+    "nextRecommendedTask": "Loop 243 completed WORK-009 with passing local disposable DB migration, reconnect refresh, four Work markers, derived progress 1/1, zero remaining proof rows and container/port cleanup. Run WORK-016 in Loop 244 so the evidence resolver recognizes the current work-refresh-proof filename, source checks validate the accepted service/BFF path and the launch router records WORK-009 as completed. Do not edit product UI or claim Auth/deploy/Gate completion. AUTH-005 owner evidence may preempt.",
+    "lastCompletedTask": "WORK-009",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -163,6 +163,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 243 completed WORK-009: the guarded Docker/local/child Work proof passed migration setup inside a disposable local target, reconnect refresh, project/task/note/deliverable markers, derived progress 1/1, proof-row cleanup and container/port removal. WORK-007/Auth/Research/Company/deploy/Gates remain pending. WORK-016 is next to align evidence/source/router consumers without product UI edits.",
     "Loop 242 completed the combined launch and RES-001/RES-002 review: formal L0, Manual Ops M1, conditional C3, Gate A/B/C NOT_ACHIEVED, Gmail NOT_TRIGGERED and human acceptance false remain truthful. Docker is now available and the guarded local proof runner reports canRunDockerProof=true, so WORK-009 is the next executable proof. WORK-016 is the conditional evidence-checker alignment; no UI rule prose restoration.",
     "Loop 241 completed OWNEROS-008: one protected convergence service uses actual Work authorization, the existing Research selected-field mapper and AUT-009 Company visibility while default Research live read and Company persistence remain explicit unavailable/no-mock. Forty cases prove one disposable three-module request, auth-before-loaders, cross-owner/workspace/private/shared/C-level failures and no body/source/identity leakage without UI/schema/configured DB/provider/deploy/Gate activation. LOOP-242 launch/Gate review is due unless Auth or exact schema approval preempts.",
     "Loop 240 completed R2STORE-011: the protected server-only File/Media resolver, disabled default repository, existing owner-scoped adapter and 53-case fake-presigner proof enforce AUT-009, no lifecycle disclosure before authorization, 180-day active/scan checks, no-secret receipts and one object across Personal/Team/Company/C-level grants without schema/DB/R2/UI/runtime activation. OWNEROS-008 is next unless Auth or exact schema approval preempts.",
@@ -542,8 +543,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
-    "Loop 242 completed the combined launch/research review: Gate and launch truth is unchanged, while Docker readiness makes guarded WORK-009 the next executable proof.",
-    "Loop 241 completed OWNEROS-008: one protected Work/Research/Company composition keeps actual Work, gated Research and absent Company persistence truthful across 40 no-mock/no-leak cases with no Gate claim.",
-    "Loop 240 completed R2STORE-011: one protected File/Media resolver enforces server-loaded Personal/Team/Company/C-level context, AUT-009, retention/scan and a network-disabled 300-second fake presigner across 53 cases with no Gate claim."
+    "Loop 243 completed WORK-009: real disposable Work DB migration/refresh/reconnect/derived-progress/proof-row cleanup and container removal all pass; final browser/Auth/deploy/Gate evidence remains pending.",
+    "Loop 242 completed the combined launch/research review: Gate and launch truth is unchanged, while Docker readiness made guarded WORK-009 executable.",
+    "Loop 241 completed OWNEROS-008: one protected Work/Research/Company composition keeps actual Work, gated Research and absent Company persistence truthful across 40 no-mock/no-leak cases with no Gate claim."
   ]
 }
