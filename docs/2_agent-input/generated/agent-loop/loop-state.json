@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T16:30:00+08:00",
+  "updatedAt": "2026-09-01T17:05:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 244,
-    "completedLoops": 244,
-    "normalLoopsSinceLastLevelReview": 2,
+    "currentLoop": 245,
+    "completedLoops": 245,
+    "normalLoopsSinceLastLevelReview": 3,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "research_to_task_gap_review",
-    "nextLoopNumber": 245,
+    "nextLoopType": "runtime_or_disposable_proof",
+    "nextLoopNumber": 246,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 244 completed WORK-016: strict refresh/marker/cleanup evidence semantics, current protected Work/Admin/Settings BFF validation and 13/13 focused self-tests now report WORK-009 as completed_proof and prevent rerouting it. Run the due LOOP-245 Gate A durability RES-001/RES-002 review and create one executable shortest-path slice. Signed-in AUTH-005 evidence or an exact already-recorded disposable-schema approval may preempt. Do not start UI work without a named UI ID and approved proposal.",
-    "lastCompletedTask": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-semantic-alignment.md",
+    "nextRecommendedTask": "Loop 245 completed the due RES-001/RES-002 Gate A durability review. Run RESEARCH-BFF-018 as a real server-only ResearchThread selected-field owner-scope adapter proof against a self-created disposable Docker DB with two-profile denial, reconnect, zero-row cleanup and container removal. Keep the configured product repository disabled and do not claim A4/Gate A. AUTH-005 signed-in evidence or either exact disposable-schema approval may preempt. Do not start UI work without a named UI ID and approved proposal.",
+    "lastCompletedTask": "LOOP-245-GATE-A-DURABILITY-RESEARCH-REVIEW",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-gate-a-durability-research-review.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -140,6 +140,8 @@
     "reviewPrompt": "docs/2_agent-input/generated/agent-loop/prompts/whole-site-gap-review-loop.md",
     "lastReviewAt": "2026-09-01T15:40:00+08:00",
     "lastReviewReport": "docs/06_audits-and-reports/RPT-074_loop-242-launch-level-and-gate-a-routing-review.md",
+    "lastResearchReviewAt": "2026-09-01T17:05:00+08:00",
+    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-077_loop-245-gate-a-durability-research-review.md",
     "policy": "Run four narrow implementation loops, then one launch-level review loop. Every third loop in the next maturity phase must also run a RES-001 research-to-task gap review and apply RES-002 when maturing SaaS/OS operating surfaces; combine research and launch reviews when they coincide. Reset normalLoopsSinceLastLevelReview to 0 after each launch review. After loop 30, keep fifth-loop reviews short and focused on shortest-path convergence while using RES-001, RES-002, and RES-005 to prevent proof-waitpoint stagnation. If architecture/proof/evidence-heavy loops repeat and the owner flags missing scenario/interface progress, the next no-proof fallback must improve a scenario journey, runtime interaction, conditional L3 viewframe, or real-data/BFF slice before another architecture-only artifact."
   },
   "strategyFiles": {
@@ -543,8 +545,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 245 completed the Gate A durability RES-001/RES-002 review: Auth and exact conversation/R2 schema approvals remain external inputs; connector runtime remains disabled; RESEARCH-BFF-018 is the highest-scoring selectable task for a real disposable owner-scoped Research adapter proof. Gates and launch remain unchanged.",
     "Loop 244 completed WORK-016: current Work refresh proof is recognized only with passing refresh/1-of-1 progress/four markers/zero-row cleanup; current protected Work/Admin/Settings BFF checks and 13 focused self-tests pass; WORK-009 is completed_proof and cannot be routed again. Gates remain unchanged.",
-    "Loop 243 completed WORK-009: real disposable Work DB migration/refresh/reconnect/derived-progress/proof-row cleanup and container removal all pass; final browser/Auth/deploy/Gate evidence remains pending.",
-    "Loop 242 completed the combined launch/research review: Gate and launch truth is unchanged, while Docker readiness made guarded WORK-009 executable."
+    "Loop 243 completed WORK-009: real disposable Work DB migration/refresh/reconnect/derived-progress/proof-row cleanup and container removal all pass; final browser/Auth/deploy/Gate evidence remains pending."
   ]
 }

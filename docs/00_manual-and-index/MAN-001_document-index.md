@@ -248,6 +248,7 @@
 | [RPT-074_loop-242-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-074_loop-242-launch-level-and-gate-a-routing-review.md) | Loop 242 combined launch and RES-001/RES-002 review, fresh Gate truth, Docker-disposable WORK-009 route and semantic proof-evidence follow-up |
 | [RPT-075_loop-243-work-refresh-proof.md](../06_audits-and-reports/RPT-075_loop-243-work-refresh-proof.md) | Loop 243 passing disposable Work DB migration/refresh/reconnect/derived-progress/cleanup proof, host cleanup and evidence-consumer drift routing |
 | [RPT-076_loop-244-work-proof-evidence-semantic-alignment.md](../06_audits-and-reports/RPT-076_loop-244-work-proof-evidence-semantic-alignment.md) | Loop 244 strict Work proof evidence resolution, current protected BFF source semantics, negative self-tests and completed-proof launch routing |
+| [RPT-077_loop-245-gate-a-durability-research-review.md](../06_audits-and-reports/RPT-077_loop-245-gate-a-durability-research-review.md) | Loop 245 Gate A durability gap ranking, exact approval preservation and disposable Research owner-read adapter proof routing |
 
 ## 07 Research And Design
 
@@ -279,6 +280,7 @@
 | [RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md](../07_research-and-design/RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md) | Loop 236 RES-001/RES-002 gap review and executable A2/A5/A6 Personal Private vertical decision for ordered fail-closed sequencing, opaque correlation, actual-component disposable proof, and no Gate claim |
 | [RES-034_owneros-cross-surface-visibility-capability-research.md](../07_research-and-design/RES-034_owneros-cross-surface-visibility-capability-research.md) | Loop 238 authorization research selecting a deny-by-default ABAC/ReBAC BFF decision, exact-scope derived visibility, declassification stop boundary and two-user/two-workspace executable proof |
 | [RES-035_owneros-durable-multi-context-asset-grant-research.md](../07_research-and-design/RES-035_owneros-durable-multi-context-asset-grant-research.md) | Loop 239 storage/auth/data research selecting one canonical R2 object, typed context grants/origins, 180-day archive, short-lived signed download and disposable schema-review route |
+| [RES-036_gate-a-durability-shortest-path-research.md](../07_research-and-design/RES-036_gate-a-durability-shortest-path-research.md) | Loop 245 three-round Gate A durability research selecting a server-only owner-scoped Research issues repository and self-created disposable DB proof without enabling configured reads |
 
 ## 08 Acceptance And QA
 

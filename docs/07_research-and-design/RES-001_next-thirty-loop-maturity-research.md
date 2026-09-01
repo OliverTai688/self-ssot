@@ -195,6 +195,17 @@ Loop 242 re-ran this research cadence together with the required launch review. 
 
 The selected executable artifact is `WORK-009` through the Docker disposable path. `WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT` is the conditional follow-up because the latest evidence resolver still checks removed Admin/Settings display markers. The rejected pattern is restoring rule/launch prose to product UI; the checker must validate protected BFF/service semantics instead.
 
+### Loop 245 Gate A durability reassessment
+
+Loop 245 re-ran the cadence after Work persistence and evidence semantics passed. `RES-036` records three same-issue lenses across local Research schema/code fit, BFF/auth/data minimization and disposable proof acceptance.
+
+- Auth remains the top preemption path but lacks owner signed-in evidence.
+- Conversation and R2 durability proposals are ready for review but their exact disposable-schema approvals are absent.
+- Research already has `ResearchThread`, an owner predicate, selected-field/count plan, DTO mapper and protected dry-run chain, making an actual disposable repository proof the highest-leverage selectable task.
+- Company persistence, connector runtime and durable diary/skill storage remain downstream or high-risk.
+
+The executable artifact is `RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF`. It must use a self-created local target, prove two-profile isolation/reconnect/cleanup and keep the configured product repository disabled. It advances an A4 prerequisite but cannot upgrade A4, Gate A or formal launch.
+
 - Claiming NANDA readiness because internal AgentFacts-lite manifests exist. Rejected because runtime endpoint, auth, scopes, trust, observability, rollback, and approval are missing.
 - Starting broad UI expansion without per-module BFF/API and agent operation boundaries. Rejected because it would create more surfaces without operational maturity.
 - Turning all mock data into production data silently. Rejected because demo seed data and runtime mock data have different safety meanings.

@@ -217,15 +217,19 @@ These rows should be added or mirrored into the active backlog when selected.
 | `L3-SCENARIO-001` | Add conditional L3 scenario route map/checker | Core owner jobs map trigger, actor, entry, data source, action, agent proposal, output, proof/audit, and next task | new checker, owner evidence and launch action checks | Stop before high-risk writes or public-output expansion |
 | `L3-ARCH-001` | Add conditional L3 architecture claim gate/checker | Formal launch level, conditional Manual Ops, and conditional product maturity are separated and machine-checkable | `pnpm launch:manual-ops`, new checker, JSON parse | Do not mutate formal launch level without owner evidence |
 
+### Loop 245 real-data/BFF routing update
+
+Work now has a passing disposable persistence packet and stable evidence semantics. The next selectable operating-surface maturity gap is not another page or readiness display: it is the existing Research issues BFF plan's missing real repository proof. `RES-036` therefore selects `RESEARCH-BFF-018`, limited to a server-only repository and self-created disposable database with owner isolation, minimal DTO and cleanup evidence. Configured owner reads, Research UI, Company persistence, provider runtime and launch claims remain separate.
+
 ## 10. Recommended Next Development Order
 
 Given the owner's approvals and current blockers, the recommended order is:
 
 1. If Supabase public env and signed-in `/auth/status` evidence are available, run `AUTH-005`.
-2. If a disposable/local proof DB target is available, run `WORK-009`.
-3. If neither proof path has the concrete target values yet, run `AUTH-MATURITY-002` or `SURFACE-MATURITY-002` to turn owner/demo/auth/module maturity state into a protected settings/admin operating surface.
-4. Then implement `AGENT-OPS-001` as a dry-run CLI/API contract before any real multi-agent writes.
-5. Then select one real-data module slice at a time, starting with Work proof, AI Input persistence split, Client Portal token lifecycle, or Chamber CRM if Work/auth are stable.
+2. Work disposable persistence is complete; preserve its evidence and do not route `WORK-009` again.
+3. Unless an exact existing schema approval preempts, run `RESEARCH-BFF-018` as the next real-data/BFF proof slice.
+4. Keep configured Research reads and `RESEARCH-BFF-017` owner-approval routing blocked until Auth/owner evidence exists.
+5. Continue one real-data module slice at a time; Company, connectors and other high-risk storage/runtime changes require their own reviewed boundary and approval.
 
 ## 11. Rejected Alternatives
 

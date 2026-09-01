@@ -1,5 +1,12 @@
 # Completed Log
 
+### LOOP-245 — Gate A Durability Research Review
+
+- Completed the due `RES-001`/`RES-002` research-to-task cadence in `RES-036` and formalized the decision in `RPT-077`.
+- Confirmed Auth remains owner/environment blocked; conversation and R2 proposals still need their exact schema approvals; connector runtime remains disabled; Company persistence remains high-risk and undefined.
+- Selected `RESEARCH-BFF-018` as the shortest safe next capability/proof slice: a server-only owner-scoped Research issues repository plus self-created disposable DB, two-profile denial, reconnect, mapper and cleanup proof.
+- Preserved formal L0, Gate A/B/C `NOT_ACHIEVED`, Gmail `NOT_TRIGGERED`, configured Research read disabled, Active UI `NONE`, provider/deploy/public/external boundaries and human acceptance false.
+
 ## 2026-09-01
 
 ### WORK-016 — Work Proof Evidence Semantic Checker Alignment

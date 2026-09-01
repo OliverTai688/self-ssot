@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T163500-loop-245-gate-a-durability-review",
+  "loop": 245,
+  "taskId": "LOOP-245-GATE-A-DURABILITY-RESEARCH-REVIEW",
+  "status": "COMPLETED",
+  "startedAt": "2026-09-01T16:35:00+08:00",
+  "completedAt": "2026-09-01T17:05:00+08:00",
+  "startCommit": "edd30c9ad5d96a62d4bb17f38b6a252c2a9c5c05",
+  "selectedNextTask": "RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF",
+  "artifacts": {
+    "researchPath": "docs/07_research-and-design/RES-036_gate-a-durability-shortest-path-research.md",
+    "researchSha256": "e0eda4840576da41c8ea5b7572062c2d8a817ec28873ed47efe5839d56cbfbfd",
+    "formalReportPath": "docs/06_audits-and-reports/RPT-077_loop-245-gate-a-durability-research-review.md",
+    "formalReportSha256": "29075232d71a4c893d737de5436c92b5a7d0c2f0cea77a981d3445d23493d459",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-gate-a-durability-research-review.md",
+    "evidenceReportSha256": "ee715cbf91db0bbf094df24b61eb8f183f8cbb110fcfa81c839b0c205d4e2e1e",
+    "machineResearchPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-gate-a-durability-research-review.json",
+    "machineResearchSha256": "725c0a9a0325d45725a53b77fa7ec109f279c968bcd0d01000048da29456c39c",
+    "authProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-auth-proof.json",
+    "authProofSha256": "6e3afbb5065920fa05977230f4f95ee929c8b362cc720134deb93ec96720c988",
+    "researchDryRunPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-research-live-read-dry-run.json",
+    "researchDryRunSha256": "7f97de1b432b09675dbc8fcd9dabc53bf611e7ac4a39add425280d2247f7c8be",
+    "researchEligibilityPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-research-live-read-eligibility.json",
+    "researchEligibilitySha256": "324a899fe969ff11de0e06bc5c1618e49c7d177754fad5bc3cfb2bffb464c557"
+  },
+  "verification": {
+    "researchBff010To016": "PASS",
+    "conversationSchemaReview": "PASS_HUMAN_REVIEW_REQUIRED",
+    "r2SchemaReview": "PASS_HUMAN_REVIEW_REQUIRED",
+    "connectorBoundaryRuntimeCutover": "PASS_RUNTIME_DISABLED",
+    "gateAllAllowIncomplete": "PASS_NOT_ACHIEVED",
+    "typeScript": "PASS",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "jsonParse": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "safety": {
+    "productUiChanged": false,
+    "runtimeCodeChanged": false,
+    "databaseConnectionOrWrite": false,
+    "schemaOrMigrationChanged": false,
+    "providerOrDeploymentMutation": false,
+    "gmailSendAttempted": false,
+    "publicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "gateStatus": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "gateAEmail": "NOT_TRIGGERED",
+    "humanAcceptanceReady": false
+  }
+}
