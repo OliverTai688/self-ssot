@@ -1,0 +1,242 @@
+{
+  "taskId": "OWNEROS-008",
+  "status": "PASS_PROTECTED_CORE_MODULE_CONVERGENCE_FIXTURE",
+  "generatedAt": "2026-09-01T07:15:00.000Z",
+  "caseCount": 40,
+  "positiveCaseCount": 10,
+  "negativeCaseCount": 30,
+  "cases": [
+    {
+      "id": "honest-default-shape-is-partial-not-mock-success",
+      "status": "PASS",
+      "expected": "Work is ready while disabled Research and Company remain explicit unavailable states."
+    },
+    {
+      "id": "one-request-authorizes-all-three-fixtures",
+      "status": "PASS",
+      "expected": "One protected request resolves Work, Research and Company through their own authorization/mapper boundaries."
+    },
+    {
+      "id": "authorized-empty-is-not-unavailable",
+      "status": "PASS",
+      "expected": "Authorized empty module states remain distinct from missing persistence."
+    },
+    {
+      "id": "existing-work-service-adapter-forwards-server-identity",
+      "status": "PASS",
+      "expected": "The actual Work adapter accepts only the server-derived profile and requested workspace preference."
+    },
+    {
+      "id": "work-unavailable-stays-unavailable",
+      "status": "PASS",
+      "expected": "Work service unavailability never becomes an empty or mock-success result."
+    },
+    {
+      "id": "work-cross-owner-denial-coalesces",
+      "status": "PASS",
+      "expected": "A Work service not-found/forbidden result does not expose a project or workspace."
+    },
+    {
+      "id": "work-invalid-project-capability-fails-closed",
+      "status": "PASS",
+      "expected": "A malformed Work DTO cannot bypass its read-capability snapshot."
+    },
+    {
+      "id": "work-invalid-workspace-link-fails-closed",
+      "status": "PASS",
+      "expected": "A project referring to an unreturned workspace is denied."
+    },
+    {
+      "id": "work-service-failure-is-safe",
+      "status": "PASS",
+      "expected": "Work adapter exceptions become failure-safe without raw error text."
+    },
+    {
+      "id": "research-mapper-positive",
+      "status": "PASS",
+      "expected": "Owner-scoped Research rows pass through the existing selected-field mapper and return only opaque refs/counts."
+    },
+    {
+      "id": "research-cross-owner-denied",
+      "status": "PASS",
+      "expected": "A Research row whose owner scope differs is coalesced before mapper output."
+    },
+    {
+      "id": "research-explicit-denial-stays-denied",
+      "status": "PASS",
+      "expected": "Research repository denial remains generic."
+    },
+    {
+      "id": "research-disabled-live-adapter-stays-unavailable",
+      "status": "PASS",
+      "expected": "The default Research adapter reports its live-read gate instead of returning proof fixture rows."
+    },
+    {
+      "id": "research-loader-failure-is-safe",
+      "status": "PASS",
+      "expected": "Research errors do not leak private source fields."
+    },
+    {
+      "id": "company-personal-private-owner-allowed",
+      "status": "PASS",
+      "expected": "Personal Private Company thinking is readable only for the same owner/personal workspace."
+    },
+    {
+      "id": "company-internal-approved-member-allowed",
+      "status": "PASS",
+      "expected": "Approved Company Internal knowledge is readable for an active company member."
+    },
+    {
+      "id": "company-clevel-active-clearance-allowed",
+      "status": "PASS",
+      "expected": "C-level knowledge requires an active matching clearance."
+    },
+    {
+      "id": "company-personal-cross-owner-denied",
+      "status": "PASS",
+      "expected": "Cross-owner private Company thinking is denied without body/source leakage."
+    },
+    {
+      "id": "company-private-draft-not-shared",
+      "status": "PASS",
+      "expected": "A Company Internal private draft is not treated as approved shared knowledge."
+    },
+    {
+      "id": "company-proposed-not-shared",
+      "status": "PASS",
+      "expected": "A proposed Company record still fails the approved-publication read gate."
+    },
+    {
+      "id": "company-missing-membership-denied",
+      "status": "PASS",
+      "expected": "Company Internal data stops when server-loaded membership is absent."
+    },
+    {
+      "id": "company-cross-profile-membership-denied",
+      "status": "PASS",
+      "expected": "A membership for another profile cannot authorize Company data."
+    },
+    {
+      "id": "company-cross-workspace-membership-denied",
+      "status": "PASS",
+      "expected": "A membership in another workspace cannot authorize Company data."
+    },
+    {
+      "id": "company-clevel-missing-clearance-denied",
+      "status": "PASS",
+      "expected": "C-level content stops without clearance."
+    },
+    {
+      "id": "company-clevel-revoked-clearance-denied",
+      "status": "PASS",
+      "expected": "Revoked C-level clearance cannot read."
+    },
+    {
+      "id": "company-clevel-other-profile-denied",
+      "status": "PASS",
+      "expected": "Another profile's active clearance cannot be replayed."
+    },
+    {
+      "id": "company-clevel-other-workspace-denied",
+      "status": "PASS",
+      "expected": "A clearance for another workspace cannot authorize this Company record."
+    },
+    {
+      "id": "company-archived-record-denied",
+      "status": "PASS",
+      "expected": "Archived Company data is not returned through the active owner path."
+    },
+    {
+      "id": "company-external-client-disabled",
+      "status": "PASS",
+      "expected": "External Client visibility is excluded from the internal convergence path."
+    },
+    {
+      "id": "company-disabled-persistence-stays-unavailable",
+      "status": "PASS",
+      "expected": "The default Company loader does not reuse page mock records."
+    },
+    {
+      "id": "company-loader-failure-is-safe",
+      "status": "PASS",
+      "expected": "Company repository failures do not expose source bodies or raw errors."
+    },
+    {
+      "id": "auth-failure-stops-all-loaders",
+      "status": "PASS",
+      "expected": "Authentication failure stops before every module loader."
+    },
+    {
+      "id": "empty-auth-profile-stops-all-loaders",
+      "status": "PASS",
+      "expected": "An empty identity is not accepted as an owner scope."
+    },
+    {
+      "id": "guessed-workspace-preference-not-exposed",
+      "status": "PASS",
+      "expected": "A caller workspace preference is passed only to Work and never echoed in the convergence DTO."
+    },
+    {
+      "id": "module-failure-does-not-upgrade-overall-state",
+      "status": "PASS",
+      "expected": "A failure in one module yields partial convergence, never ready."
+    },
+    {
+      "id": "all-unavailable-is-unavailable",
+      "status": "PASS",
+      "expected": "Three unavailable modules cannot be represented as a usable owner path."
+    },
+    {
+      "id": "all-denied-is-blocked",
+      "status": "PASS",
+      "expected": "Denied module paths produce a blocked overall result."
+    },
+    {
+      "id": "no-private-content-or-raw-identity-in-success",
+      "status": "PASS",
+      "expected": "Success exposes counts and opaque refs, not Work/Research/Company content or raw Profile ids."
+    },
+    {
+      "id": "audit-envelope-is-no-secret",
+      "status": "PASS",
+      "expected": "Audit records only opaque identity/request refs and module decisions."
+    },
+    {
+      "id": "runtime-safety-flags-remain-disabled",
+      "status": "PASS",
+      "expected": "The convergence result cannot claim provider, write, public, external DB or registration capability."
+    }
+  ],
+  "coverage": {
+    "workExistingServiceAdapter": true,
+    "researchExistingSelectedFieldMapper": true,
+    "companyExistingVisibilityCapability": true,
+    "defaultResearchUnavailableNoMock": true,
+    "defaultCompanyUnavailableNoMock": true,
+    "oneRequestThreeModuleFixture": true,
+    "crossOwnerAndWorkspaceNegatives": true,
+    "companyPrivateSharedAndCLevelNegatives": true,
+    "authBeforeModuleLoaders": true,
+    "noBodySourceIdentityLeak": true
+  },
+  "runtime": {
+    "configuredDatabaseReadPerformedByProof": false,
+    "configuredDatabaseWrite": false,
+    "schemaOrMigrationChange": false,
+    "routeOrServerAction": false,
+    "productUiChanged": false,
+    "providerCall": false,
+    "deployment": false,
+    "publicOutput": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "gates": {
+    "gateA4Achieved": false,
+    "gateA8Achieved": false,
+    "gateB3Achieved": false,
+    "gateC4Achieved": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false
+  }
+}

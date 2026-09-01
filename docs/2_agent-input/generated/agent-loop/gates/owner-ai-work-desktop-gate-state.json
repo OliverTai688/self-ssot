@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T14:58:00+08:00",
+  "updatedAt": "2026-09-01T15:20:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -50,7 +50,7 @@
   "proofPolicy": {
     "maxAgeHours": 72,
     "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "reason": "Loop 240 added a current protected File/Media context resolver and 53-case deterministic fake-presigner proof, but it has no Prisma persistence, real R2 network, signed-in owner round trip, deployed runtime or owner evidence. Every Gate A/B/C criterion remains incomplete; proposal and fixture evidence cannot be reused as criterion PASS."
+    "reason": "Loop 241 added a current protected Work/Research/Company convergence composition and 40-case no-mock/no-leak proof, but Research live read and Company persistence remain unavailable and there is no signed-in configured/deployed owner journey. Every Gate A/B/C criterion remains incomplete; proposal and fixture evidence cannot be reused as criterion PASS."
   },
   "gates": {
     "gateA": {
@@ -351,22 +351,22 @@
     "status": "IDLE",
     "runId": null,
     "startedAt": null,
-    "completedAt": "2026-09-01T14:58:00+08:00",
+    "completedAt": "2026-09-01T15:20:00+08:00",
     "startCommit": null,
     "dirtyInventoryPath": null,
-    "overlapAvoidedAt": "2026-09-01T14:58:00+08:00",
+    "overlapAvoidedAt": "2026-09-01T15:20:00+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T144230-loop-240-r2store-011",
+    "runId": "goal-20260901T150000-loop-241-owneros-008",
     "status": "COMPLETED",
-    "selectedTask": "R2STORE-011",
-    "startedAt": "2026-09-01T14:42:30+08:00",
-    "completedAt": "2026-09-01T14:58:00+08:00",
-    "startCommit": "b8de15fcdad5cbfea48aadf014eb68d982e5ad64",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T144230-loop-240-r2store-011.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-240-20260901-library-context-resolver.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-240-20260901-library-context-resolver.md",
+    "selectedTask": "OWNEROS-008",
+    "startedAt": "2026-09-01T15:00:00+08:00",
+    "completedAt": "2026-09-01T15:20:00+08:00",
+    "startCommit": "a668f55cc5d02862af8e2aed3247b4b699a83c95",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T150000-loop-241-owneros-008.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-241-20260901-owneros-core-module-convergence.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-241-20260901-owneros-core-module-convergence.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -386,10 +386,12 @@
       "OWNEROS_002C_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
       "R2STORE_010_DISPOSABLE_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
       "R2_MULTI_CONTEXT_GRANT_PERSISTENCE_REAL_R2_AND_OWNER_ROUND_TRIP_PENDING",
-      "WORK_RESEARCH_COMPANY_REAL_OWNER_PATHS_PENDING"
+      "WORK_RESEARCH_COMPANY_SIGNED_IN_CONFIGURED_AND_DEPLOYED_OWNER_PATHS_PENDING",
+      "RESEARCH_LIVE_SELECTED_FIELD_READ_PENDING",
+      "COMPANY_PRIVATE_SHARED_PERSISTENCE_AND_AUTHZ_REPOSITORY_PENDING"
     ],
-    "machineProofSha256": "aca097995846e01d56543ca55392aab063a87ea2fd0d166bfdd8f67df8450d2c",
-    "evidenceReportSha256": "5a6775f6aa2a25c869308f33e2cee8dcbe6862a903bc14b8676a93dde0f0f7ed",
+    "machineProofSha256": "65e36b57975f453522b534a4a2dfea2fc17ef3d97977ca6a2da14e62ffc29ffd",
+    "evidenceReportSha256": "e8ab52ce99e6b999bab30399cf828404b8314fa6158dc003c0cf566d0ca548e5",
     "gmailSendAttempted": false
   },
   "ownerVisibilityCapability": {
@@ -483,6 +485,46 @@
     "gateAchievementChanged": false,
     "humanAcceptanceReady": false,
     "gmailSendAttempted": false,
+    "externalRegisterable": false
+  },
+  "ownerCoreModuleConvergence": {
+    "taskId": "OWNEROS-008",
+    "status": "PASS_PROTECTED_CORE_MODULE_CONVERGENCE_FIXTURE_NO_GATE_CLAIM",
+    "checkedAt": "2026-09-01T15:20:00+08:00",
+    "contractPath": "src/lib/contracts/owneros-core-module-convergence.contract.ts",
+    "contractSha256": "cd647b59027d1f9e287ab4a763e0e1397fab1edb1fe2c04a6b572dae362c355a",
+    "servicePath": "src/lib/services/owneros-core-module-convergence.service.ts",
+    "serviceSha256": "50393addf0c3d2d54f4a9568c0b97df32633379d5e48dea659a3edc2a4c885c4",
+    "checkerCommand": "pnpm owner:core-module-convergence:proof",
+    "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-241-20260901-owneros-core-module-convergence-proof.json",
+    "proofSha256": "1f4f12ae8661fbd1aaa2e172fbf59074b21e9394e47d350db96a18cfd614fd35",
+    "formalReportPath": "docs/06_audits-and-reports/RPT-073_loop-241-owneros-core-module-convergence.md",
+    "formalReportSha256": "f8e5df3e631c25342e160dbdd3748b0065eb86e346a8a6d1dc5671a4f6ce1f04",
+    "caseCount": 40,
+    "positiveCaseCount": 10,
+    "negativeCaseCount": 30,
+    "existingWorkServiceAdapter": true,
+    "existingResearchSelectedFieldMapper": true,
+    "existingCompanyVisibilityCapability": true,
+    "defaultResearchLiveReadEnabled": false,
+    "defaultCompanyPersistenceEnabled": false,
+    "hiddenMockFallbackUsed": false,
+    "configuredDatabaseReadPerformedByProof": false,
+    "configuredDatabaseWrite": false,
+    "prismaSchemaEdited": false,
+    "executableMigrationCreated": false,
+    "routeOrServerActionAdded": false,
+    "providerCallPerformed": false,
+    "deploymentPerformed": false,
+    "publicOutputEnabled": false,
+    "gateA4Achieved": false,
+    "gateA8Achieved": false,
+    "gateB3Achieved": false,
+    "gateC4Achieved": false,
+    "gateAchievementChanged": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false,
+    "externalAgentDatabaseAccess": false,
     "externalRegisterable": false
   },
   "safety": {

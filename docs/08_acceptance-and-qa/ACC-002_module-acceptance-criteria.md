@@ -2425,6 +2425,43 @@ Verification:
 - `pnpm gate:all:check -- --allow-incomplete`
 - `git diff --check`
 
+## OWNEROS-008 Work/Research/Company Protected Owner-Path Convergence Acceptance
+
+Status: `DONE` at protected server-only composition and disposable-fixture scope. Gate A4/A8, Gate B3, Gate C4, Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `src/lib/contracts/owneros-core-module-convergence.contract.ts` defines one caller-minimal owner request, three module-specific loader boundaries, explicit `ready`/`empty`/`not_found_or_forbidden`/`unavailable`/`failure_safe` states, minimal counts/opaque refs, no-secret audit and internal-only NANDA posture.
+- `src/lib/services/owneros-core-module-convergence.service.ts` resolves identity from `requireUser()` before any module loader and accepts no caller owner/Profile/role/publication/clearance authority.
+- The protected runtime composition uses the existing `getWorkspaceProjectIndexForProfile` Work service adapter. It validates the returned workspace/project read-capability snapshots and returns neither project/workspace title nor body.
+- Research reuses the existing selected-field mapper only for already owner-authorized rows. The default live Research loader remains `unavailable` because its selected-field live adapter is not enabled; proof rows are never reused as formal runtime data.
+- Company reuses `AUT-009` for Personal Private, approved Company Internal and C-level reads. The default Company loader remains `unavailable` because no formal Company persistence exists; the page's static prototype rows are never used by the BFF.
+- One explicitly disposable request resolves authorized Work, Research and Company fixtures only to prove composition. This does not claim durable data, a configured DB read, a browser journey or a deployed runtime.
+- Cross-owner Research/Company, guessed Work workspace, malformed Work capability, Company private/proposed publication, missing/cross-profile/cross-workspace membership, missing/revoked/wrong C-level clearance, archived/external-client records and loader failures stop safely.
+- Response and audit packets contain counts, states and opaque refs only. Work/Research/Company titles, descriptions, source bodies, Profile/workspace/project ids, raw errors and secrets do not appear.
+- `pnpm owner:core-module-convergence:proof` passes 40 cases: 10 positive/composition cases and 30 deny/unavailable/failure cases.
+- No product UI, Prisma/migration/configured DB proof read/write, Company publication or clearance final write, provider, deployment, public output, external agent DB access/registration, Gmail or Gate state changes.
+
+Verification:
+
+- `pnpm owner:core-module-convergence:proof`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm teamcollab:capability:check`
+- `pnpm research:read-issues-adapter:check`
+- `pnpm research:read-issues-runtime-readiness:check`
+- `pnpm research:read-issues-selected-field-runtime-adapter:check`
+- `pnpm work:simplified:check`
+- `pnpm research:simplified:check`
+- `pnpm company:simplified:check`
+- `pnpm agent:registry:check`
+- `pnpm agent:bus:check`
+- `pnpm agent:command-center:check`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm build`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm gate:all:check -- --allow-incomplete`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

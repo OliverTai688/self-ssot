@@ -2,6 +2,15 @@
 
 ## 2026-09-01
 
+### OWNEROS-008 — Work/Research/Company Protected Owner-Path Convergence
+
+- Added one typed server-only convergence contract/orchestrator with `requireUser()` before all module loaders, minimal counts/opaque refs, explicit empty/denied/unavailable/failure states and no-secret audit.
+- Composed the existing Work workspace/project index service, Research selected-field mapper and `AUT-009` Company visibility capability instead of creating parallel authorization rules.
+- Kept default Research live reads and Company persistence explicitly unavailable; the protected BFF never reuses Research proof rows or the Company page's static prototype rows as formal data.
+- `pnpm owner:core-module-convergence:proof` passes 40 cases (10 positive/composition, 30 negative), including one disposable three-module request, cross-owner/workspace/private/shared/C-level denials, auth-before-loader, failure safety and no body/source/identity leakage.
+- Work/Research/Company surface and adapter checks, visibility/Team, agent/NANDA, semantic, DB validate/generate, TypeScript, production build and incomplete-Gate checks pass.
+- No product UI, Prisma/migration/configured DB proof read/write, Company publication/clearance final write, provider, deploy, public output, Gmail, external access/registration, Gate or human-acceptance claim changed. Loop 242 routes to the due launch/Gate review.
+
 ### R2STORE-011 — Protected Multi-Context File/Media Resolver
 
 - Added a typed server-only context resolver contract/service with caller-minimal selectors, disabled default repository, injected disposable repository and network-disabled 300-second fake presigner.
