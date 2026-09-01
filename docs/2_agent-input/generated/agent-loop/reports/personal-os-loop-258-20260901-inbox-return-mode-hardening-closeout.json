@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T235000-loop-258-inbox-mode-hardening",
+  "loop": 258,
+  "taskId": "OWNEROS-004C-INBOX-RETURN-EXECUTION-REPOSITORY-AND-RECEIPT-HARDENING",
+  "status": "completed_protected_runtime_prerequisite_no_gate_change",
+  "startedAt": "2026-09-01T23:50:00+08:00",
+  "completedAt": "2026-09-02T00:20:00+08:00",
+  "startCommit": "6bb09126725f6268c8ef39aa2d02236204be189e",
+  "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+  "releaseBaselineAncestorVerified": true,
+  "selectedTask": {
+    "score": 24,
+    "maxScore": 25,
+    "reason": "The Inbox return executor had multiple current P1 authorization-order, repository-mode, result-status, receipt-trust and execution-truth drifts on a core owner journey, while durable/Auth/deploy paths lacked exact approval or fresh actor evidence."
+  },
+  "research": {
+    "path": "docs/07_research-and-design/RES-040_inbox-return-trust-boundary-and-loop-258-maturity-research.md",
+    "sha256": "04ebf628f63ff0f6ab5741edc11879669502b41955e2c361832c6f5f7724dd37",
+    "cadenceSatisfied": true,
+    "sameIssueRounds": 3,
+    "externalPrimarySources": 3
+  },
+  "proof": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-258-20260901-inbox-return-hardening-proof.json",
+    "sha256": "f59214785e91ff0cb31fe881d9bbab37a073a4ea55aae060a8fc8e3a242ca6de",
+    "casesPassed": 46,
+    "casesTotal": 46
+  },
+  "gateEvidence": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-258-20260901-gate-all.json",
+    "sha256": "80b9c3348e78937de2e0416fb700542add4bcfc2792f6b780a5e70b9d4c3e8de",
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "allCriteriaBlocked": true,
+    "gmailSendAttempted": false,
+    "humanAcceptanceReady": false
+  },
+  "reports": {
+    "evidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-258-20260901-inbox-return-mode-hardening.md",
+    "evidenceSha256": "1e7a7bb6dacc65670f4fc45a8a92a4578091404ba9252f2d8ee013cb58d38ac4",
+    "formalPath": "docs/06_audits-and-reports/RPT-089_loop-258-inbox-return-trust-boundary-hardening.md",
+    "formalSha256": "dff71bae21b2c5b5bbdcbb12f96413e3833562a9e527a2fab9281194a29eee3d"
+  },
+  "capabilityDelta": {
+    "explicitAuthPreflightBeforeInjectedClock": true,
+    "exactExecutionRepositoryModePairing": true,
+    "disabledModeNoLoaderOrAppend": true,
+    "unknownRepositoryStatusFailsClosed": true,
+    "receiptRuntimeRevalidated": true,
+    "receiptWhitelistRemapped": true,
+    "runtimeMalformedRequestShapeFailsClosed": true,
+    "unsafeUpstreamReturnPathIdRejectedWithoutLeak": true,
+    "crossTimeReplayPreservesOriginalRecordedAt": true,
+    "replayWriteTruthCorrected": true,
+    "callerMutationIsolation": true,
+    "configuredOrDurableWriteEnabled": false
+  },
+  "verification": {
+    "inboxReturnProof": "PASS_46_OF_46",
+    "conversationLoaderRegression": "PASS",
+    "conversationRuntimeRegression": "PASS",
+    "privateVerticalRegression": "PASS_15_OF_15",
+    "semanticHarness": "PASS_12_NORMAL_12_NEGATIVE_13_SELF_TESTS",
+    "agentRegistry": "PASS_15_MANIFESTS_ZERO_EXTERNAL",
+    "forbiddenBoundaryImportScan": "PASS",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "typecheck": "PASS",
+    "productionBuild": "PASS",
+    "gateAll": "PASS_INCOMPLETE_20_OF_20_BLOCKED",
+    "gitDiffCheck": "PASS"
+  },
+  "safety": {
+    "configuredDatabaseReadExecuted": false,
+    "databaseWriteExecuted": false,
+    "schemaOrMigrationChanged": false,
+    "productUiChanged": false,
+    "activeUiId": null,
+    "routeOrServerActionAdded": false,
+    "authOrEnvironmentChanged": false,
+    "providerOrDeploymentChanged": false,
+    "publicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false,
+    "gmailSendAttempted": false,
+    "subagentsUsed": 1,
+    "subagentTouchedFiles": false,
+    "dirtyOverlapDetected": false,
+    "hostClockSkewObserved": true
+  },
+  "next": {
+    "launchReviewDue": true,
+    "preemption": "Exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval, or fresh AUTH-005 evidence, takes priority within its explicit scope.",
+    "fallback": "Run the required Loop 259 fifth-normal-loop launch review and route the shortest verified Gate blocker; R2STORE-012 is the leading bounded runtime fallback."
+  }
+}

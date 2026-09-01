@@ -1,0 +1,267 @@
+{
+  "taskId": "OWNEROS-004C",
+  "status": "PASS_INBOX_RETURN_MODE_AND_RECEIPT_HARDENING_NO_DURABILITY_CLAIM",
+  "checkedAt": "2026-09-01T05:12:36.000Z",
+  "caseCount": 46,
+  "cases": [
+    {
+      "id": "action_shaped_text_is_recorded_as_proposal_without_action",
+      "passed": true
+    },
+    {
+      "id": "result_and_audit_omit_body_owner_workspace_and_secret",
+      "passed": true
+    },
+    {
+      "id": "same_request_replays_exactly_once",
+      "passed": true
+    },
+    {
+      "id": "same_request_id_with_different_content_conflicts",
+      "passed": true
+    },
+    {
+      "id": "concurrent_duplicate_creates_one_fixture_entry",
+      "passed": true
+    },
+    {
+      "id": "auth_preflight_runs_before_invalid_request_and_no_loader_or_append_runs",
+      "passed": true
+    },
+    {
+      "id": "auth_failure_preempts_invalid_request_without_detail_loader_or_append",
+      "passed": true
+    },
+    {
+      "id": "mode_mismatch_disposable_fixture_disabled_no_schema_fails_after_auth_before_loader",
+      "passed": true
+    },
+    {
+      "id": "mode_mismatch_protected_runtime_disabled_fixture_disposable_fails_after_auth_before_loader",
+      "passed": true
+    },
+    {
+      "id": "disabled_pair_never_loads_or_invokes_even_malicious_extra_append",
+      "passed": true
+    },
+    {
+      "id": "secret_like_identifier_is_rejected_after_auth_without_ref_leak",
+      "passed": true
+    },
+    {
+      "id": "raw_loader_failure_is_coalesced_without_detail_leak",
+      "passed": true
+    },
+    {
+      "id": "cross_owner_is_coalesced_to_conversation_unavailable",
+      "passed": true
+    },
+    {
+      "id": "wrong_or_unsafe_inbox_origin_path_is_blocked_without_ref_leak",
+      "passed": true
+    },
+    {
+      "id": "non_inbox_conversation_is_blocked",
+      "passed": true
+    },
+    {
+      "id": "closed_return_path_is_blocked",
+      "passed": true
+    },
+    {
+      "id": "archived_thread_is_blocked",
+      "passed": true
+    },
+    {
+      "id": "non_free_text_policy_is_coalesced_by_protected_loader",
+      "passed": true
+    },
+    {
+      "id": "missing_high_risk_block_is_coalesced_by_protected_loader",
+      "passed": true
+    },
+    {
+      "id": "missing_low_risk_draft_permission_is_rejected_by_executor",
+      "passed": true
+    },
+    {
+      "id": "missing_owner_review_block_is_rejected_by_executor",
+      "passed": true
+    },
+    {
+      "id": "empty_text_is_rejected",
+      "passed": true
+    },
+    {
+      "id": "oversized_text_is_rejected",
+      "passed": true
+    },
+    {
+      "id": "secret_like_text_is_rejected",
+      "passed": true
+    },
+    {
+      "id": "malformed_ids_are_rejected_after_auth_before_conversation_loading",
+      "passed": true
+    },
+    {
+      "id": "default_repository_is_explicitly_unavailable",
+      "passed": true
+    },
+    {
+      "id": "raw_repository_failure_maps_to_safe_result",
+      "passed": true
+    },
+    {
+      "id": "unknown_repository_status_fails_safe_without_raw_payload",
+      "passed": true
+    },
+    {
+      "id": "fixture_repository_cannot_impersonate_disabled_schema_state",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_request_ref_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_conversation_ref_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_inbox_ref_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_return_path_ref_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_body_length_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_recorded_at_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_owner_review_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_action_flag_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_approval_flag_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_durable_flag_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_storage_scope_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_message_ref_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "malformed_repository_receipt_audit_ref_fails_safe",
+      "passed": true
+    },
+    {
+      "id": "valid_repository_receipt_is_rebuilt_without_extra_fields",
+      "passed": true
+    },
+    {
+      "id": "caller_receipt_mutation_cannot_poison_fixture_replay",
+      "passed": true
+    },
+    {
+      "id": "unauthenticated_preflight_is_generic_and_propagates",
+      "passed": true
+    },
+    {
+      "id": "runtime_and_nanda_claim_no_durable_ui_provider_public_or_external_write",
+      "passed": true
+    }
+  ],
+  "fixture": {
+    "entryCount": 2,
+    "entries": [
+      {
+        "conversationRef": "oc_inbox_return_001",
+        "inboxItemRef": "inbox_owner_item_001",
+        "returnPathRef": "return_owner_item_001",
+        "requestRef": "req_owner_reply_001",
+        "messageRef": "fixture-message:req_owner_reply_001",
+        "bodyLength": 23,
+        "contentFingerprint": "ddbcec61f1f9aaa29cadca1a3b576fb0feebc43998ec5b3b384001fa1758074e"
+      },
+      {
+        "conversationRef": "oc_inbox_return_001",
+        "inboxItemRef": "inbox_owner_item_001",
+        "returnPathRef": "return_owner_item_001",
+        "requestRef": "req_owner_reply_002",
+        "messageRef": "fixture-message:req_owner_reply_002",
+        "bodyLength": 23,
+        "contentFingerprint": "ddbcec61f1f9aaa29cadca1a3b576fb0feebc43998ec5b3b384001fa1758074e"
+      }
+    ]
+  },
+  "runtime": {
+    "protectedServiceCreated": true,
+    "requireUserPreflightAndProtectedLoader": true,
+    "personalPrivateOnly": true,
+    "callerSuppliedOwnerIdAllowed": false,
+    "freeTextProposalEnabled": true,
+    "actionExecutionEnabled": false,
+    "approvalMutationEnabled": false,
+    "exactExecutionRepositoryModePairing": true,
+    "disabledModeRepositoryInvocationEnabled": false,
+    "repositoryReceiptRevalidated": true,
+    "disposableFixtureWritePathAvailable": true,
+    "durablePersistenceEnabled": false,
+    "conversationDatabaseWriteEnabled": false,
+    "routeHandlerCreated": false,
+    "serverActionCreated": false,
+    "providerExecutionEnabled": false,
+    "productUiChanged": false,
+    "publicOutputEnabled": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "nanda": {
+    "identity": "owner-ai-work-desktop-inbox-return-executor",
+    "provider": "none",
+    "lifecycle": "internal_protected_proposal_fixture",
+    "endpoints": [],
+    "protocols": [
+      "internal_bff_service_contract"
+    ],
+    "capabilities": [
+      "validate_personal_private_inbox_return",
+      "enforce_exact_execution_repository_mode_pair",
+      "append_disposable_proposal_exactly_once",
+      "revalidate_repository_receipt_before_response",
+      "emit_no_body_audit_receipt"
+    ],
+    "skills": [
+      "owner_inbox_reply_routing"
+    ],
+    "auth": "requireUser_preflight_plus_protected_conversation_loader_and_return_path_checks",
+    "trust": "personal_private_proposal_only_no_autonomous_action",
+    "observability": "deterministic_fixture_proof_and_no_body_audit_envelope",
+    "registryStatus": "not_registered",
+    "externalRegisterable": false
+  },
+  "gateClaims": {
+    "gateA5Achieved": false,
+    "gateAAchieved": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false
+  }
+}

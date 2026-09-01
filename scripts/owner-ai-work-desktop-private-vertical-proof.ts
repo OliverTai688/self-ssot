@@ -250,6 +250,12 @@ function makeHarness(options: {
   })
   const inboxFixture = createOwnerAIWorkDesktopInboxReturnFixtureRepository()
   const inbox = createOwnerAIWorkDesktopInboxReturnExecutor({
+    executionMode: "disposable_fixture",
+    resolveUser: async () => ({
+      id: OWNER_ID,
+      email: "owner@example.invalid",
+      role: "OWNER",
+    }),
     loadConversation: loader,
     repository: inboxFixture.repository,
     now: () => NOW,

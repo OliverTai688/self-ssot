@@ -1,5 +1,14 @@
 # Completed Log
 
+### OWNEROS-004C — Inbox Return Execution/Repository And Receipt Hardening
+
+- Completed the Loop 258 `RES-001`/`RES-002` maturity cadence in `RES-040` and selected the Inbox trust boundary over another readiness-only artifact.
+- Moved explicit user resolution before all caller input/secret/mode checks; exact-paired disabled mode has no append capability and stops before conversation load or repository invocation.
+- Treats repository status and receipt as untrusted: unknown or malformed results fail closed, while accepted receipts must match request/path/time/invariants and are rebuilt field by field without extra data.
+- Corrected execution truth for append attempted/succeeded, configured database and durable persistence; replay does not claim a new append, and caller mutation cannot poison stored fixture state.
+- `pnpm owner:inbox-return:proof` passes 46/46 including auth ordering, pair mismatch, disabled zero-call, malformed receipt, mutation isolation, secret identifier and raw-error no-leak cases.
+- Gate A5/C4 and all Gates remain incomplete. No formal repository, schema/migration/configured DB, durable Inbox write, UI/route/action, provider/deploy/public/external/Gmail or launch state changed.
+
 ### RESEARCH-BFF-019 — Research Owner Read Issues Protected BFF Façade
 
 - Added a caller-minimal server-only list/detail façade that resolves `requireUser()` first, derives the owner Profile identity internally and reuses the Loop 246 owner-scoped selected-field repository.

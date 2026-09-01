@@ -2354,6 +2354,34 @@ Verification:
 - `pnpm build`
 - `git diff --check`
 
+## OWNEROS-004C Inbox Return Execution/Repository And Receipt Hardening Acceptance
+
+Status: `DONE` at protected disposable-fixture hardening scope. Gate A5 and Gate A remain `NOT_ACHIEVED`.
+
+- Explicit user resolution is the first executor operation, including before the injected clock; malformed runtime shapes, invalid input, secret-like caller/upstream return-path identifiers and mode mismatch cannot bypass authentication or leak refs.
+- Only `protected_runtime_disabled` + `disabled_no_schema` and `disposable_fixture` + `fixture_disposable` are valid pairs. Disabled mode has no append capability and stops before conversation load or repository invocation.
+- Formal database mode is intentionally absent. Per-result fields distinguish repository append attempted/succeeded from configured database and durable persistence, which always remain false.
+- Repository output is untrusted at runtime: unknown status, invalid unavailable reason and malformed receipt fail closed. Accepted receipts must match the request, return path, body length, time and invariant flags, then are rebuilt field by field without extra data.
+- Replay is exactly-once but does not claim a new append or fixture audit record; caller mutation cannot poison a later replay.
+- Secret-like identifiers and raw authentication, loader or repository error details never appear in results, receipts or audit.
+- `pnpm owner:inbox-return:proof` passes 46 positive, ordering, pairing, idempotency, receipt-contract, mutation-isolation and no-leak cases.
+- This is an A5/C4 prerequisite only. Durable DB-backed reload, signed-in browser/deployed round trip, persisted audit and an approved UI reply surface remain pending.
+- No product UI/Registry, Prisma schema/migration, configured DB, route/action, provider, deployment, public/shared/C-level output, external agent access/registration, Gmail or Gate/launch state changed.
+
+Verification:
+
+- `pnpm owner:inbox-return:proof -- --out docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-258-20260901-inbox-return-hardening-proof.json`
+- `pnpm owner:conversation-loader:proof`
+- `pnpm owner:conversation-runtime:check`
+- `pnpm owner:private-vertical:proof`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm agent:registry:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `git diff --check`
+
 ## COMPANY-004 Membership, Publication And Repository Handoff Acceptance
 
 Status: `DONE` at server-only runtime contract/proof scope. Formal Company persistence remains disabled; Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.

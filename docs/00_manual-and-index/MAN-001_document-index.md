@@ -262,6 +262,7 @@
 | [RPT-086_loop-254-company-membership-publication-bff-hardening.md](../06_audits-and-reports/RPT-086_loop-254-company-membership-publication-bff-hardening.md) | Loop 254 Company non-Guest read enforcement, approved-publication plus C-level clearance all-of gate, disabled-by-default formal repository handoff, truthful configured-read semantics and 41-case proof |
 | [RPT-087_loop-255-launch-evidence-consumer-alignment.md](../06_audits-and-reports/RPT-087_loop-255-launch-evidence-consumer-alignment.md) | Loop 255 RES-001/RES-002 cadence plus ENV-006 Loop-aware launch/Auth discovery, strict completed Work owner-plan semantics, 12-case mutation proof and current ordered evidence packets |
 | [RPT-088_loop-257-research-owner-read-protected-bff.md](../06_audits-and-reports/RPT-088_loop-257-research-owner-read-protected-bff.md) | Loop 257 protected Research issues owner BFF façade, exact repository-mode pairing, defensive minimal DTO mapping, 42-case adversarial proof and truthful no-configured-DB/no-Gate result |
+| [RPT-089_loop-258-inbox-return-trust-boundary-hardening.md](../06_audits-and-reports/RPT-089_loop-258-inbox-return-trust-boundary-hardening.md) | Loop 258 RES-001/RES-002 cadence plus auth-first Inbox return execution, exact repository-mode pairing, defensive receipt mapping, 46-case proof and truthful no-durability/no-Gate result |
 
 ## 07 Research And Design
 
@@ -297,6 +298,7 @@
 | [RES-037_personal-os-vercel-project-domain-readiness-research.md](../07_research-and-design/RES-037_personal-os-vercel-project-domain-readiness-research.md) | Loop 248 three-round deployment-target research selecting exact-host sanitized classification, provider-safe approval staging and project → domain → DNS → deploy/env/Auth ordering |
 | [RES-038_company-private-shared-read-bff-research.md](../07_research-and-design/RES-038_company-private-shared-read-bff-research.md) | Loop 250 three-round Company private/shared read research selecting identity-first `AUT-009`, approved shared/C-level publication, active-retention gates, minimal DTOs, a disabled production repository and `COMPANY-003` persistence review |
 | [RES-039_company-persistence-and-loop-252-maturity-research.md](../07_research-and-design/RES-039_company-persistence-and-loop-252-maturity-research.md) | Loop 252 RES-001/RES-002 cadence review and three-round Company persistence research selecting a versioned exact-scope aggregate, human publication/C-level approval, audit, 180-day archive, recovery and disposable-only implementation gate |
+| [RES-040_inbox-return-trust-boundary-and-loop-258-maturity-research.md](../07_research-and-design/RES-040_inbox-return-trust-boundary-and-loop-258-maturity-research.md) | Loop 258 RES-001/RES-002 cadence review and runtime hardening for auth-first Inbox return execution, exact disabled/fixture mode pairing, zero-call disabled state, defensive receipt reconstruction and truthful no-durability evidence |
 
 ## 08 Acceptance And QA
 

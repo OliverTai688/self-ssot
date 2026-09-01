@@ -8,24 +8,34 @@ import {
   OWNER_AI_WORK_DESKTOP_INBOX_RETURN_RUNTIME,
   OWNER_AI_WORK_DESKTOP_INBOX_RETURN_TASK_ID,
   type OwnerAIWorkDesktopInboxReturnAuditEnvelope,
+  type OwnerAIWorkDesktopInboxReturnExecutionMode,
   type OwnerAIWorkDesktopInboxReturnFailureCode,
   type OwnerAIWorkDesktopInboxReturnFixtureSnapshot,
+  type OwnerAIWorkDesktopInboxReturnReceipt,
   type OwnerAIWorkDesktopInboxReturnRepository,
   type OwnerAIWorkDesktopInboxReturnRepositoryInput,
   type OwnerAIWorkDesktopInboxReturnRequest,
   type OwnerAIWorkDesktopInboxReturnResult,
 } from "@/lib/contracts/owner-ai-work-desktop-inbox-return.contract"
 import type { OwnerAIWorkDesktopConversationLoaderResult } from "@/lib/contracts/owner-ai-work-desktop-conversation-loader.contract"
+import {
+  requireUser,
+  type AuthenticatedUser,
+} from "@/lib/services/auth.service"
 import { loadOwnerAIWorkDesktopConversation } from "@/lib/services/owner-ai-work-desktop-conversation.service"
 
 const CONVERSATION_ID_PATTERN = /^oc_[a-zA-Z0-9_-]{6,80}$/
 const INBOX_ITEM_ID_PATTERN = /^inbox_[a-zA-Z0-9_-]{6,80}$/
+const RETURN_PATH_ID_PATTERN = /^return_[a-zA-Z0-9_-]{6,80}$/
 const CLIENT_REQUEST_ID_PATTERN = /^req_[a-zA-Z0-9_-]{6,80}$/
 const SECRET_LIKE_PATTERN =
   /(?:postgres(?:ql)?:\/\/|supabase_|service[_-]?role|bearer\s+[a-z0-9._-]+|api[_-]?key\s*[:=]|access[_-]?token\s*[:=]|refresh[_-]?token\s*[:=]|sk-(?:live|test|proj)-[a-z0-9_-]+)/i
 const MAX_BODY_LENGTH = 4_000
+const OPAQUE_RECEIPT_REF_PATTERN = /^[a-zA-Z0-9:_-]{6,160}$/
 
 type InboxReturnDependencies = {
+  executionMode: OwnerAIWorkDesktopInboxReturnExecutionMode
+  resolveUser: () => Promise<AuthenticatedUser>
   loadConversation(request: {
     conversationId: string
   }): Promise<OwnerAIWorkDesktopConversationLoaderResult>
@@ -41,6 +51,84 @@ function makeContentFingerprint(
   return createHash("sha256")
     .update(`${conversationId}\u0000${inboxItemId}\u0000${normalizedBodyText}`)
     .digest("hex")
+}
+
+function hasExactRepositoryMode(
+  executionMode: OwnerAIWorkDesktopInboxReturnExecutionMode,
+  repositoryMode: OwnerAIWorkDesktopInboxReturnRepository["mode"],
+) {
+  return (
+    (executionMode === "protected_runtime_disabled" &&
+      repositoryMode === "disabled_no_schema") ||
+    (executionMode === "disposable_fixture" &&
+      repositoryMode === "fixture_disposable")
+  )
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isSafeOpaqueReceiptRef(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    OPAQUE_RECEIPT_REF_PATTERN.test(value) &&
+    !SECRET_LIKE_PATTERN.test(value)
+  )
+}
+
+function isCanonicalIsoAtOrBefore(value: string, upperBound: string) {
+  const parsed = new Date(value)
+  return (
+    Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString() === value &&
+    parsed.getTime() <= new Date(upperBound).getTime()
+  )
+}
+
+function sanitizeRepositoryReceipt(
+  value: unknown,
+  input: OwnerAIWorkDesktopInboxReturnRepositoryInput,
+  replayed: boolean,
+): OwnerAIWorkDesktopInboxReturnReceipt | null {
+  if (!isObject(value)) return null
+  const recordedAt = value.recordedAt
+  if (typeof recordedAt !== "string") return null
+  if (
+    value.requestRef !== input.clientRequestId ||
+    value.conversationRef !== input.conversationId ||
+    value.inboxItemRef !== input.inboxItemId ||
+    value.returnPathRef !== input.returnPathId ||
+    value.bodyLength !== input.normalizedBodyText.length ||
+    value.ownerReviewRequired !== true ||
+    value.actionExecuted !== false ||
+    value.approvalStateChanged !== false ||
+    value.durable !== false ||
+    value.storageScope !== "fixture_disposable" ||
+    (replayed
+      ? !isCanonicalIsoAtOrBefore(recordedAt, input.recordedAt)
+      : recordedAt !== input.recordedAt) ||
+    !isSafeOpaqueReceiptRef(value.messageRef) ||
+    !isSafeOpaqueReceiptRef(value.auditEventRef)
+  ) {
+    return null
+  }
+
+  return {
+    requestRef: input.clientRequestId,
+    conversationRef: input.conversationId,
+    inboxItemRef: input.inboxItemId,
+    returnPathRef: input.returnPathId,
+    messageRef: value.messageRef,
+    auditEventRef: value.auditEventRef,
+    bodyLength: input.normalizedBodyText.length,
+    ownerReviewRequired: true,
+    actionExecuted: false,
+    approvalStateChanged: false,
+    durable: false,
+    storageScope: "fixture_disposable",
+    recordedAt,
+  }
 }
 
 function auditEnvelope({
@@ -92,12 +180,22 @@ function auditEnvelope({
 function result({
   status,
   generatedAt,
+  executionMode,
+  repositoryMode,
+  dataMode,
+  repositoryAppendAttempted = false,
+  repositoryAppendSucceeded = false,
   failureCode,
   receipt = null,
   audit,
 }: {
   status: OwnerAIWorkDesktopInboxReturnResult["status"]
   generatedAt: string
+  executionMode: OwnerAIWorkDesktopInboxReturnExecutionMode
+  repositoryMode: OwnerAIWorkDesktopInboxReturnRepository["mode"]
+  dataMode: OwnerAIWorkDesktopInboxReturnResult["dataMode"]
+  repositoryAppendAttempted?: boolean
+  repositoryAppendSucceeded?: boolean
   failureCode: OwnerAIWorkDesktopInboxReturnFailureCode | null
   receipt?: OwnerAIWorkDesktopInboxReturnResult["receipt"]
   audit: OwnerAIWorkDesktopInboxReturnAuditEnvelope
@@ -107,6 +205,14 @@ function result({
     mode: OWNER_AI_WORK_DESKTOP_INBOX_RETURN_MODE,
     status,
     generatedAt,
+    executionMode,
+    repositoryMode,
+    dataMode,
+    repositoryAppendAttempted,
+    repositoryAppendSucceeded,
+    configuredDatabaseWriteAttempted: false,
+    configuredDatabaseWriteSucceeded: false,
+    durablePersistenceSucceeded: false,
     failureCode,
     receipt,
     audit,
@@ -118,6 +224,12 @@ function result({
 function blocked(
   generatedAt: string,
   failureCode: OwnerAIWorkDesktopInboxReturnFailureCode,
+  execution: {
+    executionMode: OwnerAIWorkDesktopInboxReturnExecutionMode
+    repositoryMode: OwnerAIWorkDesktopInboxReturnRepository["mode"]
+    dataMode: OwnerAIWorkDesktopInboxReturnResult["dataMode"]
+    repositoryAppendAttempted?: boolean
+  },
   refs: Partial<
     Pick<
       OwnerAIWorkDesktopInboxReturnAuditEnvelope,
@@ -129,31 +241,30 @@ function blocked(
     >
   > = {},
 ) {
+  const unavailable =
+    failureCode === "conversation_schema_not_approved" ||
+    failureCode === "repository_unavailable" ||
+    failureCode === "repository_mode_mismatch"
+  const repositoryFailure =
+    failureCode === "repository_failure" ||
+    failureCode === "repository_contract_invalid"
+
   return result({
-    status:
-      failureCode === "conversation_schema_not_approved" ||
-      failureCode === "repository_unavailable"
-        ? "unavailable_no_persistence"
-        : failureCode === "repository_failure"
-          ? "failure_safe"
-          : "blocked",
+    status: unavailable
+      ? "unavailable_no_persistence"
+      : repositoryFailure
+        ? "failure_safe"
+        : "blocked",
     generatedAt,
+    ...execution,
     failureCode,
     audit: auditEnvelope({
-      eventRef:
-        failureCode === "conversation_schema_not_approved" ||
-        failureCode === "repository_unavailable"
-          ? "owner-conversation.inbox-return.unavailable"
-          : failureCode === "repository_failure"
-            ? "owner-conversation.inbox-return.failed"
-            : "owner-conversation.inbox-return.blocked",
-      decision:
-        failureCode === "conversation_schema_not_approved" ||
-        failureCode === "repository_unavailable"
-          ? "unavailable"
-          : failureCode === "repository_failure"
-            ? "failure"
-            : "deny",
+      eventRef: unavailable
+        ? "owner-conversation.inbox-return.unavailable"
+        : repositoryFailure
+          ? "owner-conversation.inbox-return.failed"
+          : "owner-conversation.inbox-return.blocked",
+      decision: unavailable ? "unavailable" : repositoryFailure ? "failure" : "deny",
       reasonCode: failureCode,
       generatedAt,
       ...refs,
@@ -184,18 +295,72 @@ export function createOwnerAIWorkDesktopInboxReturnExecutor(
   return async function executeOwnerAIWorkDesktopInboxReturn(
     request: OwnerAIWorkDesktopInboxReturnRequest,
   ): Promise<OwnerAIWorkDesktopInboxReturnResult> {
-    const generatedAt = dependencies.now().toISOString()
-    const conversationId = request.conversationId.trim()
-    const inboxItemId = request.inboxItemId.trim()
-    const clientRequestId = request.clientRequestId.trim()
-    const normalizedBodyText = request.bodyText.trim()
+    try {
+      const user = await dependencies.resolveUser()
+      if (!user.id) throw new Error("Unauthorized")
+    } catch {
+      throw new Error("Unauthorized")
+    }
+
+    let generatedAt: string
+    try {
+      generatedAt = dependencies.now().toISOString()
+    } catch {
+      throw new Error("Inbox return unavailable")
+    }
+
+    const exactModePair = hasExactRepositoryMode(
+      dependencies.executionMode,
+      dependencies.repository.mode,
+    )
+    const execution = {
+      executionMode: dependencies.executionMode,
+      repositoryMode: dependencies.repository.mode,
+      dataMode: exactModePair
+        ? dependencies.executionMode === "disposable_fixture"
+          ? ("disposable_fixture" as const)
+          : ("no_formal_persistence" as const)
+        : ("unavailable_mode_mismatch" as const),
+    }
+
+    if (!exactModePair) {
+      return blocked(generatedAt, "repository_mode_mismatch", execution)
+    }
+
+    if (
+      dependencies.executionMode === "protected_runtime_disabled" ||
+      dependencies.repository.mode === "disabled_no_schema"
+    ) {
+      return blocked(generatedAt, "conversation_schema_not_approved", execution)
+    }
+
+    const requestRecord: Record<string, unknown> | null = isObject(request)
+      ? request
+      : null
+    const conversationId =
+      typeof requestRecord?.conversationId === "string"
+        ? requestRecord.conversationId.trim()
+        : ""
+    const inboxItemId =
+      typeof requestRecord?.inboxItemId === "string"
+        ? requestRecord.inboxItemId.trim()
+        : ""
+    const clientRequestId =
+      typeof requestRecord?.clientRequestId === "string"
+        ? requestRecord.clientRequestId.trim()
+        : ""
+    const normalizedBodyText =
+      typeof requestRecord?.bodyText === "string" ? requestRecord.bodyText.trim() : ""
 
     if (
       !CONVERSATION_ID_PATTERN.test(conversationId) ||
       !INBOX_ITEM_ID_PATTERN.test(inboxItemId) ||
-      !CLIENT_REQUEST_ID_PATTERN.test(clientRequestId)
+      !CLIENT_REQUEST_ID_PATTERN.test(clientRequestId) ||
+      SECRET_LIKE_PATTERN.test(conversationId) ||
+      SECRET_LIKE_PATTERN.test(inboxItemId) ||
+      SECRET_LIKE_PATTERN.test(clientRequestId)
     ) {
-      return blocked(generatedAt, "invalid_request")
+      return blocked(generatedAt, "invalid_request", execution)
     }
 
     const safeRefs = {
@@ -210,22 +375,33 @@ export function createOwnerAIWorkDesktopInboxReturnExecutor(
       normalizedBodyText.length > MAX_BODY_LENGTH ||
       SECRET_LIKE_PATTERN.test(normalizedBodyText)
     ) {
-      return blocked(generatedAt, "unsafe_reply_text", safeRefs)
+      return blocked(generatedAt, "unsafe_reply_text", execution, safeRefs)
     }
 
-    const loaded = await dependencies.loadConversation({ conversationId })
+    let loaded: OwnerAIWorkDesktopConversationLoaderResult
+    try {
+      loaded = await dependencies.loadConversation({ conversationId })
+    } catch {
+      return blocked(generatedAt, "conversation_unavailable", execution, safeRefs)
+    }
     if (loaded.status !== "ready_personal_private" || !loaded.thread) {
-      return blocked(generatedAt, "conversation_unavailable", safeRefs)
+      return blocked(generatedAt, "conversation_unavailable", execution, safeRefs)
     }
 
     const returnPath = eligibleReturnPath(loaded)
     if (!returnPath || returnPath.inboxItemId !== inboxItemId) {
-      return blocked(generatedAt, "return_path_unavailable", safeRefs)
+      return blocked(generatedAt, "return_path_unavailable", execution, safeRefs)
+    }
+    if (
+      !RETURN_PATH_ID_PATTERN.test(returnPath.returnPathId) ||
+      SECRET_LIKE_PATTERN.test(returnPath.returnPathId)
+    ) {
+      return blocked(generatedAt, "return_path_unavailable", execution, safeRefs)
     }
 
     const returnRefs = { ...safeRefs, returnPathRef: returnPath.returnPathId }
     if (returnPath.status !== "open") {
-      return blocked(generatedAt, "return_path_closed", returnRefs)
+      return blocked(generatedAt, "return_path_closed", execution, returnRefs)
     }
 
     if (
@@ -234,7 +410,7 @@ export function createOwnerAIWorkDesktopInboxReturnExecutor(
       !returnPath.blockedActionRiskClasses.includes("owner_review_required") ||
       !returnPath.blockedActionRiskClasses.includes("high_risk_blocked")
     ) {
-      return blocked(generatedAt, "reply_policy_blocked", returnRefs)
+      return blocked(generatedAt, "reply_policy_blocked", execution, returnRefs)
     }
 
     const repositoryInput: OwnerAIWorkDesktopInboxReturnRepositoryInput = {
@@ -251,26 +427,86 @@ export function createOwnerAIWorkDesktopInboxReturnExecutor(
       recordedAt: generatedAt,
     }
 
-    let repositoryResult
+    let repositoryResult: unknown
     try {
       repositoryResult = await dependencies.repository.appendProposal(repositoryInput)
     } catch {
-      return blocked(generatedAt, "repository_failure", returnRefs)
+      return blocked(
+        generatedAt,
+        "repository_failure",
+        { ...execution, repositoryAppendAttempted: true },
+        returnRefs,
+      )
+    }
+
+    if (!isObject(repositoryResult) || typeof repositoryResult.status !== "string") {
+      return blocked(
+        generatedAt,
+        "repository_contract_invalid",
+        { ...execution, repositoryAppendAttempted: true },
+        returnRefs,
+      )
     }
 
     if (repositoryResult.status === "unavailable") {
-      return blocked(generatedAt, repositoryResult.reasonCode, returnRefs)
+      if (repositoryResult.reasonCode !== "repository_unavailable") {
+        return blocked(
+          generatedAt,
+          "repository_contract_invalid",
+          { ...execution, repositoryAppendAttempted: true },
+          returnRefs,
+        )
+      }
+      return blocked(
+        generatedAt,
+        "repository_unavailable",
+        { ...execution, repositoryAppendAttempted: true },
+        returnRefs,
+      )
     }
     if (repositoryResult.status === "idempotency_conflict") {
-      return blocked(generatedAt, "idempotency_conflict", returnRefs)
+      return blocked(
+        generatedAt,
+        "idempotency_conflict",
+        { ...execution, repositoryAppendAttempted: true },
+        returnRefs,
+      )
+    }
+    if (
+      repositoryResult.status !== "appended_fixture" &&
+      repositoryResult.status !== "replayed_fixture"
+    ) {
+      return blocked(
+        generatedAt,
+        "repository_contract_invalid",
+        { ...execution, repositoryAppendAttempted: true },
+        returnRefs,
+      )
     }
 
     const replayed = repositoryResult.status === "replayed_fixture"
+    const receipt = sanitizeRepositoryReceipt(
+      repositoryResult.receipt,
+      repositoryInput,
+      replayed,
+    )
+    if (!receipt) {
+      return blocked(
+        generatedAt,
+        "repository_contract_invalid",
+        { ...execution, repositoryAppendAttempted: true },
+        returnRefs,
+      )
+    }
+
     return result({
       status: replayed ? "proposal_fixture_replayed" : "proposal_fixture_recorded",
       generatedAt,
+      ...execution,
+      repositoryAppendAttempted: true,
+      repositoryAppendSucceeded: !replayed,
       failureCode: null,
-      receipt: repositoryResult.receipt,
+      receipt,
       audit: auditEnvelope({
         eventRef: replayed
           ? "owner-conversation.inbox-return.fixture-replayed"
@@ -282,9 +518,9 @@ export function createOwnerAIWorkDesktopInboxReturnExecutor(
         conversationRef: conversationId,
         inboxItemRef: inboxItemId,
         returnPathRef: returnPath.returnPathId,
-        messageRef: repositoryResult.receipt.messageRef,
+        messageRef: receipt.messageRef,
         bodyLength: normalizedBodyText.length,
-        disposableFixtureRecorded: true,
+        disposableFixtureRecorded: !replayed,
       }),
     })
   }
@@ -292,12 +528,6 @@ export function createOwnerAIWorkDesktopInboxReturnExecutor(
 
 export const ownerAIWorkDesktopDisabledInboxReturnRepository: OwnerAIWorkDesktopInboxReturnRepository = {
   mode: "disabled_no_schema",
-  async appendProposal() {
-    return {
-      status: "unavailable",
-      reasonCode: "conversation_schema_not_approved",
-    }
-  },
 }
 
 export function createOwnerAIWorkDesktopInboxReturnFixtureRepository() {
@@ -361,6 +591,8 @@ export function createOwnerAIWorkDesktopInboxReturnFixtureRepository() {
 }
 
 const protectedInboxReturnExecutor = createOwnerAIWorkDesktopInboxReturnExecutor({
+  executionMode: "protected_runtime_disabled",
+  resolveUser: requireUser,
   loadConversation: loadOwnerAIWorkDesktopConversation,
   repository: ownerAIWorkDesktopDisabledInboxReturnRepository,
   now: () => new Date(),

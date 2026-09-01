@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T23:40:00+08:00",
+  "updatedAt": "2026-09-02T00:20:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 257,
-    "completedLoops": 257,
-    "normalLoopsSinceLastLevelReview": 4,
+    "currentLoop": 258,
+    "completedLoops": 258,
+    "normalLoopsSinceLastLevelReview": 5,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "exact_owner_approval_or_res_001_res_002_research_to_runtime_gap_review",
-    "nextLoopNumber": 258,
+    "nextLoopType": "required_fifth_normal_loop_launch_review_unless_exact_owner_approval_or_fresh_auth_evidence_preempts",
+    "nextLoopNumber": 259,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 257 completed RESEARCH-BFF-019: the disposable-proved Research issues repository now has a requireUser-first protected list/detail façade with exact disabled/fixture/formal mode pairing, defensive 14-key DTO remap and 39 passing adversarial cases while the product default/configured DB remain disabled. Exact OWNEROS-002C or DEPLOY-002 approval or fresh AUTH-005 evidence preempts; otherwise Loop 258 owes RES-001/RES-002 and should convert the shortest remaining runtime/durability gap, currently OWNEROS-004C or R2STORE-012, into executable work.",
-    "lastCompletedTask": "RESEARCH-BFF-019-RESEARCH-OWNER-READ-ISSUES-PROTECTED-BFF-FACADE",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-257-20260901-research-owner-read-protected-bff.md",
+    "nextRecommendedTask": "Loop 258 completed OWNEROS-004C and the due RES-001/RES-002 cadence: the protected Inbox return executor is auth-first, exact-pairs disabled/fixture modes, never invokes a disabled repository, defensively validates/remaps receipts and passes 46 adversarial cases while formal persistence remains absent. Loop 259 owes the short fifth-normal-loop launch review; exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval, or fresh AUTH-005 evidence, may preempt within explicit scope. Otherwise R2STORE-012 is the leading bounded runtime fallback after the review.",
+    "lastCompletedTask": "OWNEROS-004C-INBOX-RETURN-EXECUTION-REPOSITORY-AND-RECEIPT-HARDENING",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-258-20260901-inbox-return-mode-hardening.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -142,8 +142,8 @@
     "reviewPrompt": "docs/2_agent-input/generated/agent-loop/prompts/whole-site-gap-review-loop.md",
     "lastReviewAt": "2026-09-01T21:00:00+08:00",
     "lastReviewReport": "docs/06_audits-and-reports/RPT-085_loop-253-launch-level-and-gate-routing-review.md",
-    "lastResearchReviewAt": "2026-09-01T22:20:00+08:00",
-    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-087_loop-255-launch-evidence-consumer-alignment.md",
+    "lastResearchReviewAt": "2026-09-02T00:20:00+08:00",
+    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-089_loop-258-inbox-return-trust-boundary-hardening.md",
     "policy": "Run four narrow implementation loops, then one launch-level review loop. Every third loop in the next maturity phase must also run a RES-001 research-to-task gap review and apply RES-002 when maturing SaaS/OS operating surfaces; combine research and launch reviews when they coincide. Reset normalLoopsSinceLastLevelReview to 0 after each launch review. After loop 30, keep fifth-loop reviews short and focused on shortest-path convergence while using RES-001, RES-002, and RES-005 to prevent proof-waitpoint stagnation. If architecture/proof/evidence-heavy loops repeat and the owner flags missing scenario/interface progress, the next no-proof fallback must improve a scenario journey, runtime interaction, conditional L3 viewframe, or real-data/BFF slice before another architecture-only artifact."
   },
   "strategyFiles": {
@@ -167,6 +167,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 258 completed OWNEROS-004C and the due RES-001/RES-002 cadence: explicit auth now precedes all Inbox return input/mode work, disabled and disposable repository pairs are exact, disabled invokes no loader/append, repository status and receipts are revalidated/whitelist-mapped, and 46 cases plus full regressions pass. A5/C4 and all Gates remain blocked because formal persistence, signed-in/deployed UI journey and owner evidence remain absent. Loop 259 owes the short launch review unless exact approved/Auth evidence work preempts; R2STORE-012 is the fallback.",
     "Loop 257 completed RESEARCH-BFF-019: the selected-field Research issues repository now sits behind a requireUser-first server-only list/detail façade with exact disabled/fixture/formal mode pairing, generic missing/cross-owner denial, defensive 14-key DTO remap, explicit read attempted/succeeded truth and 39 passing cases. Product default/configured DB remain disabled; A4/C4 and all Gates remain blocked. Loop 258 owes RES-001/RES-002 unless exact approved/Auth evidence work preempts.",
     "Loop 256 completed OWNEROS-009: one protected requireUser-first owner-source continuity BFF covers LINE, Google Drive and Gmail with owner-derived scope, exact consent/180-day/cursor/replay checks, tokenized deterministic adapters and no-body/native-id/raw-cursor/payload/secret output. Thirty-nine cases and full regressions pass while real provider/configured persistence remains disabled. Exact OWNEROS-002C or DEPLOY-002 approval or fresh AUTH-005 evidence preempts; otherwise RESEARCH-BFF-019 is the next runtime-safe façade slice.",
     "Loop 255 completed ENV-006 and the due RES-001/RES-002 cadence: current launch/Auth proof discovery is Loop-first and coherent-pair-only, mixed evidence generations fail closed, and the owner plan omits completed WORK-009 steps only after seven strict signals. Twelve cases plus seven mutations, full semantic regressions, type/DB/build and truthful Gate checks pass without UI/schema/DB/provider/deploy/Gate change. OWNEROS-002C is the shortest durable A2/A5/A6 unlock after exact disposable-implementation approval; exact DEPLOY-002 approval or fresh AUTH-005 evidence preempts.",
@@ -557,8 +558,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
-    "Loop 256 completed OWNEROS-009: one requireUser-first owner-source continuity BFF covers LINE, Google Drive and Gmail through disabled production defaults, deterministic tokenized adapters, normalized no-body provenance and 39 passing adversarial cases; A7/C2 and all Gate criteria remain unchanged.",
-    "Loop 255 completed ENV-006: coherent current launch/Auth evidence selection, mixed-generation fail-closed behavior and strict seven-signal WORK-009 completion consumption pass 12/12 cases plus seven mutations; formal L0, Manual Ops M1, conditional C3 and all Gate criteria remain unchanged.",
-    "Loop 254 completed COMPANY-004: explicit non-Guest Company authorization, approved-publication plus C-level-clearance all-of enforcement, disabled-by-default formal repository handoff and 41-case proof pass without configured DB or Gate change."
+    "Loop 258 completed OWNEROS-004C plus RES-001/RES-002 cadence: auth-first Inbox return execution, exact disabled/fixture pairing, disabled zero-call behavior, defensive receipt remap and 46 passing adversarial cases close a runtime trust drift without durability or Gate change.",
+    "Loop 257 completed RESEARCH-BFF-019: a requireUser-first Research list/detail façade exact-pairs disabled/fixture/formal repositories, remaps a 14-key DTO and passes 42 adversarial cases while configured product reads and all Gates remain disabled.",
+    "Loop 256 completed OWNEROS-009: one requireUser-first owner-source continuity BFF covers LINE, Google Drive and Gmail through disabled production defaults, deterministic tokenized adapters, normalized no-body provenance and 39 passing adversarial cases; A7/C2 and all Gate criteria remain unchanged."
   ]
 }

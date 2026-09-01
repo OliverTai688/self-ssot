@@ -1,0 +1,16 @@
+{
+  "runId": "goal-20260901T235000-loop-258-inbox-mode-hardening",
+  "loop": 258,
+  "recordedAt": "2026-09-01T23:50:00+08:00",
+  "hostClockObservedAt": "2026-09-01T21:00:09+08:00",
+  "clockObservation": "The host clock observed at acquisition predates the prior committed state's logical completion timestamp. Loop order, clean-start truth, lease ownership and evidence chronology use loop number plus commit ancestry; the host-clock skew is recorded rather than treated as a concurrent run.",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "startCommit": "6bb09126725f6268c8ef39aa2d02236204be189e",
+  "baselineAncestor": true,
+  "cleanAtAcquisition": true,
+  "dirtyPaths": [],
+  "overlapDetected": false,
+  "targetPathsDirtyAtAcquisition": false
+}

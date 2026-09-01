@@ -1,7 +1,13 @@
 export const OWNER_AI_WORK_DESKTOP_INBOX_RETURN_TASK_ID = "OWNEROS-004B" as const
+export const OWNER_AI_WORK_DESKTOP_INBOX_RETURN_HARDENING_TASK_ID =
+  "OWNEROS-004C" as const
 
 export const OWNER_AI_WORK_DESKTOP_INBOX_RETURN_MODE =
-  "protected_personal_private_proposal_fixture" as const
+  "protected_personal_private_proposal_return" as const
+
+export type OwnerAIWorkDesktopInboxReturnExecutionMode =
+  | "protected_runtime_disabled"
+  | "disposable_fixture"
 
 export type OwnerAIWorkDesktopInboxReturnRequest = {
   conversationId: string
@@ -53,12 +59,16 @@ export type OwnerAIWorkDesktopInboxReturnRepositoryResult =
       reasonCode: "conversation_schema_not_approved" | "repository_unavailable"
     }
 
-export type OwnerAIWorkDesktopInboxReturnRepository = {
-  mode: "disabled_no_schema" | "fixture_disposable"
-  appendProposal(
-    input: OwnerAIWorkDesktopInboxReturnRepositoryInput,
-  ): Promise<OwnerAIWorkDesktopInboxReturnRepositoryResult>
-}
+export type OwnerAIWorkDesktopInboxReturnRepository =
+  | {
+      mode: "disabled_no_schema"
+    }
+  | {
+      mode: "fixture_disposable"
+      appendProposal(
+        input: OwnerAIWorkDesktopInboxReturnRepositoryInput,
+      ): Promise<OwnerAIWorkDesktopInboxReturnRepositoryResult>
+    }
 
 export type OwnerAIWorkDesktopInboxReturnFailureCode =
   | "invalid_request"
@@ -70,6 +80,8 @@ export type OwnerAIWorkDesktopInboxReturnFailureCode =
   | "idempotency_conflict"
   | "conversation_schema_not_approved"
   | "repository_unavailable"
+  | "repository_mode_mismatch"
+  | "repository_contract_invalid"
   | "repository_failure"
 
 export type OwnerAIWorkDesktopInboxReturnAuditEnvelope = {
@@ -107,6 +119,17 @@ export type OwnerAIWorkDesktopInboxReturnResult = {
     | "unavailable_no_persistence"
     | "failure_safe"
   generatedAt: string
+  executionMode: OwnerAIWorkDesktopInboxReturnExecutionMode
+  repositoryMode: OwnerAIWorkDesktopInboxReturnRepository["mode"]
+  dataMode:
+    | "no_formal_persistence"
+    | "disposable_fixture"
+    | "unavailable_mode_mismatch"
+  repositoryAppendAttempted: boolean
+  repositoryAppendSucceeded: boolean
+  configuredDatabaseWriteAttempted: false
+  configuredDatabaseWriteSucceeded: false
+  durablePersistenceSucceeded: false
   failureCode: OwnerAIWorkDesktopInboxReturnFailureCode | null
   receipt: OwnerAIWorkDesktopInboxReturnReceipt | null
   audit: OwnerAIWorkDesktopInboxReturnAuditEnvelope
@@ -129,13 +152,16 @@ export type OwnerAIWorkDesktopInboxReturnFixtureSnapshot = {
 
 export const OWNER_AI_WORK_DESKTOP_INBOX_RETURN_RUNTIME = {
   protectedServiceCreated: true,
-  requireUserViaProtectedLoader: true,
+  requireUserPreflightAndProtectedLoader: true,
   personalPrivateOnly: true,
   callerSuppliedOwnerIdAllowed: false,
   freeTextProposalEnabled: true,
   actionExecutionEnabled: false,
   approvalMutationEnabled: false,
-  disposableFixtureWriteEnabled: true,
+  exactExecutionRepositoryModePairing: true,
+  disabledModeRepositoryInvocationEnabled: false,
+  repositoryReceiptRevalidated: true,
+  disposableFixtureWritePathAvailable: true,
   durablePersistenceEnabled: false,
   conversationDatabaseWriteEnabled: false,
   routeHandlerCreated: false,
@@ -155,11 +181,13 @@ export const OWNER_AI_WORK_DESKTOP_INBOX_RETURN_NANDA = {
   protocols: ["internal_bff_service_contract"] as const,
   capabilities: [
     "validate_personal_private_inbox_return",
+    "enforce_exact_execution_repository_mode_pair",
     "append_disposable_proposal_exactly_once",
+    "revalidate_repository_receipt_before_response",
     "emit_no_body_audit_receipt",
   ] as const,
   skills: ["owner_inbox_reply_routing"] as const,
-  auth: "requireUser_via_protected_conversation_loader_plus_return_path_checks",
+  auth: "requireUser_preflight_plus_protected_conversation_loader_and_return_path_checks",
   trust: "personal_private_proposal_only_no_autonomous_action",
   observability: "deterministic_fixture_proof_and_no_body_audit_envelope",
   registryStatus: "not_registered",
@@ -171,4 +199,5 @@ export const OWNER_AI_WORK_DESKTOP_INBOX_RETURN_STOP_CONDITIONS = [
   "Stop before product UI work without an owner-named UI Registry ID and approved proposal.",
   "Stop before route handlers, Server Actions, provider execution, public output, or external-agent exposure.",
   "Stop if authorization, origin, lifecycle, idempotency, no-secret audit, or fail-closed default storage proof is absent.",
+  "Stop if execution mode and repository mode can drift, disabled mode can invoke a repository, or repository output can bypass defensive receipt reconstruction.",
 ] as const
