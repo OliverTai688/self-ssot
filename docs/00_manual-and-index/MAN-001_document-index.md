@@ -252,6 +252,7 @@
 | [RPT-078_loop-246-research-owner-read-issues-disposable-adapter-proof.md](../06_audits-and-reports/RPT-078_loop-246-research-owner-read-issues-disposable-adapter-proof.md) | Loop 246 real disposable Research owner-read repository proof with owner denial, reconnect, selected DTO, fail-closed target refusals and zero-residue cleanup |
 | [RPT-079_loop-247-launch-level-and-deployment-routing-review.md](../06_audits-and-reports/RPT-079_loop-247-launch-level-and-deployment-routing-review.md) | Loop 247 current-commit Gate review, unresolved owner-selected deployment DNS/Vercel target finding, top-gap ranking and DEPLOY-004 routing |
 | [RPT-080_loop-248-personal-os-vercel-target-readiness.md](../06_audits-and-reports/RPT-080_loop-248-personal-os-vercel-target-readiness.md) | Loop 248 exact-host no-secret Vercel project/domain/DNS readiness classifier, `project_missing` finding, staged provider approval boundary and DEPLOY-005 handoff |
+| [RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md](../06_audits-and-reports/RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md) | Loop 249 approved repository-matching Vercel project identification, Git-ignored release link, exact domain/DNS setup, public resolution/TLS proof, rollback and current-release deployment handoff |
 
 ## 07 Research And Design
 

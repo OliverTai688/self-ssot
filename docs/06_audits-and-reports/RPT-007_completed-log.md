@@ -1,5 +1,12 @@
 # Completed Log
 
+### DEPLOY-005 — Personal OS Vercel Project, Domain And DNS Setup
+
+- Applied exact owner approval only to `www.person.yzedtech.com`; identified repository-matching `self-ssot`, avoided a duplicate project and created a Git-ignored release-worktree link.
+- Confirmed no prior exact DNS record, assigned the exact domain, added one provider-required DNS-only CNAME and verified Vercel valid configuration, public DNS, valid TLS and HTTPS 200 without replacing or deleting existing DNS.
+- Captured rollback: remove the exact project-domain assignment, delete only the new exact-host record, verify the hostname no longer resolves.
+- Existing Production is not the tested release checkpoint. No deployment/promotion/env/Auth/database/schema/UI/Gmail/external action occurred; Gate A/B/C, formal L1 and human acceptance remain unchanged pending separately approved `DEPLOY-002`.
+
 ### DEPLOY-004 — Personal OS Vercel Target Readiness
 
 - Added `RES-037`, `RPT-080`, `scripts/check-personal-os-vercel-target-readiness.mjs` and `pnpm deploy:target-readiness:check` for the exact `www.person.yzedtech.com` chain.

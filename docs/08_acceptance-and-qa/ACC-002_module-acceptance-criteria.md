@@ -569,12 +569,14 @@
 
 ## DEPLOY-005 Personal OS Vercel Project And Domain Setup Acceptance
 
-- `DEPLOY-005-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-SETUP` remains `OWNER_INPUT_REQUIRED` until the Product Owner provides the exact token `APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP`.
+- `DEPLOY-005-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-SETUP` received the exact Product Owner token `APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP` and completed in Loop 249.
 - After approval, the operator must rerun the read-only `DEPLOY-004` checker, verify the exact target and connected account, and stop if a conflicting or valuable existing project/domain relationship appears.
 - The task may create or identify only a dedicated Personal OS project, link only the release target, assign only `www.person.yzedtech.com`, inspect provider-required records, capture the prior exact DNS state, and apply only those required records.
 - Evidence records safe booleans/categories and rollback status only; it must not store provider project/team/deployment IDs, tokens, env values, database URLs/hosts, raw provider/DNS payloads or private logs.
 - The task must stop before env secret setup, Supabase/database/provider activation, private/production deployment, public access expansion, forced domain reassignment, Auth mutation, schema/migration apply, `DEPLOY-002`, A8, Gate or launch claims.
 - Rollback removes the new project-domain assignment and restores the exact pre-change DNS values. Any ambiguous ownership, rollback failure or unexpected target relationship ends the task without proceeding to deployment.
+- Loop 249 identified the existing repository-matching `self-ssot` project rather than creating a duplicate, created a Git-ignored local release link, assigned only the exact hostname, confirmed the prior exact DNS state was absent, added one provider-required DNS-only CNAME, and verified Vercel valid configuration, public DNS, TLS and HTTPS 200.
+- The exact hostname now aliases the pre-existing Production deployment as the direct consequence of the approved domain assignment; no new deployment or promotion occurred. That existing deployment is not the tested release checkpoint, so `DEPLOY-002`, A8, formal L1, Gate A/B/C and human acceptance remain unclaimed.
 
 ## ENV-005 Local Route Identity Smoke Acceptance
 

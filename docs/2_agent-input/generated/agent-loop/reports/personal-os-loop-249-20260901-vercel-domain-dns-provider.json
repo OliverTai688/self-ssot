@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T183500-loop-249-deploy-005",
+  "taskId": "DEPLOY-005-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-SETUP",
+  "recordedAt": "2026-09-01T18:55:00+08:00",
+  "status": "project_domain_dns_ready_existing_deployment_not_current_release",
+  "target": {
+    "provider": "vercel",
+    "hostname": "www.person.yzedtech.com",
+    "ownerSpecified": true,
+    "exactHostnameOnly": true
+  },
+  "providerReadOnly": {
+    "connectorConnected": true,
+    "personalOsProjectFound": true,
+    "repositoryMatchesReleaseWorktreeRemote": true,
+    "duplicateProjectCreated": false,
+    "targetDomainFound": true,
+    "targetDomainValidConfiguration": true,
+    "deploymentExists": true,
+    "targetUrlFetchSucceeded": true,
+    "targetUrlFetchResult": "https_200_tls_valid"
+  },
+  "localLink": {
+    "vercelProjectFilePresent": true,
+    "parseable": true,
+    "projectIdPresent": true,
+    "orgIdPresent": true,
+    "gitIgnored": true,
+    "projectLinked": true
+  },
+  "dns": {
+    "priorExactRecordPresent": false,
+    "conflictDetected": false,
+    "recordCreated": true,
+    "recordType": "CNAME",
+    "proxyDisabled": true,
+    "ttlCategory": "automatic",
+    "aRecordCountAfter": 2,
+    "cnameRecordCountAfter": 1,
+    "resolvesAfter": true,
+    "rawRecordValuesStored": false,
+    "recordDeletedOrReplaced": false
+  },
+  "classification": {
+    "projectDomainDnsReady": true,
+    "deployedCommitKnown": false,
+    "deployedCommitRelationship": "known_existing_production_not_current_release_checkpoint",
+    "deploymentOrPromotionPerformed": false,
+    "environmentProofReady": false,
+    "authStatusReachableAndProven": false,
+    "deploy002SeparatelyApproved": false,
+    "gateA8Claimed": false,
+    "formalLaunchUpgradeClaimed": false
+  },
+  "mutation": {
+    "ownerApprovalTokenMatched": true,
+    "existingDedicatedProjectIdentified": true,
+    "localReleaseLinkCreated": true,
+    "exactDomainAssigned": true,
+    "exactDnsRecordCreated": true,
+    "unrelatedProjectChanged": false,
+    "forcedDomainReassignment": false,
+    "environmentChanged": false,
+    "deploymentStarted": false,
+    "authProviderChanged": false,
+    "databaseConnectedOrWritten": false,
+    "schemaOrMigrationApplied": false
+  },
+  "rollback": {
+    "captured": true,
+    "priorExactDnsState": "absent",
+    "projectWasPreExisting": true,
+    "sequence": [
+      "remove_exact_domain_assignment_from_identified_project",
+      "delete_only_the_new_exact_hostname_dns_record",
+      "verify_exact_hostname_no_longer_resolves"
+    ],
+    "executed": false,
+    "status": "available_not_required"
+  },
+  "safety": {
+    "providerIdsStored": false,
+    "rawProviderPayloadStored": false,
+    "tokensOrEnvironmentValuesStored": false,
+    "databaseUrlsOrHostsStored": false,
+    "privateLogsStored": false,
+    "productUiChanged": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
+  }
+}
