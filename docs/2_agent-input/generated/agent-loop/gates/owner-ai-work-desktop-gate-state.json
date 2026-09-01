@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T19:50:00+08:00",
+  "updatedAt": "2026-09-01T20:30:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -50,7 +50,7 @@
   "proofPolicy": {
     "maxAgeHours": 72,
     "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "reason": "Loop 251 revalidated the exact Vercel project/domain and Cloudflare DNS idempotently with no provider mutation, repaired the readiness checker's obsolete evidence cursor and correctly reports deployed_commit_unknown. All 20 Gate criteria remain blocked: the current release deployment/env/Auth proof still needs separate DEPLOY-002 approval, while conversation/R2 durability, Research/Company configured reads, connectors and rollout evidence remain incomplete."
+    "reason": "Loop 252 completed the overdue maturity review and made Company persistence human-review-ready as a six-model, fail-closed, no-apply proposal with 10/10 destructive mutation checks. All 20 Gate criteria remain blocked: the current release deployment/env/Auth proof still needs separate DEPLOY-002 approval, and Company still has no implemented/configured/deployed repository or signed-in evidence."
   },
   "gates": {
     "gateA": {
@@ -349,24 +349,24 @@
   },
   "runLease": {
     "status": "COMPLETED",
-    "runId": "goal-20260901T194000-loop-251-deploy-004-revalidation",
-    "startedAt": "2026-09-01T19:40:00+08:00",
-    "completedAt": "2026-09-01T19:50:00+08:00",
-    "startCommit": "8c53519da2e614cd42b4fc1de05591c6bc235657",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T194000-loop-251-deploy-004-revalidation.json",
-    "overlapAvoidedAt": "2026-09-01T19:40:00+08:00",
+    "runId": "goal-20260901T200000-loop-252-company-003",
+    "startedAt": "2026-09-01T20:00:00+08:00",
+    "completedAt": "2026-09-01T20:30:00+08:00",
+    "startCommit": "98b50140197d65c5ae6cf6f4f174632aaf4250cb",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T200000-loop-252-company-003.json",
+    "overlapAvoidedAt": "2026-09-01T20:00:00+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T194000-loop-251-deploy-004-revalidation",
+    "runId": "goal-20260901T200000-loop-252-company-003",
     "status": "COMPLETED",
-    "selectedTask": "DEPLOY-005A-PERSONAL-OS-PROJECT-DOMAIN-DNS-IDEMPOTENT-REVALIDATION",
-    "startedAt": "2026-09-01T19:40:00+08:00",
-    "completedAt": "2026-09-01T19:50:00+08:00",
-    "startCommit": "8c53519da2e614cd42b4fc1de05591c6bc235657",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T194000-loop-251-deploy-004-revalidation.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-vercel-domain-dns-idempotent-revalidation-closeout.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-vercel-domain-dns-idempotent-revalidation.md",
+    "selectedTask": "COMPANY-003-COMPANY-PERSISTENCE-SCHEMA-MIGRATION-REVIEW",
+    "startedAt": "2026-09-01T20:00:00+08:00",
+    "completedAt": "2026-09-01T20:30:00+08:00",
+    "startCommit": "98b50140197d65c5ae6cf6f4f174632aaf4250cb",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T200000-loop-252-company-003.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-company-persistence-schema-review-closeout.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-company-persistence-schema-review.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -390,10 +390,10 @@
       "WORK_RESEARCH_COMPANY_SIGNED_IN_CONFIGURED_AND_DEPLOYED_OWNER_PATHS_PENDING",
       "RESEARCH_LIVE_SELECTED_FIELD_READ_PENDING",
       "COMPANY_PRIVATE_SHARED_PERSISTENCE_SCHEMA_AND_REPOSITORY_PENDING",
-      "COMPANY_003_SCHEMA_MIGRATION_REVIEW_PENDING"
+      "COMPANY_003_DISPOSABLE_IMPLEMENTATION_APPROVAL_REQUIRED"
     ],
-    "machineProofSha256": "fdc117feeaa05f6db696d226717a11e2f7c061805c68847c96de941e503012ba",
-    "evidenceReportSha256": "97801130c5680fc3bcd4ae3daaecb1323946b8eda1f5bd49e99e6dc70d840531",
+    "machineProofSha256": "66ed6bbe2355fe69b9bdcdd4d0a511febfa5d7776909a50b8068490bb2d4e8fb",
+    "evidenceReportSha256": "849f6b11680361e9a5e61ab31d5c2c3ff1bd125c466d981c75f7cb54943fa36d",
     "gmailSendAttempted": false
   },
   "ownerVisibilityCapability": {
@@ -571,6 +571,45 @@
     "humanAcceptanceReady": false,
     "gmailSendAttempted": false,
     "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "companyPersistenceSchemaReview": {
+    "taskId": "COMPANY-003",
+    "status": "PASS_PROPOSAL_READY_FOR_HUMAN_REVIEW_NO_APPLY",
+    "checkedAt": "2026-09-01T20:30:00+08:00",
+    "researchPath": "docs/07_research-and-design/RES-039_company-persistence-and-loop-252-maturity-research.md",
+    "researchSha256": "a8211f99a053d51ab09a1fd4d3c0b1ffb53a0a578e21aa1b795a344d5567b1ae",
+    "schemaReviewPath": "docs/02_architecture-and-rules/SCH-009_company-record-publication-clearance-schema-proposal.md",
+    "schemaReviewSha256": "4c10a2a7f637eaa21e99b73528627f4d386dc7b73fa10892dd4d1c62a3eed40f",
+    "migrationReviewPath": "docs/02_architecture-and-rules/MIG-011_company-record-additive-migration-review.md",
+    "migrationReviewSha256": "8049e5a4e04c23a6ca13530b45a508e25ee24514f323b57e65f068f362ddcb96",
+    "proofCommand": "pnpm company:persistence-schema-review:check",
+    "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-company-persistence-schema-review-proof.json",
+    "proofSha256": "3986b60e02a5875d08852433129b379403b8183204258749809d8bd473780af5",
+    "formalReportPath": "docs/06_audits-and-reports/RPT-084_loop-252-company-persistence-schema-review.md",
+    "formalReportSha256": "0c11e1d683a5a061cbc976ac855befc8e0dae10125bf35ff5635d5335f1c7dc1",
+    "proposedModelCount": 6,
+    "negativeMutationTestsPassed": 10,
+    "negativeMutationTestsTotal": 10,
+    "approvalRequest": "APPROVE_COMPANY_003_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION",
+    "deferred": [
+      "PROJECT_LINK",
+      "PRIVATE_ANNOTATION",
+      "FILE_MEDIA_LINEAGE"
+    ],
+    "prismaSchemaEdited": false,
+    "executableMigrationCreated": false,
+    "configuredDatabaseRead": false,
+    "configuredDatabaseWrite": false,
+    "productUiChanged": false,
+    "providerOrDeploymentMutation": false,
+    "gateA4Achieved": false,
+    "gateB3Achieved": false,
+    "gateC3Achieved": false,
+    "gateC4Achieved": false,
+    "gateAchievementChanged": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false,
     "externalRegisterable": false
   },
   "safety": {

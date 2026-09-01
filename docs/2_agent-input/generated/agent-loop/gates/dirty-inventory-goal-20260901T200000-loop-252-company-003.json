@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T200000-loop-252-company-003",
+  "loop": 252,
+  "recordedAt": "2026-09-01T20:00:00+08:00",
+  "startCommit": "98b50140197d65c5ae6cf6f4f174632aaf4250cb",
+  "baselineAncestorVerified": true,
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "dirtyPaths": [],
+  "sharedFileHashes": {
+    "gateState": "0a7d57996c397022ba28bd593177b6ef8380115d1d0857b35602bde866c5512c",
+    "loopState": "1e95407c376a406d30f6a1838840696a38fca2fc941c4055829b28b46ba0d853",
+    "backlog": "f82edc7e2a527208312f6083290d73de5571d9b061c7562b4292ae30f4e6d148",
+    "sprint": "8336c3f0abb730291ecb05f5cdc425f38ce71133721a084f130d86f3aa3c7c2a",
+    "tasks": "72d66f559a32ad761b2e8e4de9a65a447a2a927497633779af95c1986e31b115",
+    "packageJson": "c469f659fb2b125cace75be561c5eaa4c3e20b84a876f5f8a2ca65c1036ddc8b",
+    "prismaSchema": "21e10c0fa9ae3a0f9af6b968613b84664d0bd03a205935a80faa1e7c80d5dab4"
+  },
+  "overlapDetected": false,
+  "notes": [
+    "The release worktree was clean before this Loop 252 lease was acquired.",
+    "The loop is review-only: no Prisma schema, migration SQL, database, provider, deployment, publication or clearance mutation is authorized."
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T19:50:00+08:00",
+  "updatedAt": "2026-09-01T20:30:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 251,
-    "completedLoops": 251,
-    "normalLoopsSinceLastLevelReview": 4,
+    "currentLoop": 252,
+    "completedLoops": 252,
+    "normalLoopsSinceLastLevelReview": 5,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "research_to_task_review_or_exact_owner_approval",
-    "nextLoopNumber": 252,
+    "nextLoopType": "launch_level_review_or_exact_owner_approval",
+    "nextLoopNumber": 253,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 251 reconciled the repeated DEPLOY-004 approval idempotently: the existing Vercel project, exact Production domain, Cloudflare DNS-only CNAME, public DNS and HTTPS/TLS remain healthy, no provider mutation was required, and the default readiness checker now correctly reports deployed_commit_unknown from current Gate state. Loop 252 must catch up the overdue RES-001/RES-002 research-to-task cadence and run COMPANY-003 formal no-apply schema/migration review. Exact APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF may preempt; otherwise do not mutate deployment/env/Auth/database state.",
-    "lastCompletedTask": "DEPLOY-005A-PERSONAL-OS-PROJECT-DOMAIN-DNS-IDEMPOTENT-REVALIDATION",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-vercel-domain-dns-idempotent-revalidation.md",
+    "nextRecommendedTask": "Loop 252 completed the overdue RES-001/RES-002 cadence and made COMPANY-003 human-review-ready as a coherent six-model, no-apply persistence proposal with 10/10 destructive mutation proofs. Loop 253 must run the short fifth-loop launch/Gate review. Exact authorized DEPLOY-002, AUTH or schema work may preempt; otherwise route the next implementation to COMPANY-004 Guest denial and formal_database repository contract without Prisma/schema/UI/provider mutation.",
+    "lastCompletedTask": "COMPANY-003-COMPANY-PERSISTENCE-SCHEMA-MIGRATION-REVIEW",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-company-persistence-schema-review.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -141,8 +141,8 @@
     "reviewPrompt": "docs/2_agent-input/generated/agent-loop/prompts/whole-site-gap-review-loop.md",
     "lastReviewAt": "2026-09-01T18:05:00+08:00",
     "lastReviewReport": "docs/06_audits-and-reports/RPT-079_loop-247-launch-level-and-deployment-routing-review.md",
-    "lastResearchReviewAt": "2026-09-01T18:30:00+08:00",
-    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-080_loop-248-personal-os-vercel-target-readiness.md",
+    "lastResearchReviewAt": "2026-09-01T20:30:00+08:00",
+    "lastResearchReviewReport": "docs/06_audits-and-reports/RPT-084_loop-252-company-persistence-schema-review.md",
     "policy": "Run four narrow implementation loops, then one launch-level review loop. Every third loop in the next maturity phase must also run a RES-001 research-to-task gap review and apply RES-002 when maturing SaaS/OS operating surfaces; combine research and launch reviews when they coincide. Reset normalLoopsSinceLastLevelReview to 0 after each launch review. After loop 30, keep fifth-loop reviews short and focused on shortest-path convergence while using RES-001, RES-002, and RES-005 to prevent proof-waitpoint stagnation. If architecture/proof/evidence-heavy loops repeat and the owner flags missing scenario/interface progress, the next no-proof fallback must improve a scenario journey, runtime interaction, conditional L3 viewframe, or real-data/BFF slice before another architecture-only artifact."
   },
   "strategyFiles": {
@@ -166,6 +166,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 252 completed COMPANY-003 and the overdue maturity cadence: RES-039, SCH-009 and MIG-011 select six complete Company persistence models, correct version/publication/grant/retention/Company Workspace authority contradictions, pass 10/10 destructive checker mutations, and stop before Prisma/migration/DB. Loop 253 owes the short launch/Gate review; COMPANY-004 is the safe no-schema runtime followup unless exact authorized work preempts.",
     "Loop 251 reconciled the repeated APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP token against the completed Loop 249 setup: authenticated Vercel/Cloudflare and public DNS/HTTPS confirm the project/domain/DNS chain is healthy with no provider mutation. The readiness checker now reads current Gate state, preserves legacy packet parsing, passes 10/10 classifier plus 2/2 parser cases and correctly reports deployed_commit_unknown. Loop 252 owes the RES-001/RES-002 cadence plus COMPANY-003 unless exact DEPLOY-002 approval preempts.",
     "Loop 250 completed COMPANY-002: RES-038 and a server-only Company read BFF enforce identity-before-repository, Personal Private/approved Company Internal/C-level AUT-009 decisions, active-retention/publication/lane gates, minimal DTO/no-secret audit and 35 passing cases while the production repository, UI, schema, configured DB and all final writes remain off. Loop 251 should combine the due research cadence with COMPANY-003 unless exact DEPLOY-002 approval preempts.",
     "Loop 249 completed DEPLOY-005: exact owner approval identified the repository-matching self-ssot project, created a Git-ignored release link, assigned www.person.yzedtech.com, added one DNS-only CNAME after proving the exact prior state absent, and verified Vercel/DNS/TLS/HTTPS. The existing Production commit is older than the release checkpoint; DEPLOY-002/env/Auth remain separately approval-gated and no Gate changed.",
@@ -550,8 +551,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 252 completed COMPANY-003: the overdue research cadence produced a six-model Company persistence proposal and additive migration review with 10/10 fail-closed mutations; Prisma/DB/runtime/Gates remain unchanged pending exact approval.",
     "Loop 251 handled the repeated DEPLOY-004 approval idempotently: live Vercel/Cloudflare/DNS/HTTPS are healthy, no provider mutation occurred, and the stale checker cursor now reports deployed_commit_unknown from current Gate state.",
-    "Loop 250 completed COMPANY-002: an identity-first server-only Company private/shared/C-level read BFF and 35-case authorization proof pass; production persistence stays unavailable and no Gate changes.",
-    "Loop 249 completed DEPLOY-005: repository-matching project/link/domain/DNS are verified and rollback is captured; the exact hostname serves an older existing Production commit, so DEPLOY-002/env/Auth/Gate evidence remains blocked behind separate approval."
+    "Loop 250 completed COMPANY-002: an identity-first server-only Company private/shared/C-level read BFF and 35-case authorization proof pass; production persistence stays unavailable and no Gate changes."
   ]
 }

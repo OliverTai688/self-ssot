@@ -2590,3 +2590,33 @@ Status: `DONE` in Loop 233 at semantic-harness scope; this is not Gate or runtim
 - Initial run lease is `IDLE`; Gate A/B/C remain `NOT_ACHIEVED`; Active UI remains `NONE`.
 - `pnpm gate:activation:check` passes and records an internal-only lifecycle/observability artifact.
 - No deployment, migration, DB/provider write, test email, public output, terminal purge, external agent database access, external registration, or Gate claim occurs during activation.
+
+## COMPANY-003 Persistence Schema And Migration Review Acceptance
+
+Status: `HUMAN_REVIEW_REQUIRED` at research/schema/migration-review/checker scope. Gate A remains NOT_ACHIEVED; Gate B/C and human acceptance also remain `NOT_ACHIEVED`.
+
+- `RES-039`, `SCH-009` and `MIG-011` exist and reconcile the five `COMPANY-002` record types with Personal Private, Company Internal and C-level scopes.
+- The proposal defines `CompanyWorkspace`, `CompanyRecord`, immutable `CompanyRecordVersion`, a current `CompanyPublication` projection backed by append-only audit, typed `CompanyWorkspaceGrant` rows and typed `CompanyRecordSourceReference` lineage.
+- Personal Private requires exact Profile/Personal Workspace ownership and `PRIVATE_THINKING`. Company Internal/C-level require an exact Team/Company Workspace, formal lane and approved publication; C-level reads additionally require active exact clearance.
+- Private-to-shared and C-level-to-internal changes create a new record/version with lineage. Existing private or C-level visibility cannot be changed in place.
+- Members may propose publication. Active non-Guest Company Owner/Admin approves publication. Owner or active `C_LEVEL_ADMINISTRATION` grant holder grants/revokes `C_LEVEL_READ`; only Owner grants/revokes administration; the last active Owner safeguard is mandatory.
+- Immutable versions and publication/grant/source/archive decisions reference append-only no-secret OperatingAuditEvent actions. The publication row is explicitly a mutable current projection and separate proposal/decision audit refs preserve history.
+- `activeUntil` equals `retentionStartedAt + 180 days`; system `updatedAt` is not the retention clock. Active records archive reversibly; product deletion is archive only; terminal purge is absent and separately approval-gated.
+- No prototype/mock Company content is backfilled. A future import requires its own provenance, ownership, publication, version, retention and idempotency review.
+- The disposable plan proves two Profiles, two designated Company Workspaces, Guest, outsider and an ordinary Team Workspace across positive private/shared/C-level reads, cross-owner/workspace/membership/role/grant/publication/version/source/archive/audit failures, reconnect, recovery and zero-residue cleanup.
+- Project, File/Media and private-annotation linkage are deferred until their cross-module/context-grant authority is reviewable; they are not generic dormant fields.
+- The later repository contract must reject Guest, keep approved publication mandatory for C-level in addition to clearance, and represent disabled-by-default `formal_database`/truthful configured-read semantics without adding Prisma to the current BFF service.
+- `pnpm company:persistence-schema-review:check` fails if any proposed model already appears in Prisma, an executable Company migration exists, required docs/task markers drift, or the exact approval boundary is absent.
+- `APPROVE_COMPANY_003_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION` is the only next phrase. It does not authorize configured/production DB apply, final publication/clearance/permission writes, RLS, provider/deployment changes, UI cutover, public output, external agents, Gate promotion or terminal purge.
+
+Verification:
+
+- `node --check scripts/check-company-persistence-schema-review.mjs`
+- `pnpm company:persistence-schema-review:check`
+- `pnpm company:private-shared-read:proof`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm owner:core-module-convergence:proof`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`

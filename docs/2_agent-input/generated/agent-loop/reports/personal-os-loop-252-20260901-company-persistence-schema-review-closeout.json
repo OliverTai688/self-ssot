@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "runId": "goal-20260901T200000-loop-252-company-003",
+  "taskId": "COMPANY-003",
+  "status": "COMPLETED_HUMAN_REVIEW_REQUIRED",
+  "startedAt": "2026-09-01T20:00:00+08:00",
+  "completedAt": "2026-09-01T20:30:00+08:00",
+  "startCommit": "98b50140197d65c5ae6cf6f4f174632aaf4250cb",
+  "proposalOnly": true,
+  "humanReviewRequired": true,
+  "approvalRequest": "APPROVE_COMPANY_003_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION",
+  "researchOptimization": {
+    "score": 95,
+    "level": "HIGH",
+    "roundsRequired": 3,
+    "roundsCompleted": 3
+  },
+  "proposal": {
+    "modelCount": 6,
+    "negativeMutationTestsPassed": 10,
+    "negativeMutationTestsTotal": 10,
+    "prismaSchemaEdited": false,
+    "executableMigrationCreated": false,
+    "databaseConnectionAttempted": false,
+    "databaseWriteAttempted": false,
+    "providerOrDeploymentMutation": false,
+    "productUiChanged": false
+  },
+  "files": {
+    "research": {
+      "path": "docs/07_research-and-design/RES-039_company-persistence-and-loop-252-maturity-research.md",
+      "sha256": "a8211f99a053d51ab09a1fd4d3c0b1ffb53a0a578e21aa1b795a344d5567b1ae"
+    },
+    "schemaReview": {
+      "path": "docs/02_architecture-and-rules/SCH-009_company-record-publication-clearance-schema-proposal.md",
+      "sha256": "4c10a2a7f637eaa21e99b73528627f4d386dc7b73fa10892dd4d1c62a3eed40f"
+    },
+    "migrationReview": {
+      "path": "docs/02_architecture-and-rules/MIG-011_company-record-additive-migration-review.md",
+      "sha256": "8049e5a4e04c23a6ca13530b45a508e25ee24514f323b57e65f068f362ddcb96"
+    },
+    "proof": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-company-persistence-schema-review-proof.json",
+      "sha256": "3986b60e02a5875d08852433129b379403b8183204258749809d8bd473780af5"
+    },
+    "formalReport": {
+      "path": "docs/06_audits-and-reports/RPT-084_loop-252-company-persistence-schema-review.md",
+      "sha256": "0c11e1d683a5a061cbc976ac855befc8e0dae10125bf35ff5635d5335f1c7dc1"
+    },
+    "evidenceReport": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-company-persistence-schema-review.md",
+      "sha256": "849f6b11680361e9a5e61ab31d5c2c3ff1bd125c466d981c75f7cb54943fa36d"
+    },
+    "gateEvaluation": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-252-20260901-gate-all.json",
+      "sha256": "344529e2fbe8c8c7d963c0864ef996001c7c31c2f738096d0d35c6f15bf0fb9e"
+    }
+  },
+  "verification": {
+    "schemaReviewChecker": "PASS_6_MODELS_10_OF_10_MUTATIONS",
+    "companyReadProof": "PASS_35_OF_35",
+    "ownerVisibilityProof": "PASS_48_OF_48",
+    "ownerConvergenceProof": "PASS_40_OF_40",
+    "semanticQa": "PASS_12_OF_12_PLUS_13_MUTATIONS",
+    "teamCapability": "PASS_20_BUILT_IN_25_EXTENDED",
+    "operatingAudit": "PASS_21_FIELDS_7_FAMILIES",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "gateAll": "PASS_TRUTHFUL_INCOMPLETE_20_BLOCKED"
+  },
+  "gateAStatus": "NOT_ACHIEVED",
+  "gateBStatus": "NOT_ACHIEVED",
+  "gateCStatus": "NOT_ACHIEVED",
+  "humanAcceptanceReady": false,
+  "gmailStatus": "NOT_TRIGGERED",
+  "gmailSendAttempted": false,
+  "externalRegisterable": false,
+  "nextLoop": {
+    "number": 253,
+    "type": "LAUNCH_LEVEL_REVIEW_OR_EXACT_OWNER_APPROVAL",
+    "safeCandidate": "COMPANY-004"
+  }
+}

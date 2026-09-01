@@ -111,6 +111,7 @@
 | [MIG-002_supabase-migration-legacy-decision.md](../02_architecture-and-rules/MIG-002_supabase-migration-legacy-decision.md) | Supabase legacy migration decision |
 | [MIG-003_ai-input-source-workflow-create-only-migration-draft.md](../02_architecture-and-rules/MIG-003_ai-input-source-workflow-create-only-migration-draft.md) | AI Input Source Workflow create-only migration draft decision for DATTR-024H |
 | [MIG-009_owner-conversation-additive-migration-review.md](../02_architecture-and-rules/MIG-009_owner-conversation-additive-migration-review.md) | Review-only additive OwnerConversation migration sequence, disposable proof, rollback/forward-fix, 180-day archive, and production-apply stop boundary for `OWNEROS-002C` |
+| [MIG-011_company-record-additive-migration-review.md](../02_architecture-and-rules/MIG-011_company-record-additive-migration-review.md) | Review-only additive Company record/version/publication/clearance migration, disposable proof, no-backfill, recovery and configured-apply stop boundary for `COMPANY-003` |
 | [MIG-010_library-asset-context-grant-additive-migration-review.md](../02_architecture-and-rules/MIG-010_library-asset-context-grant-additive-migration-review.md) | Human-review-required additive File/Media context-grant, origin, retention and audit migration sequence with disposable proof, rollback/forward-fix and no-live-apply boundary for `R2STORE-010` |
 | [SCH-001_agent-team-os-schema-proposal.md](../02_architecture-and-rules/SCH-001_agent-team-os-schema-proposal.md) | Agent Team OS schema proposal |
 | [SCH-002_source-asset-registry-schema-proposal.md](../02_architecture-and-rules/SCH-002_source-asset-registry-schema-proposal.md) | Source Asset Registry schema proposal |
@@ -118,6 +119,7 @@
 | [SCH-005_cloudflare-r2-storage-schema-proposal.md](../02_architecture-and-rules/SCH-005_cloudflare-r2-storage-schema-proposal.md) | Historical base FileAsset/MediaAsset Cloudflare R2 schema proposal, now implemented at owner-scoped storage-foundation scope |
 | [SCH-007_owner-conversation-persistence-schema-proposal.md](../02_architecture-and-rules/SCH-007_owner-conversation-persistence-schema-proposal.md) | Human-review-required Personal Private OwnerConversation, Message, ContextPackage, ContextReference, ResolutionCheck, and InboxReturnPath schema proposal |
 | [SCH-008_library-asset-context-grant-and-retention-schema-proposal.md](../02_architecture-and-rules/SCH-008_library-asset-context-grant-and-retention-schema-proposal.md) | Human-review-required typed File/Media multi-context grant, origin, 180-day archive, fail-closed signed-download and audit schema proposal |
+| [SCH-009_company-record-publication-clearance-schema-proposal.md](../02_architecture-and-rules/SCH-009_company-record-publication-clearance-schema-proposal.md) | Human-review-required Company Workspace designation, immutable record versions/current publication, typed C-level grants, SourceAsset lineage, audit and deterministic 180-day archive schema proposal |
 
 ## 03 Feature Reference
 
@@ -255,6 +257,7 @@
 | [RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md](../06_audits-and-reports/RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md) | Loop 249 approved repository-matching Vercel project identification, Git-ignored release link, exact domain/DNS setup, public resolution/TLS proof, rollback and current-release deployment handoff |
 | [RPT-082_loop-250-company-private-shared-read-bff.md](../06_audits-and-reports/RPT-082_loop-250-company-private-shared-read-bff.md) | Loop 250 Company private/shared server-only read BFF, explicit unavailable production repository, 35-case Personal Private/Company Internal/C-level authorization proof and persistence-schema handoff |
 | [RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md](../06_audits-and-reports/RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md) | Loop 251 repeated-approval idempotency proof, authenticated Vercel/Cloudflare plus DNS/HTTPS revalidation, no provider mutation and current readiness-evidence cursor repair |
+| [RPT-084_loop-252-company-persistence-schema-review.md](../06_audits-and-reports/RPT-084_loop-252-company-persistence-schema-review.md) | Loop 252 six-model Company persistence/schema and migration review, 10 fail-closed mutation proofs, exact disposable-implementation approval boundary and no Prisma/database apply |
 
 ## 07 Research And Design
 
@@ -289,6 +292,7 @@
 | [RES-036_gate-a-durability-shortest-path-research.md](../07_research-and-design/RES-036_gate-a-durability-shortest-path-research.md) | Loop 245 three-round Gate A durability research selecting a server-only owner-scoped Research issues repository and self-created disposable DB proof without enabling configured reads |
 | [RES-037_personal-os-vercel-project-domain-readiness-research.md](../07_research-and-design/RES-037_personal-os-vercel-project-domain-readiness-research.md) | Loop 248 three-round deployment-target research selecting exact-host sanitized classification, provider-safe approval staging and project → domain → DNS → deploy/env/Auth ordering |
 | [RES-038_company-private-shared-read-bff-research.md](../07_research-and-design/RES-038_company-private-shared-read-bff-research.md) | Loop 250 three-round Company private/shared read research selecting identity-first `AUT-009`, approved shared/C-level publication, active-retention gates, minimal DTOs, a disabled production repository and `COMPANY-003` persistence review |
+| [RES-039_company-persistence-and-loop-252-maturity-research.md](../07_research-and-design/RES-039_company-persistence-and-loop-252-maturity-research.md) | Loop 252 RES-001/RES-002 cadence review and three-round Company persistence research selecting a versioned exact-scope aggregate, human publication/C-level approval, audit, 180-day archive, recovery and disposable-only implementation gate |
 
 ## 08 Acceptance And QA
 

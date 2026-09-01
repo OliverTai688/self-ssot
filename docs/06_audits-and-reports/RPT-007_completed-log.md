@@ -1,5 +1,13 @@
 # Completed Log
 
+### COMPANY-003 — Company Persistence Schema And Migration Review
+
+- Completed the overdue `RES-001`/`RES-002` research cadence in `RES-039` and converted it into `SCH-009`, `MIG-011` and `pnpm company:persistence-schema-review:check`.
+- Selected six models for explicit Company Workspace designation, exact-scope records, immutable versions/current-publication projection, typed C-level read/admin grants and SourceAsset lineage; publishing/declassification creates new lineage instead of mutating private or C-level truth.
+- Defined non-Guest publication/grant authority, same-record version FKs, append-only no-secret audit history, deterministic retention clock, 180-day archive/no terminal purge, no-backfill, disposable rehearsal, adversarial negatives and recovery/forward-fix; deferred Project/File/Media/private-annotation links.
+- Status is `HUMAN_REVIEW_REQUIRED`; Gate A remains NOT_ACHIEVED. Future Prisma/disposable proof needs exact `APPROVE_COMPANY_003_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION`.
+- No Prisma/migration SQL, database, Company publication/clearance, RLS, UI, provider/deployment, public/external agent or Gmail action occurred.
+
 ### DEPLOY-005A — Project/Domain/DNS Idempotent Revalidation
 
 - Reconciled the repeated exact DEPLOY-004 approval against the already-completed Loop 249 setup; no provider mutation was repeated.

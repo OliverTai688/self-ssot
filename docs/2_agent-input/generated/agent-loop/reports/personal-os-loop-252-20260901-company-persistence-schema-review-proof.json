@@ -1,0 +1,82 @@
+{
+  "taskId": "COMPANY-003",
+  "status": "PASS_PROPOSAL_READY_FOR_HUMAN_REVIEW",
+  "generatedAt": "2026-09-01T11:03:11.528Z",
+  "proposalOnly": true,
+  "humanReviewRequired": true,
+  "proposedModelCount": 6,
+  "negativeSelfTestsPassed": 10,
+  "negativeSelfTestsTotal": 10,
+  "selfTests": [
+    {
+      "id": "missing-model-block",
+      "status": "PASS"
+    },
+    {
+      "id": "restrict-weakened",
+      "status": "PASS"
+    },
+    {
+      "id": "retention-base-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "immutable-current-flag-added",
+      "status": "PASS"
+    },
+    {
+      "id": "publication-approval-ref-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "project-field-added",
+      "status": "PASS"
+    },
+    {
+      "id": "external-client-added",
+      "status": "PASS"
+    },
+    {
+      "id": "source-count-added",
+      "status": "PASS"
+    },
+    {
+      "id": "approval-phrase-removed",
+      "status": "PASS"
+    },
+    {
+      "id": "audit-fingerprint-weakened",
+      "status": "PASS"
+    }
+  ],
+  "prismaSchemaEdited": false,
+  "executableMigrationCreated": false,
+  "liveApplyAuthorized": false,
+  "configuredDatabaseWriteAuthorized": false,
+  "productionDatabaseWriteAuthorized": false,
+  "visibilityScopes": [
+    "PERSONAL_PRIVATE",
+    "COMPANY_INTERNAL",
+    "C_LEVEL"
+  ],
+  "activeRetentionDays": 180,
+  "terminalPurgeDefined": false,
+  "publicationWriteEnabled": false,
+  "cLevelGrantWriteEnabled": false,
+  "gateAStatus": "NOT_ACHIEVED",
+  "gateBStatus": "NOT_ACHIEVED",
+  "gateCStatus": "NOT_ACHIEVED",
+  "gmailStatus": "NOT_TRIGGERED",
+  "nanda": {
+    "applies": false,
+    "externalRegisterable": false,
+    "externalAgentDatabaseAccess": false
+  },
+  "approvalRequest": "APPROVE_COMPANY_003_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION",
+  "files": {
+    "research": "docs/07_research-and-design/RES-039_company-persistence-and-loop-252-maturity-research.md",
+    "schemaReview": "docs/02_architecture-and-rules/SCH-009_company-record-publication-clearance-schema-proposal.md",
+    "migrationReview": "docs/02_architecture-and-rules/MIG-011_company-record-additive-migration-review.md"
+  },
+  "issues": []
+}
