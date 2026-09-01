@@ -1,0 +1,13 @@
+{
+  "runId": "goal-20260901T121200-owner-conversation-schema-review",
+  "recordedAt": "2026-09-01T12:12:00+08:00",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "f83260d3d2eb381b25dcaab6feae7f8b6c0181b9",
+  "dirtyBeforeLease": [],
+  "overlapDecision": "PASS_CLEAN_DISJOINT_RUN",
+  "selectedTask": "OWNEROS-002C-CONVERSATION-SCHEMA-MIGRATION-REVIEW",
+  "allowedMutationClass": "docs_contract_checker_state_only_no_prisma_or_migration_apply",
+  "subagents": [],
+  "automationOverlapDetected": false
+}

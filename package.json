@@ -107,6 +107,7 @@
     "owner:chat-context:check": "node scripts/check-owner-ai-work-desktop-chat-context.mjs",
     "owner:conversation-runtime:check": "node scripts/check-owner-ai-work-desktop-conversation-runtime.mjs",
     "owner:conversation-loader:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-conversation-loader-proof.ts",
+    "owner:conversation-schema-review:check": "node scripts/check-owner-conversation-schema-review.mjs",
     "gate:a:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate a",
     "gate:b:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate b",
     "gate:c:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate c",

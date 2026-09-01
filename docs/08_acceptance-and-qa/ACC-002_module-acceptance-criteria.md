@@ -2193,6 +2193,31 @@ Verification:
 - `pnpm db:validate`
 - `git diff --check`
 
+## OWNEROS-002C OwnerConversation Schema And Migration Review Acceptance
+
+Status: `HUMAN_REVIEW_REQUIRED` at proposal/checker scope. Gate A remains NOT_ACHIEVED.
+
+Acceptance:
+
+- `RES-029` completes the mandatory Loop 230 whole-site research-to-task review across frontstage, member/owner settings, admin/operator, backend/BFF, module operating surfaces, AI agent workspaces, agent API/CLI, multi-agent coordination, and NANDA readiness.
+- `SCH-007` proposes exactly six Personal Private persistence models: `OwnerConversation`, `OwnerConversationMessage`, `OwnerContextPackage`, `OwnerContextReference`, `OwnerContextResolutionCheck`, and `OwnerInboxReturnPath`.
+- The proposal binds reads/writes to `requireUser()`, the authenticated Profile, and that Profile's active Personal Workspace; Team, Company Internal, C-level, Client Portal, public, and external-agent scopes are excluded.
+- Records remain active for 180 days, then enter audited archive. User-visible deletion archives; no terminal purge is defined or automated.
+- `MIG-009` defines additive review, no automatic mock/localStorage backfill, disposable rehearsal, negative proof, RLS/service-auth separation, rollback/forward-fix, and a separate production-apply approval boundary.
+- `pnpm owner:conversation-schema-review:check` passes only while the packet is proposal-only: no matching Prisma models, executable migration directory, configured/production database write authorization, or Gate claim exists.
+- Gate A remains NOT_ACHIEVED until DB-backed reload, signed-in owner/browser, provider/audit, Inbox round-trip, deployment/no-mock, and fresh negative evidence pass.
+
+Verification:
+
+- `node --check scripts/check-owner-conversation-schema-review.mjs`
+- `pnpm owner:conversation-schema-review:check`
+- `pnpm owner:conversation-loader:proof`
+- `pnpm owner:conversation-runtime:check`
+- `pnpm owner:chat-context:check`
+- `pnpm db:validate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `git diff --check`
+
 ## OWNEROS-AUTO-001 Ten-Minute Gate Automation Acceptance
 
 - Existing automation id `personal-os-20m-aggressive-launch-loop` is updated, not duplicated; it remains a heartbeat on the same Codex task, is `PAUSED` during preflight, and retains `FREQ=MINUTELY;INTERVAL=10` for a later explicit resume.
