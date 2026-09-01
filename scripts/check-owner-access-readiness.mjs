@@ -12,6 +12,7 @@ const FILES = {
   sprint: "docs/05_execution-plans/PLN-061_current-sprint.md",
   completedLog: "docs/06_audits-and-reports/RPT-007_completed-log.md",
   tasks: "tasks.md",
+  currentResearch: "docs/07_research-and-design/RES-030_owneros-semantic-acceptance-harness-convergence-research.md",
   packageJson: "package.json",
 }
 
@@ -34,16 +35,24 @@ const CONTRACT_MARKERS = [
 ]
 
 const LOGIN_MARKERS = [
-  "Owner access readiness",
-  "ownerAccessReadinessContract",
-  "buildOwnerAccessReadinessContract",
-  "getReadinessBadgeLabel",
-  "hasSupabaseConfig",
-  "Email 六碼驗證",
   "requestEmailOtp",
+  "requestMagicLink",
   "verifyEmailOtp",
+  "normalizeNextPath",
+  "getCurrentUser",
+  "redirect(nextPath)",
+  "getSupabasePublicConfig",
+  "isMockAuthEnabled",
+  "isDevOtpLoginAllowedForUrl",
+  "DEFAULT_DEV_OTP_LOGIN_CODE",
+  "hasSupabaseConfig",
+  '<form action={requestEmailOtp}',
+  '<form action={requestMagicLink}',
+  '<form action={verifyEmailOtp}',
   "autoComplete=\"one-time-code\"",
+  'pattern="[0-9]{6}"',
   "Magic link",
+  'dynamic = "force-dynamic"',
 ]
 
 const DOC_MARKERS = [
@@ -53,10 +62,12 @@ const DOC_MARKERS = [
   "AUTH-005",
   "WORK-009",
   "public-safe",
+  "OWNEROS-QA-001",
+  "Semantic Acceptance",
 ]
 
 function parseArgs(argv) {
-  const args = { json: false, out: null }
+  const args = { json: false, out: null, selfTest: false }
   const filtered = argv.filter((arg) => arg !== "--")
 
   for (let index = 0; index < filtered.length; index += 1) {
@@ -65,13 +76,17 @@ function parseArgs(argv) {
       args.json = true
       continue
     }
+    if (arg === "--self-test") {
+      args.selfTest = true
+      continue
+    }
     if (arg === "--out") {
       args.out = filtered[index + 1] ?? null
       index += 1
       continue
     }
     if (arg === "--help" || arg === "-h") {
-      console.log("Usage: pnpm owner:access:check [--json] [--out <path>]")
+      console.log("Usage: pnpm owner:access:check [--json] [--self-test] [--out <path>]")
       process.exit(0)
     }
   }
@@ -93,6 +108,29 @@ function validateMarkers({ label, text, markers, errors }) {
   const missing = markers.filter((marker) => !text.includes(marker))
   if (missing.length > 0) {
     errors.push(`${label} missing markers: ${missing.join(", ")}`)
+  }
+}
+
+function countOccurrences(text, marker) {
+  return text ? text.split(marker).length - 1 : 0
+}
+
+function runNegativeMarkerSelfTest({ id, label, text, marker }) {
+  if (!text || !text.includes(marker)) {
+    return { id, passed: false, reason: `${label} is missing the self-test marker before mutation.` }
+  }
+
+  const mutated = text.replace(marker, "__OWNEROS_QA_NEGATIVE_MUTATION__")
+  const mutationErrors = []
+  validateMarkers({ label, text: mutated, markers: [marker], errors: mutationErrors })
+
+  return {
+    id,
+    passed: mutationErrors.length > 0,
+    reason:
+      mutationErrors.length > 0
+        ? `Removing ${marker} was rejected.`
+        : `Removing ${marker} was not rejected.`,
   }
 }
 
@@ -120,7 +158,9 @@ validateMarkers({ label: FILES.contract, text: texts.contract, markers: CONTRACT
 validateMarkers({ label: FILES.login, text: texts.login, markers: LOGIN_MARKERS, errors })
 validateMarkers({
   label: "acceptance/backlog/sprint/completed/tasks docs",
-  text: [texts.acceptance, texts.backlog, texts.sprint, texts.completedLog, texts.tasks].filter(Boolean).join("\n"),
+  text: [texts.acceptance, texts.backlog, texts.sprint, texts.completedLog, texts.tasks, texts.currentResearch]
+    .filter(Boolean)
+    .join("\n"),
   markers: DOC_MARKERS,
   errors,
 })
@@ -134,6 +174,31 @@ validateMarkers({
 for (const id of REQUIRED_ROW_IDS) {
   if (!texts.contract?.includes(id)) {
     errors.push(`Required owner access row id ${id} is missing from the contract.`)
+  }
+}
+
+if (countOccurrences(texts.login, "<form action={verifyEmailOtp}") < 2) {
+  errors.push("Login must retain both email OTP verification and guarded local-development OTP verification forms.")
+}
+
+if (countOccurrences(texts.login, "<form action={requestEmailOtp}") < 2) {
+  errors.push("Login must retain initial and resend email OTP request forms.")
+}
+
+const negativeSelfTests = args.selfTest
+  ? [
+      runNegativeMarkerSelfTest({
+        id: "normalized_internal_next_path_required",
+        label: FILES.login,
+        text: texts.login,
+        marker: "const nextPath = normalizeNextPath",
+      }),
+    ]
+  : []
+
+for (const selfTest of negativeSelfTests) {
+  if (!selfTest.passed) {
+    errors.push(`Negative self-test failed: ${selfTest.id}. ${selfTest.reason}`)
   }
 }
 
@@ -152,10 +217,14 @@ const payload = {
     writesDatabase: false,
     mutatesProvider: false,
     routeHandlerAdded: false,
-    docsChecked: ["acceptance", "backlog", "sprint", "completedLog", "tasks"],
+    semanticAuthFlowChecked: true,
+    readinessContractDirectlyRendered: false,
+    negativeSelfTestCount: negativeSelfTests.length,
+    docsChecked: ["acceptance", "backlog", "sprint", "completedLog", "tasks", "currentResearch"],
   },
   files: FILES,
   errors,
+  negativeSelfTests,
   secretPolicy: {
     printsSecrets: false,
     forbidden: [

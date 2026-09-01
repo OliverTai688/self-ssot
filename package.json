@@ -104,6 +104,7 @@
     "ai-input:cutover-readiness:check": "node scripts/check-ai-input-source-workflow-formal-cutover-readiness.mjs",
     "owner:evidence:check": "node scripts/check-owner-evidence-console.mjs",
     "owner:access:check": "node scripts/check-owner-access-readiness.mjs",
+    "owneros:qa-semantic:check": "node scripts/check-owneros-qa-semantic-convergence.mjs",
     "owner:chat-context:check": "node scripts/check-owner-ai-work-desktop-chat-context.mjs",
     "owner:conversation-runtime:check": "node scripts/check-owner-ai-work-desktop-conversation-runtime.mjs",
     "owner:conversation-loader:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-conversation-loader-proof.ts",

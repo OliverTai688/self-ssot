@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T124548-owneros-qa-001",
+  "recordedAt": "2026-09-01T12:45:48+08:00",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "f90fd2af47306b445ddde749ba59ea3043de30cd",
+  "dirty": false,
+  "paths": [],
+  "overlap": false,
+  "note": "Clean-start inventory acquired before OWNEROS-QA-001; only the primary agent may edit shared state and evidence."
+}

@@ -88,7 +88,7 @@ const PAGE_MARKERS = [
   "role !== \"OWNER\"",
   "buildOwnerAgentCommandCenterContract",
   "AgentCommandCenterClient",
-  "AI 指令中心",
+  "AgentCommandCenterBlocked",
 ]
 
 const CLIENT_MARKERS = [
@@ -102,30 +102,17 @@ const CLIENT_MARKERS = [
   "data-owneros-slot=\"records-audit agent-audit\"",
   "data-owneros-slot=\"settings-boundaries agent-boundary\"",
   "data-owneros-slot=\"module-readiness-drilldown\"",
-  "Agent Command Center",
-  "Choose a dry-run operation, inspect proof, prepare proposal, and keep audit boundaries visible.",
-  "Protected owner only",
-  "dry_run only",
-  "externalRegisterable=false",
-  "No execute mode",
-  "No provider call",
-  "No DB write",
-  "No external runtime",
-  "CLI parity",
-  "Audit readiness",
-  "Create proposal packet",
+  "useProductLanguage",
+  "copy.agents",
+  "AgentCommandCenterHeader",
+  "AgentCommandCenterBlocked",
   "LocalProposalPacket",
   "proposal_ready",
-  "proposal only",
-  "write blocked",
-  "external false",
-  "No provider call, no DB write, no external runtime.",
-  "Run protected dry-run",
-  "Protected dry-run proof",
+  "createProposalPacket",
+  "runProtectedDryRun",
   "fetch(selectedCommand.httpDryRun.path",
   "clientRequestId",
   "agent-command-center-proof-panel",
-  "Module operation readiness",
   "contract.moduleReadinessRows",
   "contract.summary.moduleReadinessCount",
   "row.cliDryRunCommand",
@@ -167,7 +154,7 @@ const REQUIRED_ALLOWED_CLIENT_FETCH_MARKERS = [
 ]
 
 function parseArgs(argv) {
-  const args = { json: false, out: null, help: false }
+  const args = { json: false, out: null, help: false, selfTest: false }
   const filteredArgs = argv.filter((arg) => arg !== "--")
 
   for (let index = 0; index < filteredArgs.length; index += 1) {
@@ -175,6 +162,8 @@ function parseArgs(argv) {
 
     if (arg === "--json") {
       args.json = true
+    } else if (arg === "--self-test") {
+      args.selfTest = true
     } else if (arg === "--out") {
       const value = filteredArgs[index + 1]
       if (!value || value.startsWith("--")) {
@@ -198,6 +187,7 @@ function printHelp() {
   console.log("Usage:")
   console.log("  pnpm agent:command-center:check")
   console.log("  pnpm agent:command-center:check -- --json")
+  console.log("  pnpm agent:command-center:check -- --json --self-test")
   console.log(
     "  pnpm agent:command-center:check -- --out docs/2_agent-input/generated/agent-loop/reports/<file>.json"
   )
@@ -253,7 +243,23 @@ function validateForbidden(source, patterns, path, errors) {
   }
 }
 
-async function buildProof() {
+function runNegativeMarkerSelfTest({ id, source, marker, path }) {
+  if (!source.includes(marker)) {
+    return { id, passed: false, reason: `${path} is missing ${marker} before mutation.` }
+  }
+
+  const mutated = source.replaceAll(marker, "__OWNEROS_QA_NEGATIVE_MUTATION__")
+  const mutationErrors = []
+  validateMarkers(mutated, [marker], path, mutationErrors)
+  const rejected = mutationErrors.some((error) => error.message.includes(marker))
+  return {
+    id,
+    passed: rejected,
+    reason: rejected ? `Removing ${marker} was rejected.` : `Removing ${marker} was not rejected.`,
+  }
+}
+
+async function buildProof({ selfTest = false } = {}) {
   const errors = []
   const serviceSource = await readText(SERVICE_PATH)
   const typeSource = await readText(TYPE_PATH)
@@ -327,7 +333,7 @@ async function buildProof() {
     )
   }
 
-  if (!sidebarSource.includes("href: \"/agents\"") || !sidebarSource.includes("AI 指令")) {
+  if (!sidebarSource.includes("href: \"/agents\"") || !sidebarSource.includes("copy.nav.agents")) {
     addIssue(errors, "SIDEBAR_ENTRY_MISSING", "Sidebar must expose the protected /agents entry.", SIDEBAR_PATH)
   }
 
@@ -347,6 +353,20 @@ async function buildProof() {
 
   if (!busSource.includes("AGENT_TASK_MESSAGE_BUS_CONTRACT")) {
     addIssue(errors, "BUS_SOURCE_MISSING", "Command center must be backed by AGENT-011 bus.", BUS_PATH)
+  }
+
+  const negativeSelfTests = selfTest
+    ? [
+        runNegativeMarkerSelfTest({
+          id: "agent-protected-dry-run-fetch-removal",
+          source: clientSource,
+          marker: "fetch(selectedCommand.httpDryRun.path",
+          path: CLIENT_PATH,
+        }),
+      ]
+    : []
+  for (const test of negativeSelfTests.filter((item) => !item.passed)) {
+    addIssue(errors, "NEGATIVE_SELF_TEST_FAILED", test.reason, CLIENT_PATH)
   }
 
   return {
@@ -406,6 +426,7 @@ async function buildProof() {
         externalAbsoluteUrlPresent: /\bhttps?:\/\//.test(clientSource),
       },
     },
+    negativeSelfTests,
     safety: {
       protectedOwnerOnly: true,
       proposalOnly: true,
@@ -463,7 +484,7 @@ async function main() {
     return
   }
 
-  const proof = await buildProof()
+  const proof = await buildProof({ selfTest: args.selfTest })
 
   if (args.out) {
     await writeProof(args.out, proof)

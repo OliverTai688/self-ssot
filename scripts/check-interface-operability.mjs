@@ -66,21 +66,37 @@ const BUILD_MANIFEST_ROUTES = [
 ]
 
 const MODULE_SURFACES = [
-  ["finance", FILES.finance, ["financeRecords", "financeProposals", "financeAuditRows", "financeSettings", "highRiskNote", "privacyNote"]],
-  ["chamber", FILES.chamber, ["chamberRecords", "chamberProposals", "chamberAuditRows", "chamberSettings", "privacyNote"]],
-  ["company", FILES.company, ["companyRecords", "companyProposals", "companyAuditRows", "companySettings", "highRiskNote", "privacyNote"]],
-  ["life", FILES.life, ["lifeRecords", "lifeProposals", "lifeAuditRows", "lifeSettings", "FitnessDashboard", "highRiskNote", "privacyNote"]],
+  ["finance", FILES.finance, ["financeRecords", "financeProposals", "financeAuditRows", "financeSettings", "highRiskNote", "privacyNote"], true],
+  ["chamber", FILES.chamber, ["chamberRecords", "chamberProposals", "chamberAuditRows", "chamberSettings", "privacyNote"], true],
+  [
+    "company",
+    FILES.company,
+    [
+      'moduleKey="company"',
+      "companyRecords",
+      "readinessRows",
+      "boundaryRows",
+      "auditRows",
+      'data-owneros-slot="resource-index company-lanes"',
+      "公司 AI 提案",
+      "紀錄 / 稽核",
+      "不公開輸出",
+      "不自動發布",
+    ],
+    false,
+  ],
+  ["life", FILES.life, ["lifeRecords", "lifeProposals", "lifeAuditRows", "lifeSettings", "FitnessDashboard", "highRiskNote", "privacyNote"], true],
 ]
 
 const SHELL_MARKERS = [
   "ModuleOperatingShell",
   "type ShellTab =",
-  "\"overview\"",
-  "\"operation\"",
-  "\"agent\"",
-  "\"records\"",
-  "\"settings\"",
-  "libraryTabItem",
+  "function buildTabItems",
+  '{ key: "project"',
+  '{ key: "library"',
+  '{ key: "agent"',
+  '{ key: "records"',
+  '{ key: "boundaries"',
   "ModuleOperatingRecord",
   "ModuleAgentProposal",
   "ModuleAuditRow",
@@ -119,7 +135,7 @@ const FORBIDDEN_MODULE_IMPORT_PATTERNS = [
 ]
 
 function parseArgs(argv) {
-  const args = { json: false, out: null }
+  const args = { json: false, out: null, selfTest: false }
   const filtered = argv.filter((arg) => arg !== "--")
 
   for (let index = 0; index < filtered.length; index += 1) {
@@ -128,13 +144,17 @@ function parseArgs(argv) {
       args.json = true
       continue
     }
+    if (arg === "--self-test") {
+      args.selfTest = true
+      continue
+    }
     if (arg === "--out") {
       args.out = filtered[index + 1] ?? null
       index += 1
       continue
     }
     if (arg === "--help" || arg === "-h") {
-      console.log("Usage: pnpm interface:smoke:check [--json] [--out <path>]")
+      console.log("Usage: pnpm interface:smoke:check [--json] [--self-test] [--out <path>]")
       process.exit(0)
     }
   }
@@ -156,6 +176,25 @@ function validateMarkers({ label, text, markers, errors }) {
   const missing = markers.filter((marker) => !text.includes(marker))
   if (missing.length > 0) {
     errors.push(`${label} missing markers: ${missing.join(", ")}`)
+  }
+}
+
+function runNegativeMarkerSelfTest({ id, label, text, marker }) {
+  if (!text || !text.includes(marker)) {
+    return { id, passed: false, reason: `${label} source is missing the self-test marker before mutation.` }
+  }
+
+  const mutated = text.replace(marker, "__OWNEROS_QA_NEGATIVE_MUTATION__")
+  const mutationErrors = []
+  validateMarkers({ label, text: mutated, markers: [marker], errors: mutationErrors })
+
+  return {
+    id,
+    passed: mutationErrors.length > 0,
+    reason:
+      mutationErrors.length > 0
+        ? `Removing ${marker} was rejected.`
+        : `Removing ${marker} was not rejected.`,
   }
 }
 
@@ -191,12 +230,12 @@ for (const [label, file] of PRIMARY_ROUTE_FILES) {
 
 validateMarkers({ label: FILES.shell, text: texts.shell, markers: SHELL_MARKERS, errors })
 
-for (const [label, file, markers] of MODULE_SURFACES) {
+for (const [label, file, markers, requiresSharedShell] of MODULE_SURFACES) {
   const text = read(file)
   validateMarkers({
     label: `${label} operating surface`,
     text,
-    markers: ["ModuleOperatingShell", "ModuleGuard", ...markers],
+    markers: ["ModuleGuard", ...(requiresSharedShell ? ["ModuleOperatingShell"] : []), ...markers],
     errors,
   })
   validateForbiddenPatterns({
@@ -211,6 +250,29 @@ for (const [label, file, markers] of MODULE_SURFACES) {
     patterns: FORBIDDEN_MODULE_IMPORT_PATTERNS,
     errors,
   })
+}
+
+const negativeSelfTests = args.selfTest
+  ? [
+      runNegativeMarkerSelfTest({
+        id: "shared_shell_boundaries_tab_required",
+        label: FILES.shell,
+        text: texts.shell,
+        marker: '{ key: "boundaries"',
+      }),
+      runNegativeMarkerSelfTest({
+        id: "company_resource_index_required",
+        label: FILES.company,
+        text: texts.company,
+        marker: 'data-owneros-slot="resource-index company-lanes"',
+      }),
+    ]
+  : []
+
+for (const selfTest of negativeSelfTests) {
+  if (!selfTest.passed) {
+    errors.push(`Negative self-test failed: ${selfTest.id}. ${selfTest.reason}`)
+  }
 }
 
 validateMarkers({
@@ -255,6 +317,8 @@ const payload = {
     moduleSurfaceCount: MODULE_SURFACES.length,
     buildManifestChecked: buildManifest !== null && buildManifest !== "invalid",
     noSecretBoundaryChecked: true,
+    semanticSourceContractChecked: true,
+    negativeSelfTestCount: negativeSelfTests.length,
     publicOutputExpanded: false,
     writesDatabase: false,
     routeHandlerAdded: false,
@@ -262,6 +326,7 @@ const payload = {
   files: FILES,
   routeLabels: PRIMARY_ROUTE_FILES.map(([label]) => label),
   moduleLabels: MODULE_SURFACES.map(([label]) => label),
+  negativeSelfTests,
   errors,
   warnings,
   nextAction:

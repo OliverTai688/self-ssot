@@ -6,13 +6,16 @@ import { dirname, resolve } from "node:path"
 const CONTRACT_PATH = "src/lib/contracts/backend-operation-catalog.contract.ts"
 const ADMIN_READINESS_SERVICE = "src/lib/services/admin-readiness.service.ts"
 const ADMIN_PAGE = "src/app/(dashboard)/admin/page.tsx"
+const ADMIN_CLIENT = "src/app/(dashboard)/admin/admin-hub-client.tsx"
 const SETTINGS_PAGE = "src/app/(dashboard)/settings/page.tsx"
+const SETTINGS_CLIENT = "src/app/(dashboard)/settings/settings-hub-client.tsx"
 const ACCEPTANCE_DOC = "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
 const BACKLOG_DOC = "docs/05_execution-plans/PLN-060_task-backlog.md"
 const SPRINT_DOC = "docs/05_execution-plans/PLN-061_current-sprint.md"
 const COMPLETED_LOG = "docs/06_audits-and-reports/RPT-007_completed-log.md"
 const TASKS_DOC = "tasks.md"
 const FORMAL_REPORT = "docs/06_audits-and-reports/RPT-019_loop-93-research-gap-review.md"
+const CURRENT_RESEARCH = "docs/07_research-and-design/RES-030_owneros-semantic-acceptance-harness-convergence-research.md"
 const PACKAGE_JSON = "package.json"
 
 const REQUIRED_OPERATION_IDS = [
@@ -68,36 +71,57 @@ const REQUIRED_DOC_MARKERS = [
   "Client Portal gated loader",
   "protected agent dry-run API",
   "external registration approval",
+  "OWNEROS-QA-001",
+  "Semantic Acceptance",
 ]
 
 const REQUIRED_SURFACE_MARKERS = [
   "BackendOperationCatalogSurfaceContract",
   "BackendOperationCatalogSurfaceRow",
   "buildBackendOperationCatalogSurfaceContract",
-  "BACKEND-OPS-002",
-  "pageRequirementUnderstanding",
-  "completedResearchRounds: 3",
-  "externalRegistrationEnabled: false",
-  "publicOpenApiExported: false",
-  "publicRouteAdded: false",
+  "BACKEND_OPERATION_CATALOG.rows.map",
+  "const backendOperationCatalogSurfaceContract = buildBackendOperationCatalogSurfaceContract()",
+  'area: "Backend operation catalog"',
+  "backendOperationCatalogSurfaceContract,",
+  "getAdminLaunchConsole",
+  "prohibitedExposure",
 ]
 
 const REQUIRED_ADMIN_PAGE_MARKERS = [
-  "BackendOperationCatalogSurfaceTable",
-  "backendOperationCatalogSurfaceContract",
-  "Backend operation catalog",
-  "Page understanding gate",
-  "Owner actions",
-  "No-secret boundary",
+  "getAdminLaunchOverview",
+  "AdminHubClient",
+  "type AdminHubModel",
+  "summaryItems: overview.summaryItems",
+  "launchBlockers: overview.launchBlockers",
+  'dynamic = "force-dynamic"',
 ]
 
 const REQUIRED_SETTINGS_PAGE_MARKERS = [
-  "buildBackendOperationCatalogSurfaceContract",
-  "backendOperationCatalogSurfaceContract",
-  "Backend operation controls",
-  "external registration disabled",
-  "Owner control",
-  "No-secret exclusions",
+  "resolveCurrentUser",
+  "getOwnerAuthBoundaryContract",
+  "getOwnerEvidenceConsoleContract",
+  "buildAIInputSourceWorkflowOpsReadinessContract",
+  "SettingsHubClient",
+  "proofHandoff",
+]
+
+const REQUIRED_ADMIN_CLIENT_MARKERS = [
+  "AdminHubModel",
+  "ControlPlaneShell",
+  "model.summaryItems.map",
+  "model.launchBlockers.map",
+  'href="/admin/detail"',
+]
+
+const REQUIRED_SETTINGS_CLIENT_MARKERS = [
+  "SettingsHubModel",
+  "ControlPlaneShell",
+  "model.proofHandoff",
+  "model.manualOpsCount",
+  'href="/admin/system-readiness"',
+  "No permission writes",
+  "No provider activation",
+  "No public output",
 ]
 
 const FORBIDDEN_CONTRACT_PATTERNS = [
@@ -138,6 +162,7 @@ function parseArgs(argv) {
     json: false,
     out: null,
     help: false,
+    selfTest: false,
   }
   const filteredArgs = argv.filter((arg) => arg !== "--")
 
@@ -146,6 +171,8 @@ function parseArgs(argv) {
 
     if (arg === "--json") {
       args.json = true
+    } else if (arg === "--self-test") {
+      args.selfTest = true
     } else if (arg === "--out") {
       const value = filteredArgs[index + 1]
       if (!value || value.startsWith("--")) {
@@ -169,6 +196,7 @@ function printHelp() {
   console.log("Usage:")
   console.log("  pnpm backend:ops:check")
   console.log("  pnpm backend:ops:check -- --json")
+  console.log("  pnpm backend:ops:check -- --json --self-test")
   console.log(
     "  pnpm backend:ops:check -- --out docs/2_agent-input/generated/agent-loop/reports/<file>.json"
   )
@@ -205,6 +233,25 @@ function validateMarkers(contents, markers, errors, path, code = "REQUIRED_MARKE
     if (!contents.includes(marker)) {
       addIssue(errors, code, `Missing required marker: ${marker}`, path)
     }
+  }
+}
+
+function runNegativeMarkerSelfTest({ id, contents, marker, path }) {
+  if (!contents.includes(marker)) {
+    return { id, passed: false, reason: `${path} is missing the self-test marker before mutation.` }
+  }
+
+  const mutated = contents.replace(marker, "__OWNEROS_QA_NEGATIVE_MUTATION__")
+  const mutationErrors = []
+  validateMarkers(mutated, [marker], mutationErrors, path, "NEGATIVE_MUTATION_NOT_REJECTED")
+
+  return {
+    id,
+    passed: mutationErrors.length > 0,
+    reason:
+      mutationErrors.length > 0
+        ? `Removing ${marker} was rejected.`
+        : `Removing ${marker} was not rejected.`,
   }
 }
 
@@ -254,14 +301,16 @@ function validateDocs(docsSource, errors) {
   validateMarkers(docsSource, REQUIRED_DOC_MARKERS, errors, "docs/task memory", "DOC_MARKER_MISSING")
 }
 
-async function buildProof() {
+async function buildProof({ selfTest = false } = {}) {
   const errors = []
   const warnings = []
 
   const contractSource = await readText(CONTRACT_PATH)
   const serviceSource = await readText(ADMIN_READINESS_SERVICE)
   const adminPageSource = await readText(ADMIN_PAGE)
+  const adminClientSource = await readText(ADMIN_CLIENT)
   const settingsPageSource = await readText(SETTINGS_PAGE)
+  const settingsClientSource = await readText(SETTINGS_CLIENT)
   const packageJsonSource = await readText(PACKAGE_JSON)
   const docs = {
     acceptance: await readOptional(ACCEPTANCE_DOC),
@@ -270,6 +319,7 @@ async function buildProof() {
     completedLog: await readOptional(COMPLETED_LOG),
     tasks: await readOptional(TASKS_DOC),
     formalReport: await readOptional(FORMAL_REPORT),
+    currentResearch: await readOptional(CURRENT_RESEARCH),
   }
   const docsSource = Object.entries(docs)
     .map(([key, value]) => `# ${key}\n${value ?? ""}`)
@@ -285,17 +335,45 @@ async function buildProof() {
   validateMarkers(serviceSource, REQUIRED_SURFACE_MARKERS, errors, ADMIN_READINESS_SERVICE, "SURFACE_MARKER_MISSING")
   validateMarkers(adminPageSource, REQUIRED_ADMIN_PAGE_MARKERS, errors, ADMIN_PAGE, "ADMIN_PAGE_MARKER_MISSING")
   validateMarkers(settingsPageSource, REQUIRED_SETTINGS_PAGE_MARKERS, errors, SETTINGS_PAGE, "SETTINGS_PAGE_MARKER_MISSING")
+  validateMarkers(adminClientSource, REQUIRED_ADMIN_CLIENT_MARKERS, errors, ADMIN_CLIENT, "ADMIN_CLIENT_MARKER_MISSING")
+  validateMarkers(settingsClientSource, REQUIRED_SETTINGS_CLIENT_MARKERS, errors, SETTINGS_CLIENT, "SETTINGS_CLIENT_MARKER_MISSING")
   validateOperationCoverage(contractSource, errors)
   validateForbiddenPatterns(contractSource, FORBIDDEN_CONTRACT_PATTERNS, errors, CONTRACT_PATH)
   validateForbiddenPatterns(serviceSource, FORBIDDEN_UI_EXECUTION_PATTERNS, errors, ADMIN_READINESS_SERVICE)
   validateForbiddenPatterns(adminPageSource, FORBIDDEN_UI_EXECUTION_PATTERNS, errors, ADMIN_PAGE)
   validateForbiddenPatterns(settingsPageSource, FORBIDDEN_UI_EXECUTION_PATTERNS, errors, SETTINGS_PAGE)
+  validateForbiddenPatterns(adminClientSource, FORBIDDEN_UI_EXECUTION_PATTERNS, errors, ADMIN_CLIENT)
+  validateForbiddenPatterns(settingsClientSource, FORBIDDEN_UI_EXECUTION_PATTERNS, errors, SETTINGS_CLIENT)
   validateSecretLikePatterns(contractSource, errors, CONTRACT_PATH)
   validateSecretLikePatterns(serviceSource, errors, ADMIN_READINESS_SERVICE)
   validateSecretLikePatterns(adminPageSource, errors, ADMIN_PAGE)
   validateSecretLikePatterns(settingsPageSource, errors, SETTINGS_PAGE)
+  validateSecretLikePatterns(adminClientSource, errors, ADMIN_CLIENT)
+  validateSecretLikePatterns(settingsClientSource, errors, SETTINGS_CLIENT)
   validatePackageScript(packageJsonSource, errors)
   validateDocs(docsSource, errors)
+
+  const negativeSelfTests = selfTest
+    ? [
+        runNegativeMarkerSelfTest({
+          id: "backend_catalog_service_mapping_required",
+          contents: serviceSource,
+          marker: "const backendOperationCatalogSurfaceContract = buildBackendOperationCatalogSurfaceContract()",
+          path: ADMIN_READINESS_SERVICE,
+        }),
+      ]
+    : []
+
+  for (const negativeSelfTest of negativeSelfTests) {
+    if (!negativeSelfTest.passed) {
+      addIssue(
+        errors,
+        "NEGATIVE_SELF_TEST_FAILED",
+        negativeSelfTest.reason,
+        ADMIN_READINESS_SERVICE
+      )
+    }
+  }
 
   if (!contractSource.includes("writesDatabase: true")) {
     addIssue(
@@ -352,6 +430,8 @@ async function buildProof() {
       requiredSurfaceMarkers: REQUIRED_SURFACE_MARKERS.length,
       requiredAdminPageMarkers: REQUIRED_ADMIN_PAGE_MARKERS.length,
       requiredSettingsPageMarkers: REQUIRED_SETTINGS_PAGE_MARKERS.length,
+      requiredAdminClientMarkers: REQUIRED_ADMIN_CLIENT_MARKERS.length,
+      requiredSettingsClientMarkers: REQUIRED_SETTINGS_CLIENT_MARKERS.length,
       requiredOperationIds: REQUIRED_OPERATION_IDS.length,
       packageScriptChecked: true,
       docsChecked: Object.keys(docs),
@@ -359,6 +439,8 @@ async function buildProof() {
       noRuntimeImportScan: true,
       noUiCommandExecutionScan: true,
       noExternalRegistrationScan: true,
+      semanticBffViewModelRoutingChecked: true,
+      negativeSelfTestCount: negativeSelfTests.length,
     },
     safety: {
       printsSecrets: false,
@@ -387,6 +469,7 @@ async function buildProof() {
     },
     errors,
     warnings,
+    negativeSelfTests,
     nextAction:
       errors.length === 0
         ? "Use the protected admin/settings catalog surface for owner/operator review; run AUTH-005 or WORK-009 only when proof prerequisites appear."
@@ -402,7 +485,7 @@ async function main() {
     return
   }
 
-  const proof = await buildProof()
+  const proof = await buildProof({ selfTest: args.selfTest })
 
   if (args.out) {
     const outPath = repoPath(args.out)
