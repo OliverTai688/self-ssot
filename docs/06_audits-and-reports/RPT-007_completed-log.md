@@ -1,5 +1,12 @@
 # Completed Log
 
+### DEPLOY-004 — Personal OS Vercel Target Readiness
+
+- Added `RES-037`, `RPT-080`, `scripts/check-personal-os-vercel-target-readiness.mjs` and `pnpm deploy:target-readiness:check` for the exact `www.person.yzedtech.com` chain.
+- The current packet reports `project_missing`; provider evidence exists, but project, local link, domain, DNS, deployment/commit, env and signed-in Auth proof remain incomplete.
+- Passed 10/10 classification cases, wrong-host/secret-marker/malformed-input refusal, JSON/no-secret/source-mutation assertions, current-loop Gate/freshness routing, TypeScript and Prisma validation/generation.
+- Created `DEPLOY-005` as `OWNER_INPUT_REQUIRED` with exact token `APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP`; no provider/DNS/env/deploy/Auth/database/UI/Gmail/public/external mutation or Gate claim occurred.
+
 ### LOOP-247 — Launch-Level And Deployment Routing Review
 
 - Refreshed current-commit launch/Auth/Gate/router/owner-plan/freshness, schema, connector, core-module, Inbox/learning, L3 and internal agent evidence; all 20 Gate criteria remain blocked.

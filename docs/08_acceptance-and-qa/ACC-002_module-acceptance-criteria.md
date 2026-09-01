@@ -565,6 +565,16 @@
 - Evidence must include exact read-only commands, expected pass/fail signals, owner action, rollback/stop conditions and an explicit provider-mutation approval request.
 - The checker and research may not run `vercel link`, create/reassign a project/domain, add/modify DNS, add/pull/write env values, deploy, promote, alias, mutate Auth/provider/database state, expose public output, or claim `DEPLOY-002`, A8, Gate A or formal L1.
 - If the target is not linked/resolvable or the separate provider authorization is absent, the task must end at a no-secret owner handoff and keep every launch/Gate claim blocked.
+- Loop 248 evidence passes 10/10 ordered classification cases plus wrong-host, secret-marker and malformed-packet fail-closed checks; the exact current classification is `project_missing`, with no provider/DNS/env/deploy/Auth/database mutation and no Gate change.
+
+## DEPLOY-005 Personal OS Vercel Project And Domain Setup Acceptance
+
+- `DEPLOY-005-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-SETUP` remains `OWNER_INPUT_REQUIRED` until the Product Owner provides the exact token `APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP`.
+- After approval, the operator must rerun the read-only `DEPLOY-004` checker, verify the exact target and connected account, and stop if a conflicting or valuable existing project/domain relationship appears.
+- The task may create or identify only a dedicated Personal OS project, link only the release target, assign only `www.person.yzedtech.com`, inspect provider-required records, capture the prior exact DNS state, and apply only those required records.
+- Evidence records safe booleans/categories and rollback status only; it must not store provider project/team/deployment IDs, tokens, env values, database URLs/hosts, raw provider/DNS payloads or private logs.
+- The task must stop before env secret setup, Supabase/database/provider activation, private/production deployment, public access expansion, forced domain reassignment, Auth mutation, schema/migration apply, `DEPLOY-002`, A8, Gate or launch claims.
+- Rollback removes the new project-domain assignment and restores the exact pre-change DNS values. Any ambiguous ownership, rollback failure or unexpected target relationship ends the task without proceeding to deployment.
 
 ## ENV-005 Local Route Identity Smoke Acceptance
 

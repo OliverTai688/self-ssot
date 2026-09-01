@@ -10,6 +10,7 @@
     "lint": "eslint",
     "launch:check": "node scripts/check-launch-readiness.mjs",
     "launch:proof": "node scripts/collect-launch-proof.mjs",
+    "deploy:target-readiness:check": "node scripts/check-personal-os-vercel-target-readiness.mjs",
     "launch:manual-ops": "node scripts/check-manual-ops-launch-gate.mjs",
     "launch:history:check": "node scripts/check-launch-readiness-history.mjs",
     "launch:actions:check": "node scripts/check-launch-operator-action-registry.mjs",
