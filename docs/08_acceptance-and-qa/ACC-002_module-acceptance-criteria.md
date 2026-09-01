@@ -844,6 +844,7 @@
 
 ## RESEARCH-BFF-018 Research Owner Read Issues Disposable Adapter Proof Acceptance
 
+- Loop 246 status: `PASS_DISPOSABLE_ONLY_NO_GATE_CHANGE`. `RPT-078` and the Loop 246 generated packets prove every criterion below against a self-created local Docker PostgreSQL target.
 - `RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF` implements the existing `ResearchThread` issues query plan as a server-only repository/adapter without enabling the default product repository.
 - The adapter accepts only a profile identity already resolved by a protected server/service boundary, filters `ResearchThread.ownerId` before mapping, uses the current selected scalar fields plus `_count` for sources, concepts and writing projects, preserves the bounded stable sort/limit, and returns only the existing UI-safe DTO mapper output.
 - A guarded runner creates its own local proof-marked Docker PostgreSQL target, applies only existing migrations, writes two profiles and proof-only Research fixtures, reconnects, and proves the positive profile reads its own rows while the second profile cannot read them.
@@ -853,6 +854,7 @@
 - Passing this proof advances only a Gate A4 prerequisite. It does not make BFF-016 eligible, replace BFF-017, enable configured owner live reads, satisfy A4, upgrade Gate A/formal launch, or authorize UI/routes/actions/schema/migrations/providers/deployment/public output/external collaboration.
 - Verification includes `node --check`, dry-run and target-refusal tests, disposable positive/negative/reconnect/cleanup proof, BFF-010 through BFF-016 checks, JSON parse, `pnpm db:validate`, `pnpm db:generate`, `pnpm exec tsc --noEmit --pretty false`, and `git diff --check`.
 - Stop before execution if the target cannot be proven self-created/local/disposable, cleanup cannot be guaranteed, owner scope or mapper boundaries drift, or the task would touch a configured database, product UI, schema/migrations, Auth/provider/deployment state, public output, external-agent database access or external registration.
+- Passing evidence: two profiles/four threads, reconnect, owner count 3, bounded count 2, other-profile own count 1, cross-owner direct-id denial, three relation counts, stable ordering, 14-key DTO, zero remaining rows, removed container/anonymous volume, released port and 6/6 fail-closed checker self-tests. The configured product repository remains disabled.
 
 ## INTERFACE-001 Operable Module Interface Acceptance
 

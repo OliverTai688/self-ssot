@@ -249,6 +249,7 @@
 | [RPT-075_loop-243-work-refresh-proof.md](../06_audits-and-reports/RPT-075_loop-243-work-refresh-proof.md) | Loop 243 passing disposable Work DB migration/refresh/reconnect/derived-progress/cleanup proof, host cleanup and evidence-consumer drift routing |
 | [RPT-076_loop-244-work-proof-evidence-semantic-alignment.md](../06_audits-and-reports/RPT-076_loop-244-work-proof-evidence-semantic-alignment.md) | Loop 244 strict Work proof evidence resolution, current protected BFF source semantics, negative self-tests and completed-proof launch routing |
 | [RPT-077_loop-245-gate-a-durability-research-review.md](../06_audits-and-reports/RPT-077_loop-245-gate-a-durability-research-review.md) | Loop 245 Gate A durability gap ranking, exact approval preservation and disposable Research owner-read adapter proof routing |
+| [RPT-078_loop-246-research-owner-read-issues-disposable-adapter-proof.md](../06_audits-and-reports/RPT-078_loop-246-research-owner-read-issues-disposable-adapter-proof.md) | Loop 246 real disposable Research owner-read repository proof with owner denial, reconnect, selected DTO, fail-closed target refusals and zero-residue cleanup |
 
 ## 07 Research And Design
 

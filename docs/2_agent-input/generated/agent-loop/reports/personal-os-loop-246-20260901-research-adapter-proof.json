@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T08:12:14.635Z",
+  "taskId": "RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF",
+  "mode": "run",
+  "status": "passed",
+  "target": {
+    "source": "RESEARCH_PROOF_DATABASE_URL",
+    "hostClass": "local",
+    "databaseNameHasProofMarker": true,
+    "urlRedacted": true
+  },
+  "setup": {
+    "command": "pnpm db:deploy",
+    "status": "passed"
+  },
+  "fixture": {
+    "profileCount": 2,
+    "researchThreadCount": 4,
+    "sourceCount": 1,
+    "conceptCount": 1,
+    "writingProjectCount": 1,
+    "markerSha256": "d83f648bb1747fb1fbb81940c6b074070c5b1174cf6d0a535e7f3c0b623f4748"
+  },
+  "verification": {
+    "reconnectedBeforeRead": true,
+    "ownerScopedListCount": 3,
+    "boundedListCount": 2,
+    "boundedLimitRequested": 2,
+    "otherProfileOwnListCount": 1,
+    "crossOwnerDirectIdDenied": true,
+    "ownerDirectReadPassed": true,
+    "relationCountsPassed": true,
+    "stableSortPassed": true,
+    "defaultLimit": 50,
+    "selectedScalarFieldCount": 12,
+    "selectedRelationCountKeyCount": 3,
+    "orderByClauseCount": 2,
+    "dtoShapePassed": true,
+    "dtoKeyCount": 14,
+    "dtoPayloadSha256": "21c5ee23aabdfefb654561deb808525e04ef6dec590e014867a48a5be6774838",
+    "rawRowsReturnedToProofPacket": false
+  },
+  "cleanup": {
+    "status": "passed",
+    "remaining": {
+      "profiles": 0,
+      "threads": 0,
+      "sources": 0,
+      "concepts": 0,
+      "writingProjects": 0
+    }
+  },
+  "safety": {
+    "configuredProductRepositoryEnabled": false,
+    "configuredDatabaseUsed": false,
+    "schemaOrMigrationSourceChanged": false,
+    "publicRouteOrActionAdded": false,
+    "productUiChanged": false,
+    "externalAgentDatabaseAccessAllowed": false,
+    "externalRegisterable": false,
+    "gateA4Claimed": false,
+    "printsSecrets": false,
+    "rawRowsInPacket": false
+  },
+  "secretPolicy": {
+    "writesRequested": true,
+    "writesAllowed": true,
+    "targetSafe": true,
+    "allowWritesPresent": true,
+    "confirmationPresent": true,
+    "reasons": [],
+    "usesOnlyResearchProofDatabaseUrl": true,
+    "databaseUrlFallbackAllowed": false,
+    "remoteTargetAllowed": false,
+    "printsSecrets": false,
+    "excludedValues": [
+      "database URLs",
+      "database hosts",
+      "database passwords",
+      "Profile ids",
+      "Profile emails",
+      "ResearchThread ids",
+      "Research titles or descriptions",
+      "source bodies",
+      "raw Prisma rows",
+      "cookies",
+      "tokens",
+      "raw errors"
+    ]
+  }
+}

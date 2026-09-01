@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T08:11:35.607Z",
+  "taskId": "RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF",
+  "mode": "dry_run",
+  "status": "ready_for_docker_disposable_run",
+  "canRunDockerProof": true,
+  "docker": {
+    "cliAvailable": true,
+    "daemonAvailable": true,
+    "errorCategory": null,
+    "imageSource": "pinned_default_postgres_16_alpine"
+  },
+  "target": {
+    "inputKind": "self_created_local_docker",
+    "hostClass": "local",
+    "databaseNameHasProofMarker": true,
+    "databaseNameLooksValuable": false,
+    "externalTargetProvided": false,
+    "urlRedacted": true,
+    "requestedPort": "15434"
+  },
+  "plannedChild": {
+    "command": "pnpm research:read-issues-disposable-proof -- --run --setup",
+    "proofOut": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-246-20260901-research-adapter-proof.json",
+    "writesOnlyInsideChild": true,
+    "configuredProductRepositoryEnabled": false
+  },
+  "safety": {
+    "targetSafe": true,
+    "missing": [],
+    "databaseNameValid": true,
+    "databaseNameHasProofMarker": true,
+    "databaseNameLooksValuable": false,
+    "containerNameValid": true,
+    "containerNameHasProofMarker": true,
+    "portValid": true,
+    "portAvailable": true,
+    "preExistingContainerRefused": false,
+    "externalTargetRefused": false,
+    "createsOnlyOneLocalDockerTarget": true,
+    "refusesExternalTargetUrls": true,
+    "refusesPreExistingContainers": true,
+    "removesContainerAndAnonymousVolumes": true,
+    "childDatabaseFallbacksRemoved": true,
+    "confirmationInjectedOnlyIntoChild": true,
+    "printsSecrets": false,
+    "excludedValues": [
+      "database URLs",
+      "database hosts",
+      "database passwords",
+      "Docker socket paths",
+      "Profile ids or emails",
+      "Research ids, titles, descriptions, or source bodies",
+      "raw child stdout or stderr",
+      "cookies",
+      "tokens",
+      "provider secrets"
+    ]
+  }
+}

@@ -1,5 +1,12 @@
 # Completed Log
 
+### RESEARCH-BFF-018 — Research Owner Read Issues Disposable Adapter Proof
+
+- Added a separate server-only repository with injected Prisma client, protected profile identity, owner predicate before mapper, 12 selected scalars, three relation counts and stable bounded ordering.
+- Passed a real self-created Docker PostgreSQL proof with two profiles/four threads, reconnect, owner-positive/cross-owner-negative reads, relation counts, 14-key DTO and no raw-row/private-source evidence leakage.
+- Passed remote, valuable-name and pre-existing-container refusals plus 6/6 fail-closed mutations; all proof rows are zero, the container/anonymous volume were removed and the host port was released.
+- Production build, standalone TypeScript, Prisma validate/generate, BFF chain, core/semantic and truthful incomplete-Gate checks pass. The default product repository remains disabled, so A4/Gate/formal launch/Gmail/human acceptance remain unchanged.
+
 ### LOOP-245 — Gate A Durability Research Review
 
 - Completed the due `RES-001`/`RES-002` research-to-task cadence in `RES-036` and formalized the decision in `RPT-077`.

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T08:11:35.315Z",
+  "taskId": "RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF",
+  "mode": "dry_run",
+  "status": "ready_for_guarded_docker_child",
+  "target": {
+    "provided": false,
+    "source": "RESEARCH_PROOF_DATABASE_URL",
+    "parseable": false,
+    "protocolAllowed": false,
+    "hostClass": "missing",
+    "databaseNameHasProofMarker": false,
+    "urlRedacted": true
+  },
+  "plannedProof": {
+    "model": "ResearchThread",
+    "ownerPredicate": "ResearchThread.ownerId equals protected identity profileId",
+    "selectedFieldsAndCounts": true,
+    "stableSortAndBoundedLimit": true,
+    "twoProfileNegativeProof": true,
+    "reconnectBeforeRead": true,
+    "mapperOutputOnly": true,
+    "zeroRowCleanup": true,
+    "configuredProductRepositoryEnabled": false
+  },
+  "safety": {
+    "writesRequested": false,
+    "writesAllowed": false,
+    "targetSafe": false,
+    "allowWritesPresent": false,
+    "confirmationPresent": false,
+    "reasons": [
+      "No --run flag; dry-run only.",
+      "Disposable Research proof target is absent.",
+      "Disposable Research write flag is absent.",
+      "Disposable Research confirmation is absent."
+    ],
+    "usesOnlyResearchProofDatabaseUrl": true,
+    "databaseUrlFallbackAllowed": false,
+    "remoteTargetAllowed": false,
+    "printsSecrets": false,
+    "excludedValues": [
+      "database URLs",
+      "database hosts",
+      "database passwords",
+      "Profile ids",
+      "Profile emails",
+      "ResearchThread ids",
+      "Research titles or descriptions",
+      "source bodies",
+      "raw Prisma rows",
+      "cookies",
+      "tokens",
+      "raw errors"
+    ]
+  }
+}

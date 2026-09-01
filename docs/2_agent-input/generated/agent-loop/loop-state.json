@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T17:05:00+08:00",
+  "updatedAt": "2026-09-01T17:40:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 245,
-    "completedLoops": 245,
-    "normalLoopsSinceLastLevelReview": 3,
+    "currentLoop": 246,
+    "completedLoops": 246,
+    "normalLoopsSinceLastLevelReview": 4,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "runtime_or_disposable_proof",
-    "nextLoopNumber": 246,
+    "nextLoopType": "launch_level_review",
+    "nextLoopNumber": 247,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 245 completed the due RES-001/RES-002 Gate A durability review. Run RESEARCH-BFF-018 as a real server-only ResearchThread selected-field owner-scope adapter proof against a self-created disposable Docker DB with two-profile denial, reconnect, zero-row cleanup and container removal. Keep the configured product repository disabled and do not claim A4/Gate A. AUTH-005 signed-in evidence or either exact disposable-schema approval may preempt. Do not start UI work without a named UI ID and approved proposal.",
-    "lastCompletedTask": "LOOP-245-GATE-A-DURABILITY-RESEARCH-REVIEW",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-245-20260901-gate-a-durability-research-review.md",
+    "nextRecommendedTask": "Loop 246 passed the real disposable Research owner-read repository proof without enabling configured reads or satisfying A4. Four normal loops are complete since Loop 242, so Loop 247 must run the current-commit launch-level review, keep every Gate criterion all-of/binary, and rerank the shortest authorized Gate A route. AUTH-005 signed-in owner evidence or either exact disposable-schema approval may preempt the next implementation slice. Do not start UI work without a named UI ID and approved proposal.",
+    "lastCompletedTask": "RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-246-20260901-research-owner-read-disposable-adapter-proof.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -545,8 +545,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 246 completed RESEARCH-BFF-018: a separate injected server-only Research repository passed real local Docker owner-positive/cross-owner-negative, reconnect, counts, 14-key DTO and zero-residue cleanup proof; configured product reads remain disabled and Gates remain unchanged.",
     "Loop 245 completed the Gate A durability RES-001/RES-002 review: Auth and exact conversation/R2 schema approvals remain external inputs; connector runtime remains disabled; RESEARCH-BFF-018 is the highest-scoring selectable task for a real disposable owner-scoped Research adapter proof. Gates and launch remain unchanged.",
-    "Loop 244 completed WORK-016: current Work refresh proof is recognized only with passing refresh/1-of-1 progress/four markers/zero-row cleanup; current protected Work/Admin/Settings BFF checks and 13 focused self-tests pass; WORK-009 is completed_proof and cannot be routed again. Gates remain unchanged.",
-    "Loop 243 completed WORK-009: real disposable Work DB migration/refresh/reconnect/derived-progress/proof-row cleanup and container removal all pass; final browser/Auth/deploy/Gate evidence remains pending."
+    "Loop 244 completed WORK-016: current Work refresh proof is recognized only with passing refresh/1-of-1 progress/four markers/zero-row cleanup; current protected Work/Admin/Settings BFF checks and 13 focused self-tests pass; WORK-009 is completed_proof and cannot be routed again. Gates remain unchanged."
   ]
 }
