@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T13:35:53+08:00",
+  "updatedAt": "2026-09-01T13:49:45+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -50,7 +50,7 @@
   "proofPolicy": {
     "maxAgeHours": 72,
     "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "reason": "Loop 232 generated current-commit incomplete Gate evidence, Loop 233 repaired the semantic acceptance harness, Loop 234 proved a disposable protected Inbox return executor, and Loop 235 proved protected disposable agent diary/rollup/candidate lifecycle. Every Gate A/B/C criterion remains incomplete; fixture/static evidence cannot be reused as criterion PASS."
+    "reason": "Loop 232 generated current-commit incomplete Gate evidence; Loops 233-235 repaired semantic acceptance and proved protected disposable Inbox and agent-learning components; Loop 236 correlated A2/A5/A6 through one ordered actual-component disposable vertical with downstream stops. Every Gate A/B/C criterion remains incomplete; fixture/static evidence cannot be reused as criterion PASS."
   },
   "gates": {
     "gateA": {
@@ -274,6 +274,34 @@
     "gmailSendAttempted": false,
     "externalRegisterable": false
   },
+  "ownerPrivateVerticalFixture": {
+    "taskId": "OWNEROS-QA-002",
+    "status": "PASS_PROTECTED_PRIVATE_VERTICAL_FIXTURE_NO_GATE_CLAIM",
+    "checkedAt": "2026-09-01T13:49:45+08:00",
+    "proofCommand": "pnpm owner:private-vertical:proof",
+    "contractPath": "src/lib/contracts/owner-ai-work-desktop-private-vertical.contract.ts",
+    "servicePath": "src/lib/services/owner-ai-work-desktop-private-vertical.service.ts",
+    "researchPath": "docs/07_research-and-design/RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-236-20260901-owneros-private-vertical-proof.json",
+    "machineProofSha256": "dd01208a42a550df70fab88bfbcd74ea98b8f5c6dd8352b49aeae742fdbc0bc0",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-236-20260901-owneros-private-vertical.md",
+    "evidenceReportSha256": "b6f1a93236aba3f4ddac66da77470e3a5c22c5500c039a7156934e6a59e0b075",
+    "caseCount": 15,
+    "actualComponentPositiveProof": true,
+    "orderedDownstreamStopProof": true,
+    "opaqueDiaryWeeklySystemCandidateCorrelationProof": true,
+    "exactlyOnceReplayProof": true,
+    "noBodyIdentitySecretProof": true,
+    "durablePersistenceEnabled": false,
+    "realProviderExecutionEnabled": false,
+    "productUiChanged": false,
+    "governanceOrSkillFilesModified": false,
+    "gateA2Achieved": false,
+    "gateA5Achieved": false,
+    "gateA6Achieved": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
+  },
   "launchReview232": {
     "taskId": "LOOP-232-LAUNCH-LEVEL-AND-ACCEPTANCE-CHECKER-DRIFT-REVIEW",
     "status": "COMPLETED_NO_GATE_CHANGE",
@@ -321,24 +349,24 @@
   },
   "runLease": {
     "status": "IDLE",
-    "runId": "goal-20260901T132550-owneros-005a",
-    "startedAt": "2026-09-01T13:25:50+08:00",
-    "completedAt": "2026-09-01T13:35:53+08:00",
-    "startCommit": "8d143e867b76d39b2fc7f22e11512dae3c4c59ce",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T132550-owneros-005a.json",
-    "overlapAvoidedAt": "2026-09-01T13:25:50+08:00",
+    "runId": "goal-20260901T134021-owneros-qa-002",
+    "startedAt": "2026-09-01T13:40:21+08:00",
+    "completedAt": "2026-09-01T13:49:45+08:00",
+    "startCommit": "9bd6e75669a811388db7ee9046c06227e8319a0a",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T134021-owneros-qa-002.json",
+    "overlapAvoidedAt": "2026-09-01T13:40:21+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T132550-owneros-005a",
+    "runId": "goal-20260901T134021-owneros-qa-002",
     "status": "COMPLETED",
-    "selectedTask": "OWNEROS-005A",
-    "startedAt": "2026-09-01T13:25:50+08:00",
-    "completedAt": "2026-09-01T13:35:53+08:00",
-    "startCommit": "8d143e867b76d39b2fc7f22e11512dae3c4c59ce",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T132550-owneros-005a.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-235-20260901-owneros-agent-learning-proof.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-235-20260901-owneros-agent-learning.md",
+    "selectedTask": "OWNEROS-QA-002",
+    "startedAt": "2026-09-01T13:40:21+08:00",
+    "completedAt": "2026-09-01T13:49:45+08:00",
+    "startCommit": "9bd6e75669a811388db7ee9046c06227e8319a0a",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T134021-owneros-qa-002.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-236-20260901-owneros-private-vertical-proof.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-236-20260901-owneros-private-vertical.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -358,10 +386,11 @@
       "OWNEROS_002C_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
       "REAL_PROVIDER_ACTIVATION_APPROVAL_REQUIRED",
       "OWNEROS_004B_DURABLE_REPOSITORY_AND_BROWSER_PROOF_PENDING",
-      "OWNEROS_005A_DURABLE_UI_AND_REAL_ACTIVATION_PROOF_PENDING"
+      "OWNEROS_005A_DURABLE_UI_AND_REAL_ACTIVATION_PROOF_PENDING",
+      "OWNEROS_QA_002_DURABLE_BROWSER_PROVIDER_PROOF_PENDING"
     ],
-    "machineProofSha256": "7c2f6c06f61a6202fd351b1f8474c3a7829f789376748a1f6f202e21f4efd769",
-    "evidenceReportSha256": "78938da9ac31860c8256ce0489539a8ce08a4ab11b837749f4937c8b1eb93118",
+    "machineProofSha256": "dd01208a42a550df70fab88bfbcd74ea98b8f5c6dd8352b49aeae742fdbc0bc0",
+    "evidenceReportSha256": "b6f1a93236aba3f4ddac66da77470e3a5c22c5500c039a7156934e6a59e0b075",
     "gmailSendAttempted": false
   },
   "safety": {

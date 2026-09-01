@@ -112,6 +112,7 @@
     "owner:provider-fixture:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-provider-fixture-proof.ts",
     "owner:inbox-return:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-inbox-return-proof.ts",
     "owner:agent-learning:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-agent-learning-proof.ts",
+    "owner:private-vertical:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-private-vertical-proof.ts",
     "gate:a:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate a",
     "gate:b:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate b",
     "gate:c:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate c",

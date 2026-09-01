@@ -2299,6 +2299,36 @@ Verification:
 - `pnpm build`
 - `git diff --check`
 
+## OWNEROS-QA-002 A2/A5/A6 Private Vertical Harness Acceptance
+
+Status: `DONE` at protected actual-component disposable-fixture scope. Gate A2, A5, A6 and Gate A remain `NOT_ACHIEVED`.
+
+- `RES-033` completes the due Loop 236 `RES-001`/`RES-002` gap review and selects one server-only BFF vertical rather than another isolated readiness artifact or unapproved UI slice.
+- The typed orchestrator accepts no owner/workspace/source/provider identity. It preflights opaque IDs, bounded no-secret reply text, and a valid learning window before any stage starts.
+- The positive proof composes the existing protected conversation loader, deterministic provider adapter, Inbox exactly-once fixture repository, and actual agent-learning aggregator in provider → Inbox → learning order.
+- One deterministic opaque correlation is carried through the provider and Inbox receipts into a protected learning source and must appear in a focus-day diary, per-agent weekly rollup, system weekly rollup, and at least one inactive Rule candidate.
+- Same request/content replay keeps the vertical ready and creates one Inbox fixture entry. A preflight, cross-owner, provider-safety/failure, Inbox-origin/failure, agent-coverage/failure, or missing-correlation outcome stops downstream stages and cannot emit a success manifest.
+- Integration result and audit omit owner reply text, provider proposal body/payload, owner/workspace identity, secret-like content, and raw failure messages.
+- `pnpm owner:private-vertical:proof` passes 15 cases. Component regressions, TypeScript, Prisma validate/generate, production build, Gate A/B/C fail-closed checks, and JSON/hash/diff validation remain required for Loop closeout.
+- No product UI, active UI ID, Prisma/migration/configured DB, durable write, real provider/network, Auth/permission final write, deployment, governance/skill/runtime mutation, public/shared/C-level output, external access/registration, Gmail send, Gate, launch level, or human-acceptance claim changes.
+
+Verification:
+
+- `pnpm owner:private-vertical:proof`
+- `pnpm owner:provider-fixture:proof`
+- `pnpm owner:inbox-return:proof`
+- `pnpm owner:agent-learning:proof`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm agent:registry:check`
+- `pnpm agent:bus:check`
+- `pnpm agent:command-center:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `pnpm gate:all:check` (expected nonzero because all three Gates remain incomplete)
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

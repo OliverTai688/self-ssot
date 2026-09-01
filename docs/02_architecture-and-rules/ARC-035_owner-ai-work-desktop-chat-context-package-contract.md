@@ -272,3 +272,18 @@ Affected AgentFacts-lite fields:
 4. `OWNEROS-004A`: bind Inbox free-text return UI to the protected thread DTO without autonomous final writes.
 5. `OWNEROS-002E`: add provider fixture boundary and audited no-secret AI request envelope. Stop before real provider activation without owner approval.
 6. `OWNEROS-004B`: completed the protected server-only Inbox free-text return executor with origin/lifecycle/policy checks, disposable exactly-once repository proof, proposal-only receipts, and no durable/UI/provider/Gate claim.
+7. `OWNEROS-QA-002`: completed the disposable A2/A5/A6 Personal Private vertical orchestrator. It sequences the protected provider fixture, Inbox return, and agent-learning aggregator; derives an opaque correlation source; requires that source in focus-day diary, weekly/system rollup, and at least one inactive candidate; and stops every downstream stage after a denial or failure. It adds no schema, durable repository, real provider, UI, endpoint, public output, external registration, or Gate claim.
+
+### Disposable Vertical Integration Boundary
+
+`OWNEROS-QA-002` is the executable bridge between the isolated prerequisites in this contract:
+
+```txt
+protected owner conversation/context
+  -> deterministic proposal fixture
+  -> proposal-only Inbox return receipt
+  -> protected agent-learning source event
+  -> daily / weekly / system rollup + inactive candidate
+```
+
+Only opaque conversation, message, request, Inbox, window, diary, rollup, candidate, and correlation references cross the vertical boundary. Owner text, provider proposal bodies, raw identity, secrets, and provider payloads do not appear in the integration result or audit. Component-ready fixture evidence remains insufficient for Gate A2/A5/A6 because the flow is not durable, signed-in-browser verified, real-provider backed, or deployed.

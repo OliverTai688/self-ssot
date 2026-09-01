@@ -2,6 +2,14 @@
 
 ## 2026-09-01
 
+### OWNEROS-QA-002 — A2/A5/A6 Protected Private Vertical Harness
+
+- Completed the due Loop 236 `RES-001`/`RES-002` gap review in `RES-033` and selected the isolated-component integration gap as the highest safe Gate A prerequisite.
+- Added a typed server-only Personal Private orchestrator that preflights caller-minimal input and sequences the existing protected provider proposal, Inbox return, and agent-learning services without copying their authorization logic.
+- Added deterministic opaque correlation from conversation/provider and Inbox receipts into a protected learning source; success requires the source in focus-day diary, weekly/system rollup and at least one inactive candidate.
+- Proved exactly-once replay and fail-closed stage ordering for invalid/secret input, cross-owner, provider safety/failure, Inbox origin/failure, agent coverage/failure and missing correlation. Integration receipts/audit omit bodies, raw identity, secrets and raw failures.
+- `pnpm owner:private-vertical:proof` passes 15 cases; Gate A2/A5/A6 and Gate A/B/C remain `NOT_ACHIEVED`, Gmail remains `NOT_TRIGGERED`, and no UI, schema/migration/configured DB, durable write, real provider/network, auth final write, deploy, governance/skill/runtime mutation, public/shared/C-level output, external registration, Gmail send or launch claim changed.
+
 ### OWNEROS-005A — Protected Agent Diary And Rule/Skill Candidate Fixture
 
 - Completed `RES-032` and mapped General Coordinator, File Organization, Work, Research and Company product partners onto five existing internal AgentFacts identities without creating parallel agents.

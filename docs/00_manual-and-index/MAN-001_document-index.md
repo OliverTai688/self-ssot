@@ -262,6 +262,7 @@
 | [RES-030_owneros-semantic-acceptance-harness-convergence-research.md](../07_research-and-design/RES-030_owneros-semantic-acceptance-harness-convergence-research.md) | Loop 233 research and executable convergence for 12 current semantic interface/BFF/access/module/agent checks, 13 negative mutations, and Gate-truthful QA without product-page edits |
 | [RES-031_owneros-inbox-free-text-return-executor-research.md](../07_research-and-design/RES-031_owneros-inbox-free-text-return-executor-research.md) | Loop 234 same-issue research and executable server-only contract for Personal Private Inbox free-text return, origin/lifecycle enforcement, disposable exactly-once proof, and no autonomous action or Gate claim |
 | [RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md](../07_research-and-design/RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md) | Loop 235 same-issue research for five existing core-agent identities, protected source-linked daily/weekly/system rollups, thresholded inactive Rule/Skill candidates, fixture-only review/version/activation/rollback, and no silent governance mutation |
+| [RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md](../07_research-and-design/RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md) | Loop 236 RES-001/RES-002 gap review and executable A2/A5/A6 Personal Private vertical decision for ordered fail-closed sequencing, opaque correlation, actual-component disposable proof, and no Gate claim |
 
 ## 08 Acceptance And QA
 
