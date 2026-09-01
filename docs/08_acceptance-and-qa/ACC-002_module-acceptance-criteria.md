@@ -2243,6 +2243,27 @@ Verification:
 - `pnpm exec tsc --noEmit --pretty false`
 - `git diff --check`
 
+## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
+
+Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.
+
+- `RPT-068` records current formal L0, Manual Ops M1, conditional C3, binary Gate A/B/C status, last-five-loop anti-repeat result, ranked human-acceptance gaps, actor journeys, next four-loop route, and exact owner handoffs.
+- Current-commit launch/auth/Work/Manual Ops/Gate evidence exists and does not promote an incomplete criterion.
+- Build, TypeScript, DB validation/generation, conditional L3, module real-data, agent-operation and provider-fixture results are recorded independently from failing legacy checkers.
+- The review names checker drift where obsolete component/tab literals or governance prose are required by source-string checks after approved concise UI convergence.
+- No product page, UI Registry state, schema/migration, configured DB, provider, deploy, Gmail, public output, auth/permission final write, external registration, Gate status or launch level changes.
+
+## OWNEROS-QA-001 Semantic Acceptance-Checker Convergence Acceptance
+
+Status: `TODO`; selected for Loop 233 with the due research-to-task cadence.
+
+- `scripts/check-interface-operability.mjs` validates current semantic module tabs and the current Company operating surface without requiring superseded `ModuleOperatingShell` composition.
+- backend-operation, owner-access and owner-evidence checks validate protected service/BFF/view-model behavior and current concise product surface markers without requiring rule manuals, architecture prose or launch-readiness prose inside normal product pages.
+- Negative assertions for `requireUser()`, authorization, no-secret DTOs, no public-output expansion, no unexpected DB/provider writes and no false Gate/launch claim remain at least as strict as before.
+- At least one negative mutation or self-fixture per corrected checker proves it still fails closed when a required semantic boundary is absent.
+- Target checker suite, related current simplified-surface checks, TypeScript and production build pass.
+- The task edits no product page and cannot alone satisfy a Gate, formal launch level or human-acceptance readiness.
+
 ## OWNEROS-AUTO-001 Ten-Minute Gate Automation Acceptance
 
 - Existing automation id `personal-os-20m-aggressive-launch-loop` is updated, not duplicated; it remains a heartbeat on the same Codex task, is `PAUSED` during preflight, and retains `FREQ=MINUTELY;INTERVAL=10` for a later explicit resume.

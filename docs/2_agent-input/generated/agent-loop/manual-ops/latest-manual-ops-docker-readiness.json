@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-08-21T14:38:29.817Z",
+  "generatedAt": "2026-09-01T04:34:37.045Z",
   "taskId": "WORK-012",
   "mode": "dry_run",
-  "status": "docker_daemon_unavailable",
-  "canRunDockerProof": false,
+  "status": "ready_for_docker_disposable_run",
+  "canRunDockerProof": true,
   "docker": {
     "cliAvailable": true,
-    "daemonAvailable": false,
-    "errorCategory": "docker_daemon_unavailable",
+    "daemonAvailable": true,
+    "errorCategory": null,
     "imageSource": "default_postgres_16_alpine",
     "imageWasCustomized": false,
     "containerNameHasProofMarker": true,
@@ -59,8 +59,7 @@
     ]
   },
   "nextActions": [
-    "Start Docker Desktop or the local Docker daemon.",
-    "Rerun pnpm work:proof:docker-disposable -- --run --setup after the daemon is reachable.",
-    "Do not retry WORK-009 against a valuable or remote database."
+    "Run pnpm work:proof:docker-disposable -- --run --setup with the same output paths.",
+    "Inspect the child proof packet for status=passed and cleanup.cleanup=passed before claiming WORK-009 evidence."
   ]
 }

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T12:29:08+08:00",
+  "updatedAt": "2026-09-01T12:39:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -49,8 +49,8 @@
   },
   "proofPolicy": {
     "maxAgeHours": 72,
-    "currentEvidenceStatus": "STALE_REBASE_REQUIRED",
-    "reason": "Last Gate evidence predates the 2026-08-31 release baseline and may not be reused for achievement."
+    "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
+    "reason": "Loop 232 generated current-commit Gate evidence, but every Gate A/B/C criterion remains incomplete and no criterion may be reused as PASS."
   },
   "gates": {
     "gateA": {
@@ -226,26 +226,48 @@
     "gmailSendAttempted": false,
     "externalRegisterable": false
   },
+  "launchReview232": {
+    "taskId": "LOOP-232-LAUNCH-LEVEL-AND-ACCEPTANCE-CHECKER-DRIFT-REVIEW",
+    "status": "COMPLETED_NO_GATE_CHANGE",
+    "checkedAt": "2026-09-01T12:39:00+08:00",
+    "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+    "conditionalManualOps": "M1_MANUAL_OPS_READY",
+    "conditionalProductMaturity": "C3_ARCHITECTURE_GATE_READY",
+    "proofFreshness": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
+    "nextTask": "OWNEROS-QA-001",
+    "nextTaskCombinesResearchCadence": true,
+    "formalReportPath": "docs/06_audits-and-reports/RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md",
+    "formalReportSha256": "7c36e2bacc684dccebf42eef550f4d45e344c291b20f85e21a0b217fc6bfefe7",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-232-20260901-launch-level-review.md",
+    "evidenceReportSha256": "895de61af48015c83066dc505a727f016d2a3e900d71109210dbfd0ead4ce7c4",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-232-20260901-launch-level-review.json",
+    "machineProofSha256": "b9eee2ae16be5fbefb0e17b5cf94c2d373d9fd8d768e220c2d1b5c6f5ac6d926",
+    "legacyCheckerDriftCount": 4,
+    "productUiEdited": false,
+    "gateAchievementChanged": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
+  },
   "runLease": {
     "status": "IDLE",
-    "runId": "goal-20260901T122452-owner-provider-fixture",
-    "startedAt": "2026-09-01T12:24:52+08:00",
-    "completedAt": "2026-09-01T12:29:08+08:00",
-    "startCommit": "3f0c771fcde94690824aa6674fbc93f0b59faf9d",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T122452-owner-provider-fixture.json",
-    "overlapAvoidedAt": "2026-09-01T12:24:52+08:00",
+    "runId": null,
+    "startedAt": null,
+    "completedAt": "2026-09-01T12:39:00+08:00",
+    "startCommit": null,
+    "dirtyInventoryPath": null,
+    "overlapAvoidedAt": null,
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T122452-owner-provider-fixture",
+    "runId": "goal-20260901T123400-launch-review",
     "status": "COMPLETED",
-    "selectedTask": "OWNEROS-002E-PROVIDER-FIXTURE-NO-SECRET-AUDIT",
-    "startedAt": "2026-09-01T12:24:52+08:00",
-    "completedAt": "2026-09-01T12:29:08+08:00",
-    "startCommit": "3f0c771fcde94690824aa6674fbc93f0b59faf9d",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T122452-owner-provider-fixture.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-231-20260901-owner-provider-fixture.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-231-20260901-owner-provider-fixture.md",
+    "selectedTask": "LOOP-232-LAUNCH-LEVEL-AND-ACCEPTANCE-CHECKER-DRIFT-REVIEW",
+    "startedAt": "2026-09-01T12:34:00+08:00",
+    "completedAt": "2026-09-01T12:39:00+08:00",
+    "startCommit": "d2723347e2bd60b2887243330596303670952f89",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T123400-launch-review.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-232-20260901-launch-level-review.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-232-20260901-launch-level-review.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -263,10 +285,11 @@
       "GATE_A_FORMAL_L1_NOT_RECORDED",
       "REQUIRED_READING_PRD_004_MISSING",
       "OWNEROS_002C_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
-      "REAL_PROVIDER_ACTIVATION_APPROVAL_REQUIRED"
+      "REAL_PROVIDER_ACTIVATION_APPROVAL_REQUIRED",
+      "LEGACY_ACCEPTANCE_CHECKER_SEMANTIC_DRIFT"
     ],
-    "machineProofSha256": "1b5dfd72b9fe043be1a0017a28357284925bcb61ef6d140e200d1a2588e6c5ed",
-    "evidenceReportSha256": "1fb68a622c0a9ebadfefc3bb260b24d4b1b348fda478222cbbe4b9823e99dfa0",
+    "machineProofSha256": "b9eee2ae16be5fbefb0e17b5cf94c2d373d9fd8d768e220c2d1b5c6f5ac6d926",
+    "evidenceReportSha256": "895de61af48015c83066dc505a727f016d2a3e900d71109210dbfd0ead4ce7c4",
     "gmailSendAttempted": false
   },
   "safety": {
@@ -419,17 +442,17 @@
     "blockerIds": []
   },
   "launchLevelReview": {
-    "taskId": "LOOP-219-LAUNCH-LEVEL-AND-NEXT-PHASE-REVIEW",
+    "taskId": "LOOP-232-LAUNCH-LEVEL-AND-ACCEPTANCE-CHECKER-DRIFT-REVIEW",
     "status": "COMPLETED",
     "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
     "conditionalManualOps": "M1_MANUAL_OPS_READY",
     "conditionalProductMaturity": "C3_ARCHITECTURE_GATE_READY",
-    "proofFreshness": "ready_for_fresh_proof_routing",
-    "nextRuntimeTask": "LOOP-226-LAUNCH-LEVEL-REVIEW_THEN_OWNEROS-UI-006-AGENT-COMMAND-CENTER",
-    "preemptIfEvidenceAppears": "AUTH-005",
-    "formalReportPath": "docs/06_audits-and-reports/RPT-063_loop-219-launch-level-review-and-next-phase-routing.md",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-219-20260821-launch-level-review.md",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-219-20260821-launch-level-review.json",
+    "proofFreshness": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
+    "nextRuntimeTask": "OWNEROS-QA-001",
+    "preemptIfEvidenceAppears": "AUTH-005_OR_EXACT_OWNEROS_002C_DISPOSABLE_IMPLEMENTATION_APPROVAL",
+    "formalReportPath": "docs/06_audits-and-reports/RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-232-20260901-launch-level-review.md",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-232-20260901-launch-level-review.json",
     "gateAchievementChanged": false,
     "gmailSendAttempted": false,
     "externalRegisterable": false

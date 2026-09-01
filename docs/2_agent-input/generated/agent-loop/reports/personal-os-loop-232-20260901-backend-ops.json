@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T04:36:50.029Z",
+  "command": "pnpm backend:ops:check",
+  "taskId": "BACKEND-OPS-002",
+  "status": "blocked",
+  "contract": {
+    "path": "src/lib/contracts/backend-operation-catalog.contract.ts",
+    "operationCount": 13,
+    "requiredOperationIds": [
+      "launch.proof",
+      "auth.session-proof",
+      "work.target-readiness",
+      "work.docker-disposable",
+      "work.server-actions",
+      "work.source-smoke",
+      "client.portal.gated-loader",
+      "agent.operations.dry-run-api",
+      "module.resource-index-check",
+      "module.realdata-check",
+      "launch.operator-actions-check",
+      "backend.operation-catalog-check",
+      "agent.external-registration-approval"
+    ],
+    "coversRouteHandlers": true,
+    "coversServerActions": true,
+    "coversServiceLoaders": true,
+    "coversCliChecks": true,
+    "coversAgentDryRuns": true,
+    "externalRegisterable": false,
+    "publicOpenApiExported": false,
+    "publicRouteAdded": false,
+    "databaseSchemaChanged": false,
+    "runtimeRouteAddedByThisTask": false,
+    "protectedAdminSettingsSurfaceReady": false,
+    "backendOps002Integrated": true
+  },
+  "checks": {
+    "requiredMarkers": 23,
+    "requiredSurfaceMarkers": 9,
+    "requiredAdminPageMarkers": 6,
+    "requiredSettingsPageMarkers": 6,
+    "requiredOperationIds": 13,
+    "packageScriptChecked": true,
+    "docsChecked": [
+      "acceptance",
+      "backlog",
+      "sprint",
+      "completedLog",
+      "tasks",
+      "formalReport"
+    ],
+    "noSecretScan": true,
+    "noRuntimeImportScan": true,
+    "noUiCommandExecutionScan": true,
+    "noExternalRegistrationScan": true
+  },
+  "safety": {
+    "printsSecrets": false,
+    "readsRuntimeEnv": false,
+    "connectsToDatabase": false,
+    "writesDatabase": false,
+    "addsPublicOutput": false,
+    "mutatesProvider": false,
+    "externalRegistryWrite": false,
+    "shellCommandExecutionFromUi": false,
+    "prohibitedExposure": [
+      "Supabase URLs or keys",
+      "database URLs or hosts",
+      "cookies or tokens",
+      "raw auth claims",
+      "provider payloads",
+      "profile IDs",
+      "row IDs",
+      "raw request bodies",
+      "raw response payload bodies",
+      "raw generated proof bodies",
+      "client share tokens",
+      "deployment provider credentials",
+      "external registry writes"
+    ]
+  },
+  "errors": [
+    {
+      "code": "ADMIN_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: BackendOperationCatalogSurfaceTable",
+      "path": "src/app/(dashboard)/admin/page.tsx",
+      "line": null
+    },
+    {
+      "code": "ADMIN_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: backendOperationCatalogSurfaceContract",
+      "path": "src/app/(dashboard)/admin/page.tsx",
+      "line": null
+    },
+    {
+      "code": "ADMIN_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: Backend operation catalog",
+      "path": "src/app/(dashboard)/admin/page.tsx",
+      "line": null
+    },
+    {
+      "code": "ADMIN_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: Page understanding gate",
+      "path": "src/app/(dashboard)/admin/page.tsx",
+      "line": null
+    },
+    {
+      "code": "ADMIN_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: Owner actions",
+      "path": "src/app/(dashboard)/admin/page.tsx",
+      "line": null
+    },
+    {
+      "code": "ADMIN_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: No-secret boundary",
+      "path": "src/app/(dashboard)/admin/page.tsx",
+      "line": null
+    },
+    {
+      "code": "SETTINGS_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: buildBackendOperationCatalogSurfaceContract",
+      "path": "src/app/(dashboard)/settings/page.tsx",
+      "line": null
+    },
+    {
+      "code": "SETTINGS_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: backendOperationCatalogSurfaceContract",
+      "path": "src/app/(dashboard)/settings/page.tsx",
+      "line": null
+    },
+    {
+      "code": "SETTINGS_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: Backend operation controls",
+      "path": "src/app/(dashboard)/settings/page.tsx",
+      "line": null
+    },
+    {
+      "code": "SETTINGS_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: external registration disabled",
+      "path": "src/app/(dashboard)/settings/page.tsx",
+      "line": null
+    },
+    {
+      "code": "SETTINGS_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: Owner control",
+      "path": "src/app/(dashboard)/settings/page.tsx",
+      "line": null
+    },
+    {
+      "code": "SETTINGS_PAGE_MARKER_MISSING",
+      "message": "Missing required marker: No-secret exclusions",
+      "path": "src/app/(dashboard)/settings/page.tsx",
+      "line": null
+    }
+  ],
+  "warnings": [],
+  "nextAction": "Fix contract, package, docs, no-secret, or operation coverage regressions before relying on the catalog."
+}

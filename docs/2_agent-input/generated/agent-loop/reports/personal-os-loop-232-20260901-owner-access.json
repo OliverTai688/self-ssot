@@ -1,0 +1,52 @@
+{
+  "id": "AUTH-007",
+  "status": "failed",
+  "generatedAt": "2026-09-01T04:36:50.290Z",
+  "requiredRowIds": [
+    "supabase-login",
+    "dev-mock-login",
+    "protected-next-path",
+    "proof-handoff"
+  ],
+  "summary": {
+    "surface": "login",
+    "publicSafe": true,
+    "writesDatabase": false,
+    "mutatesProvider": false,
+    "routeHandlerAdded": false,
+    "docsChecked": [
+      "acceptance",
+      "backlog",
+      "sprint",
+      "completedLog",
+      "tasks"
+    ]
+  },
+  "files": {
+    "contract": "src/lib/contracts/owner-access-readiness.contract.ts",
+    "login": "src/app/(auth)/login/page.tsx",
+    "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md",
+    "backlog": "docs/05_execution-plans/PLN-060_task-backlog.md",
+    "sprint": "docs/05_execution-plans/PLN-061_current-sprint.md",
+    "completedLog": "docs/06_audits-and-reports/RPT-007_completed-log.md",
+    "tasks": "tasks.md",
+    "packageJson": "package.json"
+  },
+  "errors": [
+    "src/app/(auth)/login/page.tsx missing markers: Owner access readiness, ownerAccessReadinessContract, buildOwnerAccessReadinessContract, getReadinessBadgeLabel, Email 六碼驗證"
+  ],
+  "secretPolicy": {
+    "printsSecrets": false,
+    "forbidden": [
+      "Supabase URLs or keys",
+      "database URLs or hosts",
+      "cookies or tokens",
+      "raw auth claims",
+      "raw provider payloads",
+      "profile IDs",
+      "actual profile email values",
+      "private Work rows"
+    ]
+  },
+  "nextAction": "Fix missing markers or no-secret boundary regressions before relying on the login readiness surface."
+}
