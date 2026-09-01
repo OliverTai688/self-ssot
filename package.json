@@ -119,6 +119,7 @@
     "owner:private-vertical:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owner-ai-work-desktop-private-vertical-proof.ts",
     "owner:visibility-capability:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owneros-visibility-capability-proof.ts",
     "owner:core-module-convergence:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/owneros-core-module-convergence-proof.ts",
+    "company:private-shared-read:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/company-private-shared-read-bff-proof.ts",
     "gate:a:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate a",
     "gate:b:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate b",
     "gate:c:check": "node scripts/check-owner-ai-work-desktop-gates.mjs --gate c",

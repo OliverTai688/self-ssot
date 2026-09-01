@@ -1,0 +1,21 @@
+{
+  "runId": "goal-20260901T191000-loop-250-company-002",
+  "recordedAt": "2026-09-01T19:10:00+08:00",
+  "releaseWorktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "a16ff4ac9a5ea0ceb7eca743ebbb35a796745dd5",
+  "baselineAncestor": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "statusBeforeLease": "CLEAN",
+  "dirtyStatusSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "dirtyPathsBeforeLease": [],
+  "overlapDetected": false,
+  "activeUiId": null,
+  "selectedTask": "COMPANY-002",
+  "sharedFileStartHashes": {
+    "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json": "33d5abc66714d008dd96853971d7c61994da05cdce42be302ab45d705c962af1",
+    "docs/2_agent-input/generated/agent-loop/loop-state.json": "f5f8e880d991cae13dafff753ccddcc7170e9e4bd0d65203e266ed90f262e8cc",
+    "docs/05_execution-plans/PLN-060_task-backlog.md": "1c10837ad054d77f8ab6600b44fb4d62e190ee5f5d3048b61f23a745978bf541",
+    "docs/05_execution-plans/PLN-061_current-sprint.md": "2d084f9d75f7b519f0c8a695a0c402f5242b16cc4cb613bf0e49dc6f0a06db18",
+    "tasks.md": "f3bafb634a875b9b2fbe77b75e450d391648833e5a02eac90c001a55ecc035fa"
+  }
+}

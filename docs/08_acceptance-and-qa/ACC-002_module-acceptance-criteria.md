@@ -2506,6 +2506,35 @@ Verification:
 - `pnpm gate:all:check -- --allow-incomplete`
 - `git diff --check`
 
+## COMPANY-002 Private / Shared Protected Read BFF Acceptance
+
+Status: `DONE` at server-only contract/service/disposable-fixture scope. Gate A4, Gate B3, Gate C3/C4, Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `RES-038` records a 94/100 requirement-understanding score and three same-issue rounds across local product/code fit, BFF/authorization design and lifecycle/proof/persistence split.
+- `src/lib/contracts/company-private-shared-read-bff.contract.ts` defines caller-minimal record/visibility/list selectors, server-loaded repository facts, Personal Private/Company Internal/C-level DTOs, explicit unavailable/failure states and no-secret audit.
+- `src/lib/services/company-private-shared-read-bff.service.ts` resolves identity before the repository; caller owner/Profile/workspace/role/publication/clearance fields do not exist.
+- Every returned row must be an active `company_record`, match its record id/lane, remain inside the server-loaded active window, have no archive timestamp and pass `AUT-009` before mapping.
+- Personal Private is limited to the exact Profile/Personal Workspace and private-thinking lane. Company Internal and C-level are limited to formal/policy/contract lanes and require `APPROVED` publication; membership and exact C-level clearance remain server facts.
+- Targeted missing and denied records coalesce to `not_found_or_forbidden`. List results expose neither rejected counts nor denied ids. Repository failures expose no raw error.
+- Authorized DTOs contain only id, type, lane, title, summary, status, visibility, source count and update time. Restricted body, owner notes, raw Profile/workspace facts, provider values and secrets are absent from DTO/audit.
+- The default repository remains disabled and returns `unavailable`; the Company page's static prototype rows are never reused as formal data.
+- `pnpm company:private-shared-read:proof` passes 35 cases: 8 positive/composition and 27 negative/failure cases across two Profiles, multiple workspaces, publication, membership, C-level clearance, lifecycle, shape, targeting, repository failure and no-secret behavior.
+- NANDA does not apply to this human read slice; AI capability/routing/provider/endpoint/skill/manifest/registry behavior is unchanged and `externalRegisterable` remains false.
+- No product UI, Prisma/migration/configured DB read/write, Company publication/clearance write, provider, deployment, public output, external agent access/registration, Gmail, Gate or launch-level change occurred.
+
+Verification:
+
+- `pnpm company:private-shared-read:proof`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm owner:core-module-convergence:proof`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `pnpm gate:all:check -- --allow-incomplete`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

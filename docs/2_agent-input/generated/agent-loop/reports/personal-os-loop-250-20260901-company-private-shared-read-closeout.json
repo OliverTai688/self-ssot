@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T191000-loop-250-company-002",
+  "loop": 250,
+  "taskId": "COMPANY-002",
+  "startedAt": "2026-09-01T19:10:00+08:00",
+  "completedAt": "2026-09-01T19:30:00+08:00",
+  "status": "completed_company_private_shared_read_bff_no_gate_change",
+  "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+  "gateStatus": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED"
+  },
+  "gmailStatus": "NOT_TRIGGERED",
+  "gmailSendAttempted": false,
+  "humanAcceptanceReady": false,
+  "result": {
+    "identityBeforeRepository": true,
+    "callerAuthorityAccepted": false,
+    "personalPrivateReadContract": true,
+    "approvedCompanyInternalReadContract": true,
+    "approvedCLevelReadContract": true,
+    "activeRetentionGate": true,
+    "missingForbiddenCoalesced": true,
+    "minimalDtoAndNoSecretAudit": true,
+    "proofCasesPassed": 35,
+    "proofCasesTotal": 35,
+    "productionRepositoryEnabled": false,
+    "companyPagePrototypeRowsUsed": false,
+    "configuredDatabaseRead": false,
+    "configuredDatabaseWrite": false,
+    "schemaOrMigrationChanged": false,
+    "productUiChanged": false,
+    "companyPublicationOrClearanceWrite": false,
+    "gateA4Achieved": false
+  },
+  "artifacts": {
+    "formalReport": {
+      "path": "docs/06_audits-and-reports/RPT-082_loop-250-company-private-shared-read-bff.md",
+      "sha256": "ef8a622482504de0ee2ac23f706cee1074b4f609df126f421707e96045fcf8e3"
+    },
+    "evidenceReport": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-company-private-shared-read-bff.md",
+      "sha256": "fbf571405a33ae030a3ad002a2cf8d338efdd26041fe2641a26a478aa84335f1"
+    },
+    "research": {
+      "path": "docs/07_research-and-design/RES-038_company-private-shared-read-bff-research.md",
+      "sha256": "172bf232ee245bc2ce34f929e46e1d1e107e709639fe0e0ed09d567c7fd1ddeb"
+    },
+    "companyProof": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-company-private-shared-read-proof.json",
+      "sha256": "2a51e0d43363907c4876ae518f788e80eede7deed55863d3ece4f907b33171da"
+    },
+    "gateAll": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-gate-all.json",
+      "sha256": "af1d5bdd954997d300eabb9b62ff4a49a79c47b00e967d93ff1f447366802b4b"
+    },
+    "dirtyInventory": {
+      "path": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T191000-loop-250-company-002.json",
+      "sha256": "3fbee65d29c5f004709b4b28de331d44cea37a8948550305a051fe4ce125decb"
+    }
+  },
+  "safety": {
+    "startCommit": "a16ff4ac9a5ea0ceb7eca743ebbb35a796745dd5",
+    "startDirtyPaths": [],
+    "overlapDetected": false,
+    "activeUiId": null,
+    "deploymentApprovalTokenPresent": false,
+    "deploymentOrEnvironmentMutation": false,
+    "providerMutation": false,
+    "configuredDatabaseUsed": false,
+    "schemaOrMigrationApplied": false,
+    "authOrPermissionMutation": false,
+    "companyPublicationOrClearanceMutation": false,
+    "publicOutput": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "next": {
+    "loop": 251,
+    "type": "research_to_task_review_or_exact_owner_approval",
+    "taskId": "COMPANY-003",
+    "preemptingApprovalToken": "APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF"
+  }
+}

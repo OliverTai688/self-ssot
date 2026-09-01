@@ -253,6 +253,7 @@
 | [RPT-079_loop-247-launch-level-and-deployment-routing-review.md](../06_audits-and-reports/RPT-079_loop-247-launch-level-and-deployment-routing-review.md) | Loop 247 current-commit Gate review, unresolved owner-selected deployment DNS/Vercel target finding, top-gap ranking and DEPLOY-004 routing |
 | [RPT-080_loop-248-personal-os-vercel-target-readiness.md](../06_audits-and-reports/RPT-080_loop-248-personal-os-vercel-target-readiness.md) | Loop 248 exact-host no-secret Vercel project/domain/DNS readiness classifier, `project_missing` finding, staged provider approval boundary and DEPLOY-005 handoff |
 | [RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md](../06_audits-and-reports/RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md) | Loop 249 approved repository-matching Vercel project identification, Git-ignored release link, exact domain/DNS setup, public resolution/TLS proof, rollback and current-release deployment handoff |
+| [RPT-082_loop-250-company-private-shared-read-bff.md](../06_audits-and-reports/RPT-082_loop-250-company-private-shared-read-bff.md) | Loop 250 Company private/shared server-only read BFF, explicit unavailable production repository, 35-case Personal Private/Company Internal/C-level authorization proof and persistence-schema handoff |
 
 ## 07 Research And Design
 
@@ -286,6 +287,7 @@
 | [RES-035_owneros-durable-multi-context-asset-grant-research.md](../07_research-and-design/RES-035_owneros-durable-multi-context-asset-grant-research.md) | Loop 239 storage/auth/data research selecting one canonical R2 object, typed context grants/origins, 180-day archive, short-lived signed download and disposable schema-review route |
 | [RES-036_gate-a-durability-shortest-path-research.md](../07_research-and-design/RES-036_gate-a-durability-shortest-path-research.md) | Loop 245 three-round Gate A durability research selecting a server-only owner-scoped Research issues repository and self-created disposable DB proof without enabling configured reads |
 | [RES-037_personal-os-vercel-project-domain-readiness-research.md](../07_research-and-design/RES-037_personal-os-vercel-project-domain-readiness-research.md) | Loop 248 three-round deployment-target research selecting exact-host sanitized classification, provider-safe approval staging and project → domain → DNS → deploy/env/Auth ordering |
+| [RES-038_company-private-shared-read-bff-research.md](../07_research-and-design/RES-038_company-private-shared-read-bff-research.md) | Loop 250 three-round Company private/shared read research selecting identity-first `AUT-009`, approved shared/C-level publication, active-retention gates, minimal DTOs, a disabled production repository and `COMPANY-003` persistence review |
 
 ## 08 Acceptance And QA
 

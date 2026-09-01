@@ -1,5 +1,13 @@
 # Completed Log
 
+### COMPANY-002 — Company Private / Shared Protected Read BFF
+
+- Added `RES-038`, a typed server-only Company read contract/service, disabled default repository and `pnpm company:private-shared-read:proof`.
+- Identity resolves before the repository; caller input contains no owner, workspace, role, publication or clearance authority; every row passes structure, active-retention, approved-publication and `AUT-009` checks before mapping.
+- Passed 35 cases (8 positive/composition, 27 negative/failure) for Personal Private, approved Company Internal and C-level reads, two Profiles, multiple workspaces, membership/clearance/publication/lifecycle denial, targeted coalescing and no-secret DTO/audit behavior.
+- Production Company persistence remains unavailable and page prototype rows are never used. `COMPANY-003` now carries the formal schema/migration review handoff.
+- Visibility/core/semantic/Company, DB validation/generation, TypeScript, production build and truthful 20/20 blocked Gate checks pass. No UI, schema/migration/configured DB, Company publication/clearance write, provider/deploy/public/external action, Gmail, Gate or human-acceptance claim changed.
+
 ### DEPLOY-005 — Personal OS Vercel Project, Domain And DNS Setup
 
 - Applied exact owner approval only to `www.person.yzedtech.com`; identified repository-matching `self-ssot`, avoided a duplicate project and created a Git-ignored release-worktree link.

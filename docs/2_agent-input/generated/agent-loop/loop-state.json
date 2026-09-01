@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T19:00:00+08:00",
+  "updatedAt": "2026-09-01T19:30:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 249,
-    "completedLoops": 249,
-    "normalLoopsSinceLastLevelReview": 2,
+    "currentLoop": 250,
+    "completedLoops": 250,
+    "normalLoopsSinceLastLevelReview": 3,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "owner_approval_or_safe_fallback",
-    "nextLoopNumber": 250,
+    "nextLoopType": "research_to_task_review_or_exact_owner_approval",
+    "nextLoopNumber": 251,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 249 completed DEPLOY-005: repository-matching Vercel project, Git-ignored release link, exact domain and provider-required DNS are verified. The hostname currently serves an older existing Production commit, not release checkpoint 44610eae58. DEPLOY-002 may deploy/configure the exact target and collect same-target env/Auth/route proof only after exact APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF. Without that approval, do not mutate Vercel env/deployment/Auth/database state; choose only a disjoint safe fallback or the due convergence review when scheduled.",
-    "lastCompletedTask": "DEPLOY-005-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-SETUP",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-249-20260901-project-domain-dns-setup.md",
+    "nextRecommendedTask": "Loop 250 completed COMPANY-002: Company now has an identity-first Personal Private/approved Company Internal/C-level read BFF and 35-case no-secret authorization proof, while its production repository remains disabled. Loop 251 is due for the RES-001/RES-002 research-to-task cadence and should run COMPANY-003 formal no-apply schema/migration review. Exact APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF may preempt; otherwise do not mutate deployment/env/Auth/database state.",
+    "lastCompletedTask": "COMPANY-002",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-company-private-shared-read-bff.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -166,6 +166,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 250 completed COMPANY-002: RES-038 and a server-only Company read BFF enforce identity-before-repository, Personal Private/approved Company Internal/C-level AUT-009 decisions, active-retention/publication/lane gates, minimal DTO/no-secret audit and 35 passing cases while the production repository, UI, schema, configured DB and all final writes remain off. Loop 251 should combine the due research cadence with COMPANY-003 unless exact DEPLOY-002 approval preempts.",
     "Loop 249 completed DEPLOY-005: exact owner approval identified the repository-matching self-ssot project, created a Git-ignored release link, assigned www.person.yzedtech.com, added one DNS-only CNAME after proving the exact prior state absent, and verified Vercel/DNS/TLS/HTTPS. The existing Production commit is older than the release checkpoint; DEPLOY-002/env/Auth remain separately approval-gated and no Gate changed.",
     "Loop 248 completed DEPLOY-004: RES-037 and the exact-host no-secret readiness checker classify provider/project/link/domain/DNS/deployment/commit/env/Auth state as project_missing, pass 10/10 self-tests and three fail-closed input families, and preserve all external mutations behind exact staged approval. DEPLOY-005 is OWNER_INPUT_REQUIRED for APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP; env/private deployment remains separately gated.",
     "Loop 243 completed WORK-009: the guarded Docker/local/child Work proof passed migration setup inside a disposable local target, reconnect refresh, project/task/note/deliverable markers, derived progress 1/1, proof-row cleanup and container/port removal. WORK-007/Auth/Research/Company/deploy/Gates remain pending. WORK-016 is next to align evidence/source/router consumers without product UI edits.",
@@ -548,8 +549,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 250 completed COMPANY-002: an identity-first server-only Company private/shared/C-level read BFF and 35-case authorization proof pass; production persistence stays unavailable and no Gate changes.",
     "Loop 249 completed DEPLOY-005: repository-matching project/link/domain/DNS are verified and rollback is captured; the exact hostname serves an older existing Production commit, so DEPLOY-002/env/Auth/Gate evidence remains blocked behind separate approval.",
-    "Loop 248 completed DEPLOY-004: the exact target chain reported project_missing with 10/10 classification cases and fail-closed wrong-host/secret/malformed inputs; it produced the exact project/domain/DNS approval boundary without external mutation.",
-    "Loop 247 completed the current-commit launch review: all 20 Gate criteria remained blocked; exact DNS/project/link absence routed Loop 248 to DEPLOY-004."
+    "Loop 248 completed DEPLOY-004: the exact target chain reported project_missing with 10/10 classification cases and fail-closed wrong-host/secret/malformed inputs; it produced the exact project/domain/DNS approval boundary without external mutation."
   ]
 }
