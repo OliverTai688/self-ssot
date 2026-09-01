@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "taskId": "DEPLOY-004-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-READINESS",
-  "generatedAt": "2026-09-01T10:37:56.762Z",
+  "generatedAt": "2026-09-01T12:04:45.795Z",
   "status": "deployed_commit_unknown",
   "target": {
     "hostname": "www.person.yzedtech.com",
@@ -10,8 +10,12 @@
   },
   "evidence": {
     "providerPacketPath": "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json",
-    "launchProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-248-20260901-launch-proof.json",
-    "authProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-248-20260901-auth-proof.json",
+    "launchProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-launch-proof.json",
+    "authProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-auth-proof.json",
+    "selectionMode": "latest_coherent_loop_pair",
+    "selectedLoop": 255,
+    "legacyPair": false,
+    "reportsDirectory": "docs/2_agent-input/generated/agent-loop/reports",
     "projectLinkPath": ".vercel/project.json",
     "providerIdsStored": false,
     "rawProviderPayloadStored": false

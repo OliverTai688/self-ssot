@@ -29,6 +29,12 @@ export type LaunchOwnerProofPlanContract = {
   command: "pnpm launch:owner-plan:check"
   mode: "static_no_secret_owner_run_plan"
   sourceEvidence: readonly string[]
+  completedProofPolicy: {
+    taskId: "WORK-009"
+    source: "latest launch-preemption-router.json"
+    omittedStepIds: readonly ["work_proof_target", "work_proof_run"]
+    requiredSignals: readonly string[]
+  }
   steps: readonly LaunchOwnerProofPlanStep[]
   prohibitedExposure: readonly string[]
   blockedClaims: readonly string[]
@@ -65,11 +71,27 @@ export const LAUNCH_OWNER_PROOF_PLAN_BLOCKED_CLAIMS = [
   "L4 launch upgrade",
 ] as const
 
+export const LAUNCH_OWNER_PROOF_PLAN_COMPLETED_PROOF_POLICY = {
+  taskId: "WORK-009",
+  source: "latest launch-preemption-router.json",
+  omittedStepIds: ["work_proof_target", "work_proof_run"],
+  requiredSignals: [
+    "WORK-009 candidate exists",
+    "state=completed_proof",
+    "completed=true",
+    "ready=false",
+    "blockerLabels=[]",
+    "passing refresh-and-cleanup proof evidenceSignal",
+    "latest work-proof-evidence-check.json path",
+  ],
+} as const
+
 export const LAUNCH_OWNER_PROOF_PLAN_CONTRACT: LaunchOwnerProofPlanContract = {
   id: "ENV-003-LAUNCH-OWNER-PROOF-PLAN",
   command: LAUNCH_OWNER_PROOF_PLAN_COMMAND,
   mode: "static_no_secret_owner_run_plan",
   sourceEvidence: LAUNCH_OWNER_PROOF_PLAN_SOURCE_EVIDENCE,
+  completedProofPolicy: LAUNCH_OWNER_PROOF_PLAN_COMPLETED_PROOF_POLICY,
   prohibitedExposure: LAUNCH_OWNER_PROOF_PLAN_PROHIBITED_EXPOSURE,
   blockedClaims: LAUNCH_OWNER_PROOF_PLAN_BLOCKED_CLAIMS,
   steps: [

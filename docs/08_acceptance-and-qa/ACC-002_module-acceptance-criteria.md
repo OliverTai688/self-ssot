@@ -2376,6 +2376,31 @@ Verification:
 - `pnpm interface:smoke:check`
 - JSON parse and `git diff --check`
 
+## ENV-006 Current Launch Evidence Consumer Acceptance
+
+Status: `DONE` at research, static runtime and no-external-mutation proof scope. Formal launch and Gate A/B/C remain unchanged.
+
+- Evidence discovery sorts by parsed Loop number before mtime. The default deployment readiness path selects the latest launch/Auth packets only when they are from the same Loop.
+- A caller may inject an explicit same-Loop pair. Two legacy packets with no Loop number remain readable as a pair; a mixed current/legacy pair or two different Loop numbers fail closed.
+- Loop 255 deployment readiness records Loop 255 launch/Auth evidence, `selectionMode=latest_coherent_loop_pair` and `selectedLoop=255` while preserving `deployed_commit_unknown`.
+- Owner plan omits `work_proof_target` and `work_proof_run` only when the router candidate has `state=completed_proof`, `completed=true`, `ready=false`, no blockers, a passing refresh/cleanup signal and a Work evidence-check path.
+- Missing candidate, wrong state, false completion, ready=true, blocker, missing refresh/cleanup signal or missing Work evidence path must retain the Work steps.
+- The Owner plan records `completedProofTasks=[WORK-009]`; its remaining steps are Supabase env, signed-in Auth, deployment marker and next-loop routing.
+- Loop 255 freshness must report launch, Auth, Work target, router and Owner plan current and ordered, with no stale family or order issue.
+- Packet recency or completion proof must not claim Auth, deployment, formal launch, Gate achievement or human acceptance.
+- No product UI, Prisma/migration, DB read/write, environment/Auth/provider mutation, deployment/DNS change, Gmail, public output or external registration occurs.
+
+Verification:
+
+- script syntax checks;
+- `pnpm env:evidence-consumer:check` — 12/12, including seven mutations;
+- discovered Loop 255 and explicit Loop 248 deployment-readiness checks;
+- `pnpm launch:preempt:check`;
+- `pnpm launch:owner-plan:check`;
+- `pnpm launch:freshness:check -- --loop 255`;
+- Work evidence and semantic regressions;
+- TypeScript, DB validate/generate, build, Gate incomplete, JSON and diff checks.
+
 ## OWNEROS-005A Protected Agent Diary And Rule/Skill Candidate Acceptance
 
 Status: `DONE` at protected disposable-fixture scope. Gate A6 and Gate A remain `NOT_ACHIEVED`.

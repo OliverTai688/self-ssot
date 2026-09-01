@@ -2,6 +2,12 @@
 import fs from "node:fs"
 import path from "node:path"
 
+import {
+  latestEvidenceByPattern,
+  listJsonEvidenceFiles,
+  resolveWork009Completion,
+} from "./lib/launch-evidence-consumer.mjs"
+
 const ROOT = process.cwd()
 const REPORT_DIR = "docs/2_agent-input/generated/agent-loop/reports"
 const TASK_ID = "ENV-003-LAUNCH-OWNER-PROOF-PLAN"
@@ -41,6 +47,8 @@ const CONTRACT_MARKERS = [
   "pnpm launch:owner-plan:check",
   ...REQUIRED_STEP_IDS,
   "raw generated report payload bodies",
+  "completedProofPolicy",
+  "work-proof-evidence-check.json",
 ]
 
 const DOC_MARKERS = [
@@ -53,7 +61,7 @@ const DOC_MARKERS = [
 ]
 
 function parseArgs(argv) {
-  const args = { json: false, out: null }
+  const args = { json: false, out: null, reportsDirectory: REPORT_DIR }
   const filtered = argv.filter((arg) => arg !== "--")
 
   for (let index = 0; index < filtered.length; index += 1) {
@@ -66,6 +74,13 @@ function parseArgs(argv) {
       const value = filtered[index + 1]
       if (!value || value.startsWith("--")) throw new Error("--out requires a file path")
       args.out = value
+      index += 1
+      continue
+    }
+    if (arg === "--reports-dir") {
+      const value = filtered[index + 1]
+      if (!value || value.startsWith("--")) throw new Error("--reports-dir requires a directory path")
+      args.reportsDirectory = value
       index += 1
       continue
     }
@@ -107,30 +122,6 @@ function scanForbiddenLiterals({ label, text, errors }) {
   if (matches.length > 0) errors.push(`${label} appears to contain a forbidden secret-like literal.`)
 }
 
-function listReportFiles() {
-  const absoluteDir = path.join(ROOT, REPORT_DIR)
-  if (!fs.existsSync(absoluteDir)) return []
-
-  return fs
-    .readdirSync(absoluteDir)
-    .filter((name) => name.endsWith(".json"))
-    .map((name) => {
-      const absolutePath = path.join(absoluteDir, name)
-      const stat = fs.statSync(absolutePath)
-      return {
-        name,
-        path: `${REPORT_DIR}/${name}`,
-        absolutePath,
-        mtimeMs: stat.mtimeMs,
-      }
-    })
-    .sort((a, b) => b.mtimeMs - a.mtimeMs)
-}
-
-function latestByPattern(files, pattern) {
-  return files.find((file) => pattern.test(file.name)) ?? null
-}
-
 function parseJson(file, errors) {
   if (!file) return null
   try {
@@ -162,6 +153,40 @@ function buildSteps({ launchProof, authProof, workTarget, preemption }) {
   const authStatusReady = authProof?.proofSummary?.canRunAuth005 === true
   const workTargetReady = workTarget?.canRunWork009 === true
   const deployReady = launchProof?.proofSummary?.canClaimL1 === true
+  const workCompletion = resolveWork009Completion(preemption)
+
+  const workSteps = workCompletion.completed
+    ? []
+    : [
+        {
+          id: "work_proof_target",
+          title: "Prepare disposable Work proof target",
+          state: stateFromReady(workTargetReady),
+          blockerLabels: workMissing,
+          ownerAction: workTargetReady
+            ? "WORK-009 can run from the latest Work proof target packet."
+            : "Choose a local/disposable proof database and set only the required proof env vars.",
+          command:
+            "pnpm work:proof-target:check -- --json --out docs/2_agent-input/generated/agent-loop/reports/<target>-work-proof-target-readiness.json",
+          evidenceTarget: "latest work-proof-target-readiness.json",
+          passSignal: "canRunWork009=true.",
+          stopCondition: "Do not use valuable production or client data as the proof target.",
+        },
+        {
+          id: "work_proof_run",
+          title: "Run disposable Work proof",
+          state: workTargetReady ? "manual_owner_action" : "blocked_downstream",
+          blockerLabels: workTargetReady ? [] : ["Work proof target not ready"],
+          ownerAction: workTargetReady
+            ? "Run the Work proof with the approved target and inspect cleanup."
+            : "Wait until work_proof_target reports canRunWork009=true.",
+          command:
+            "pnpm work:proof -- --run --json --out docs/2_agent-input/generated/agent-loop/reports/<target>-work-proof.json",
+          evidenceTarget: "latest work proof run packet",
+          passSignal: "status=passed and cleanup.cleanup=passed.",
+          stopCondition: "Stop if the target is not disposable, write confirmations are absent, or cleanup fails.",
+        },
+      ]
 
   return [
     {
@@ -194,34 +219,7 @@ function buildSteps({ launchProof, authProof, workTarget, preemption }) {
       passSignal: "proofSummary.canRunAuth005=true.",
       stopCondition: "Do not include cookies, tokens, raw claims, provider payloads, profile IDs, or actual email values.",
     },
-    {
-      id: "work_proof_target",
-      title: "Prepare disposable Work proof target",
-      state: stateFromReady(workTargetReady),
-      blockerLabels: workMissing,
-      ownerAction: workTargetReady
-        ? "WORK-009 can run from the latest Work proof target packet."
-        : "Choose a local/disposable proof database and set only the required proof env vars.",
-      command:
-        "pnpm work:proof-target:check -- --json --out docs/2_agent-input/generated/agent-loop/reports/<target>-work-proof-target-readiness.json",
-      evidenceTarget: "latest work-proof-target-readiness.json",
-      passSignal: "canRunWork009=true.",
-      stopCondition: "Do not use valuable production or client data as the proof target.",
-    },
-    {
-      id: "work_proof_run",
-      title: "Run disposable Work proof",
-      state: workTargetReady ? "manual_owner_action" : "blocked_downstream",
-      blockerLabels: workTargetReady ? [] : ["Work proof target not ready"],
-      ownerAction: workTargetReady
-        ? "Run the Work proof with the approved target and inspect cleanup."
-        : "Wait until work_proof_target reports canRunWork009=true.",
-      command:
-        "pnpm work:proof -- --run --json --out docs/2_agent-input/generated/agent-loop/reports/<target>-work-proof.json",
-      evidenceTarget: "latest work proof run packet",
-      passSignal: "status=passed and cleanup.cleanup=passed.",
-      stopCondition: "Stop if the target is not disposable, write confirmations are absent, or cleanup fails.",
-    },
+    ...workSteps,
     {
       id: "deployment_marker",
       title: "Prove deployment context",
@@ -251,9 +249,62 @@ function buildSteps({ launchProof, authProof, workTarget, preemption }) {
   ]
 }
 
+function runOwnerPlanSelfTests() {
+  const completedPreemption = {
+    latestEvidence: {
+      workEvidence: {
+        path: "docs/2_agent-input/generated/agent-loop/reports/fixture-work-proof-evidence-check.json",
+      },
+    },
+    candidates: [
+      {
+        id: "WORK-009",
+        state: "completed_proof",
+        completed: true,
+        ready: false,
+        blockerLabels: [],
+        evidenceSignal: "passing refresh-and-cleanup proof: reports/fixture-work-proof.json",
+      },
+    ],
+  }
+  const input = {
+    launchProof: { proofSummary: { blockedLabels: [], canClaimL1: false } },
+    authProof: { proofSummary: { blockedLabels: [], canRunAuth005: false } },
+    workTarget: { canRunWork009: true, missing: [] },
+  }
+  const completedSteps = buildSteps({ ...input, preemption: completedPreemption })
+  const legacySteps = buildSteps({ ...input, preemption: { recommendation: { nextTask: "WORK-009" } } })
+  const cases = [
+    {
+      id: "completed-work-proof-omits-target-and-run",
+      passed:
+        !completedSteps.some((step) => step.id === "work_proof_target") &&
+        !completedSteps.some((step) => step.id === "work_proof_run"),
+    },
+    {
+      id: "legacy-router-keeps-work-target-and-run",
+      passed:
+        legacySteps.some((step) => step.id === "work_proof_target") &&
+        legacySteps.some((step) => step.id === "work_proof_run"),
+    },
+  ]
+  if (!cases.every((testCase) => testCase.passed)) {
+    throw new Error("owner_plan_completion_self_test_failed")
+  }
+  return {
+    passed: cases.length,
+    total: cases.length,
+    cases,
+  }
+}
+
 function buildPlan({ latest, parsed, errors }) {
-  for (const key of ["launch", "auth", "workTarget", "preemption"]) {
+  const workCompletion = resolveWork009Completion(parsed.preemption)
+  for (const key of ["launch", "auth", "preemption"]) {
     if (!latest[key]) errors.push(`latest ${key} proof packet is missing.`)
+  }
+  if (!workCompletion.completed && !latest.workTarget) {
+    errors.push("latest workTarget proof packet is missing.")
   }
 
   const steps = buildSteps({
@@ -265,7 +316,7 @@ function buildPlan({ latest, parsed, errors }) {
 
   const readyProofTasks = []
   if (parsed.auth?.proofSummary?.canRunAuth005 === true) readyProofTasks.push("AUTH-005")
-  if (parsed.workTarget?.canRunWork009 === true) readyProofTasks.push("WORK-009")
+  if (!workCompletion.completed && parsed.workTarget?.canRunWork009 === true) readyProofTasks.push("WORK-009")
   if (parsed.launch?.proofSummary?.canClaimL1 === true) readyProofTasks.push("DEPLOY-002")
 
   return {
@@ -286,6 +337,9 @@ function buildPlan({ latest, parsed, errors }) {
     ),
     routerRecommendation: parsed.preemption?.recommendation ?? null,
     readyProofTasks,
+    completedProofTasks: workCompletion.completed ? ["WORK-009"] : [],
+    workCompletion,
+    selfTests: runOwnerPlanSelfTests(),
     nextOwnerAction:
       readyProofTasks.length > 0
         ? `Run ${readyProofTasks[0]} proof next.`
@@ -349,9 +403,12 @@ for (const key of ["contract", "script", "packageJson"]) {
   scanForbiddenLiterals({ label: FILES[key], text: texts[key], errors })
 }
 
-const reportFiles = listReportFiles()
+const reportFiles = listJsonEvidenceFiles({
+  root: ROOT,
+  reportsDirectory: args.reportsDirectory,
+})
 const latest = Object.fromEntries(
-  Object.entries(LATEST_PATTERNS).map(([key, pattern]) => [key, latestByPattern(reportFiles, pattern)])
+  Object.entries(LATEST_PATTERNS).map(([key, pattern]) => [key, latestEvidenceByPattern(reportFiles, pattern)])
 )
 const parsed = Object.fromEntries(Object.entries(latest).map(([key, file]) => [key, parseJson(file, errors)]))
 const plan = buildPlan({ latest, parsed, errors })

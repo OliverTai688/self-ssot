@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "taskId": "ENV-006",
+  "status": "PASS",
+  "recordedAt": "2026-09-01T11:55:04.760Z",
+  "casesPassed": 12,
+  "casesTotal": 12,
+  "mutationCases": 7,
+  "cases": [
+    {
+      "id": "loop-number-outranks-newer-mtime",
+      "passed": true
+    },
+    {
+      "id": "mixed-loop-evidence-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "legacy-pair-remains-readable",
+      "passed": true
+    },
+    {
+      "id": "completed-work-proof-is-accepted",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-missing-candidate-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-wrong-state-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-completed-false-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-ready-true-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-blocker-present-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-refresh-cleanup-signal-missing-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "completion-mutation-work-evidence-path-missing-fails-closed",
+      "passed": true
+    },
+    {
+      "id": "filesystem-discovery-preserves-loop",
+      "passed": true
+    }
+  ],
+  "safety": {
+    "providerRead": false,
+    "providerMutation": false,
+    "dnsLookup": false,
+    "environmentReadOrWrite": false,
+    "authProviderReadOrWrite": false,
+    "databaseReadOrWrite": false,
+    "productUiChanged": false,
+    "gateAchievementChanged": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
+  }
+}

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T21:40:00+08:00",
+  "updatedAt": "2026-09-01T22:20:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -50,7 +50,7 @@
   "proofPolicy": {
     "maxAgeHours": 72,
     "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "reason": "Loop 254 hardened the Company read BFF with explicit non-Guest authorization, approved-publication plus C-level-clearance all-of proof, and a disabled-by-default formal repository handoff. All 20 Gate criteria remain blocked because the proof used no configured/deployed Company repository, release env/Auth or signed-in owner/member evidence."
+    "reason": "Loop 255 repaired current launch/Auth evidence selection and completed Work-proof consumption: consumers now select a coherent Loop 255 pair, fail closed on mixed generations, and omit the two completed Work owner-plan steps only after seven authoritative signals pass. All 20 Gate criteria remain blocked because configured/deployed release env/Auth, durable owner paths, integrations, multi-user proof and pilot evidence are still absent."
   },
   "gates": {
     "gateA": {
@@ -134,8 +134,8 @@
       "pnpm gate:c:check",
       "pnpm gate:all:check"
     ],
-    "latestMachineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-253-20260901-gate-all.json",
-    "latestMachineProofSha256": "977e1752a3b62f0bc03fa95ca49ecc6d06f31d6c28cd2d95461c881755263606",
+    "latestMachineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-gate-all.json",
+    "latestMachineProofSha256": "0e34a456b3fd0c77157414301ba2b601662e452d4fe06856ce8e2bbbaea60c7c",
     "normalGateAExit": "BLOCKED_EXPECTED",
     "gateAchievementChanged": false,
     "gmailSendAttempted": false,
@@ -349,24 +349,24 @@
   },
   "runLease": {
     "status": "COMPLETED",
-    "runId": "goal-20260901T211000-loop-254-company-004",
-    "startedAt": "2026-09-01T21:10:00+08:00",
-    "completedAt": "2026-09-01T21:40:00+08:00",
-    "startCommit": "ba41627a3b8d6cfe54ff212fa8651f107ba153e2",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T211000-loop-254-company-004.json",
-    "overlapAvoidedAt": "2026-09-01T21:10:00+08:00",
+    "runId": "goal-20260901T215000-loop-255-env-006",
+    "startedAt": "2026-09-01T21:50:00+08:00",
+    "completedAt": "2026-09-01T22:20:00+08:00",
+    "startCommit": "90b50b239ba60bec6aeb5a060ec92810afe0932d",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T215000-loop-255-env-006.json",
+    "overlapAvoidedAt": "2026-09-01T21:50:00+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T211000-loop-254-company-004",
+    "runId": "goal-20260901T215000-loop-255-env-006",
     "status": "COMPLETED",
-    "selectedTask": "COMPANY-004-COMPANY-MEMBERSHIP-PUBLICATION-BFF-AND-FORMAL-REPOSITORY-HANDOFF-HARDENING",
-    "startedAt": "2026-09-01T21:10:00+08:00",
-    "completedAt": "2026-09-01T21:40:00+08:00",
-    "startCommit": "ba41627a3b8d6cfe54ff212fa8651f107ba153e2",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T211000-loop-254-company-004.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-254-20260901-company-membership-publication-bff-hardening-closeout.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-254-20260901-company-membership-publication-bff-hardening.md",
+    "selectedTask": "ENV-006-LAUNCH-EVIDENCE-CONSUMER-ALIGNMENT",
+    "startedAt": "2026-09-01T21:50:00+08:00",
+    "completedAt": "2026-09-01T22:20:00+08:00",
+    "startCommit": "90b50b239ba60bec6aeb5a060ec92810afe0932d",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T215000-loop-255-env-006.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-launch-evidence-consumer-alignment-closeout.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-launch-evidence-consumer-alignment.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -391,11 +391,10 @@
       "RESEARCH_LIVE_SELECTED_FIELD_READ_PENDING",
       "COMPANY_PRIVATE_SHARED_PERSISTENCE_SCHEMA_AND_REPOSITORY_PENDING",
       "COMPANY_003_DISPOSABLE_IMPLEMENTATION_APPROVAL_REQUIRED",
-      "AUTH_005_OWNER_EVIDENCE_MISSING",
-      "ENV_006_EVIDENCE_CONSUMER_DRIFT"
+      "AUTH_005_OWNER_EVIDENCE_MISSING"
     ],
-    "machineProofSha256": "9ba96ed8573fbf395ce4f3c4e3d9e3146c6265e4df1402034f384558b4fb0d13",
-    "evidenceReportSha256": "f50703ca76f83cc86272b7da4e91ca5ad860c7331fd2232ba37e76ee4cb62c58",
+    "machineProofSha256": "1e8a923c6088ae066581f7cb1534e9cf59c6271266b99505cbb5f0286d103cd3",
+    "evidenceReportSha256": "9dc22a77f7f57d07e873368fd019c8c907808bb0c4a91370985dfb58fa7f5633",
     "gmailSendAttempted": false
   },
   "ownerVisibilityCapability": {
@@ -907,10 +906,41 @@
     "gmailSendAttempted": false,
     "externalRegisterable": false
   },
+  "launchEvidenceConsumerAlignment": {
+    "taskId": "ENV-006-LAUNCH-EVIDENCE-CONSUMER-ALIGNMENT",
+    "status": "PASS_CURRENT_LOOP_AND_COMPLETED_WORK_SEMANTICS_NO_READINESS_CHANGE",
+    "checkedAt": "2026-09-01T22:20:00+08:00",
+    "helperPath": "scripts/lib/launch-evidence-consumer.mjs",
+    "helperSha256": "324f8a7cdfdd691a24f4f380a9e0818a593eed5dfd48a529074fe0e2495a2455",
+    "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-env-006-evidence-consumer-proof.json",
+    "proofSha256": "59f2518253d35adcdf6664741153d397a8f17589264938868439df91843235e6",
+    "caseCount": 12,
+    "casePassCount": 12,
+    "mutationCount": 7,
+    "selectedLoop": 255,
+    "coherentLaunchAuthPairRequired": true,
+    "mixedGenerationFailsClosed": true,
+    "strictWorkCompletionSignalCount": 7,
+    "completedWorkOwnerPlanStepsOmitted": [
+      "work_proof_target",
+      "work_proof_run"
+    ],
+    "remainingOwnerPlanStepCount": 4,
+    "freshnessStatus": "PASS_5_CURRENT_ORDERED_FAMILIES",
+    "databaseConnectedOrWritten": false,
+    "environmentReadOrWritten": false,
+    "providerMutation": false,
+    "deploymentStarted": false,
+    "productUiChanged": false,
+    "gateAchievementChanged": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
+  },
   "deploymentDomainReadiness": {
     "taskId": "DEPLOY-005-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-SETUP",
     "status": "PASS_PROJECT_DOMAIN_DNS_READY_RELEASE_DEPLOYMENT_PENDING",
-    "checkedAt": "2026-09-01T21:00:00+08:00",
+    "checkedAt": "2026-09-01T22:20:00+08:00",
     "hostname": "www.person.yzedtech.com",
     "dnsARecordCount": 2,
     "dnsCnameRecordCount": 1,
@@ -924,8 +954,10 @@
     "localProjectLinkPresent": true,
     "deployedCommitKnown": false,
     "existingProductionMatchesReleaseCheckpoint": false,
-    "evidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-253-20260901-deployment-target-readiness.json",
-    "evidenceSha256": "80a15b603e1ff377a9781e3d2e77341537026996098f6da14ccb155dadbf9561",
+    "evidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-255-20260901-deployment-target-readiness.json",
+    "evidenceSha256": "28da54461cafc8583adbedb2f3789153b27f3f59aaa5bb9f47b0d1676295dae2",
+    "evidenceSelectionMode": "latest_coherent_loop_pair",
+    "evidenceSelectedLoop": 255,
     "primaryBlocker": "deployed_commit_unknown",
     "classificationSelfTests": "10/10",
     "providerParserSelfTests": "2/2",

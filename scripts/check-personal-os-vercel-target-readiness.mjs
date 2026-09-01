@@ -4,14 +4,18 @@ import { promises as dns } from "node:dns"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 
+import {
+  listJsonEvidenceFiles,
+  loopFromEvidenceFileName,
+  selectCurrentLaunchAuthEvidence,
+} from "./lib/launch-evidence-consumer.mjs"
+
 const TASK_ID = "DEPLOY-004-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-READINESS"
 const ALLOWED_HOSTNAME = "www.person.yzedtech.com"
 const DEFAULT_PROVIDER_PACKET =
   "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json"
-const DEFAULT_LAUNCH_PROOF =
-  "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-248-20260901-launch-proof.json"
-const DEFAULT_AUTH_PROOF =
-  "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-248-20260901-auth-proof.json"
+const DEFAULT_REPORTS_DIRECTORY =
+  "docs/2_agent-input/generated/agent-loop/reports"
 const DEFAULT_PROJECT_LINK = ".vercel/project.json"
 const DEFAULT_OUT =
   "docs/2_agent-input/generated/agent-loop/deployment-readiness/latest-personal-os-vercel-target-readiness.json"
@@ -32,8 +36,9 @@ function parseArgs(argv) {
   const args = {
     hostname: ALLOWED_HOSTNAME,
     providerPacket: DEFAULT_PROVIDER_PACKET,
-    launchProof: DEFAULT_LAUNCH_PROOF,
-    authProof: DEFAULT_AUTH_PROOF,
+    launchProof: null,
+    authProof: null,
+    reportsDirectory: DEFAULT_REPORTS_DIRECTORY,
     projectLink: DEFAULT_PROJECT_LINK,
     out: DEFAULT_OUT,
     json: false,
@@ -55,6 +60,9 @@ function parseArgs(argv) {
     } else if (arg === "--auth-proof") {
       args.authProof = requiredValue(filtered, index, arg)
       index += 1
+    } else if (arg === "--reports-dir") {
+      args.reportsDirectory = requiredValue(filtered, index, arg)
+      index += 1
     } else if (arg === "--project-link") {
       args.projectLink = requiredValue(filtered, index, arg)
       index += 1
@@ -67,6 +75,9 @@ function parseArgs(argv) {
   }
 
   if (args.hostname !== ALLOWED_HOSTNAME) throw new Error("hostname_not_allowlisted")
+  if (Boolean(args.launchProof) !== Boolean(args.authProof)) {
+    throw new Error("launch_and_auth_proof_must_be_injected_together")
+  }
   return args
 }
 
@@ -81,6 +92,42 @@ function printHelp() {
   console.log("")
   console.log("Usage: pnpm deploy:target-readiness:check -- --json --out <path>")
   console.log(`Only ${ALLOWED_HOSTNAME} is accepted.`)
+}
+
+function resolveLaunchAuthEvidence(args) {
+  if (args.launchProof && args.authProof) {
+    const launchLoop = loopFromEvidenceFileName(args.launchProof)
+    const authLoop = loopFromEvidenceFileName(args.authProof)
+    const bothCurrent =
+      Number.isInteger(launchLoop) &&
+      Number.isInteger(authLoop) &&
+      launchLoop === authLoop
+    const bothLegacy = launchLoop === null && authLoop === null
+    if (!bothCurrent && !bothLegacy) {
+      throw new Error("launch_auth_evidence_generation_mismatch")
+    }
+    return {
+      launchProofPath: args.launchProof,
+      authProofPath: args.authProof,
+      selectionMode: "explicit_pair",
+      selectedLoop: bothCurrent ? launchLoop : null,
+      legacyPair: bothLegacy,
+    }
+  }
+
+  const files = listJsonEvidenceFiles({
+    root: process.cwd(),
+    reportsDirectory: args.reportsDirectory,
+  })
+  const selected = selectCurrentLaunchAuthEvidence(files)
+  if (!selected.coherent) throw new Error(selected.error)
+  return {
+    launchProofPath: selected.launch.path,
+    authProofPath: selected.auth.path,
+    selectionMode: "latest_coherent_loop_pair",
+    selectedLoop: selected.launch.loop,
+    legacyPair: selected.launch.loop === null,
+  }
 }
 
 function readJson(path, label) {
@@ -312,8 +359,9 @@ async function main() {
   }
 
   const providerPacket = readJson(args.providerPacket, "provider_packet")
-  const launchProof = readJson(args.launchProof, "launch_proof")
-  const authProof = readJson(args.authProof, "auth_proof")
+  const selectedEvidence = resolveLaunchAuthEvidence(args)
+  const launchProof = readJson(selectedEvidence.launchProofPath, "launch_proof")
+  const authProof = readJson(selectedEvidence.authProofPath, "auth_proof")
   const link = inspectProjectLink(args.projectLink)
   const [aRecords, cnameRecords] = await Promise.all([
     safeResolve("resolve4", args.hostname),
@@ -349,8 +397,12 @@ async function main() {
     target: { hostname: ALLOWED_HOSTNAME, ownerSpecified: true, exactAllowlistEnforced: true },
     evidence: {
       providerPacketPath: args.providerPacket,
-      launchProofPath: args.launchProof,
-      authProofPath: args.authProof,
+      launchProofPath: selectedEvidence.launchProofPath,
+      authProofPath: selectedEvidence.authProofPath,
+      selectionMode: selectedEvidence.selectionMode,
+      selectedLoop: selectedEvidence.selectedLoop,
+      legacyPair: selectedEvidence.legacyPair,
+      reportsDirectory: args.reportsDirectory,
       projectLinkPath: args.projectLink,
       providerIdsStored: false,
       rawProviderPayloadStored: false,

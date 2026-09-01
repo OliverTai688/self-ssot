@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T215000-loop-255-env-006",
+  "recordedAt": "2026-09-01T21:50:00+08:00",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "90b50b239ba60bec6aeb5a060ec92810afe0932d",
+  "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "baselineAncestorVerified": true,
+  "trackedDirtyPaths": [],
+  "untrackedPaths": [],
+  "cleanAtLeaseAcquisition": true,
+  "overlapDetected": false,
+  "overlapDecision": "PROCEED_ISOLATED_ENV_006_SLICE"
+}

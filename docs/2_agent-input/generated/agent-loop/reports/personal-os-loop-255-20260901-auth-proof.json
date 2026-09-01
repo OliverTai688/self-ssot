@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T11:54:09.542Z",
+  "sourceCommands": {
+    "readiness": "pnpm launch:check --json",
+    "authStatus": "not_provided"
+  },
+  "secretPolicy": {
+    "printsSecrets": false,
+    "excludedValues": [
+      "Supabase URLs",
+      "Supabase publishable or anon keys",
+      "database URLs",
+      "database hosts",
+      "cookies",
+      "tokens",
+      "raw auth claims",
+      "raw provider payloads",
+      "profile IDs",
+      "actual profile email values",
+      "raw profile email values"
+    ]
+  },
+  "readiness": {
+    "generatedAt": "2026-09-01T11:54:09.539Z",
+    "overallStatus": "blocked",
+    "checks": {
+      "supabasePublicUrlPresent": false,
+      "supabasePublishableOrAnonKeyPresent": false,
+      "databaseUrlPresent": false,
+      "databaseUrlParseable": false,
+      "migrationDatabaseUrlPresent": false,
+      "migrationDatabaseUrlParseable": false,
+      "databaseHostPresent": false,
+      "databaseHostDnsChecked": false,
+      "databaseHostResolves": false,
+      "databaseHostError": "NO_HOST",
+      "requestedAuthMode": "supabase",
+      "effectiveAuthMode": "supabase",
+      "deploymentMarkerPresent": false
+    },
+    "rows": [
+      {
+        "status": "blocked",
+        "label": "Supabase public URL",
+        "signal": "NEXT_PUBLIC_SUPABASE_URL is missing.",
+        "nextAction": "Set NEXT_PUBLIC_SUPABASE_URL in the launch environment."
+      },
+      {
+        "status": "blocked",
+        "label": "Supabase publishable key",
+        "signal": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY is missing.",
+        "nextAction": "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; use NEXT_PUBLIC_SUPABASE_ANON_KEY only for legacy projects."
+      },
+      {
+        "status": "blocked",
+        "label": "Runtime database URL",
+        "signal": "DATABASE_URL is missing.",
+        "nextAction": "Set DATABASE_URL for the Prisma-backed app runtime."
+      },
+      {
+        "status": "blocked",
+        "label": "Migration database URL",
+        "signal": "No DIRECT_DATABASE_URL or DATABASE_URL is available for Prisma CLI.",
+        "nextAction": "Set DIRECT_DATABASE_URL for migrations or DATABASE_URL for disposable/local verification."
+      },
+      {
+        "status": "blocked",
+        "label": "Database host DNS",
+        "signal": "The selected database host does not resolve (NO_HOST).",
+        "nextAction": "Fix the database URL host, network/DNS access, or provide a disposable PostgreSQL URL."
+      },
+      {
+        "status": "ready",
+        "label": "Auth runtime mode",
+        "signal": "Requested auth mode is supabase; effective mode is supabase.",
+        "nextAction": "Use /auth/status after signing in to prove Supabase session to Profile mapping."
+      },
+      {
+        "status": "warn",
+        "label": "Deployment marker",
+        "signal": "VERCEL_ENV is missing in this local check.",
+        "nextAction": "For deployed proof, run this check in the launch environment as well."
+      }
+    ],
+    "nextActions": [
+      "Set NEXT_PUBLIC_SUPABASE_URL in the launch environment.",
+      "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; use NEXT_PUBLIC_SUPABASE_ANON_KEY only for legacy projects.",
+      "Set DATABASE_URL for the Prisma-backed app runtime.",
+      "Set DIRECT_DATABASE_URL for migrations or DATABASE_URL for disposable/local verification.",
+      "Fix the database URL host, network/DNS access, or provide a disposable PostgreSQL URL.",
+      "For deployed proof, run this check in the launch environment as well."
+    ]
+  },
+  "authStatusEvidence": {
+    "source": "not_provided",
+    "provided": false,
+    "parseable": false,
+    "httpStatus": null,
+    "urlClass": null,
+    "authenticated": false,
+    "authMode": "unknown",
+    "supabasePublicConfig": "unknown",
+    "authStatus": "unknown",
+    "profile": null,
+    "work": null,
+    "nextAction": "Run /auth/status from a signed-in browser session and provide sanitized JSON evidence."
+  },
+  "proofSummary": {
+    "overallStatus": "blocked",
+    "launchAuthPrereqsReady": false,
+    "authStatusReady": false,
+    "canRunAuth005": false,
+    "canProceedToWork007": false,
+    "blockedLabels": [
+      "Supabase public URL",
+      "Supabase publishable key",
+      "Runtime database URL",
+      "Migration database URL",
+      "Database host DNS",
+      "Auth status evidence"
+    ],
+    "warnLabels": [
+      "Deployment marker"
+    ],
+    "expectedAuth005State": "BLOCKED_OR_SESSION_EVIDENCE_REQUIRED",
+    "nextAction": "Run /auth/status from a signed-in browser session and provide sanitized JSON evidence."
+  },
+  "nextActions": [
+    "Set NEXT_PUBLIC_SUPABASE_URL in the launch environment.",
+    "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; use NEXT_PUBLIC_SUPABASE_ANON_KEY only for legacy projects.",
+    "Set DATABASE_URL for the Prisma-backed app runtime.",
+    "Set DIRECT_DATABASE_URL for migrations or DATABASE_URL for disposable/local verification.",
+    "Fix the database URL host, network/DNS access, or provide a disposable PostgreSQL URL.",
+    "For deployed proof, run this check in the launch environment as well.",
+    "Run /auth/status from a signed-in browser session and provide sanitized JSON evidence."
+  ]
+}

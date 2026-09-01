@@ -1,5 +1,13 @@
 # Completed Log
 
+### ENV-006 — Current Launch Evidence And Completed Work Consumer Alignment
+
+- Completed the Loop 255 `RES-001`/`RES-002` cadence with three same-issue lenses: packet chronology, Work completion authority and compatibility/fail-closed acceptance.
+- Added one shared Loop-first evidence consumer; deployment readiness now discovers coherent Loop 255 launch/Auth packets or accepts an explicit coherent pair instead of defaulting to Loop 248.
+- Owner proof plan now omits `work_proof_target` and `work_proof_run` only when seven router/evidence completion facts prove WORK-009; missing or mutated facts retain the steps.
+- `pnpm env:evidence-consumer:check` passes 12/12 including seven mutations; explicit Loop 248 compatibility, current router/owner plan and five-family ordered Loop 255 freshness pass.
+- Launch/Auth/deployed-commit evidence remains blocked, Gate A/B/C and Gmail are unchanged, and no UI/schema/migration/DB/env/Auth/provider/deploy/DNS/public/external mutation occurred.
+
 ### COMPANY-004 — Company Membership, Publication And Repository Handoff Hardening
 
 - Added a Company-specific non-Guest membership decision before the existing visibility resolver; active Team Guest now fails both Company Internal and C-level reads.

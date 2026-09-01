@@ -16,6 +16,7 @@
     "launch:actions:check": "node scripts/check-launch-operator-action-registry.mjs",
     "launch:preempt:check": "node scripts/check-launch-proof-preemption-router.mjs",
     "launch:owner-plan:check": "node scripts/check-launch-owner-proof-plan.mjs",
+    "env:evidence-consumer:check": "node scripts/check-env-006-evidence-consumer-alignment.mjs",
     "launch:freshness:check": "node scripts/check-launch-proof-freshness-gate.mjs",
     "route:identity:check": "node scripts/check-local-route-identity.mjs",
     "backend:ops:check": "node scripts/check-backend-operation-catalog.mjs",
