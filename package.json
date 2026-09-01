@@ -132,7 +132,8 @@
     "profiles:provision-team": "tsx scripts/provision-team-profiles.ts",
     "storage:r2:smoke-test": "NODE_OPTIONS=--conditions=react-server tsx scripts/r2-storage-smoke-test.ts",
     "library:formal:check": "node scripts/check-library-formal-mode.mjs",
-    "library:context-grant-schema-review:check": "node scripts/check-library-asset-context-grant-schema-review.mjs"
+    "library:context-grant-schema-review:check": "node scripts/check-library-asset-context-grant-schema-review.mjs",
+    "library:context-resolver:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/library-asset-context-resolver-proof.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1092.0",

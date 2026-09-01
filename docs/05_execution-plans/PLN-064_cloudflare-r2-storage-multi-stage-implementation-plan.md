@@ -2,7 +2,7 @@
 
 **Document ID:** `PLN-064`
 **Last updated:** 2026-09-01
-**Status:** Stages 0-4A implemented; Stage 4B is `HUMAN_REVIEW_REQUIRED`; authenticated owner upload/reload/download click-through remains owner-run evidence
+**Status:** Stages 0-4A implemented; Stage 4B schema is `HUMAN_REVIEW_REQUIRED` and the protected resolver fixture is implemented; authenticated owner upload/reload/download click-through remains owner-run evidence
 **Companions:** `docs/07_research-and-design/RES-022_cloudflare-r2-file-media-storage-integration-gap-research.md` (base research/rationale), `docs/02_architecture-and-rules/SCH-005_cloudflare-r2-storage-schema-proposal.md` (implemented base schema), `docs/07_research-and-design/RES-035_owneros-durable-multi-context-asset-grant-research.md`, `docs/02_architecture-and-rules/SCH-008_library-asset-context-grant-and-retention-schema-proposal.md`, `docs/02_architecture-and-rules/MIG-010_library-asset-context-grant-additive-migration-review.md`
 **Backlog:** `docs/05_execution-plans/PLN-060_task-backlog.md` Phase 17 (`R2STORE-001..010`)
 
@@ -71,7 +71,7 @@ The upload actions alone were insufficient because the shared client provider st
 
 `R2STORE-010` is complete at proposal-only scope and is `HUMAN_REVIEW_REQUIRED`. `RES-035`, `SCH-008` and `MIG-010` keep one canonical R2 object while proposing typed File/Media context-grant and origin relations for Personal Private, Team Project, Company Internal and C-level access. Only ACTIVE grants can authorize. Retention is 180 active days followed by indefinite archive; product deletion never triggers automatic R2 deletion. Signed downloads re-run `AUT-009` and current server-side facts immediately before presigning, coalesce missing/forbidden responses and preserve the current 300-second maximum URL lifetime.
 
-This stage has not edited Prisma or created an executable migration. A future disposable implementation requires the exact approval `APPROVE_R2STORE_010_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION`; that approval does not authorize configured/production database apply or R2 mutation. `R2STORE-011` may proceed independently as a server-only injected-repository/presigner fixture with no real R2/network or persistence claim.
+This stage has not edited Prisma or created an executable migration. A future disposable implementation requires the exact approval `APPROVE_R2STORE_010_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION`; that approval does not authorize configured/production database apply or R2 mutation. `R2STORE-011` is implemented independently as a server-only disabled-default/injected-repository/fake-presigner resolver with 53 deterministic File/Media cases, reuse of `AUT-009`, the existing owner-scoped storage adapter boundary, UI-safe/no-secret receipts and no real R2/network or persistence claim.
 
 ## Stage 5 — Client Portal Exposure (`R2STORE-007`) — Explicit Human Approval Required
 
@@ -94,7 +94,7 @@ Only once `AUT-004`'s full checklist is satisfiable: audit event path for file a
 | `R2STORE-006` | 4 (Work upload dialog) | `R2STORE-004` | DONE (owner browser round trip pending) |
 | `R2STORE-009` | 4A (formal owner-scoped read cutover) | `R2STORE-004`, `R2STORE-005` | DONE (owner browser round trip pending) |
 | `R2STORE-010` | 4B (multi-context grant/retention review) | `R2STORE-009`, `OWNEROS-003` | HUMAN_REVIEW_REQUIRED (proposal only; no Prisma/migration apply) |
-| `R2STORE-011` | 4B (protected resolver/presigner fixture) | `R2STORE-010` review, existing storage service | READY_NEXT (no real R2/network) |
+| `R2STORE-011` | 4B (protected resolver/presigner fixture) | `R2STORE-010` review, existing storage service | DONE (53-case server-only fixture; no real R2/network) |
 | `R2STORE-007` | 5 (Client Portal exposure) | `R2STORE-006`, explicit owner approval | BLOCKED (approval gate) |
 | `R2STORE-008` | 6 (backup/retention) | Stages 1-4 live with real content | DEFERRED |
 

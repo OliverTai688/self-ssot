@@ -1,0 +1,362 @@
+{
+  "taskId": "R2STORE-011",
+  "status": "PASS_PROTECTED_CONTEXT_RESOLVER_FIXTURE_NO_R2_NETWORK",
+  "generatedAt": "2026-09-01T07:00:00.000Z",
+  "caseCount": 53,
+  "positiveCaseCount": 9,
+  "negativeCaseCount": 44,
+  "cases": [
+    {
+      "id": "personal-file",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "team-file-same-object",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "company-file-same-object",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "c-level-file-same-object",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "personal-media",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "team-media",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "personal-file-scan-not-required",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "presignCallCount": 1
+    },
+    {
+      "id": "invalid-asset-selector",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "presignCallCount": 0
+    },
+    {
+      "id": "invalid-grant-selector",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "presignCallCount": 0
+    },
+    {
+      "id": "repository-not-found",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "repository-unavailable",
+      "status": "unavailable_no_schema",
+      "failureCode": "repository_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "repository-throws-safe",
+      "status": "failure_safe",
+      "failureCode": "temporary_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "authenticated-profile-context-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "selector-asset-kind-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "record-asset-id-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "record-grant-id-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "grant-asset-kind-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "grant-asset-id-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "empty-storage-bucket",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "empty-storage-object-key",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "grant-pending_review",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "grant-revoked",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "grant-archived",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "personal-cross-owner",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "personal-cross-owner-archived-does-not-leak-lifecycle",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "personal-workspace-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "personal-unexpected-team-workspace",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "team-workspace-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "team-project-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "team-membership-inactive",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "team-guest-without-direct-grant",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "company-publication-not-approved",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "company-workspace-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "c-level-clearance-missing",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "c-level-clearance-revoked",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "c-level-clearance-other-profile",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "c-level-clearance-other-workspace",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "asset-archived",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "asset-deleted",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "retention-missing",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "retention-expired",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "retention-equals-current-time",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "retention-invalid-date",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "presignCallCount": 0
+    },
+    {
+      "id": "scan-pending",
+      "status": "blocked",
+      "failureCode": "scan_not_ready",
+      "presignCallCount": 0
+    },
+    {
+      "id": "scan-failed",
+      "status": "blocked",
+      "failureCode": "scan_not_ready",
+      "presignCallCount": 0
+    },
+    {
+      "id": "presigner-throws-safe",
+      "status": "failure_safe",
+      "failureCode": "temporary_unavailable",
+      "presignCallCount": 1
+    },
+    {
+      "id": "presigner-non-https",
+      "status": "failure_safe",
+      "failureCode": "temporary_unavailable",
+      "presignCallCount": 1
+    },
+    {
+      "id": "presigner-ttl-too-long",
+      "status": "failure_safe",
+      "failureCode": "temporary_unavailable",
+      "presignCallCount": 1
+    },
+    {
+      "id": "unauthenticated-stops-before-repository-and-presign",
+      "status": "throws_unauthorized",
+      "failureCode": "identity_required",
+      "presignCallCount": 0
+    },
+    {
+      "id": "existing-owner-scoped-file-service-adapter",
+      "status": "found",
+      "failureCode": null,
+      "presignCallCount": 0
+    },
+    {
+      "id": "existing-owner-scoped-media-service-adapter",
+      "status": "found",
+      "failureCode": null,
+      "presignCallCount": 0
+    },
+    {
+      "id": "existing-owner-scoped-service-error-coalesced",
+      "status": "not_found_or_forbidden",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    },
+    {
+      "id": "existing-owner-scoped-cross-owner-coalesced",
+      "status": "not_found_or_forbidden",
+      "failureCode": "not_found_or_forbidden",
+      "presignCallCount": 0
+    }
+  ],
+  "coverage": {
+    "fileAndMedia": true,
+    "personalTeamCompanyCLevel": true,
+    "singularObjectAcrossFourGrants": true,
+    "authorizationBeforeLifecycleDisclosure": true,
+    "grantLifecycle": true,
+    "retentionAndScan": true,
+    "twoProfileTwoWorkspaceProjectNegatives": true,
+    "cLevelClearanceNegatives": true,
+    "presignStopsAndSafeFailures": true,
+    "existingOwnerScopedStorageAdapter": true,
+    "noSecretUiSafeReceiptAndAudit": true
+  },
+  "runtime": {
+    "prismaSchemaEdited": false,
+    "executableMigrationCreated": false,
+    "configuredDatabaseRead": false,
+    "configuredDatabaseWrite": false,
+    "realR2Presigning": false,
+    "network": false,
+    "routeOrServerAction": false,
+    "productUiChanged": false,
+    "permissionWrite": false,
+    "publicOutput": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "gates": {
+    "gateA3Achieved": false,
+    "gateB3Achieved": false,
+    "gateC3Achieved": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false
+  }
+}

@@ -243,6 +243,7 @@
 | [RPT-069_loop-237-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-069_loop-237-launch-level-and-gate-a-routing-review.md) | Loop 237 fresh launch/Gate review, actor-journey evidence matrix, Gate A gap ranking, and visibility-to-file/core-module next four-loop route |
 | [RPT-070_loop-238-owneros-cross-surface-visibility-capability.md](../06_audits-and-reports/RPT-070_loop-238-owneros-cross-surface-visibility-capability.md) | Loop 238 cross-surface visibility research, deny-by-default BFF capability/derived/admin contract, 48-case negative proof and R2STORE-010 routing |
 | [RPT-071_loop-239-library-asset-context-grant-schema-review.md](../06_audits-and-reports/RPT-071_loop-239-library-asset-context-grant-schema-review.md) | Loop 239 human-review-required durable multi-context File/Media grant, origin, retention, signed-download and additive migration review with no-apply checker |
+| [RPT-072_loop-240-library-asset-context-resolver.md](../06_audits-and-reports/RPT-072_loop-240-library-asset-context-resolver.md) | Loop 240 protected server-only File/Media context resolver, existing owner-scoped adapter and 53-case network-disabled presigner proof |
 
 ## 07 Research And Design
 

@@ -24,6 +24,7 @@ export type OwnerOsVisibilityLevel = (typeof OWNEROS_VISIBILITY_LEVELS)[number]
 export const OWNEROS_VISIBILITY_RESOURCE_TYPES = [
   "source",
   "file_asset",
+  "media_asset",
   "conversation",
   "message",
   "work_record",

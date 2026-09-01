@@ -2,6 +2,15 @@
 
 ## 2026-09-01
 
+### R2STORE-011 — Protected Multi-Context File/Media Resolver
+
+- Added a typed server-only context resolver contract/service with caller-minimal selectors, disabled default repository, injected disposable repository and network-disabled 300-second fake presigner.
+- Reused `AUT-009` for Personal Private, Team Project, Company Internal and C-level; added `media_asset` to the shared visibility vocabulary so File and Media cannot diverge into separate ACLs.
+- Enforced authenticated/server-loaded identity, asset/grant coherence, ACTIVE grant, exact relationship scope, authorization-before-lifecycle disclosure, active retention, scan state, HTTPS/TTL, opaque receipts and no-secret audit before fake signing.
+- Added the existing owner-scoped File/Media storage adapter and coalesced its error/cross-owner results; persistent shared repository remains disabled until schema approval.
+- `pnpm library:context-resolver:proof` passes 53 cases (9 allow/adapter positive, 44 deny/unavailable/failure); schema/formal Library/visibility/Team/agent/semantic, DB, type, build and incomplete-Gate checks pass.
+- No UI, Prisma/migration/configured DB, real R2/network, route/action, permission write, deploy, public output, Gmail, external access/registration, Gate or human-acceptance claim changed. Loop 241 routes to `OWNEROS-008`.
+
 ### R2STORE-010 — Durable Multi-Context Asset Grant Schema Review
 
 - Added `RES-035`, `SCH-008` and `MIG-010`, selecting one canonical R2 object plus mirrored typed File/Media context-grant and origin relations rather than byte duplication, polymorphic foreign keys, JSON grants or a destructive unified-asset rewrite.

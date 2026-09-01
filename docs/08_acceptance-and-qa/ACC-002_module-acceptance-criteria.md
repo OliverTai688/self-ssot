@@ -2390,6 +2390,41 @@ Verification:
 - `pnpm gate:all:check -- --allow-incomplete`
 - `git diff --check`
 
+## R2STORE-011 Protected Multi-Context Asset Resolver Acceptance
+
+Status: `DONE` at server-only contract/service/disposable-fixture scope. Gate A3, Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `src/lib/contracts/library-asset-context-resolver.contract.ts` defines caller-minimal File/Media asset/grant selectors, server-loaded asset/grant/relationship facts, a disabled production repository, a network-disabled fake presigner, UI-safe receipt, no-secret audit envelope and internal-only NANDA posture.
+- `src/lib/services/library-asset-context-resolver.service.ts` derives the Profile from a `requireUser()`-shaped dependency; caller owner/workspace/project/role/clearance/publication fields are absent.
+- Repository identity, asset/grant kind/id, ACTIVE grant, non-empty storage coordinates and exact Personal/Team/Company/C-level scope structure must pass before capability evaluation.
+- The resolver reuses `AUT-009` `SIGNED_DOWNLOAD`; `media_asset` is added to the same resource-type vocabulary as `file_asset`, preventing a second media-specific ACL path.
+- Authorization runs against the protected scope before lifecycle details are returned. A cross-owner archived asset remains `not_found_or_forbidden`; an already-authorized archived/deleted/expired asset may return the UI-safe `resource_unavailable` state.
+- Authorized lifecycle, a future `activeUntilIso` strictly after now, and `NOT_REQUIRED`/`PASSED` scan state must pass before presigning.
+- Only an injected `networkEnabled: false` disposable presigner may run in this slice; the service requires HTTPS and exactly 300 seconds, returns `Cache-Control: no-store`, and persists no URL, bucket or object key in audit.
+- Personal, Team Project, Company Internal and C-level File grants reuse one physical object key. File and Media positive paths share the same resolver.
+- Existing `getFileAssetForProfile` and `getMediaAssetForProfile` are composed through an owner-scoped adapter that always supplies the authenticated Profile and coalesces service errors/cross-owner rows.
+- Missing records, repository failures, mismatched selector/record/grant, pending/revoked/archived grant, cross-profile/workspace/project, inactive membership, Guest without direct grant, unpublished Company data, missing/revoked/wrong C-level clearance, archive/delete/retention/scan failure, invalid URL/TTL and presigner failure stop before or safely at fake presign.
+- `pnpm library:context-resolver:proof` passes 53 cases: 9 allowed/adapter positives and 44 deny/unavailable/failure cases. Safe result/audit output contains no raw Profile, workspace, project, asset, grant, bucket or object-key value.
+- No Prisma/migration/configured DB, real R2/network, route/Server Action, product UI, permission/publication/clearance write, deployment, public output, external agent access/registration, Gmail or Gate state changes.
+
+Verification:
+
+- `pnpm library:context-resolver:proof`
+- `pnpm library:context-grant-schema-review:check`
+- `pnpm library:formal:check`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm teamcollab:capability:check`
+- `pnpm agent:registry:check`
+- `pnpm agent:bus:check`
+- `pnpm agent:command-center:check`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm build`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm gate:all:check -- --allow-incomplete`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

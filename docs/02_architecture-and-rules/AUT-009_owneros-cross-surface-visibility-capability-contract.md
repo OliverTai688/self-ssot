@@ -50,7 +50,7 @@ The same decision applies to:
 - normal record reads;
 - resource and full-text search;
 - AI context retrieval and prompt packaging;
-- generation of signed file/media downloads;
+- generation of signed FileAsset and MediaAsset downloads; executable resource types `file_asset` and `media_asset` deliberately share this policy and may not fork into separate ACLs;
 - source use in summaries, diaries, Inbox responses and Public Space;
 - creation of derived outputs.
 
