@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-08-31T23:55:10+08:00",
+  "updatedAt": "2026-09-01T12:06:25+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 228,
-    "completedLoops": 228,
-    "normalLoopsSinceLastLevelReview": 1,
+    "currentLoop": 229,
+    "completedLoops": 229,
+    "normalLoopsSinceLastLevelReview": 2,
     "levelReviewEveryLoops": 5,
     "nextLoopType": "normal",
-    "nextLoopNumber": 229,
+    "nextLoopNumber": 230,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 228 completed OWNEROS-AUTO-004 initial Gate-loop run quality guard. The checker reports PASS_WITH_WARNINGS 96/100 for release identity, clean-start dirty inventory, preflight/activation evidence, Gate/Gmail non-overclaim, Active UI NONE, Owner-decision promotion, and internal-only NANDA posture. The only warning is REQUIRED_READING_PRD_004_MISSING. Gate A/B/C remain NOT_ACHIEVED. Next shortest Gate A slice is OWNEROS-002C additive Conversation/Message/ContextPackage/InboxReturnPath schema and migration draft with impact notes, or OWNEROS-002D protected Personal Private loader/service if schema risk should be deferred. AUTH-005 signed-in owner /auth/status?proof=1 evidence can still preempt.",
-    "lastCompletedTask": "OWNEROS-AUTO-004-INITIAL-GATE-LOOP-RUN-QUALITY-GUARD",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-228-20260831-initial-run-quality.md",
+    "nextRecommendedTask": "Loop 229 completed OWNEROS-002D protected Personal Private OwnerConversation loader/service. requireUser(), owner/workspace matching, Personal Private/context/message/Inbox-origin checks, redacted DTO mapping, missing/cross-owner coalescing, explicit no-persistence state, and ten fixture proof cases pass. Gate A2/A5 and Gate A/B/C remain NOT_ACHIEVED. Next shortest schema path OWNEROS-002C requires human review before any apply; OWNEROS-004A UI binding requires an owner-selected UI ID and approved proposal; AUTH-005 signed-in owner evidence can preempt.",
+    "lastCompletedTask": "OWNEROS-002D-PROTECTED-PERSONAL-PRIVATE-CONVERSATION-LOADER",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-229-20260901-owner-conversation-loader.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -160,6 +160,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 229 completed OWNEROS-002D: a server-only requireUser() protected OwnerConversation loader now enforces owner/workspace Personal Private scope, validates ContextPackage/message/Inbox-return graphs, redacts owner/workspace refs, coalesces missing/cross-owner denial, and exposes an explicit unavailable state while the production repository is disabled. pnpm owner:conversation-loader:proof, TypeScript, DB validation and the existing OWNEROS-002A/002B checks pass. Gate A2/A5 and Gate A/B/C remain NOT_ACHIEVED; next persistence/schema work requires OWNEROS-002C human review, while UI work remains Registry/owner-approval gated.",
     "Loop 228 completed OWNEROS-AUTO-004: the first active Gate heartbeat now has a reusable initial-run quality checker (`pnpm gate:initial-runs:check`) and generated proof packet. It scores scope/evidence/blocker/repeatability at 96/100 PASS_WITH_WARNINGS, keeps Gate A/B/C NOT_ACHIEVED, keeps Gmail NOT_TRIGGERED, keeps Active UI NONE, and records REQUIRED_READING_PRD_004_MISSING because AGENTS.md references a PRD-004 file absent from the release worktree. Next shortest Gate A slice is OWNEROS-002C schema/migration draft or OWNEROS-002D protected loader/service unless AUTH-005 owner proof appears.",
     "Loop 227 completed LOOP-227-LAUNCH-REVIEW + OWNEROS-002B: RPT-064 confirms formal launch remains L0_LOCAL_PROTOTYPE, Manual Ops remains M1_MANUAL_OPS_READY, conditional product maturity remains C3_ARCHITECTURE_GATE_READY, and Gate A/B/C remain NOT_ACHIEVED. src/lib/contracts/owner-ai-work-desktop-conversation-runtime.contract.ts plus pnpm owner:conversation-runtime:check now define and verify one OwnerConversation BFF/runtime contract for durable chat and Inbox return path, including Personal Private conversation/message/context package/Inbox return-path DTOs, requireUser/workspace/source/redaction/origin/audit/cross-owner checks, disabled runtime flags, and externalRegisterable=false. Next shortest slice is OWNEROS-002C schema/migration draft or OWNEROS-002D protected loader/service unless AUTH-005 owner proof appears.",
     "Loop 226 completed OWNEROS-UI-006: /agents now has OWNEROS-UI-006-AGENTS-SURFACE with one Agent Command Center job, protected-owner/dry_run/proposal/externalRegisterable=false state strip, operation selection first, owner instruction/detail pane, local proposal packet, protected dry-run proof panel, dry-run parity, audit/readiness, safety boundaries, lower module-readiness drilldown, and pnpm agent:command-center:check updated to validate the simplified slots. Browser/deploy proof is intentionally deferred per owner instruction. Superseded by loop 227 launch review; Gate A/B/C remain NOT_ACHIEVED.",

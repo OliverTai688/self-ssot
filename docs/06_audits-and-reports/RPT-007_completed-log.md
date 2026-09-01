@@ -1,5 +1,15 @@
 # Completed Log
 
+## 2026-09-01
+
+### OWNEROS-002D — Protected Personal Private OwnerConversation Loader
+
+- Added a typed loader/repository/result contract and server-only service that calls `requireUser()` and accepts no caller-supplied owner id.
+- Added fail-closed Personal Private owner/workspace/context/message/Inbox-origin checks plus redacted UI-safe mapping and a no-persistence default repository.
+- Added `pnpm owner:conversation-loader:proof`; positive owner and Inbox return-path cases plus unauthenticated, cross-owner, non-Personal visibility/context, missing, invalid-input and unavailable-repository negative cases pass.
+- TypeScript and Prisma schema validation pass. Gate A2/A5 and Gate A/B/C remain `NOT_ACHIEVED`.
+- No UI, schema/migration, Conversation DB read/write, provider execution, Inbox write, deploy, Gmail, public output, external agent database access, registration, or launch-level claim occurred.
+
 ## 2026-08-31
 
 ### OWNEROS-AUTO-004 — Initial Gate Loop Run Quality Guard

@@ -266,8 +266,8 @@ Affected AgentFacts-lite fields:
 
 ## 11. Next Implementation Tasks
 
-1. `OWNEROS-002B`: create schema/auth review packet for `Conversation`, `ConversationMessage`, `ContextPackage`, `ContextReference`, and audit linkage. Stop before migration apply.
-2. `OWNEROS-002C`: implement protected Personal Private BFF read/write service behind mock/disposable proof target, including cross-owner denial fixtures.
-3. `OWNEROS-002D`: integrate unified chat UI reload and context picker with server-loaded DTOs.
-4. `OWNEROS-002E`: add provider fixture boundary and audited no-secret AI request envelope. Stop before real provider activation without owner approval.
-
+1. `OWNEROS-002B`: define the shared OwnerConversation runtime contract for durable chat and Inbox return path. Completed at contract/checker scope.
+2. `OWNEROS-002C`: create the additive `Conversation`, `ConversationMessage`, `ContextPackage`, `ContextReference`, and `InboxReturnPath` schema/migration draft with impact notes. Human review is required before apply.
+3. `OWNEROS-002D`: implement the protected Personal Private server loader/service with `requireUser()`, UI-safe mapping, disabled production repository, and fixture-based cross-owner/context/origin negative proof. Completed without schema or DB runtime.
+4. `OWNEROS-004A`: bind Inbox free-text return UI to the protected thread DTO without autonomous final writes.
+5. `OWNEROS-002E`: add provider fixture boundary and audited no-secret AI request envelope. Stop before real provider activation without owner approval.

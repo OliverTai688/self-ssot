@@ -2170,6 +2170,29 @@ Verification:
 - `pnpm exec tsc --noEmit --pretty false`
 - `git diff --check`
 
+## OWNEROS-002D Protected OwnerConversation Loader Acceptance
+
+Status: `DONE` at protected loader/no-persistence scope. Gate A remains `NOT_ACHIEVED`.
+
+Acceptance:
+
+- `src/lib/contracts/owner-ai-work-desktop-conversation-loader.contract.ts` defines the request, repository boundary, UI-safe result, runtime flags, audit envelope, stop conditions, and internal protected NANDA manifest.
+- `src/lib/services/owner-ai-work-desktop-conversation.service.ts` is server-only and its public loader calls `requireUser()` before repository access.
+- Caller-supplied owner identity is not accepted. A record is readable only when owner and workspace both match the authenticated profile, thread/context visibility is Personal Private, ContextPackage checks are complete, source refs are allowed/redacted, message links are coherent, and any Inbox return path matches origin and free-text policy.
+- Missing, cross-owner, invalid-visibility, invalid-context, and invalid-origin records fail closed without exposing record existence or raw Profile/workspace identity.
+- The default production repository returns `unavailable_no_persistence`; no Conversation Prisma model, DB query/write, route handler, Server Action, provider call, Inbox reply write, public output, external agent database access, or external registration is enabled.
+- `pnpm owner:conversation-loader:proof` passes positive Personal Private and Inbox cases plus unauthenticated, cross-owner, non-Personal, missing, invalid-input and repository-unavailable negative cases.
+- Gate A2/A5 require later DB-backed reload, signed-in owner/browser, deployed/no-mock, provider/audit and Inbox round-trip evidence; this task cannot satisfy them alone.
+
+Verification:
+
+- `pnpm owner:conversation-loader:proof`
+- `pnpm owner:conversation-runtime:check`
+- `pnpm owner:chat-context:check`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm db:validate`
+- `git diff --check`
+
 ## OWNEROS-AUTO-001 Ten-Minute Gate Automation Acceptance
 
 - Existing automation id `personal-os-20m-aggressive-launch-loop` is updated, not duplicated; it remains a heartbeat on the same Codex task, is `PAUSED` during preflight, and retains `FREQ=MINUTELY;INTERVAL=10` for a later explicit resume.

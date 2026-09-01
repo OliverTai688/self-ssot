@@ -1,0 +1,11 @@
+{
+  "runId": "goal-20260901T120034-owner-conversation-loader",
+  "recordedAt": "2026-09-01T12:00:34+08:00",
+  "releaseWorktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "0da6402e3a2492890c1f9553e4d5a5044f93a0e5",
+  "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "cleanStart": true,
+  "dirtyPaths": [],
+  "unexpectedDirtyOverlap": false
+}

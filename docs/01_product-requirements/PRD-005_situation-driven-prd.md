@@ -496,6 +496,12 @@ PKM 領域的常見失敗模式：花三個週末打造完美的 Notion Dashboar
 
 這是降低「捕捉摩擦力」的核心機制。
 
+### 10.5 Owner AI Work Desktop 對話與回傳邊界
+
+統一聊天室、模組 AI 聊天與 Inbox 文字回覆共用同一個 OwnerConversation / ContextPackage 邏輯。第一階段只允許 Personal Private：每次讀取都先在 server-only BFF 執行 `requireUser()`，再由 service 判斷 owner、workspace、visibility、context reference 與 Inbox origin；Client Component 只能取得去識別的 UI-safe DTO。
+
+目前 `OWNEROS-002D` 已提供可測試的 protected loader、Personal Private mapper、跨使用者／非 Personal context／Inbox origin 負向驗證與 fail-closed unavailable state。Conversation persistence、正式 DB read/write、provider 執行與 Inbox 回寫仍未啟用，因此這個能力是 Gate A 的 runtime prerequisite，不等於 durable chat 或 Inbox round-trip 已可驗收。
+
 ---
 
 ## 11. 技術架構選擇與理由
