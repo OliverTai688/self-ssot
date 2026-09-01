@@ -1,0 +1,194 @@
+{
+  "taskId": "RESEARCH-BFF-019-RESEARCH-OWNER-READ-ISSUES-PROTECTED-BFF-FACADE",
+  "status": "passed",
+  "generatedAt": "2026-09-01T12:48:08.316Z",
+  "casesPassed": 42,
+  "casesTotal": 42,
+  "cases": [
+    {
+      "name": "auth resolves before invalid request handling",
+      "status": "PASS"
+    },
+    {
+      "name": "auth failure throws one generic unauthorized error",
+      "status": "PASS"
+    },
+    {
+      "name": "missing authenticated Profile id fails before repository",
+      "status": "PASS"
+    },
+    {
+      "name": "disabled product pair is explicitly unavailable without a read",
+      "status": "PASS"
+    },
+    {
+      "name": "mode mismatch protected_runtime_disabled versus disposable_fixture fails before read",
+      "status": "PASS"
+    },
+    {
+      "name": "mode mismatch protected_runtime_disabled versus formal_database fails before read",
+      "status": "PASS"
+    },
+    {
+      "name": "mode mismatch disposable_fixture versus disabled fails before read",
+      "status": "PASS"
+    },
+    {
+      "name": "mode mismatch disposable_fixture versus formal_database fails before read",
+      "status": "PASS"
+    },
+    {
+      "name": "mode mismatch formal_database versus disabled fails before read",
+      "status": "PASS"
+    },
+    {
+      "name": "mode mismatch formal_database versus disposable_fixture fails before read",
+      "status": "PASS"
+    },
+    {
+      "name": "fixture list returns defensively remapped selected DTO",
+      "status": "PASS"
+    },
+    {
+      "name": "fixture list empty is an authorized empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "fixture detail uses owner-scoped repository identity",
+      "status": "PASS"
+    },
+    {
+      "name": "missing or cross-owner detail is coalesced",
+      "status": "PASS"
+    },
+    {
+      "name": "mismatched detail id fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 1 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 2 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 3 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 4 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 5 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 6 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 7 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 8 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "invalid caller shape 9 never reaches repository",
+      "status": "PASS"
+    },
+    {
+      "name": "repository list failure returns no private error or rows",
+      "status": "PASS"
+    },
+    {
+      "name": "repository detail failure returns no private error or rows",
+      "status": "PASS"
+    },
+    {
+      "name": "oversized repository response fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "list repository returning a non-array fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "detail repository returning an array fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "duplicate repository issue ids fail safe",
+      "status": "PASS"
+    },
+    {
+      "name": "malformed repository DTO 1 fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "malformed repository DTO 2 fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "malformed repository DTO 3 fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "malformed repository DTO 4 fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "malformed repository DTO 5 fails safe",
+      "status": "PASS"
+    },
+    {
+      "name": "formal repository success reports configured read truth",
+      "status": "PASS"
+    },
+    {
+      "name": "formal empty query still reports successful configured read",
+      "status": "PASS"
+    },
+    {
+      "name": "formal repository failure separates attempt from success",
+      "status": "PASS"
+    },
+    {
+      "name": "formal invalid request does not claim configured read attempt",
+      "status": "PASS"
+    },
+    {
+      "name": "audit is opaque and contains no identity, selector, or issue content",
+      "status": "PASS"
+    },
+    {
+      "name": "facade source has no Prisma db or environment access",
+      "status": "PASS"
+    },
+    {
+      "name": "contract preserves disabled product and internal-only boundary",
+      "status": "PASS"
+    }
+  ],
+  "execution": {
+    "configuredDatabaseReadExecuted": false,
+    "configuredDatabaseWriteExecuted": false,
+    "prismaSchemaEdited": false,
+    "migrationApplied": false,
+    "productUiChanged": false,
+    "routeHandlerAdded": false,
+    "serverActionAdded": false,
+    "publicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "gateClaim": {
+    "gateA4Achieved": false,
+    "gateC4Achieved": false,
+    "reason": "The protected façade and injected mode handoff are prerequisites only; configured signed-in/deployed Research proof remains absent."
+  }
+}

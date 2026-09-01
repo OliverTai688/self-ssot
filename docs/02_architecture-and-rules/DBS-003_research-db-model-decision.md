@@ -139,6 +139,29 @@ pnpm db:validate
 pnpm exec tsc --noEmit --pretty false
 ```
 
+## RESEARCH-BFF-019 Protected Issues BFF Façade
+
+`src/lib/contracts/research-owner-read-issues-protected-bff.contract.ts` and `src/lib/services/research-owner-read-issues-protected-bff.service.ts` complete the protected composition boundary for the transitional `ResearchThread` issues family without enabling a configured product read.
+
+- The façade is server-only and calls `requireUser()` before request validation, repository-mode decisions or reads.
+- Caller input contains only bounded list or UUID detail selectors. Owner identity always comes from `requireUser().profileId`.
+- Execution and repository modes pair exactly as disabled, disposable fixture or formal database; the product default is disabled and performs no repository read.
+- The repository continues to own the Prisma selected-field query and owner predicate. The façade imports no Prisma/db/env client and defensively reconstructs the existing UI-safe DTO.
+- Missing and cross-owner detail coalesce, while malformed, oversized, mismatched or failed repository output returns a no-row failure-safe state.
+- Formal repository injection can report configured-read attempted/succeeded truth, but Loop 257 executed no configured database read and makes no Gate A4/C4 claim.
+
+Verification:
+
+```bash
+pnpm research:read-issues-protected-bff:proof
+pnpm research:read-issues-disposable:check -- --docker-proof <loop-246-docker-proof> --child-proof <loop-246-child-proof>
+pnpm research:read-issues-service-authz-runtime:check
+pnpm research:read-issues-selected-field-runtime-adapter:check
+pnpm db:validate
+pnpm db:generate
+pnpm exec tsc --noEmit --pretty false
+```
+
 ## Migration Impact
 
 - Research is no longer greenfield because partial thread-first models already exist.
@@ -157,10 +180,11 @@ pnpm exec tsc --noEmit --pretty false
 - [x] `RESEARCH_MODEL_RECONCILIATION_CONTRACT` maps current thread-first state to target Research Object Network families
 - [x] `pnpm research:model:check` validates the reconciliation artifact, current schema markers, unsafe action markers, docs, backlog, sprint, and task memory
 - [x] Owner-scoped Research read DTO contract proposed
+- [x] Owner-scoped issues repository proved in a disposable database and composed behind a disabled-by-default protected BFF façade
 - [ ] Prisma schema migration generated and reviewed
 
 ---
 
 ## Next Step
 
-After `RESEARCH-BFF-001`, prefer `RESEARCH-BFF-002-RESEARCH-OWNER-READ-DTO-SERVICE-SURFACE` as the next no-proof slice unless `AUTH-005` or `WORK-009` prerequisites appear first. Do not run migration until the owner-scoped BFF path, canonical issue/thread mapping, typed link metadata, audit refs, safe DB target, and owner approval are explicitly approved.
+After `RESEARCH-BFF-019`, the next issues-read step is a separately authorized signed-in/configured composition after fresh `AUTH-005` and safe target evidence. Do not run migration or enable the formal product repository until the canonical issue/thread mapping, typed link metadata, audit refs, target classification and owner approval are explicit.

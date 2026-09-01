@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T231000-loop-257-gate-a-runtime-proof",
+  "loop": 257,
+  "taskId": "RESEARCH-BFF-019-RESEARCH-OWNER-READ-ISSUES-PROTECTED-BFF-FACADE",
+  "status": "completed_protected_runtime_prerequisite_no_gate_change",
+  "startedAt": "2026-09-01T23:10:00+08:00",
+  "completedAt": "2026-09-01T23:40:00+08:00",
+  "startCommit": "9109c58ea22ee6236bbd6fffa4b604daaafdf76b",
+  "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+  "releaseBaselineAncestorVerified": true,
+  "selectedTask": {
+    "score": 24,
+    "maxScore": 25,
+    "reason": "The disposable-proved Research repository had no requireUser-first product BFF consumer, while higher-leverage durable/Auth/deploy paths lacked exact approval or fresh owner evidence."
+  },
+  "proof": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-257-20260901-research-owner-read-protected-bff-proof.json",
+    "sha256": "a7282ef181c03ac69f54f69c9f8f9d59f92f45a70202b9834fd09718d8403fae",
+    "casesPassed": 42,
+    "casesTotal": 42
+  },
+  "disposableRegression": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-257-20260901-research-disposable-regression.json",
+    "sha256": "9a798afa067c611aa172b1dcae1e3165fc78a08afcdabe976a140a9eeb8e7141",
+    "status": "passed",
+    "failClosedSelfTests": 6
+  },
+  "gateEvidence": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-257-20260901-gate-all.json",
+    "sha256": "aedd9ffff0baf6fe5308c19e4ed0e0879d5ef37f8b1ba9178f4c19deeddb3fe4",
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "allCriteriaBlocked": true,
+    "gmailSendAttempted": false,
+    "humanAcceptanceReady": false
+  },
+  "reports": {
+    "evidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-257-20260901-research-owner-read-protected-bff.md",
+    "evidenceSha256": "3475590b681f7c8dc4e58c2475ffeccccbbabfd1ec4d0676cc571b3fc703beb1",
+    "formalPath": "docs/06_audits-and-reports/RPT-088_loop-257-research-owner-read-protected-bff.md",
+    "formalSha256": "3f8b0202bc454c7d795e49edfc2444384b378874acc3a9a9b45ffaa87a727670"
+  },
+  "capabilityDelta": {
+    "protectedRequireUserFirstFacade": true,
+    "ownerScopeDerivedServerSide": true,
+    "boundedListAndOwnerScopedDetail": true,
+    "exactModePairing": true,
+    "disabledModeNoRepositoryRead": true,
+    "defensiveMinimalDtoRemap": true,
+    "genericMissingOrCrossOwnerDetail": true,
+    "configuredProductReadEnabled": false
+  },
+  "verification": {
+    "protectedBffProof": "PASS_42_OF_42",
+    "disposableRegression": "PASS_EXPLICIT_IMMUTABLE_LOOP_246_PATHS_6_OF_6_MUTATIONS",
+    "serviceAuthzRegression": "PASS",
+    "selectedFieldRegression": "PASS",
+    "mapperRegression": "PASS",
+    "coreConvergence": "PASS_40_OF_40",
+    "semanticHarness": "PASS_12_NORMAL_12_NEGATIVE_13_SELF_TESTS",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "typecheck": "PASS",
+    "productionBuild": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "safety": {
+    "configuredDatabaseReadExecuted": false,
+    "databaseWriteExecuted": false,
+    "schemaOrMigrationChanged": false,
+    "productUiChanged": false,
+    "activeUiId": null,
+    "routeOrServerActionAdded": false,
+    "authOrEnvironmentChanged": false,
+    "providerOrDeploymentChanged": false,
+    "publicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false,
+    "gmailSendAttempted": false,
+    "subagentsUsed": 0,
+    "dirtyOverlapDetected": false
+  },
+  "next": {
+    "researchCadenceDue": true,
+    "preemption": "Exact OWNEROS-002C or DEPLOY-002 approval or fresh AUTH-005 evidence takes priority.",
+    "fallback": "Run Loop 258 RES-001/RES-002 research cadence and select the shortest runtime or durability gap; current safe candidates are OWNEROS-004C and R2STORE-012."
+  }
+}

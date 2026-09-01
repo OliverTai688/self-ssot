@@ -69,6 +69,7 @@
     "research:read-issues-disposable-proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/research-owner-read-issues-disposable-proof.ts",
     "research:read-issues-disposable:docker": "node scripts/research-owner-read-issues-docker-disposable.mjs",
     "research:read-issues-disposable:check": "node scripts/check-research-owner-read-issues-disposable-adapter.mjs",
+    "research:read-issues-protected-bff:proof": "NODE_OPTIONS=--conditions=react-server tsx scripts/research-owner-read-issues-protected-bff-proof.ts",
     "interface:smoke:check": "node scripts/check-interface-operability.mjs",
     "ui:simplified-saas:check": "node scripts/check-simplified-saas-operating-surface.mjs",
     "dashboard:simplified:check": "node scripts/check-owner-dashboard-simplified-surface.mjs",

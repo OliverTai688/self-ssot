@@ -233,7 +233,7 @@ Recommended write policy:
 | Work owner CRUD | DB-backed Work services/actions already exist | Ready base, proof-blocked | Formal signed-in browser/deployment proof |
 | Shared Work project index | Workspace membership and project capability resolver exist (`team-workspace.service.ts:158+`) | Partial | Full invited-member detail/actions; current project service still asserts owner access (`project.service.ts:31`) |
 | Invitation lifecycle | Existing-Profile/manual-link lifecycle exists | Partial | Google/new-user onboarding, provider delivery, suspend/remove/offboarding, owner quorum/session effects |
-| Research workflow | Rich context/UI stores state in localStorage (`research-context.tsx:125`, `:154`) | Mock only | DB schema/service/BFF/authz/audit, source links, shared research grants |
+| Research workflow | Rich context/UI still stores workflow state in localStorage; owner issues now have a proved disposable repository plus protected BFF façade whose product default is disabled | Prototype + protected read prerequisite | Configured signed-in/reload proof, remaining Research objects/writes/audit, source links and shared research grants |
 | Company real data | Company page is hard-coded (`company/page.tsx:14+`) | Mock only | Private/shared lanes, Company records, permissions, approval workflow, real data cutover |
 | Daily/weekly agent diary | No durable diary/summary models or runtime found | Missing | Agent journal, daily/weekly aggregation, evidence links, owner/member views |
 | Rule/Skill contraction | Project memory candidates and governance docs exist | Partial contract | Cross-module correction evidence, candidate/version/review/activation/rollback runtime |

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T23:00:00+08:00",
+  "updatedAt": "2026-09-01T23:40:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 256,
-    "completedLoops": 256,
-    "normalLoopsSinceLastLevelReview": 3,
+    "currentLoop": 257,
+    "completedLoops": 257,
+    "normalLoopsSinceLastLevelReview": 4,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "exact_owner_approval_or_protected_research_bff_runtime_proof",
-    "nextLoopNumber": 257,
+    "nextLoopType": "exact_owner_approval_or_res_001_res_002_research_to_runtime_gap_review",
+    "nextLoopNumber": 258,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 256 completed OWNEROS-009: LINE, Google Drive and Gmail now share one protected requireUser-first, owner-scoped, tokenized, no-body continuity composition with 39 passing positive/negative cases while real provider/configured persistence remains disabled. Exact OWNEROS-002C or DEPLOY-002 approval or fresh AUTH-005 evidence preempts; otherwise implement RESEARCH-BFF-019 protected Research BFF facade without configured DB execution.",
-    "lastCompletedTask": "OWNEROS-009-PROTECTED-LINE-DRIVE-GMAIL-SOURCE-CONTINUITY-BFF",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-256-20260901-owner-source-continuity-bff.md",
+    "nextRecommendedTask": "Loop 257 completed RESEARCH-BFF-019: the disposable-proved Research issues repository now has a requireUser-first protected list/detail façade with exact disabled/fixture/formal mode pairing, defensive 14-key DTO remap and 39 passing adversarial cases while the product default/configured DB remain disabled. Exact OWNEROS-002C or DEPLOY-002 approval or fresh AUTH-005 evidence preempts; otherwise Loop 258 owes RES-001/RES-002 and should convert the shortest remaining runtime/durability gap, currently OWNEROS-004C or R2STORE-012, into executable work.",
+    "lastCompletedTask": "RESEARCH-BFF-019-RESEARCH-OWNER-READ-ISSUES-PROTECTED-BFF-FACADE",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-257-20260901-research-owner-read-protected-bff.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -167,6 +167,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 257 completed RESEARCH-BFF-019: the selected-field Research issues repository now sits behind a requireUser-first server-only list/detail façade with exact disabled/fixture/formal mode pairing, generic missing/cross-owner denial, defensive 14-key DTO remap, explicit read attempted/succeeded truth and 39 passing cases. Product default/configured DB remain disabled; A4/C4 and all Gates remain blocked. Loop 258 owes RES-001/RES-002 unless exact approved/Auth evidence work preempts.",
     "Loop 256 completed OWNEROS-009: one protected requireUser-first owner-source continuity BFF covers LINE, Google Drive and Gmail with owner-derived scope, exact consent/180-day/cursor/replay checks, tokenized deterministic adapters and no-body/native-id/raw-cursor/payload/secret output. Thirty-nine cases and full regressions pass while real provider/configured persistence remains disabled. Exact OWNEROS-002C or DEPLOY-002 approval or fresh AUTH-005 evidence preempts; otherwise RESEARCH-BFF-019 is the next runtime-safe façade slice.",
     "Loop 255 completed ENV-006 and the due RES-001/RES-002 cadence: current launch/Auth proof discovery is Loop-first and coherent-pair-only, mixed evidence generations fail closed, and the owner plan omits completed WORK-009 steps only after seven strict signals. Twelve cases plus seven mutations, full semantic regressions, type/DB/build and truthful Gate checks pass without UI/schema/DB/provider/deploy/Gate change. OWNEROS-002C is the shortest durable A2/A5/A6 unlock after exact disposable-implementation approval; exact DEPLOY-002 approval or fresh AUTH-005 evidence preempts.",
     "Loop 254 completed COMPANY-004: Company Internal/C-level now require allowed non-Guest Company membership, both shared lanes preserve approved publication and C-level adds active exact clearance; exact-pair formal_database injection reports attempted/succeeded read truth while the product default stays disabled. All 41 cases and full regressions pass without configured DB/schema/UI/provider/Gate change. Loop 255 owes RES-001/RES-002 plus executable ENV-006 unless exact approved work preempts.",

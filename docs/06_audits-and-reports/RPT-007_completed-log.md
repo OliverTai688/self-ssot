@@ -1,5 +1,13 @@
 # Completed Log
 
+### RESEARCH-BFF-019 — Research Owner Read Issues Protected BFF Façade
+
+- Added a caller-minimal server-only list/detail façade that resolves `requireUser()` first, derives the owner Profile identity internally and reuses the Loop 246 owner-scoped selected-field repository.
+- Exact disabled/disposable/formal execution and repository modes must pair; disabled product mode returns unavailable without a read, while formal injection reports configured-read attempted and succeeded separately.
+- The façade reconstructs the 14-key UI-safe DTO, strips extra raw fields, rejects malformed/oversized/mismatched output, coalesces missing/cross-owner detail and records only opaque no-content audit refs.
+- `pnpm research:read-issues-protected-bff:proof` passes 42/42; prior disposable repository, service-authz, selected-field mapper, core-convergence and semantic regressions pass.
+- This is only an A4/C4 prerequisite. The product default remains disabled and no configured database, Prisma/schema/migration, UI/route/action, Auth/provider/deploy/public/external/Gmail or Gate state changed.
+
 ### OWNEROS-009 — Protected LINE, Drive And Gmail Source Continuity BFF Fixture
 
 - Added a caller-minimal contract and server-only composition that resolves `requireUser()` first, derives owner scope server-side, and accepts only an opaque connection selector plus expected provider.

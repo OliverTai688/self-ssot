@@ -879,6 +879,17 @@
 - Stop before execution if the target cannot be proven self-created/local/disposable, cleanup cannot be guaranteed, owner scope or mapper boundaries drift, or the task would touch a configured database, product UI, schema/migrations, Auth/provider/deployment state, public output, external-agent database access or external registration.
 - Passing evidence: two profiles/four threads, reconnect, owner count 3, bounded count 2, other-profile own count 1, cross-owner direct-id denial, three relation counts, stable ordering, 14-key DTO, zero remaining rows, removed container/anonymous volume, released port and 6/6 fail-closed checker self-tests. The configured product repository remains disabled.
 
+## RESEARCH-BFF-019 Research Owner Read Issues Protected BFF Façade Acceptance
+
+- The product-facing server-only façade calls `requireUser()` before request validation, mode decisions or repository execution and never accepts caller-supplied owner/workspace/role authority.
+- List input is bounded to 1–50 rows; detail accepts one UUID selector and passes it only with the server-derived owner identity to the existing owner-scoped repository.
+- `protected_runtime_disabled`, `disposable_fixture` and `formal_database` execution modes must match the injected repository mode exactly. Mismatch fails before a read, and the product default disabled pair returns explicit unavailable without reading.
+- Missing and cross-owner detail share `not_found_or_forbidden`; repository errors, malformed DTOs, mismatched detail IDs and over-limit output return `failure_safe` with no rows or raw error.
+- Repository DTOs are defensively reconstructed into the existing 14-key UI-safe issue DTO. Extra owner/source/raw fields cannot pass through and audit records contain opaque refs rather than identity, issue selector or issue content.
+- Repository read attempted/succeeded and configured-database read attempted/succeeded are separate facts. A formal injected simulation does not prove a configured database was used by the task.
+- `pnpm research:read-issues-protected-bff:proof` passes 42/42 plus BFF-010/012/013, BFF-018, core-convergence and semantic regressions.
+- This task adds no Prisma/db/env import to the façade, schema/migration, configured DB execution, UI/route/action, write, public output, external-agent database access/registration, Gate or launch claim. A4/C4 remain unachieved until signed-in configured/deployed proof exists.
+
 ## INTERFACE-001 Operable Module Interface Acceptance
 
 - `ModuleOperatingShell` provides a shared five-surface module UI: overview, operation, Agent proposals, records/audit, and settings/boundaries.

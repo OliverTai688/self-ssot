@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-01T12:36:06.755Z",
+  "taskId": "RESEARCH-BFF-018-RESEARCH-OWNER-READ-ISSUES-DISPOSABLE-ADAPTER-PROOF",
+  "status": "passed",
+  "source": {
+    "repositoryServerOnly": true,
+    "injectedPrismaClient": true,
+    "ownerScopeBeforeMapper": true,
+    "selectedFieldsAndCounts": true,
+    "stableBoundedWindow": true,
+    "directIdOwnerScope": true,
+    "configuredProductRepositoryEnabled": false
+  },
+  "proof": {
+    "dockerProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-246-20260901-research-docker-proof.json",
+    "childProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-246-20260901-research-adapter-proof.json",
+    "selfCreatedLocalTarget": true,
+    "twoProfileNegativeProof": true,
+    "reconnectProof": true,
+    "mapperDtoProof": true,
+    "zeroRowCleanup": true,
+    "containerAndVolumeRemoved": true,
+    "hostPortReleased": true,
+    "disposableOnlyNoGateA4Claim": true
+  },
+  "selfTests": {
+    "passed": 6,
+    "total": 6
+  },
+  "safety": {
+    "printsSecrets": false,
+    "configuredDatabaseUsed": false,
+    "schemaOrMigrationSourceChanged": false,
+    "productUiChanged": false,
+    "publicOutputChanged": false,
+    "externalAgentDatabaseAccessAllowed": false,
+    "externalRegisterable": false,
+    "gateAchievementChanged": false
+  }
+}

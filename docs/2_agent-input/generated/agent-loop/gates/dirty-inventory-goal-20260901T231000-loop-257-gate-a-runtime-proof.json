@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T231000-loop-257-gate-a-runtime-proof",
+  "recordedAt": "2026-09-01T23:10:00+08:00",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "9109c58ea22ee6236bbd6fffa4b604daaafdf76b",
+  "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "baselineAncestorVerified": true,
+  "trackedDirtyPaths": [],
+  "untrackedPaths": [],
+  "cleanAtLeaseAcquisition": true,
+  "overlapDetected": false,
+  "overlapDecision": "PROCEED_AFTER_STRATEGIC_REVIEW_WITH_ONE_DISJOINT_GATE_A_RUNTIME_OR_PROOF_SLICE"
+}
