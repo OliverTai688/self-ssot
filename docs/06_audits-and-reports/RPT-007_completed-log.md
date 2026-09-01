@@ -1,5 +1,13 @@
 # Completed Log
 
+### COMPANY-004 — Company Membership, Publication And Repository Handoff Hardening
+
+- Added a Company-specific non-Guest membership decision before the existing visibility resolver; active Team Guest now fails both Company Internal and C-level reads.
+- Preserved the stricter Company all-of rule: Company Internal and C-level both need approved publication, and C-level additionally needs active exact Profile/workspace clearance.
+- Added exact-pair `formal_database` execution/repository injection semantics and separate configured-read attempted/succeeded fields while keeping the product default disabled and fail-safe on mode mismatch.
+- Expanded `pnpm company:private-shared-read:proof` from 35 to 41 passing cases, including two Guest negatives, formal adapter success/failure simulations and a source scan proving no Prisma/database/env import; the proof itself performed no configured DB read/write.
+- Visibility 48/48, Team 45/45, core convergence 40/40, semantic, Company schema/UI, audit, DB validate/generate, TypeScript and production build checks pass. No UI/schema/migration/configured DB/final write/provider/deploy/public/external/Gmail/Gate change occurred.
+
 ### LOOP-253 — Launch-Level And Gate Routing Review
 
 - Completed the required current-commit fifth-loop review in `RPT-085`: formal L0, Manual Ops M1, conditional C3, Gate A/B/C 0/8, 0/6 and 0/6, Gmail `NOT_TRIGGERED`, human acceptance false.

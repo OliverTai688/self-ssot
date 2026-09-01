@@ -259,6 +259,7 @@
 | [RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md](../06_audits-and-reports/RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md) | Loop 251 repeated-approval idempotency proof, authenticated Vercel/Cloudflare plus DNS/HTTPS revalidation, no provider mutation and current readiness-evidence cursor repair |
 | [RPT-084_loop-252-company-persistence-schema-review.md](../06_audits-and-reports/RPT-084_loop-252-company-persistence-schema-review.md) | Loop 252 six-model Company persistence/schema and migration review, 10 fail-closed mutation proofs, exact disposable-implementation approval boundary and no Prisma/database apply |
 | [RPT-085_loop-253-launch-level-and-gate-routing-review.md](../06_audits-and-reports/RPT-085_loop-253-launch-level-and-gate-routing-review.md) | Loop 253 current-commit fifth-loop launch/Gate review, all 20 criteria blocked, healthy hostname versus missing release/env/Auth proof, evidence drift inventory and runtime-first next-four-loop route |
+| [RPT-086_loop-254-company-membership-publication-bff-hardening.md](../06_audits-and-reports/RPT-086_loop-254-company-membership-publication-bff-hardening.md) | Loop 254 Company non-Guest read enforcement, approved-publication plus C-level clearance all-of gate, disabled-by-default formal repository handoff, truthful configured-read semantics and 41-case proof |
 
 ## 07 Research And Design
 

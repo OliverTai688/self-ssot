@@ -1,13 +1,14 @@
 import assert from "node:assert/strict"
-import { writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import type {
-  CompanyPrivateSharedReadDependencies,
-  CompanyPrivateSharedReadRawRecord,
-  CompanyPrivateSharedReadRepository,
-  CompanyPrivateSharedReadRequest,
-  CompanyReadVisibility,
+import {
+  COMPANY_PRIVATE_SHARED_READ_HARDENING_TASK_ID,
+  type CompanyPrivateSharedReadDependencies,
+  type CompanyPrivateSharedReadRawRecord,
+  type CompanyPrivateSharedReadRepository,
+  type CompanyPrivateSharedReadRequest,
+  type CompanyReadVisibility,
 } from "../src/lib/contracts/company-private-shared-read-bff.contract"
 import {
   CompanyPrivateSharedReadUnauthorizedError,
@@ -15,7 +16,7 @@ import {
   createDisabledCompanyPrivateSharedReadRepository,
 } from "../src/lib/services/company-private-shared-read-bff.service"
 
-const NOW = new Date("2026-09-01T11:10:00.000Z")
+const NOW = new Date("2026-09-01T13:20:00.000Z")
 const OWNER_ID = "profile-owner-250"
 const OTHER_PROFILE_ID = "profile-other-250"
 const PERSONAL_WORKSPACE_ID = "workspace-personal-250"
@@ -191,6 +192,77 @@ async function main() {
       assert.equal(result.state, "unavailable")
       assert.equal(result.dataMode, "no_formal_persistence")
       assert.equal(result.mockFallbackUsed, false)
+      assert.equal(result.configuredDatabaseRead, false)
+      assert.equal(result.configuredDatabaseReadAttempted, false)
+      assert.equal(result.configuredDatabaseReadSucceeded, false)
+    },
+  )
+
+  await proofCase(
+    "formal-database-mode-mismatch-stops-before-load",
+    "A formal repository cannot run unless both execution and repository modes explicitly select formal_database.",
+    async () => {
+      let repositoryCalls = 0
+      const repository: CompanyPrivateSharedReadRepository = {
+        mode: "formal_database",
+        load: async () => {
+          repositoryCalls += 1
+          return { state: "ready", personalWorkspaceId: PERSONAL_WORKSPACE_ID, records: [] }
+        },
+      }
+      const result = await createCompanyPrivateSharedReadBff(
+        dependencies(repository, { executionMode: "protected_runtime_disabled" }),
+      )()
+      assert.equal(result.state, "failure_safe")
+      assert.equal(result.dataMode, "no_formal_persistence")
+      assert.equal(result.configuredDatabaseReadAttempted, false)
+      assert.equal(repositoryCalls, 0)
+    },
+  )
+
+  await proofCase(
+    "formal-database-contract-simulation-is-truthful",
+    "An explicitly injected formal adapter can report an attempted and successful configured read without enabling the product default.",
+    async () => {
+      const repository: CompanyPrivateSharedReadRepository = {
+        mode: "formal_database",
+        load: async () => ({
+          state: "ready",
+          personalWorkspaceId: PERSONAL_WORKSPACE_ID,
+          records: [recordFixture({ id: "formal-contract-254", visibility: "PERSONAL_PRIVATE" })],
+        }),
+      }
+      const result = await createCompanyPrivateSharedReadBff(
+        dependencies(repository, { executionMode: "formal_database" }),
+      )()
+      assert.equal(result.state, "ready")
+      assert.equal(result.dataMode, "formal_database")
+      assert.equal(result.configuredDatabaseRead, true)
+      assert.equal(result.configuredDatabaseReadAttempted, true)
+      assert.equal(result.configuredDatabaseReadSucceeded, true)
+      assert.equal(result.configuredDatabaseWrite, false)
+    },
+  )
+
+  await proofCase(
+    "formal-database-contract-failure-is-truthful",
+    "A failing injected formal adapter reports an attempted but unsuccessful configured read and hides the raw error.",
+    async () => {
+      const repository: CompanyPrivateSharedReadRepository = {
+        mode: "formal_database",
+        load: async () => {
+          throw new Error("FORMAL_DATABASE_SECRET_FAILURE_254")
+        },
+      }
+      const result = await createCompanyPrivateSharedReadBff(
+        dependencies(repository, { executionMode: "formal_database" }),
+      )()
+      assert.equal(result.state, "failure_safe")
+      assert.equal(result.dataMode, "formal_database")
+      assert.equal(result.configuredDatabaseRead, false)
+      assert.equal(result.configuredDatabaseReadAttempted, true)
+      assert.equal(result.configuredDatabaseReadSucceeded, false)
+      assert(!JSON.stringify(result).includes("FORMAL_DATABASE_SECRET_FAILURE_254"))
     },
   )
 
@@ -357,6 +429,16 @@ async function main() {
       record: recordFixture({ id: "inactive-membership-250", visibility: "COMPANY_INTERNAL", companyWorkspaceContext: companyContext({ membershipStatus: "SUSPENDED" }) }),
     },
     {
+      id: "guest-company-internal-is-hidden",
+      expected: "An active Team Guest is not a Company member for Company Internal reads.",
+      record: recordFixture({ id: "guest-internal-254", visibility: "COMPANY_INTERNAL", companyWorkspaceContext: companyContext({ role: "GUEST" }) }),
+    },
+    {
+      id: "guest-clevel-is-hidden",
+      expected: "An active Team Guest cannot read C-level content even with an otherwise active clearance.",
+      record: recordFixture({ id: "guest-clevel-254", visibility: "C_LEVEL", companyWorkspaceContext: companyContext({ role: "GUEST" }) }),
+    },
+    {
       id: "cross-profile-membership-is-hidden",
       expected: "A membership for another Profile grants no read.",
       record: recordFixture({ id: "cross-profile-membership-250", visibility: "COMPANY_INTERNAL", companyWorkspaceContext: companyContext({ profileId: OTHER_PROFILE_ID }) }),
@@ -505,6 +587,21 @@ async function main() {
   )
 
   await proofCase(
+    "contract-service-have-no-prisma-or-configured-db-import",
+    "The BFF contract and service expose only injected repository semantics and import neither Prisma nor configured database/env clients.",
+    async () => {
+      const paths = [
+        "src/lib/contracts/company-private-shared-read-bff.contract.ts",
+        "src/lib/services/company-private-shared-read-bff.service.ts",
+      ]
+      const source = (
+        await Promise.all(paths.map((path) => readFile(resolve(path), "utf8")))
+      ).join("\n")
+      assert.doesNotMatch(source, /@prisma\/client|prisma\/client|DATABASE_URL|process\.env|from\s+["'][^"']*(?:db|database)\.[^"']*["']/)
+    },
+  )
+
+  await proofCase(
     "dto-and-audit-omit-restricted-fields",
     "Authorized UI fields may render, but restricted bodies, owner notes, raw identity and secrets never enter the DTO or audit.",
     async () => {
@@ -528,14 +625,15 @@ async function main() {
 
   const output = {
     schemaVersion: 1,
-    taskId: "COMPANY-002",
+    taskId: COMPANY_PRIVATE_SHARED_READ_HARDENING_TASK_ID,
     status: "PASS",
     recordedAt: NOW.toISOString(),
     casesPassed: proofCases.length,
     casesTotal: proofCases.length,
-    positiveOrCompositionCases: 8,
-    negativeOrFailureCases: proofCases.length - 8,
-    configuredDatabaseRead: false,
+    positiveOrCompositionCases: 10,
+    negativeOrFailureCases: proofCases.length - 10,
+    formalDatabaseContractSimulation: true,
+    configuredDatabaseReadPerformedByProof: false,
     configuredDatabaseWrite: false,
     schemaOrMigrationChanged: false,
     productUiChanged: false,

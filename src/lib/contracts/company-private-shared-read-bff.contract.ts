@@ -8,6 +8,7 @@ import type {
 } from "@/lib/contracts/owneros-visibility-capability.contract"
 
 export const COMPANY_PRIVATE_SHARED_READ_TASK_ID = "COMPANY-002" as const
+export const COMPANY_PRIVATE_SHARED_READ_HARDENING_TASK_ID = "COMPANY-004" as const
 
 export const COMPANY_RECORD_TYPES = [
   "STRATEGY_INITIATIVE",
@@ -72,7 +73,7 @@ export type CompanyPrivateSharedReadRepositoryResult =
     }
 
 export type CompanyPrivateSharedReadRepository = {
-  mode: "disabled" | "disposable_fixture"
+  mode: "disabled" | "disposable_fixture" | "formal_database"
   load: (input: {
     profileId: string
     requestedRecordId: string | null
@@ -129,12 +130,17 @@ export type CompanyPrivateSharedReadResult = {
     | "invalid_request"
     | "setup_required"
     | "temporary_unavailable"
-  dataMode: "no_formal_persistence" | "disposable_fixture"
+  dataMode:
+    | "no_formal_persistence"
+    | "disposable_fixture"
+    | "formal_database"
   authenticated: true
   authorizationCheckedServerSide: true
   records: readonly CompanyPrivateSharedReadRecordDto[]
   mockFallbackUsed: false
-  configuredDatabaseRead: false
+  configuredDatabaseRead: boolean
+  configuredDatabaseReadAttempted: boolean
+  configuredDatabaseReadSucceeded: boolean
   configuredDatabaseWrite: false
   providerCall: false
   publicOutput: false
@@ -148,7 +154,10 @@ export type CompanyPrivateSharedReadUser = {
 }
 
 export type CompanyPrivateSharedReadDependencies = {
-  executionMode: "protected_runtime_disabled" | "disposable_fixture"
+  executionMode:
+    | "protected_runtime_disabled"
+    | "disposable_fixture"
+    | "formal_database"
   resolveUser: () => Promise<CompanyPrivateSharedReadUser>
   repository: CompanyPrivateSharedReadRepository
   now: () => Date
@@ -167,6 +176,8 @@ export const COMPANY_PRIVATE_SHARED_READ_BFF_PATH = [
 export const COMPANY_PRIVATE_SHARED_READ_RUNTIME = {
   serverOnly: true,
   defaultRepositoryEnabled: false,
+  formalDatabaseRepositoryModeRepresentable: true,
+  formalDatabaseRepositoryEnabledByDefault: false,
   prismaSchemaEdited: false,
   migrationApplied: false,
   configuredDatabaseReadEnabled: false,

@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T211000-loop-254-company-004",
+  "loop": 254,
+  "taskId": "COMPANY-004",
+  "status": "COMPLETED_RUNTIME_CONTRACT_PROOF_NO_GATE_CHANGE",
+  "startedAt": "2026-09-01T21:10:00+08:00",
+  "completedAt": "2026-09-01T21:40:00+08:00",
+  "startCommit": "ba41627a3b8d6cfe54ff212fa8651f107ba153e2",
+  "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+  "conditionalManualOps": "M1_MANUAL_OPS_READY",
+  "conditionalProductMaturity": "C3_ARCHITECTURE_GATE_READY",
+  "gateScores": {
+    "before": { "gateA": 0, "gateB": 0, "gateC": 0 },
+    "after": { "gateA": 0, "gateB": 0, "gateC": 0 }
+  },
+  "gateStatus": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "humanAcceptanceReady": false
+  },
+  "topCandidates": [
+    {
+      "taskId": "COMPANY-004",
+      "gateLeverage": 4,
+      "riskReduction": 5,
+      "endToEndCompleteness": 4,
+      "proofValue": 5,
+      "reversibilityExecutability": 5,
+      "score": 23,
+      "selected": true
+    },
+    {
+      "taskId": "DEPLOY-002",
+      "gateLeverage": 5,
+      "riskReduction": 5,
+      "endToEndCompleteness": 5,
+      "proofValue": 5,
+      "reversibilityExecutability": 1,
+      "score": 21,
+      "selected": false,
+      "reason": "exact_owner_approval_absent"
+    },
+    {
+      "taskId": "ENV-006",
+      "gateLeverage": 3,
+      "riskReduction": 3,
+      "endToEndCompleteness": 3,
+      "proofValue": 4,
+      "reversibilityExecutability": 4,
+      "score": 17,
+      "selected": false,
+      "reason": "route_to_loop_255_research_cadence"
+    }
+  ],
+  "artifacts": {
+    "contract": {
+      "path": "src/lib/contracts/company-private-shared-read-bff.contract.ts",
+      "sha256": "a8f0f23e423fe1f636029cd1aee0f82cabd47034ad0ceb9c695287b48b3ca2bc"
+    },
+    "service": {
+      "path": "src/lib/services/company-private-shared-read-bff.service.ts",
+      "sha256": "acc9c6dfbe3fdc4580bd3ebad7ee16de3008322e657e54432218be7152be02b3"
+    },
+    "proofRunner": {
+      "path": "scripts/company-private-shared-read-bff-proof.ts",
+      "sha256": "f1f6f7acac14761c92bdc51844072b70f533b18696f94046168b8253ebc97207"
+    },
+    "proof": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-254-20260901-company-private-shared-read-hardening-proof.json",
+      "sha256": "a5456bd62a8a991bc28cfc1d7594becc047b2efe6ada83fd5062060ac6ca3b34"
+    },
+    "formalReport": {
+      "path": "docs/06_audits-and-reports/RPT-086_loop-254-company-membership-publication-bff-hardening.md",
+      "sha256": "e58ccbe61c5eb0694c9649e8001445fe66f487ef3ddccdd012322f4b111d2813"
+    },
+    "evidenceReport": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-254-20260901-company-membership-publication-bff-hardening.md",
+      "sha256": "f50703ca76f83cc86272b7da4e91ca5ad860c7331fd2232ba37e76ee4cb62c58"
+    }
+  },
+  "verification": {
+    "companyProof": "PASS_41_OF_41",
+    "visibilityProof": "PASS_48_OF_48",
+    "teamCapability": "PASS_45_OF_45",
+    "coreConvergence": "PASS_40_OF_40",
+    "semanticHarness": "PASS_NORMAL_12_NEGATIVE_12_SELF_TESTS_13",
+    "companySchemaReview": "PASS_10_OF_10_MUTATIONS_NO_APPLY",
+    "companyUiRegression": "PASS",
+    "auditContract": "PASS",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS_PRISMA_7_8_0",
+    "typecheck": "PASS",
+    "build": "PASS_NEXT_16_2_4"
+  },
+  "research": {
+    "newResearchRequired": false,
+    "priorRoundsConsumed": 3,
+    "sources": [
+      "docs/07_research-and-design/RES-038_company-private-shared-read-bff-research.md",
+      "docs/07_research-and-design/RES-039_company-persistence-and-loop-252-maturity-research.md",
+      "docs/02_architecture-and-rules/AUT-009_owneros-cross-surface-visibility-capability-contract.md",
+      "docs/02_architecture-and-rules/SCH-009_company-record-publication-clearance-schema-proposal.md",
+      "docs/02_architecture-and-rules/MIG-011_company-record-additive-migration-review.md",
+      "node_modules/next/dist/docs/01-app/02-guides/data-security.md",
+      "node_modules/next/dist/docs/01-app/02-guides/backend-for-frontend.md",
+      "node_modules/next/dist/docs/01-app/01-getting-started/05-server-and-client-components.md"
+    ],
+    "selectedPatterns": [
+      "company_specific_non_guest_gate",
+      "approved_publication_plus_clevel_clearance_all_of",
+      "exact_execution_repository_mode_pair",
+      "disabled_default",
+      "configured_read_attempted_and_succeeded_truth"
+    ],
+    "rejectedPatterns": [
+      "change_generic_team_guest_policy",
+      "clearance_only_clevel_read",
+      "prisma_or_env_import_in_existing_bff",
+      "enable_formal_adapter_or_ui"
+    ]
+  },
+  "subagents": [],
+  "externalActions": [],
+  "gmailStatus": "NOT_TRIGGERED",
+  "gmailSendAttempted": false,
+  "nanda": {
+    "applies": false,
+    "agentFactsChanged": false,
+    "externalRegisterable": false
+  },
+  "safety": {
+    "overlapDetected": false,
+    "productUiChanged": false,
+    "schemaOrMigrationChanged": false,
+    "configuredDatabaseConnectedOrWritten": false,
+    "companyFinalWrite": false,
+    "environmentOrAuthChanged": false,
+    "providerOrDeploymentMutated": false,
+    "dnsChanged": false,
+    "publicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "next": {
+    "loop": 255,
+    "taskId": "LOOP-255-RES-001-RES-002-PLUS-ENV-006",
+    "preemptions": [
+      "APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF",
+      "AUTH-005_CURRENT_OWNER_EVIDENCE",
+      "OTHER_EXACT_REVIEWED_APPROVAL"
+    ]
+  }
+}

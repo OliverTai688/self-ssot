@@ -16,6 +16,7 @@ import {
   type CompanyReadVisibility,
 } from "@/lib/contracts/company-private-shared-read-bff.contract"
 import { resolveOwnerOsVisibilityCapability } from "@/lib/contracts/owneros-visibility-capability.contract"
+import { resolveTeamWorkspaceCapabilities } from "@/lib/contracts/team-workspace-capability.contract"
 import { requireUser } from "@/lib/services/auth.service"
 
 const NON_EMPTY = /\S/
@@ -141,6 +142,45 @@ function mapAuthorizedRecord(
   }
 }
 
+function hasEligibleCompanyMembership(
+  record: CompanyPrivateSharedReadRawRecord,
+): boolean {
+  if (record.resource.visibility === "PERSONAL_PRIVATE") return true
+
+  const context = record.companyWorkspaceContext
+  if (!context) return false
+
+  const decision = resolveTeamWorkspaceCapabilities(context)
+  return decision.allowed && decision.role !== "GUEST"
+}
+
+function resolveDataMode(
+  dependencies: CompanyPrivateSharedReadDependencies,
+): CompanyPrivateSharedReadResult["dataMode"] | null {
+  if (
+    dependencies.executionMode === "protected_runtime_disabled" &&
+    dependencies.repository.mode === "disabled"
+  ) {
+    return "no_formal_persistence"
+  }
+
+  if (
+    dependencies.executionMode === "disposable_fixture" &&
+    dependencies.repository.mode === "disposable_fixture"
+  ) {
+    return "disposable_fixture"
+  }
+
+  if (
+    dependencies.executionMode === "formal_database" &&
+    dependencies.repository.mode === "formal_database"
+  ) {
+    return "formal_database"
+  }
+
+  return null
+}
+
 function resultCode(state: CompanyPrivateSharedReadResultState): CompanyPrivateSharedReadResult["code"] {
   if (state === "ready") return "allowed"
   if (state === "empty") return "authorized_empty"
@@ -156,9 +196,15 @@ function makeResult(input: {
   profileId: string
   requestKey: string
   records?: readonly CompanyPrivateSharedReadRecordDto[]
+  configuredDatabaseReadAttempted?: boolean
+  configuredDatabaseReadSucceeded?: boolean
   now: Date
 }): CompanyPrivateSharedReadResult {
   const records = input.records ?? []
+  const configuredDatabaseReadAttempted =
+    input.configuredDatabaseReadAttempted ?? false
+  const configuredDatabaseReadSucceeded =
+    input.configuredDatabaseReadSucceeded ?? false
   return {
     taskId: COMPANY_PRIVATE_SHARED_READ_TASK_ID,
     state: input.state,
@@ -168,7 +214,9 @@ function makeResult(input: {
     authorizationCheckedServerSide: true,
     records,
     mockFallbackUsed: false,
-    configuredDatabaseRead: false,
+    configuredDatabaseRead: configuredDatabaseReadSucceeded,
+    configuredDatabaseReadAttempted,
+    configuredDatabaseReadSucceeded,
     configuredDatabaseWrite: false,
     providerCall: false,
     publicOutput: false,
@@ -219,11 +267,18 @@ export function createCompanyPrivateSharedReadBff(
 
     const now = dependencies.now()
     const normalized = normalizedRequest(request)
-    const dataMode =
-      dependencies.executionMode === "disposable_fixture" &&
-      dependencies.repository.mode === "disposable_fixture"
-        ? "disposable_fixture"
-        : "no_formal_persistence"
+    const resolvedDataMode = resolveDataMode(dependencies)
+    const dataMode = resolvedDataMode ?? "no_formal_persistence"
+
+    if (resolvedDataMode === null) {
+      return makeResult({
+        state: "failure_safe",
+        dataMode,
+        profileId: user.id,
+        requestKey: "repository_mode_mismatch",
+        now,
+      })
+    }
 
     if (!normalized.valid) {
       return makeResult({
@@ -238,6 +293,7 @@ export function createCompanyPrivateSharedReadBff(
     const requestKey = `${normalized.recordId ?? "list"}:${normalized.visibility ?? "all"}:${normalized.limit}`
 
     let loaded
+    const configuredDatabaseReadAttempted = dataMode === "formal_database"
     try {
       loaded = await dependencies.repository.load({
         profileId: user.id,
@@ -249,6 +305,7 @@ export function createCompanyPrivateSharedReadBff(
         dataMode,
         profileId: user.id,
         requestKey,
+        configuredDatabaseReadAttempted,
         now,
       })
     }
@@ -256,9 +313,10 @@ export function createCompanyPrivateSharedReadBff(
     if (loaded.state === "unavailable") {
       return makeResult({
         state: "unavailable",
-        dataMode: "no_formal_persistence",
+        dataMode,
         profileId: user.id,
         requestKey,
+        configuredDatabaseReadAttempted,
         now,
       })
     }
@@ -269,6 +327,7 @@ export function createCompanyPrivateSharedReadBff(
         dataMode,
         profileId: user.id,
         requestKey,
+        configuredDatabaseReadAttempted,
         now,
       })
     }
@@ -280,6 +339,7 @@ export function createCompanyPrivateSharedReadBff(
           : candidate.resource.resourceId === normalized.recordId,
       )
       .filter((candidate) => structurallyValid(candidate, now))
+      .filter(hasEligibleCompanyMembership)
       .filter((candidate) => {
         if (
           normalized.visibility !== null &&
@@ -319,6 +379,9 @@ export function createCompanyPrivateSharedReadBff(
       profileId: user.id,
       requestKey,
       records: authorized,
+      configuredDatabaseReadAttempted,
+      configuredDatabaseReadSucceeded:
+        configuredDatabaseReadAttempted && loaded.state === "ready",
       now,
     })
   }

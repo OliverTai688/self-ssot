@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T21:00:00+08:00",
+  "updatedAt": "2026-09-01T21:40:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 253,
-    "completedLoops": 253,
-    "normalLoopsSinceLastLevelReview": 0,
+    "currentLoop": 254,
+    "completedLoops": 254,
+    "normalLoopsSinceLastLevelReview": 1,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "normal_runtime_implementation_or_exact_owner_approval",
-    "nextLoopNumber": 254,
+    "nextLoopType": "research_to_task_plus_runtime_proof_or_exact_owner_approval",
+    "nextLoopNumber": 255,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 253 refreshed current-commit launch/Auth/Work/deployment/freshness/Gate evidence, kept formal L0 and all 20 Gate criteria truthfully blocked, and confirmed the public domain is healthy while release commit/env/Auth evidence is absent. Loop 254 should implement COMPANY-004 Guest denial plus the truthful formal_database repository contract without Prisma/schema/UI/provider mutation unless exact DEPLOY-002 approval or real AUTH-005 owner evidence preempts.",
-    "lastCompletedTask": "LOOP-253-LAUNCH-LEVEL-AND-GATE-ROUTING-REVIEW",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-253-20260901-launch-level-review.md",
+    "nextRecommendedTask": "Loop 254 completed COMPANY-004 with explicit non-Guest Company reads, approved-publication plus C-level-clearance all-of enforcement, exact-pair formal_database handoff semantics and 41 passing cases while the product repository stays disabled. Loop 255 must combine the due RES-001/RES-002 cadence with executable ENV-006 current-evidence/Work-completion consumer repair unless exact approved work preempts.",
+    "lastCompletedTask": "COMPANY-004-COMPANY-MEMBERSHIP-PUBLICATION-BFF-AND-FORMAL-REPOSITORY-HANDOFF-HARDENING",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-254-20260901-company-membership-publication-bff-hardening.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -167,6 +167,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 254 completed COMPANY-004: Company Internal/C-level now require allowed non-Guest Company membership, both shared lanes preserve approved publication and C-level adds active exact clearance; exact-pair formal_database injection reports attempted/succeeded read truth while the product default stays disabled. All 41 cases and full regressions pass without configured DB/schema/UI/provider/Gate change. Loop 255 owes RES-001/RES-002 plus executable ENV-006 unless exact approved work preempts.",
     "Loop 253 completed the short launch/Gate review: current-commit launch, Auth, Work, deployment-target, freshness and all-Gate packets keep formal L0, Manual Ops M1, conditional C3 and all 20 criteria BLOCKED. Public DNS/HTTPS/TLS are healthy, but deployed commit/env/Auth and owner evidence remain absent. Loop 254 should execute COMPANY-004 Guest denial and formal_database repository contract unless exact DEPLOY-002 approval or AUTH-005 owner evidence preempts.",
     "Loop 252 completed COMPANY-003 and the overdue maturity cadence: RES-039, SCH-009 and MIG-011 select six complete Company persistence models, correct version/publication/grant/retention/Company Workspace authority contradictions, pass 10/10 destructive checker mutations, and stop before Prisma/migration/DB. Loop 253 owes the short launch/Gate review; COMPANY-004 is the safe no-schema runtime followup unless exact authorized work preempts.",
     "Loop 251 reconciled the repeated APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP token against the completed Loop 249 setup: authenticated Vercel/Cloudflare and public DNS/HTTPS confirm the project/domain/DNS chain is healthy with no provider mutation. The readiness checker now reads current Gate state, preserves legacy packet parsing, passes 10/10 classifier plus 2/2 parser cases and correctly reports deployed_commit_unknown. Loop 252 owes the RES-001/RES-002 cadence plus COMPANY-003 unless exact DEPLOY-002 approval preempts.",
@@ -553,8 +554,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 254 completed COMPANY-004: explicit non-Guest Company authorization, approved-publication plus C-level-clearance all-of enforcement, disabled-by-default formal repository handoff and 41-case proof pass without configured DB or Gate change.",
     "Loop 253 completed the launch/Gate review: formal L0, Manual Ops M1 and conditional C3 remain unchanged; current evidence keeps all 20 Gate criteria blocked, the public domain is healthy, and release deployment/env/Auth plus owner evidence remain missing.",
-    "Loop 252 completed COMPANY-003: the overdue research cadence produced a six-model Company persistence proposal and additive migration review with 10/10 fail-closed mutations; Prisma/DB/runtime/Gates remain unchanged pending exact approval.",
-    "Loop 251 handled the repeated DEPLOY-004 approval idempotently: live Vercel/Cloudflare/DNS/HTTPS are healthy, no provider mutation occurred, and the stale checker cursor now reports deployed_commit_unknown from current Gate state."
+    "Loop 252 completed COMPANY-003: the overdue research cadence produced a six-model Company persistence proposal and additive migration review with 10/10 fail-closed mutations; Prisma/DB/runtime/Gates remain unchanged pending exact approval."
   ]
 }

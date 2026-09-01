@@ -2317,6 +2317,37 @@ Verification:
 - `pnpm build`
 - `git diff --check`
 
+## COMPANY-004 Membership, Publication And Repository Handoff Acceptance
+
+Status: `DONE` at server-only runtime contract/proof scope. Formal Company persistence remains disabled; Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- Company Internal and C-level candidates resolve an allowed non-Guest Company workspace membership before the existing `AUT-009` visibility decision.
+- Active Team `GUEST` fails Company Internal and C-level reads, including when an otherwise active C-level clearance is present.
+- Company Internal and C-level both require `APPROVED` publication; C-level additionally requires active exact Profile/workspace clearance.
+- `formal_database` is representable only when dependency execution mode and injected repository mode both match exactly. Any mismatch stops before repository load.
+- The default product composition remains `protected_runtime_disabled` plus the disabled repository; no mock/formal fallback is inferred.
+- Result DTOs distinguish `configuredDatabaseReadAttempted` from `configuredDatabaseReadSucceeded`; the compatibility read flag is true only for an accepted successful formal load.
+- Contract/service import no Prisma client, configured DB/environment client or `DATABASE_URL`; no repository implementation or configured DB connection exists in this task.
+- `pnpm company:private-shared-read:proof` passes 41/41 with explicit Guest, publication, clearance, mode-mismatch, formal success/failure simulation, no-secret and no-direct-DB-import cases.
+- Proof output states `formalDatabaseContractSimulation=true`, `configuredDatabaseReadPerformedByProof=false`, no schema/migration/UI/write/provider/public/external action and no Gate A4 claim.
+- No product UI or Active UI ID, schema/migration, configured DB, publication/clearance final write, env/Auth/provider/deploy/DNS/Gmail, public output, external agent access or registration changes.
+
+Verification:
+
+- `pnpm company:private-shared-read:proof`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm teamcollab:capability:check`
+- `pnpm owner:core-module-convergence:proof`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm company:persistence-schema-review:check`
+- `pnpm company:simplified:check`
+- `pnpm audit:ops:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `git diff --check`
+
 ## LOOP-253 Launch-Level And Gate Routing Review Acceptance
 
 Status: `DONE` at current-commit review/evidence scope. Formal launch remains `L0_LOCAL_PROTOTYPE`; Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
