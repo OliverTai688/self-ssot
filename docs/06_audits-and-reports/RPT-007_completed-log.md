@@ -2,6 +2,15 @@
 
 ## 2026-09-01
 
+### OWNEROS-005A — Protected Agent Diary And Rule/Skill Candidate Fixture
+
+- Completed `RES-032` and mapped General Coordinator, File Organization, Work, Research and Company product partners onto five existing internal AgentFacts identities without creating parallel agents.
+- Added a protected server-only aggregator with `requireUser()`, owner/workspace/source/time/evidence/no-secret checks, a disabled default repository and disposable fixture source repository.
+- Added source-linked focus-day diaries, five per-agent weekly rollups, system daily/weekly rollups, and a three-signals/two-days threshold for inactive versioned Rule/Skill candidates.
+- Proved owner-only review, stale-version rejection, passing-test requirement, fixture-only activation, rejection and rollback versions 1→4; real governance activation remains separately approval-gated and changes no runtime rule or skill file.
+- `pnpm owner:agent-learning:proof` passes 25 cases; registry/bus/command-center/semantic regressions, TypeScript, Prisma validate/generate and production build pass.
+- Gate A6 and Gate A/B/C remain `NOT_ACHIEVED`, Gmail remains `NOT_TRIGGERED`, and no UI, governance/skill/registry file, Prisma/migration/configured DB, provider, deploy, public/shared/C-level output, external registration, Gmail send or launch-level claim changed.
+
 ### OWNEROS-004B — Protected Inbox Free-Text Return Executor
 
 - Completed `RES-031` and implemented a typed server-only Personal Private Inbox return executor composed with the existing `requireUser()`-protected conversation loader.

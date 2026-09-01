@@ -504,7 +504,9 @@ PKM 領域的常見失敗模式：花三個週末打造完美的 Notion Dashboar
 
 `OWNEROS-004B` 進一步提供 protected Inbox free-text return executor：經 `OWNEROS-002D` 驗證的 open Personal Private Inbox return path 才能把文字記為 proposal-only entry；action-shaped 文字不會執行動作或改變批准狀態；同一 request id 重送只產生一筆，同 id 不同內容則 fail closed。預設 repository 仍停用，只有 disposable fixture 能寫入，回傳 receipt/audit 不含正文、owner/workspace identity、secret 或 raw failure。
 
-Conversation persistence、正式 DB read/write、real provider activation 與 durable Inbox 回寫仍未啟用，因此這些能力只是 Gate A2/A5 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response 或 Inbox round-trip 已可驗收。
+`OWNEROS-005A` 把五個核心夥伴固定對齊既有 `ProductManagerAgent`、`IngestionAgent`、`WorkAgent`、`ResearchAgent`、`CompanyAgent` 身分，經 protected Personal Private source repository 形成 source-linked focus-day diary、每 agent 週報與 system rollup。只有三次以上、跨至少兩日的 verified correction／successful method 才能形成 inactive versioned Rule/Skill candidate；owner-only review、test gate、fixture-only activation、rejection 與 rollback 可被 deterministic proof 驗證，但正式 governance activation 一律拒絕且不修改 `AGENTS.md`、任何 `SKILL.md` 或 runtime rule。
+
+Conversation／diary／candidate persistence、正式 DB read/write、real provider activation、durable Inbox 回寫與正式 skill activation 仍未啟用，因此這些能力只是 Gate A2/A5/A6 與 Gate C2 的 runtime prerequisites，不等於 durable chat、真實 AI response、Inbox round-trip 或 agent-learning loop 已可驗收。
 
 ---
 

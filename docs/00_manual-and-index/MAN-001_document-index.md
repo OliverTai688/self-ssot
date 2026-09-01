@@ -261,6 +261,7 @@
 | [RES-029_owner-conversation-persistence-and-loop-230-gap-research.md](../07_research-and-design/RES-029_owner-conversation-persistence-and-loop-230-gap-research.md) | Loop 230 whole-site RES-001/RES-002 gap review and research-to-task decision for the Personal Private OwnerConversation persistence schema/migration approval packet |
 | [RES-030_owneros-semantic-acceptance-harness-convergence-research.md](../07_research-and-design/RES-030_owneros-semantic-acceptance-harness-convergence-research.md) | Loop 233 research and executable convergence for 12 current semantic interface/BFF/access/module/agent checks, 13 negative mutations, and Gate-truthful QA without product-page edits |
 | [RES-031_owneros-inbox-free-text-return-executor-research.md](../07_research-and-design/RES-031_owneros-inbox-free-text-return-executor-research.md) | Loop 234 same-issue research and executable server-only contract for Personal Private Inbox free-text return, origin/lifecycle enforcement, disposable exactly-once proof, and no autonomous action or Gate claim |
+| [RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md](../07_research-and-design/RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md) | Loop 235 same-issue research for five existing core-agent identities, protected source-linked daily/weekly/system rollups, thresholded inactive Rule/Skill candidates, fixture-only review/version/activation/rollback, and no silent governance mutation |
 
 ## 08 Acceptance And QA
 

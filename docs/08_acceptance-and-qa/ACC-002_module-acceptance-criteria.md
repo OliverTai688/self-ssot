@@ -2271,6 +2271,34 @@ Verification:
 - `pnpm build`
 - `git diff --check`
 
+## OWNEROS-005A Protected Agent Diary And Rule/Skill Candidate Acceptance
+
+Status: `DONE` at protected disposable-fixture scope. Gate A6 and Gate A remain `NOT_ACHIEVED`.
+
+- `RES-032` maps the owner’s five core product partners onto existing AgentFacts-lite identities: ProductManagerAgent, IngestionAgent, WorkAgent, ResearchAgent and CompanyAgent. No new parallel agent identity exists.
+- `src/lib/contracts/owner-ai-work-desktop-agent-learning.contract.ts` defines Personal Private source events, repository boundary, daily/weekly/system rollups, Rule/Skill candidate DTOs, owner review/version/test/fixture-activation/rejection/rollback lifecycle, safe result/audit, runtime flags, stop conditions and internal NANDA posture.
+- The server-only aggregator calls `requireUser()`, accepts no caller owner/workspace identity or caller source records, validates owner/workspace/source/agent/time/evidence/no-secret boundaries, and uses a disabled default repository.
+- Every core agent must have verified focus-day completed-work, thinking, blocker and next-action events plus source refs. Missing agent/section coverage returns explicit incomplete state and no partial rollups.
+- Per-agent focus-day diaries, all daily diaries, five weekly rollups, system daily rollups and one system weekly rollup retain opaque source links.
+- Only at least three verified signals across at least two dates for the same agent/kind/pattern produce an inactive version-1 candidate; corrections become Rule candidates and successful methods become Skill candidates. Lower counts produce no candidate.
+- Owner-only review, stale-version rejection, mandatory test refs, fixture-only activation, rejection and rollback from versions 1→2→3→4 are executable. `activate_governance_runtime` always returns `separate_governance_file_approval_required`.
+- Results/audit omit owner/workspace identity, secrets, raw repository errors and filesystem target paths. `governanceFilesModified`, `skillFilesModified`, `runtimeRuleChanged`, public output and external registration remain false.
+- `pnpm owner:agent-learning:proof` passes 25 cases. Durable source/diary/candidate persistence, signed-in owner UI, deployed proof and separately approved real activation/rollback remain pending.
+- No product UI, UI Registry, `AGENTS.md`, `SKILL.md`, `.codex/skills`, registry manifest, Prisma/migration/configured DB, provider, deployment, public/shared/C-level output, external runtime, Gmail, Gate or launch level changed.
+
+Verification:
+
+- `pnpm owner:agent-learning:proof`
+- `pnpm agent:registry:check`
+- `pnpm agent:bus:check`
+- `pnpm agent:command-center:check`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

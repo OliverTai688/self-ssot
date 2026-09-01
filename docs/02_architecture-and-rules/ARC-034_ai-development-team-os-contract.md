@@ -109,3 +109,5 @@ In order to meet NANDA-alignment security gates, the contract establishes strict
 2. `AIDEVTEAM-004`: Define durable development workflow state machine and checkpoints.
 3. `AIDEVTEAM-005`: Define agent memory, versioning, and skill-promotion contract.
 4. `AIDEVTEAM-006`: Create independent AI Development Team protected interface (`/ai-dev-team`).
+
+`OWNEROS-005A` now implements the narrower Owner AI Work Desktop prerequisite for five existing core agents: protected source-linked diary/daily-weekly/system aggregation, thresholded inactive Rule/Skill candidates, and fixture-only review/version/activation/rollback proof. The broader `AIDEVTEAM-005` memory architecture remains open; no governance or skill file was changed and production activation still requires separate explicit owner approval.
