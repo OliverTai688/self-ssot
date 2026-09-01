@@ -2329,6 +2329,36 @@ Verification:
 - `pnpm gate:all:check` (expected nonzero because all three Gates remain incomplete)
 - `git diff --check`
 
+## OWNEROS-003 Cross-Surface Visibility Capability Acceptance
+
+Status: `DONE` at contract/research/deterministic-fixture scope. Gate B3, Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `RES-034` records a 92/100 High understanding score, three same-issue research lenses, NIST ABAC/Google Zanzibar/OWASP primary-source basis, selected deny-by-default ABAC+ReBAC BFF pattern and rejected alternatives.
+- `AUT-009` defines the single enforcement sequence from `requireUser()` through server-loaded resource/relationship/publication/clearance attributes to a UI-safe capability decision and no-secret audit reference.
+- `src/lib/contracts/owneros-visibility-capability.contract.ts` defines Personal Private, Team Project, Company Internal, C-level and disabled External Client reads for `READ`, `SEARCH`, `AI_RETRIEVE`, `SIGNED_DOWNLOAD` and `DERIVE`.
+- Personal access requires exact Profile and Personal Workspace. Team access reuses `AUT-008` exact workspace/project `project.read`. Company access requires active membership and approved publication. C-level access additionally requires active exact Profile/workspace clearance.
+- Derived output requires one exact homogeneous source scope and exact target scope. Zero-source, mixed-scope, cross-project, wider-scope, C-level-to-Company declassification and External Client derivation fail closed.
+- Company members may propose publication; Owner/Admin final publication approval requires a human approval ref. C-level grant/revoke requires Owner or an explicitly designated workspace Admin plus human approval. The last active Owner cannot be removed.
+- UI-safe denial coalesces protected IDs. Client-supplied owner/workspace/project/role/publication/clearance is never authority. Signing, provider packaging or body return occurs only after authorization.
+- `pnpm owner:visibility-capability:proof` passes 48 cases: 20 allow and 28 deny, covering two Profiles, multiple personal/workspace/project scopes, all read operations, lifecycle, guessed IDs, publication/clearance, admin authority, lineage and no-secret DTOs.
+- NANDA posture remains internal protected, no endpoints, no registry write, no external database access and `externalRegisterable: false`.
+- No product UI, active UI ID, Prisma/migration/configured DB, permission/publication/clearance write, R2/provider/network, deployment, public/external output, Gmail send, Gate or launch-level claim changes.
+
+Verification:
+
+- `pnpm owner:visibility-capability:proof`
+- `pnpm teamcollab:capability:check`
+- `pnpm agent:registry:check`
+- `pnpm agent:bus:check`
+- `pnpm agent:command-center:check`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `pnpm gate:all:check -- --allow-incomplete`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

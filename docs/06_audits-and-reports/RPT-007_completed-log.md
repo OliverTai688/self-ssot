@@ -2,6 +2,14 @@
 
 ## 2026-09-01
 
+### OWNEROS-003 — Cross-Surface Visibility Capability Contract
+
+- Completed `RES-034` and `AUT-009`, selecting one deny-by-default server-side ABAC/ReBAC decision across Personal Private, Team Project, Company Internal, C-level and disabled External Client scopes.
+- Added typed read, UI-safe DTO, derived-lineage and administrative authorization decisions covering read, search, AI retrieval, signed download, derivation, Company publication and C-level clearance.
+- Reused the exact Team Workspace/Project capability resolver; blocked client-supplied authority, cross-owner/workspace/project guesses, unapproved Company records, missing/revoked clearance, archived/deleted records, mixed scopes and declassification.
+- `pnpm owner:visibility-capability:proof` passes 48 cases (20 allow, 28 deny); team capability, agent registry/bus/command-center, semantic harness, DB validate/generate, TypeScript, production build and incomplete-Gate checks pass.
+- General declassification remains owner-decision-required. No UI, Prisma/migration/configured DB, permission/publication/clearance write, R2/provider/network, deploy, public/external output, Gmail, Gate or human-acceptance claim changed. Loop 239 routes to `R2STORE-010`.
+
 ### LOOP-237 — Launch-Level And Gate A Routing Review
 
 - Refreshed loop-specific launch/Auth/Work/preemption/owner-plan/freshness evidence and retained formal L0, Manual Ops M1, conditional C3, Gate A/B/C `NOT_ACHIEVED`, Gmail `NOT_TRIGGERED`, and human acceptance false.

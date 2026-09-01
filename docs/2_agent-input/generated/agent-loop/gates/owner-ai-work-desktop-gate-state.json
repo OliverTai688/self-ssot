@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T14:01:36+08:00",
+  "updatedAt": "2026-09-01T14:19:30+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -50,7 +50,7 @@
   "proofPolicy": {
     "maxAgeHours": 72,
     "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "reason": "Loop 237 refreshed current-commit launch/Auth/Work routing and rechecked formal Library, connector, agent and A2/A5/A6 vertical evidence. Every Gate A/B/C criterion remains incomplete; static, contract and disposable fixture evidence cannot be reused as criterion PASS."
+    "reason": "Loop 238 added a current-contract 48-case Personal/Team/Company/C-level visibility proof, but it has no signed-in DB-backed or deployed runtime/owner evidence. Every Gate A/B/C criterion remains incomplete; contract and disposable fixture evidence cannot be reused as criterion PASS."
   },
   "gates": {
     "gateA": {
@@ -349,24 +349,24 @@
   },
   "runLease": {
     "status": "IDLE",
-    "runId": "goal-20260901T135332-loop-237-launch-review",
-    "startedAt": "2026-09-01T13:53:32+08:00",
-    "completedAt": "2026-09-01T14:01:36+08:00",
-    "startCommit": "8b5363f8d31029d303539c9f2439fdccd8c189e7",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T135332-loop-237-launch-review.json",
-    "overlapAvoidedAt": "2026-09-01T13:53:32+08:00",
+    "runId": null,
+    "startedAt": null,
+    "completedAt": "2026-09-01T14:19:30+08:00",
+    "startCommit": null,
+    "dirtyInventoryPath": null,
+    "overlapAvoidedAt": "2026-09-01T14:19:30+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T135332-loop-237-launch-review",
+    "runId": "goal-20260901T140659-loop-238-owneros-003",
     "status": "COMPLETED",
-    "selectedTask": "LOOP-237-LAUNCH-LEVEL-AND-GATE-A-ROUTING-REVIEW",
-    "startedAt": "2026-09-01T13:53:32+08:00",
-    "completedAt": "2026-09-01T14:01:36+08:00",
-    "startCommit": "8b5363f8d31029d303539c9f2439fdccd8c189e7",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T135332-loop-237-launch-review.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-237-20260901-launch-level-review.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-237-20260901-launch-level-review.md",
+    "selectedTask": "OWNEROS-003",
+    "startedAt": "2026-09-01T14:06:59+08:00",
+    "completedAt": "2026-09-01T14:19:30+08:00",
+    "startCommit": "2eb231aaecc166bb8ef930fc30661fe8b78116c0",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T140659-loop-238-owneros-003.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-238-20260901-owneros-visibility-capability.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-238-20260901-owneros-visibility-capability.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -384,16 +384,36 @@
       "GATE_A_FORMAL_L1_NOT_RECORDED",
       "REQUIRED_READING_PRD_004_MISSING",
       "OWNEROS_002C_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
-      "REAL_PROVIDER_ACTIVATION_APPROVAL_REQUIRED",
-      "OWNEROS_004B_DURABLE_REPOSITORY_AND_BROWSER_PROOF_PENDING",
-      "OWNEROS_005A_DURABLE_UI_AND_REAL_ACTIVATION_PROOF_PENDING",
-      "OWNEROS_QA_002_DURABLE_BROWSER_PROVIDER_PROOF_PENDING",
       "R2_MULTI_CONTEXT_GRANT_PERSISTENCE_AND_RUNTIME_PROOF_PENDING",
       "WORK_RESEARCH_COMPANY_REAL_OWNER_PATHS_PENDING"
     ],
-    "machineProofSha256": "238de32e4ebdd5aa1a6e97d790344807824966e58a905540c0d5df405fd358fd",
-    "evidenceReportSha256": "db843464dd7fcc7a5f7afdd0e1b666409c340abfe535bfc6f6b40c1a931a4fc7",
+    "machineProofSha256": "ccbfca5c979567eac23b1102aaf1a3adad202bf2c2e75814437fbc0eaf01ef1f",
+    "evidenceReportSha256": "66c2c557f17a20acfa2479c32119973129d09d86a467f6118640f3df1e8886c8",
     "gmailSendAttempted": false
+  },
+  "ownerVisibilityCapability": {
+    "taskId": "OWNEROS-003",
+    "status": "PASS_CONTRACT_FIXTURE_NO_RUNTIME_APPLY",
+    "checkedAt": "2026-09-01T14:19:30+08:00",
+    "researchPath": "docs/07_research-and-design/RES-034_owneros-cross-surface-visibility-capability-research.md",
+    "contractDocPath": "docs/02_architecture-and-rules/AUT-009_owneros-cross-surface-visibility-capability-contract.md",
+    "contractPath": "src/lib/contracts/owneros-visibility-capability.contract.ts",
+    "proofCommand": "pnpm owner:visibility-capability:proof",
+    "proofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-238-20260901-owneros-visibility-capability-proof.json",
+    "proofSha256": "b58848f0583dda3b3aa8ec77f1b7e2c9fd5323ed33205aaf00be082bd3084de8",
+    "caseCount": 48,
+    "positiveCaseCount": 20,
+    "negativeCaseCount": 28,
+    "twoUserTwoWorkspaceNegativeProof": true,
+    "aiRetrievalAndSignedDownloadCovered": true,
+    "derivedOutputNoDeclassificationProof": true,
+    "runtimePermissionPersistenceEnabled": false,
+    "productUiChanged": false,
+    "gateB3Achieved": false,
+    "gateAchievementChanged": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
   },
   "safety": {
     "externalRegisterable": false,

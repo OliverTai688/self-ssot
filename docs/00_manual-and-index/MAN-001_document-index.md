@@ -98,6 +98,8 @@
 | [AUT-005_owner-demo-account-boundary.md](../02_architecture-and-rules/AUT-005_owner-demo-account-boundary.md) | Owner, demo account, mock auth, and real Supabase account boundary |
 | [AUT-006_ai-input-source-workflow-rls-audit-storage.md](../02_architecture-and-rules/AUT-006_ai-input-source-workflow-rls-audit-storage.md) | AI Input Source Workflow RLS identity strategy, policy review, audit storage, secret separation, and external-agent DB boundary gate |
 | [AUT-007_ai-input-source-workflow-connector-runtime-approval.md](../02_architecture-and-rules/AUT-007_ai-input-source-workflow-connector-runtime-approval.md) | AI Input Source Workflow connector runtime approval, OAuth/webhook/polling/provider safety, secret storage, replay proof, rollback, and external-agent boundary gate |
+| [AUT-008_team-membership-project-role-invitation-and-ai-feedback-boundary.md](../02_architecture-and-rules/AUT-008_team-membership-project-role-invitation-and-ai-feedback-boundary.md) | Team workspace membership, project capability, invitation, transfer, feedback and governed AI-memory authorization boundary |
+| [AUT-009_owneros-cross-surface-visibility-capability-contract.md](../02_architecture-and-rules/AUT-009_owneros-cross-surface-visibility-capability-contract.md) | OwnerOS deny-by-default Personal/Team/Company/C-level capability decision for reads, search, AI retrieval, signed downloads, derived outputs, administration and no-secret BFF responses |
 | [DBS-001_database-contract.md](../02_architecture-and-rules/DBS-001_database-contract.md) | Database contract |
 | [DBS-002_source-workflow-schema-contract.md](../02_architecture-and-rules/DBS-002_source-workflow-schema-contract.md) | Source workflow schema contract |
 | [DBS-003_research-db-model-decision.md](../02_architecture-and-rules/DBS-003_research-db-model-decision.md) | Research DB model decision |
@@ -235,6 +237,7 @@
 | [RPT-067_gate-loop-release-baseline-preflight.md](../06_audits-and-reports/RPT-067_gate-loop-release-baseline-preflight.md) | Paused Gate A/B/C release-baseline preflight, dedicated worktree contract, Owner-decision promotion, freshness reset, automation safety, and resume blockers |
 | [RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md](../06_audits-and-reports/RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md) | Loop 232 current-commit launch/Gate review, human-acceptance gap ranking, legacy acceptance-checker drift finding, and next four-loop convergence route |
 | [RPT-069_loop-237-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-069_loop-237-launch-level-and-gate-a-routing-review.md) | Loop 237 fresh launch/Gate review, actor-journey evidence matrix, Gate A gap ranking, and visibility-to-file/core-module next four-loop route |
+| [RPT-070_loop-238-owneros-cross-surface-visibility-capability.md](../06_audits-and-reports/RPT-070_loop-238-owneros-cross-surface-visibility-capability.md) | Loop 238 cross-surface visibility research, deny-by-default BFF capability/derived/admin contract, 48-case negative proof and R2STORE-010 routing |
 
 ## 07 Research And Design
 
@@ -264,6 +267,7 @@
 | [RES-031_owneros-inbox-free-text-return-executor-research.md](../07_research-and-design/RES-031_owneros-inbox-free-text-return-executor-research.md) | Loop 234 same-issue research and executable server-only contract for Personal Private Inbox free-text return, origin/lifecycle enforcement, disposable exactly-once proof, and no autonomous action or Gate claim |
 | [RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md](../07_research-and-design/RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md) | Loop 235 same-issue research for five existing core-agent identities, protected source-linked daily/weekly/system rollups, thresholded inactive Rule/Skill candidates, fixture-only review/version/activation/rollback, and no silent governance mutation |
 | [RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md](../07_research-and-design/RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md) | Loop 236 RES-001/RES-002 gap review and executable A2/A5/A6 Personal Private vertical decision for ordered fail-closed sequencing, opaque correlation, actual-component disposable proof, and no Gate claim |
+| [RES-034_owneros-cross-surface-visibility-capability-research.md](../07_research-and-design/RES-034_owneros-cross-surface-visibility-capability-research.md) | Loop 238 authorization research selecting a deny-by-default ABAC/ReBAC BFF decision, exact-scope derived visibility, declassification stop boundary and two-user/two-workspace executable proof |
 
 ## 08 Acceptance And QA
 

@@ -106,6 +106,13 @@ Stop:
 - Apply OD-01 and OD-04 from the Owner decision packet; stop for any authority, declassification, restore/export/legal-hold, or offboarding behavior not covered there.
 - Do not apply a production migration without reviewed migration impact and explicit approval.
 
+Loop 238 trust-foundation result:
+
+- `OWNEROS-003` is complete at contract/fixture scope through `RES-034`, `AUT-009` and a 48-case deterministic proof.
+- One deny-by-default BFF decision now covers read, search, AI retrieval, signed download and exact-scope derivation for Personal Private, Team Project, Company Internal and C-level; External Client remains disabled.
+- Company publication and C-level grant/revoke authority follow OD-01/OD-02. General declassification remains blocked because the recorded decisions do not define it.
+- This is not signed-in, DB-backed or deployed permission proof and does not satisfy Gate B3 by itself. Persistent multi-context file grants route next to `R2STORE-010`.
+
 ### Stage 2 — Durable Conversation, Context, And File Links
 
 Primary tasks: `OWNEROS-002` plus `R2STORE`/`MODLIB` follow-ups.

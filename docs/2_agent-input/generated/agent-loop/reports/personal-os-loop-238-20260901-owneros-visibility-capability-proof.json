@@ -1,0 +1,368 @@
+{
+  "taskId": "OWNEROS-003",
+  "status": "PASS_VISIBILITY_CAPABILITY_CONTRACT_FIXTURE_NO_RUNTIME_APPLY",
+  "caseCount": 48,
+  "positiveCaseCount": 20,
+  "negativeCaseCount": 28,
+  "cases": [
+    {
+      "id": "personal-owner-read",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "personal-owner-search",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "personal-owner-ai_retrieve",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "personal-owner-signed_download",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "personal-owner-derive",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "team-member-read",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "team-member-search",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "team-member-ai_retrieve",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "team-member-signed_download",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "team-member-derive",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "company-member-approved-publication",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "c-level-cleared-member",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "missing-identity",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "identity_required"
+    },
+    {
+      "id": "guessed-personal-resource-by-other-profile",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "personal_scope_mismatch"
+    },
+    {
+      "id": "cross-owner-signed-download-denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "personal_scope_mismatch"
+    },
+    {
+      "id": "personal-workspace-mismatch",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "personal_scope_mismatch"
+    },
+    {
+      "id": "team-project-workspace-mismatch",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "team_project_capability_required"
+    },
+    {
+      "id": "team-project-id-mismatch",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "team_project_capability_required"
+    },
+    {
+      "id": "team-guest-without-direct-grant",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "team_project_capability_required"
+    },
+    {
+      "id": "company-unapproved-draft",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "company_publication_required"
+    },
+    {
+      "id": "company-proposed-not-approved",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "company_publication_required"
+    },
+    {
+      "id": "company-other-workspace-membership",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "company_membership_required"
+    },
+    {
+      "id": "c-level-without-clearance",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "c_level_clearance_required"
+    },
+    {
+      "id": "c-level-revoked-clearance",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "c_level_clearance_required"
+    },
+    {
+      "id": "c-level-clearance-for-other-profile",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "c_level_clearance_required"
+    },
+    {
+      "id": "c-level-clearance-for-other-workspace",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "c_level_clearance_required"
+    },
+    {
+      "id": "external-client-disabled",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "external_client_disabled"
+    },
+    {
+      "id": "archived-resource-unavailable",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "resource_unavailable"
+    },
+    {
+      "id": "deleted-resource-unavailable",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "resource_unavailable"
+    },
+    {
+      "id": "derived-personal-exact-scope",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "derived-team-exact-scope",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "derived-company-exact-scope",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "derived-c-level-exact-scope",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "derived-zero-source",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "source_required"
+    },
+    {
+      "id": "derived-mixed-scope",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "mixed_source_scope_requires_repackaging"
+    },
+    {
+      "id": "derived-personal-to-company-broader-scope",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "declassification_requires_separate_owner_decision"
+    },
+    {
+      "id": "derived-c-level-to-company-declassification",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "declassification_requires_separate_owner_decision"
+    },
+    {
+      "id": "derived-cross-project-team-scope",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "declassification_requires_separate_owner_decision"
+    },
+    {
+      "id": "member-proposes-company-publication",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "guest-cannot-propose-company-publication",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "company_publication_authority_required"
+    },
+    {
+      "id": "owner-approves-company-publication",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "member-cannot-approve-company-publication",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "company_publication_authority_required"
+    },
+    {
+      "id": "admin-approval-requires-human-reference",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "human_approval_required"
+    },
+    {
+      "id": "owner-grants-c-level-clearance",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "designated-admin-grants-c-level-clearance",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "code": null
+    },
+    {
+      "id": "non-designated-admin-cannot-grant-clearance",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "c_level_authority_required"
+    },
+    {
+      "id": "designated-member-still-cannot-grant-clearance",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "c_level_authority_required"
+    },
+    {
+      "id": "last-active-owner-cannot-be-revoked",
+      "expected": "DENY",
+      "actual": "DENY",
+      "code": "last_owner_cannot_be_removed"
+    }
+  ],
+  "coverage": {
+    "actors": [
+      "owner",
+      "company_member",
+      "company_admin",
+      "guest",
+      "outsider"
+    ],
+    "scopes": [
+      "PERSONAL_PRIVATE",
+      "TEAM_PROJECT",
+      "COMPANY_INTERNAL",
+      "C_LEVEL",
+      "EXTERNAL_CLIENT"
+    ],
+    "operations": [
+      "READ",
+      "SEARCH",
+      "AI_RETRIEVE",
+      "SIGNED_DOWNLOAD",
+      "DERIVE"
+    ],
+    "crossScopeNegativeProof": true,
+    "guessedIdNegativeProof": true,
+    "publicationAndClearanceAuthorityProof": true,
+    "derivedOutputNoDeclassificationProof": true,
+    "uiSafeDecisionDtoProof": true
+  },
+  "runtimeBoundary": {
+    "mode": "contract_and_disposable_negative_fixture_only",
+    "prismaSchemaEdited": false,
+    "migrationApplied": false,
+    "permissionWriteAllowed": false,
+    "companyPublicationWriteAllowed": false,
+    "clearanceWriteAllowed": false,
+    "publicOutputAllowed": false,
+    "externalClientEnabled": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "declassificationPolicy": {
+    "status": "BLOCKED_OWNER_DECISION_REQUIRED",
+    "runtimeAllowed": false,
+    "reason": "OD-01 and OD-02 define clearance and publication authority, but do not authorize a general declassification rule."
+  },
+  "nanda": {
+    "identity": "existing_internal_agent_identities_unchanged",
+    "provider": "none",
+    "lifecycle": "internal_protected_trust_policy_contract",
+    "endpoints": [],
+    "protocols": [
+      "internal_bff_service_contract"
+    ],
+    "capabilities": [
+      "evaluate_visibility_before_ai_retrieval",
+      "preserve_source_scope_in_derived_output",
+      "deny_external_and_cross_workspace_context"
+    ],
+    "skills": [],
+    "auth": "requireUser_then_service_assembled_attributes_and_relationships",
+    "trust": "deny_by_default_no_caller_supplied_owner_workspace_role_or_clearance",
+    "observability": "ui_safe_decision_code_plus_no_secret_audit_ref_required",
+    "registryStatus": "not_registered",
+    "externalRegisterable": false
+  },
+  "gateClaims": {
+    "gateA": false,
+    "gateB": false,
+    "gateC": false,
+    "humanAcceptanceReady": false
+  }
+}
