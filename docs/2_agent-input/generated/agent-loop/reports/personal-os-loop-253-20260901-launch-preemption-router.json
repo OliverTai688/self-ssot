@@ -1,0 +1,133 @@
+{
+  "id": "LAUNCH-ROUTER-001-PROOF-PREEMPTION-ROUTER",
+  "status": "ready_for_proof_preemption_routing",
+  "generatedAt": "2026-09-01T11:10:34.422Z",
+  "mode": "static_no_secret_latest_proof_router",
+  "latestEvidence": {
+    "launch": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-253-20260901-launch-proof.json",
+      "modifiedMs": 1788261016601.5776
+    },
+    "auth": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-253-20260901-auth-proof.json",
+      "modifiedMs": 1788261016601.3616
+    },
+    "workTarget": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-253-20260901-work-proof-target-readiness.json",
+      "modifiedMs": 1788261016560.2673
+    },
+    "workEvidence": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-check.json",
+      "modifiedMs": 1788248369187.1226
+    },
+    "manualOps": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-242-20260901-manual-ops-gate.json",
+      "modifiedMs": 1788247172125.7104
+    }
+  },
+  "recommendation": {
+    "nextTask": "RES-001-RESEARCH-REVIEW",
+    "label": "Research-to-task fallback",
+    "state": "fallback_research",
+    "proofPreemptionReady": false,
+    "nextAction": "Run the due RES-001/RES-002 research-to-task gap review and create one implementation-ready artifact."
+  },
+  "candidates": [
+    {
+      "id": "AUTH-005",
+      "label": "Real Supabase owner session/Profile proof",
+      "state": "blocked_by_owner_input",
+      "ready": false,
+      "blockerLabels": [
+        "Supabase public URL",
+        "Supabase publishable key",
+        "Runtime database URL",
+        "Migration database URL",
+        "Database host DNS",
+        "Auth status evidence"
+      ],
+      "evidenceSignal": "Supabase public URL, Supabase publishable key, Runtime database URL, Migration database URL, Database host DNS, Auth status evidence",
+      "nextAction": "Configure Supabase public env and provide sanitized signed-in /auth/status evidence."
+    },
+    {
+      "id": "WORK-009",
+      "label": "Disposable Work refresh proof",
+      "state": "completed_proof",
+      "ready": false,
+      "completed": true,
+      "blockerLabels": [],
+      "evidenceSignal": "passing refresh-and-cleanup proof: docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json",
+      "nextAction": "Keep the passing Work proof packet as WORK-009 evidence and route to the next incomplete launch proof."
+    },
+    {
+      "id": "DEPLOY-002",
+      "label": "Deployment marker and private route proof",
+      "state": "blocked_downstream",
+      "ready": false,
+      "blockerLabels": [
+        "AUTH-005 not ready",
+        "deployment marker missing"
+      ],
+      "evidenceSignal": "AUTH-005 not ready, deployment marker missing",
+      "nextAction": "Wait until AUTH-005 and Work proof are ready, then run launch proof in the deployed environment."
+    },
+    {
+      "id": "RES-001-RESEARCH-REVIEW",
+      "label": "Research-to-task fallback",
+      "state": "fallback_research",
+      "ready": true,
+      "blockerLabels": [],
+      "evidenceSignal": "proof preemption not available",
+      "nextAction": "Run the due RES-001/RES-002 research-to-task gap review and create one implementation-ready artifact."
+    }
+  ],
+  "selfTests": {
+    "passed": true,
+    "passedCount": 4,
+    "totalCount": 4,
+    "cases": [
+      {
+        "id": "passing-work-proof-becomes-completed-not-runnable",
+        "passed": true
+      },
+      {
+        "id": "incomplete-work-proof-is-not-completed",
+        "passed": true
+      },
+      {
+        "id": "ready-target-remains-runnable-before-proof",
+        "passed": true
+      },
+      {
+        "id": "completed-work-proof-is-not-recommended-again",
+        "passed": true
+      }
+    ]
+  },
+  "manualOps": {
+    "latestStatus": "manual_ops_ready",
+    "formalLaunchUnchanged": true
+  },
+  "safety": {
+    "scansWhitelistedReportsDirectoryOnly": true,
+    "executesCommands": false,
+    "connectsToDatabase": false,
+    "writesDatabase": false,
+    "mutatesAuthProvider": false,
+    "mutatesDeploymentProvider": false,
+    "printsSecrets": false,
+    "exposesRawPacketBodies": false,
+    "launchLevelUpgradeClaimed": false
+  },
+  "blockedClaims": [
+    "AUTH-005 success",
+    "WORK-009 success without passing refresh-and-cleanup proof",
+    "WORK-007 success",
+    "DEPLOY-002 success",
+    "L1 launch upgrade",
+    "L3 launch upgrade",
+    "L4 launch upgrade"
+  ],
+  "errors": [],
+  "warnings": []
+}

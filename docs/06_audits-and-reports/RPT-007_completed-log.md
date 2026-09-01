@@ -1,5 +1,13 @@
 # Completed Log
 
+### LOOP-253 — Launch-Level And Gate Routing Review
+
+- Completed the required current-commit fifth-loop review in `RPT-085`: formal L0, Manual Ops M1, conditional C3, Gate A/B/C 0/8, 0/6 and 0/6, Gmail `NOT_TRIGGERED`, human acceptance false.
+- Verified the exact hostname resolves and returns HTTPS 200 with valid TLS while deployed commit, release env, signed-in Auth/Profile and runtime/owner evidence remain absent.
+- Refreshed launch/Auth/Work/deploy/router/owner-plan/freshness/Gate packets; all 20 binary criteria remain blocked and no fixture/static/hostname evidence was promoted.
+- Added `ENV-006` for current launch/Auth packet selection and completed-Work owner-plan semantics; reconciled historical automation and `COMPANY-003` plan status.
+- Forced Loop 254 to `COMPANY-004` runtime-facing BFF/proof unless exact `DEPLOY-002` approval or `AUTH-005` evidence preempts. No product/schema/DB/env/Auth/provider/deploy/DNS/Gmail/public/external mutation occurred.
+
 ### COMPANY-003 — Company Persistence Schema And Migration Review
 
 - Completed the overdue `RES-001`/`RES-002` research cadence in `RES-039` and converted it into `SCH-009`, `MIG-011` and `pnpm company:persistence-schema-review:check`.

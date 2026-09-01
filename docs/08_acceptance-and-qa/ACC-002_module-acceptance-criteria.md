@@ -2317,6 +2317,34 @@ Verification:
 - `pnpm build`
 - `git diff --check`
 
+## LOOP-253 Launch-Level And Gate Routing Review Acceptance
+
+Status: `DONE` at current-commit review/evidence scope. Formal launch remains `L0_LOCAL_PROTOTYPE`; Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `RPT-085` and Loop 253 human/machine reports record formal L0, Manual Ops M1, conditional product maturity C3, Gate A/B/C 0/8, 0/6 and 0/6, Gmail `NOT_TRIGGERED` and human acceptance false.
+- Current launch, Auth, Work target, deployment target, preemption, owner-plan, freshness and Gate packets exist. Gate all names tested commit `a564bd25ed60c4d9d6bf478d27e3049b2b031b59`, deployed commit null, runtime/owner evidence false and 20 blocked criteria.
+- Public DNS, HTTPS and TLS pass for the exact hostname, but that cannot satisfy A8 without same-release deployed commit, env/Auth, no-mock core journey and negative evidence.
+- The last-five-loop pattern and anti-repeat decision force the next normal loop to runtime/proof or an exactly authorized blocker removal.
+- `COMPANY-004` is the shortest safe next slice. Exact `DEPLOY-002` approval or real `AUTH-005` owner evidence preempts it.
+- `ENV-006` captures current packet selection and completed Work owner-plan drift without authorizing provider/env/Auth/DB actions.
+- AgentFacts-lite remains internal-only with `externalRegisterable=false`; the review changes no capability/endpoint/registry state.
+- No product UI, Active UI ID, Prisma/migration, configured DB, env/Auth/provider/deploy/DNS/Gmail, public output, external collaboration or Gate state changes occur.
+
+Verification:
+
+- `pnpm launch:proof -- --out <loop-253-path>`
+- `pnpm auth:proof -- --out <loop-253-path>`
+- `pnpm work:proof-target:check -- --json --out <loop-253-path>`
+- `pnpm deploy:target-readiness:check -- --json --out <loop-253-path>`
+- `pnpm launch:preempt:check -- --json --out <loop-253-path>`
+- `pnpm launch:owner-plan:check -- --json --out <loop-253-path>`
+- `pnpm launch:freshness:check -- --loop 253 --json --out <loop-253-path>`
+- `pnpm gate:all:check -- --allow-incomplete --out <loop-253-path>`
+- `pnpm company:private-shared-read:proof`
+- `pnpm agent:registry:check`
+- `pnpm interface:smoke:check`
+- JSON parse and `git diff --check`
+
 ## OWNEROS-005A Protected Agent Diary And Rule/Skill Candidate Acceptance
 
 Status: `DONE` at protected disposable-fixture scope. Gate A6 and Gate A remain `NOT_ACHIEVED`.
