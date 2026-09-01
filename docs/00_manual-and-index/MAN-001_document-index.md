@@ -250,6 +250,7 @@
 | [RPT-076_loop-244-work-proof-evidence-semantic-alignment.md](../06_audits-and-reports/RPT-076_loop-244-work-proof-evidence-semantic-alignment.md) | Loop 244 strict Work proof evidence resolution, current protected BFF source semantics, negative self-tests and completed-proof launch routing |
 | [RPT-077_loop-245-gate-a-durability-research-review.md](../06_audits-and-reports/RPT-077_loop-245-gate-a-durability-research-review.md) | Loop 245 Gate A durability gap ranking, exact approval preservation and disposable Research owner-read adapter proof routing |
 | [RPT-078_loop-246-research-owner-read-issues-disposable-adapter-proof.md](../06_audits-and-reports/RPT-078_loop-246-research-owner-read-issues-disposable-adapter-proof.md) | Loop 246 real disposable Research owner-read repository proof with owner denial, reconnect, selected DTO, fail-closed target refusals and zero-residue cleanup |
+| [RPT-079_loop-247-launch-level-and-deployment-routing-review.md](../06_audits-and-reports/RPT-079_loop-247-launch-level-and-deployment-routing-review.md) | Loop 247 current-commit Gate review, unresolved owner-selected deployment DNS/Vercel target finding, top-gap ranking and DEPLOY-004 routing |
 
 ## 07 Research And Design
 

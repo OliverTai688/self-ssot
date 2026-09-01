@@ -1,5 +1,12 @@
 # Completed Log
 
+### LOOP-247 — Launch-Level And Deployment Routing Review
+
+- Refreshed current-commit launch/Auth/Gate/router/owner-plan/freshness, schema, connector, core-module, Inbox/learning, L3 and internal agent evidence; all 20 Gate criteria remain blocked.
+- Confirmed Work and Research disposable PostgreSQL proofs are prerequisite-only and do not establish signed-in configured/deployed owner journeys.
+- Read-only inspection found `www.person.yzedtech.com` has no A/CNAME answer and returns `ERR_NAME_NOT_RESOLVED`; the connected Vercel state has no Personal OS project/domain and the worktree has no local project link.
+- Added `DEPLOY-004` as the Loop 248 research-plus-readiness-checker slice. No Vercel project/domain/DNS/env/deploy, Auth/provider, UI, configured DB, Gmail, public or external mutation occurred.
+
 ### RESEARCH-BFF-018 — Research Owner Read Issues Disposable Adapter Proof
 
 - Added a separate server-only repository with injected Prisma client, protected profile identity, owner predicate before mapper, 12 selected scalars, three relation counts and stable bounded ordering.

@@ -557,6 +557,15 @@
 - `DEPLOY-003` does not mutate Vercel environment variables, auth provider state, database rows, Prisma schema/migrations, seed data, public output, protected route permissions, external agent registration, or launch level.
 - `DEPLOY-003` must not claim `AUTH-005`, `WORK-009`, `WORK-007`, `DEPLOY-002`, L1, L3, or L4 from local build proof or git push evidence.
 
+## DEPLOY-004 Personal OS Vercel Project And Domain Readiness Acceptance
+
+- `DEPLOY-004-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-READINESS` completes three bounded research lenses covering local/provider fit, official Vercel project/domain/DNS sequence, and approval/acceptance split before implementation.
+- A no-secret read-only checker classifies the exact owner-selected hostname `www.person.yzedtech.com`, local `.vercel/project.json` link presence, sanitized provider evidence, DNS A/CNAME resolution, target-domain assignment, deployment existence, deployed commit evidence and downstream Auth/status readiness.
+- The checker must distinguish `project_missing`, `project_unlinked`, `domain_unassigned`, `dns_unresolved`, `deployment_missing`, `deployed_commit_unknown`, `environment_proof_missing`, `auth_status_unreachable`, and `ready_for_separately_approved_DEPLOY_002` without exposing provider IDs, tokens, env values, database URLs/hosts, raw provider payloads or deployment logs.
+- Evidence must include exact read-only commands, expected pass/fail signals, owner action, rollback/stop conditions and an explicit provider-mutation approval request.
+- The checker and research may not run `vercel link`, create/reassign a project/domain, add/modify DNS, add/pull/write env values, deploy, promote, alias, mutate Auth/provider/database state, expose public output, or claim `DEPLOY-002`, A8, Gate A or formal L1.
+- If the target is not linked/resolvable or the separate provider authorization is absent, the task must end at a no-secret owner handoff and keep every launch/Gate claim blocked.
+
 ## ENV-005 Local Route Identity Smoke Acceptance
 
 - Loop 179 implementation: `scripts/check-local-route-identity.mjs` exists and is exposed as `pnpm route:identity:check`.

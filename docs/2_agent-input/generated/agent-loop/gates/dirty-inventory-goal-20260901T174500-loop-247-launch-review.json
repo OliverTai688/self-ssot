@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T174500-loop-247-launch-review",
+  "recordedAt": "2026-09-01T17:45:00+08:00",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "ece9774008ae81e7b31a9247908a8a85ef9273c6",
+  "baselineAncestor": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "startDirtyPaths": [],
+  "overlapDetected": false,
+  "activeUiId": null,
+  "scope": "read_only_launch_gate_review_and_evidence_state_updates"
+}

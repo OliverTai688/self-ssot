@@ -1,0 +1,45 @@
+{
+  "taskId": "R2STORE-010",
+  "status": "PASS_PROPOSAL_READY_FOR_HUMAN_REVIEW",
+  "generatedAt": "2026-09-01T08:25:46.359Z",
+  "proposalOnly": true,
+  "humanReviewRequired": true,
+  "proposedModelCount": 4,
+  "proposedModels": [
+    "FileAssetContextGrant",
+    "MediaAssetContextGrant",
+    "FileAssetOriginContext",
+    "MediaAssetOriginContext"
+  ],
+  "activeRetentionDays": 180,
+  "automaticTerminalPurgeAllowed": false,
+  "downloadTtlSeconds": 300,
+  "prismaSchemaEdited": false,
+  "executableMigrationCreated": false,
+  "liveApplyAuthorized": false,
+  "configuredDatabaseWriteAuthorized": false,
+  "r2NetworkOrLifecycleMutationAuthorized": false,
+  "currentRuntimeRisks": {
+    "persistentMultiContextGrantsMissing": true,
+    "retentionArchiveFieldsMissing": true,
+    "profileAssetCascadeDeleteStillPresent": true,
+    "resourceExistenceOrRawErrorLeakRisk": true
+  },
+  "gateA3Achieved": false,
+  "gateB3Achieved": false,
+  "gateC3Achieved": false,
+  "humanAcceptanceReady": false,
+  "gmailSendAttempted": false,
+  "nanda": {
+    "lifecycle": "internal_protected_asset_context_schema_review",
+    "externalRegisterable": false,
+    "externalAgentDatabaseAccess": false
+  },
+  "files": {
+    "research": "docs/07_research-and-design/RES-035_owneros-durable-multi-context-asset-grant-research.md",
+    "schemaReview": "docs/02_architecture-and-rules/SCH-008_library-asset-context-grant-and-retention-schema-proposal.md",
+    "migrationReview": "docs/02_architecture-and-rules/MIG-010_library-asset-context-grant-additive-migration-review.md"
+  },
+  "approvalRequest": "APPROVE_R2STORE_010_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION",
+  "issues": []
+}
