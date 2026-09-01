@@ -186,4 +186,3 @@ export const COMPANY_PRIVATE_SHARED_READ_NANDA = {
   reason: "Human-authorized Company reads only; no AI capability, routing, provider, endpoint, skill, manifest or registry behavior changes.",
   externalRegisterable: false,
 } as const
-

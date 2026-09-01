@@ -1,8 +1,8 @@
 # Company Private / Shared Read BFF Research
 
-**Document ID:** `RES-038`  
-**Task:** `COMPANY-002`  
-**Date:** 2026-09-01  
+**Document ID:** `RES-038`
+**Task:** `COMPANY-002`
+**Date:** 2026-09-01
 **Status:** Research converted to an executable server-only contract and proof; persistence remains disabled
 
 ## 1. Decision
@@ -156,4 +156,3 @@ The proof covers authorized Personal Private, approved Company Internal and C-le
 - Gate C3/C4 remain `NOT_ACHIEVED`: archive/revocation/adversarial behavior is not backed by durable deployed data.
 - NANDA Gate does not apply to this human read slice; AI identities, providers, endpoints, protocols, capabilities, skills, manifests and registry state do not change. `externalRegisterable` remains false.
 - No UI, Prisma schema, migration, configured DB, provider, deployment, public output, Company publication/clearance write or external agent access is authorized or performed.
-

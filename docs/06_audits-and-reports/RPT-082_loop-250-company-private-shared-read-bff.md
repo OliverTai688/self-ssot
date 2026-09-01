@@ -1,8 +1,8 @@
 # Loop 250 — Company Private / Shared Read BFF
 
-**Document ID:** `RPT-082`  
-**Task:** `COMPANY-002`  
-**Date:** 2026-09-01  
+**Document ID:** `RPT-082`
+**Task:** `COMPANY-002`
+**Date:** 2026-09-01
 **Status:** Completed server-only contract and disposable proof; formal persistence and Gate A4 remain incomplete
 
 ## 1. Outcome
@@ -93,4 +93,3 @@ Loop 251 is due for the `RES-001`/`RES-002` research-to-task cadence. The shorte
 `COMPANY-003` is review-only and must stop before Prisma or migration implementation. The separately approved deployment path may preempt only if the owner provides:
 
 `APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF`
-

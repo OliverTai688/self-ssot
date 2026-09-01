@@ -90,4 +90,3 @@
 
 - Status: `COMPANY-002` completed; no Gate change.
 - Recommended next task: Loop 251 `COMPANY-003` combined with due `RES-001`/`RES-002` research review, unless exact DEPLOY-002 approval preempts.
-

@@ -38,15 +38,15 @@
   "artifacts": {
     "formalReport": {
       "path": "docs/06_audits-and-reports/RPT-082_loop-250-company-private-shared-read-bff.md",
-      "sha256": "ef8a622482504de0ee2ac23f706cee1074b4f609df126f421707e96045fcf8e3"
+      "sha256": "cd5e8aeb92a8e46b160501561859ebd06614854326a4a6740ee49319883d84f7"
     },
     "evidenceReport": {
       "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-company-private-shared-read-bff.md",
-      "sha256": "fbf571405a33ae030a3ad002a2cf8d338efdd26041fe2641a26a478aa84335f1"
+      "sha256": "62167782565a065701e5e6391a607aa1c22f18d93e73ee766788c3dd9652dd9e"
     },
     "research": {
       "path": "docs/07_research-and-design/RES-038_company-private-shared-read-bff-research.md",
-      "sha256": "172bf232ee245bc2ce34f929e46e1d1e107e709639fe0e0ed09d567c7fd1ddeb"
+      "sha256": "67e0c57d28ae5caad774cbe1fe5fae9e18d51e384efa31787dc48d444e023ca1"
     },
     "companyProof": {
       "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-250-20260901-company-private-shared-read-proof.json",

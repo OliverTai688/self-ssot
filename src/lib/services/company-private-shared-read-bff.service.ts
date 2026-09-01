@@ -334,4 +334,3 @@ export async function getCompanyPrivateSharedReadBff(
     now: () => new Date(),
   })(request)
 }
-
