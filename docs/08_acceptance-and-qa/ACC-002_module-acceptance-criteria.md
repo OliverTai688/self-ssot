@@ -2359,6 +2359,37 @@ Verification:
 - `pnpm gate:all:check -- --allow-incomplete`
 - `git diff --check`
 
+## R2STORE-010 Durable Multi-Context Asset Grant Review Acceptance
+
+Status: `HUMAN_REVIEW_REQUIRED` at research/schema/migration-proposal scope. Gate A3, Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `RES-035` records a 94/100 High requirement-understanding score and three same-issue research rounds across local architecture, Cloudflare R2 lifecycle/signed-URL behavior, and relational-integrity/negative-proof design.
+- `SCH-008` keeps each existing `FileAsset` or `MediaAsset` as the one canonical R2 object and proposes mirrored typed context-grant and origin relations rather than duplicated bytes, polymorphic foreign keys, or a destructive unified-asset rewrite.
+- Persisted grant visibility is limited to Personal Private, Team Project, Company Internal and C-level. External Client is absent. Only ACTIVE grants can authorize; owner/workspace/project/clearance/publication facts are reloaded server-side and evaluated through `AUT-009`.
+- Formal origin rows store typed opaque references only. UI labels and routes are resolved through a protected BFF and are not persisted as authorization facts.
+- Asset retention is 180 active days followed by indefinite archive. Product deletion is soft archive; Cloudflare lifecycle expiration and automatic terminal purge are forbidden. Profile deletion must no longer cascade-delete assets once the reviewed migration is implemented.
+- Signed-download requests treat asset kind/id/grant id as selectors, never authority. The BFF runs `requireUser()` → server-side load → `AUT-009` `SIGNED_DOWNLOAD` → lifecycle/scan gate → no-secret audit → presign, with missing/forbidden coalesced and `Cache-Control: no-store`.
+- Already minted R2 presigned URLs remain bearer tokens until their existing expiry. New signing stops immediately after revocation; the current maximum residual interval is 300 seconds.
+- Nullable project-scope uniqueness requires reviewed custom SQL with `NULLS NOT DISTINCT`; Prisma compound uniqueness alone is rejected because nullable members would not enforce the desired invariant.
+- `MIG-010` defines additive order, deterministic backfill, disposable rehearsal, two-user/two-workspace negative proof, rollback/forward-fix and production stop conditions.
+- `pnpm library:context-grant-schema-review:check` must prove proposal markers and current runtime risks while also proving that Prisma, executable migrations, live DB and R2 were not changed.
+- The exact future approval phrase `APPROVE_R2STORE_010_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION` authorizes only Prisma/reviewed SQL and local disposable implementation proof; it does not authorize configured/production DB apply, R2 mutation, deployment, permission publication, public output, or Gate promotion.
+- NANDA posture remains protected internal architecture, with `externalRegisterable: false` and no external agent database access.
+
+Verification:
+
+- `pnpm library:context-grant-schema-review:check`
+- `pnpm library:formal:check`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm teamcollab:capability:check`
+- `pnpm agent:registry:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `pnpm gate:all:check -- --allow-incomplete`
+- `git diff --check`
+
 ## LOOP-232 Launch-Level And Acceptance-Checker Drift Review Acceptance
 
 Status: `DONE` at review/evidence scope. Gate A/B/C remain `NOT_ACHIEVED`.

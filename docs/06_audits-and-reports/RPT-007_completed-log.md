@@ -2,6 +2,14 @@
 
 ## 2026-09-01
 
+### R2STORE-010 — Durable Multi-Context Asset Grant Schema Review
+
+- Added `RES-035`, `SCH-008` and `MIG-010`, selecting one canonical R2 object plus mirrored typed File/Media context-grant and origin relations rather than byte duplication, polymorphic foreign keys, JSON grants or a destructive unified-asset rewrite.
+- Defined ACTIVE-only Personal Private, Team Project, Company Internal and C-level grants; typed opaque origins; `AUT-009`-gated signed download; coalesced denial; no-secret audit; custom nullable-scope uniqueness; and a 300-second maximum residual presigned-URL window.
+- Defined 180 active days followed by indefinite database/R2 archive, soft product deletion, no lifecycle expiry/automatic terminal purge, and future Profile-to-asset `RESTRICT` ownership.
+- `pnpm library:context-grant-schema-review:check` reports `PASS_PROPOSAL_READY_FOR_HUMAN_REVIEW`; Library 21/21, visibility 48/48, Team, agent, semantic, DB, type, build and incomplete-Gate checks pass.
+- Status is `HUMAN_REVIEW_REQUIRED`. No UI, Prisma/migration/configured DB, R2/network, permission write, deploy, public output, Gmail, external access/registration, Gate or human-acceptance claim changed. Future disposable implementation requires `APPROVE_R2STORE_010_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION`; Loop 240 routes to `R2STORE-011`.
+
 ### OWNEROS-003 — Cross-Surface Visibility Capability Contract
 
 - Completed `RES-034` and `AUT-009`, selecting one deny-by-default server-side ABAC/ReBAC decision across Personal Private, Team Project, Company Internal, C-level and disabled External Client scopes.

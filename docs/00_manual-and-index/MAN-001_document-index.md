@@ -111,10 +111,13 @@
 | [MIG-002_supabase-migration-legacy-decision.md](../02_architecture-and-rules/MIG-002_supabase-migration-legacy-decision.md) | Supabase legacy migration decision |
 | [MIG-003_ai-input-source-workflow-create-only-migration-draft.md](../02_architecture-and-rules/MIG-003_ai-input-source-workflow-create-only-migration-draft.md) | AI Input Source Workflow create-only migration draft decision for DATTR-024H |
 | [MIG-009_owner-conversation-additive-migration-review.md](../02_architecture-and-rules/MIG-009_owner-conversation-additive-migration-review.md) | Review-only additive OwnerConversation migration sequence, disposable proof, rollback/forward-fix, 180-day archive, and production-apply stop boundary for `OWNEROS-002C` |
+| [MIG-010_library-asset-context-grant-additive-migration-review.md](../02_architecture-and-rules/MIG-010_library-asset-context-grant-additive-migration-review.md) | Human-review-required additive File/Media context-grant, origin, retention and audit migration sequence with disposable proof, rollback/forward-fix and no-live-apply boundary for `R2STORE-010` |
 | [SCH-001_agent-team-os-schema-proposal.md](../02_architecture-and-rules/SCH-001_agent-team-os-schema-proposal.md) | Agent Team OS schema proposal |
 | [SCH-002_source-asset-registry-schema-proposal.md](../02_architecture-and-rules/SCH-002_source-asset-registry-schema-proposal.md) | Source Asset Registry schema proposal |
 | [SCH-003_ai-input-source-workflow-schema-review.md](../02_architecture-and-rules/SCH-003_ai-input-source-workflow-schema-review.md) | AI Input Source Workflow proposal-only schema review packet and no-write migration boundary |
+| [SCH-005_cloudflare-r2-storage-schema-proposal.md](../02_architecture-and-rules/SCH-005_cloudflare-r2-storage-schema-proposal.md) | Historical base FileAsset/MediaAsset Cloudflare R2 schema proposal, now implemented at owner-scoped storage-foundation scope |
 | [SCH-007_owner-conversation-persistence-schema-proposal.md](../02_architecture-and-rules/SCH-007_owner-conversation-persistence-schema-proposal.md) | Human-review-required Personal Private OwnerConversation, Message, ContextPackage, ContextReference, ResolutionCheck, and InboxReturnPath schema proposal |
+| [SCH-008_library-asset-context-grant-and-retention-schema-proposal.md](../02_architecture-and-rules/SCH-008_library-asset-context-grant-and-retention-schema-proposal.md) | Human-review-required typed File/Media multi-context grant, origin, 180-day archive, fail-closed signed-download and audit schema proposal |
 
 ## 03 Feature Reference
 
@@ -161,6 +164,7 @@
 | [PLN-061_current-sprint.md](../05_execution-plans/PLN-061_current-sprint.md) | Current sprint |
 | [PLN-062_phase-plan.md](../05_execution-plans/PLN-062_phase-plan.md) | Phase plan |
 | [PLN-063_thirty-loop-launch-automation-plan.md](../05_execution-plans/PLN-063_thirty-loop-launch-automation-plan.md) | 30-loop aggressive launch automation plan |
+| [PLN-064_cloudflare-r2-storage-multi-stage-implementation-plan.md](../05_execution-plans/PLN-064_cloudflare-r2-storage-multi-stage-implementation-plan.md) | Cloudflare R2 staged implementation plan including formal owner reads and human-review-required multi-context grants |
 | [PLN-068_chinese-first-simplified-saas-ui-convergence-plan.md](../05_execution-plans/PLN-068_chinese-first-simplified-saas-ui-convergence-plan.md) | Chinese-first simplified SaaS UI convergence target and staged plan |
 | [PLN-069_saas-ui-convergence-schedule-and-governance-report.md](../05_execution-plans/PLN-069_saas-ui-convergence-schedule-and-governance-report.md) | Multi-stage SaaS UI convergence schedule with RBAC, AI governance, browser verification, and owner acceptance plan |
 
@@ -238,6 +242,7 @@
 | [RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md](../06_audits-and-reports/RPT-068_loop-232-launch-level-and-acceptance-checker-drift-review.md) | Loop 232 current-commit launch/Gate review, human-acceptance gap ranking, legacy acceptance-checker drift finding, and next four-loop convergence route |
 | [RPT-069_loop-237-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-069_loop-237-launch-level-and-gate-a-routing-review.md) | Loop 237 fresh launch/Gate review, actor-journey evidence matrix, Gate A gap ranking, and visibility-to-file/core-module next four-loop route |
 | [RPT-070_loop-238-owneros-cross-surface-visibility-capability.md](../06_audits-and-reports/RPT-070_loop-238-owneros-cross-surface-visibility-capability.md) | Loop 238 cross-surface visibility research, deny-by-default BFF capability/derived/admin contract, 48-case negative proof and R2STORE-010 routing |
+| [RPT-071_loop-239-library-asset-context-grant-schema-review.md](../06_audits-and-reports/RPT-071_loop-239-library-asset-context-grant-schema-review.md) | Loop 239 human-review-required durable multi-context File/Media grant, origin, retention, signed-download and additive migration review with no-apply checker |
 
 ## 07 Research And Design
 
@@ -268,6 +273,7 @@
 | [RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md](../07_research-and-design/RES-032_owneros-agent-diary-and-rule-skill-candidate-research.md) | Loop 235 same-issue research for five existing core-agent identities, protected source-linked daily/weekly/system rollups, thresholded inactive Rule/Skill candidates, fixture-only review/version/activation/rollback, and no silent governance mutation |
 | [RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md](../07_research-and-design/RES-033_owneros-a2-a5-a6-private-vertical-harness-research.md) | Loop 236 RES-001/RES-002 gap review and executable A2/A5/A6 Personal Private vertical decision for ordered fail-closed sequencing, opaque correlation, actual-component disposable proof, and no Gate claim |
 | [RES-034_owneros-cross-surface-visibility-capability-research.md](../07_research-and-design/RES-034_owneros-cross-surface-visibility-capability-research.md) | Loop 238 authorization research selecting a deny-by-default ABAC/ReBAC BFF decision, exact-scope derived visibility, declassification stop boundary and two-user/two-workspace executable proof |
+| [RES-035_owneros-durable-multi-context-asset-grant-research.md](../07_research-and-design/RES-035_owneros-durable-multi-context-asset-grant-research.md) | Loop 239 storage/auth/data research selecting one canonical R2 object, typed context grants/origins, 180-day archive, short-lived signed download and disposable schema-review route |
 
 ## 08 Acceptance And QA
 

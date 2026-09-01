@@ -1,15 +1,17 @@
 # Cloudflare R2 Storage Schema Proposal
 
 **Document ID:** `SCH-005`
-**Last updated:** 2026-07-22
-**Status:** Proposal only — no Prisma migration applied, no storage bucket created, no credentials configured
-**Companion:** `docs/07_research-and-design/RES-022_cloudflare-r2-file-media-storage-integration-gap-research.md` (research/rationale), `docs/05_execution-plans/PLN-064_cloudflare-r2-storage-multi-stage-implementation-plan.md` (execution phases)
+**Last updated:** 2026-09-01
+**Status:** Historical base proposal — `FileAsset` and `MediaAsset` are implemented; authenticated owner round-trip proof remains pending
+**Companion:** `docs/07_research-and-design/RES-022_cloudflare-r2-file-media-storage-integration-gap-research.md` (research/rationale), `docs/05_execution-plans/PLN-064_cloudflare-r2-storage-multi-stage-implementation-plan.md` (execution phases), `docs/02_architecture-and-rules/SCH-008_library-asset-context-grant-and-retention-schema-proposal.md` (current multi-context/retention proposal)
 
 ---
 
 ## 1. Purpose
 
-Give the file/media storage layer a concrete Prisma shape before any migration is written. This proposal adopts and extends work already sitting unreviewed in this repo: `AUT-004_client-portal-public-storage-policy.md` already designed a `ProjectDeliverableFile` model with exactly the storage metadata Cloudflare R2 needs (provider, bucket, object key, MIME type, size, content hash, share state, scan status) but left "Supabase Storage only vs. provider abstraction for future R2" as an open `Remaining Decisions` item (`AUT-004` line 179). The owner's 2026-07-22 request ("檔案上傳和媒體上傳的部分也要對接到cloudflare R2") resolves that decision: **R2**, not Supabase Storage, is the storage backend going forward. This document closes that decision and extends the same shape to `FileAsset`/`MediaAsset` — the two library-asset types `ARC-012` §5A and `RES-016` already designed in TypeScript (`src/types/library-classification.ts`) but which have **no Prisma model at all** today.
+> Current-state addendum (2026-09-01): the base `FileAsset` and `MediaAsset` models described here now exist in Prisma and the formal owner-scoped read/upload services exist. This document remains historical design context. `SCH-008` supersedes only the earlier deferral of module/context linking and retention semantics; it remains `HUMAN_REVIEW_REQUIRED` and does not claim that the proposed context-grant models or migration have been applied.
+
+At its original proposal date, this document gave the file/media storage layer a concrete Prisma shape before any migration was written. It adopted and extended work then sitting unreviewed in this repo: `AUT-004_client-portal-public-storage-policy.md` had already designed a `ProjectDeliverableFile` model with exactly the storage metadata Cloudflare R2 needs (provider, bucket, object key, MIME type, size, content hash, share state, scan status) but left "Supabase Storage only vs. provider abstraction for future R2" as an open `Remaining Decisions` item (`AUT-004` line 179). The owner's 2026-07-22 request ("檔案上傳和媒體上傳的部分也要對接到cloudflare R2") resolved that decision: **R2**, not Supabase Storage, is the storage backend going forward. This document closed that decision and proposed the same shape for `FileAsset`/`MediaAsset`, which were not yet present in Prisma at that time.
 
 ## 2. Source Basis
 
