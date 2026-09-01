@@ -263,6 +263,7 @@
 | [RPT-087_loop-255-launch-evidence-consumer-alignment.md](../06_audits-and-reports/RPT-087_loop-255-launch-evidence-consumer-alignment.md) | Loop 255 RES-001/RES-002 cadence plus ENV-006 Loop-aware launch/Auth discovery, strict completed Work owner-plan semantics, 12-case mutation proof and current ordered evidence packets |
 | [RPT-088_loop-257-research-owner-read-protected-bff.md](../06_audits-and-reports/RPT-088_loop-257-research-owner-read-protected-bff.md) | Loop 257 protected Research issues owner BFF façade, exact repository-mode pairing, defensive minimal DTO mapping, 42-case adversarial proof and truthful no-configured-DB/no-Gate result |
 | [RPT-089_loop-258-inbox-return-trust-boundary-hardening.md](../06_audits-and-reports/RPT-089_loop-258-inbox-return-trust-boundary-hardening.md) | Loop 258 RES-001/RES-002 cadence plus auth-first Inbox return execution, exact repository-mode pairing, defensive receipt mapping, 46-case proof and truthful no-durability/no-Gate result |
+| [RPT-090_loop-259-launch-level-and-gate-routing-review.md](../06_audits-and-reports/RPT-090_loop-259-launch-level-and-gate-routing-review.md) | Loop 259 fifth-normal-loop current-commit launch/Gate review, 20 blocked criteria, top-ten actor gaps, R2STORE-012 runtime-first route and four-loop convergence plan |
 
 ## 07 Research And Design
 

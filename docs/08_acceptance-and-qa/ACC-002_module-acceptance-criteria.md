@@ -2620,6 +2620,73 @@ Verification:
 - `pnpm gate:all:check -- --allow-incomplete`
 - `git diff --check`
 
+## R2STORE-012 File/Media Resolver Execution/Repository Mode Hardening Acceptance
+
+Status: `TODO` for Loop 260. This is a Gate A3/C4 prerequisite only and cannot claim durable storage or real R2.
+
+- The protected resolver authenticates before inspecting caller input or invoking injected clock, repository or presigner behavior.
+- Execution mode and repository/presigner capabilities are discriminated and exact-paired. Only protected-disabled/disabled and disposable-fixture/fixture paths are representable.
+- Disabled or mismatched mode returns a generic unavailable/failure-safe result with zero repository reads and zero presign calls, even if an untrusted object exposes extra methods.
+- Repository status and record shape are runtime validated before authorization. Unknown status, malformed record and raw error details fail closed without identity, bucket, object key or secret leakage.
+- Repository read attempted/succeeded and fixture presign attempted/succeeded are separate per-run truth fields; none imply configured DB or real R2.
+- Existing `AUT-009`, structural scope, grant lifecycle, retention, scan, HTTPS, 300-second TTL, `no-store`, no-secret audit and Personal/Team/Company/C-level negatives remain intact.
+- Product default remains disabled. No Prisma/schema/migration, configured database, real R2/network, route/action/UI, permission write, public output, external agent access/registration, Gmail or Gate state changes.
+
+Verification:
+
+- `pnpm library:context-resolver:proof`
+- `pnpm library:context-grant-schema-review:check`
+- `pnpm owner:visibility-capability:proof`
+- `pnpm teamcollab:capability:check`
+- `pnpm agent:registry:check`
+- `pnpm owneros:qa-semantic:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `pnpm build`
+- `pnpm gate:all:check -- --allow-incomplete`
+- `git diff --check`
+
+## OWNEROS-005B Agent-Learning Auth/Mode/Result Trust Hardening Acceptance
+
+Status: `TODO`, deferred behind the Gate A durability owner handoff. Gate A6/C4 remain `NOT_ACHIEVED` until durable signed-in/deployed actor proof exists; do not select this as another adjacent fixture slice after `R2STORE-012`.
+
+- The aggregator resolves the authenticated user before injected clock and caller request inspection; auth failure invokes neither clock nor repository.
+- Protected-disabled and disposable-fixture execution modes pair exactly with discriminated repositories; disabled and mismatch paths perform zero reads.
+- Repository results and source records are treated as untrusted runtime input. Unknown status, malformed arrays/records/events, unsafe dates/refs/statements and raw errors fail closed.
+- Read attempted/succeeded, configured database read, durable persistence and audit persistence are separate truthful fields; configured/durable values remain false.
+- Diary, weekly/system rollup and Rule/Skill candidate DTOs expose only bounded source-linked fields. Identity, raw provider payload, secret and unbounded body/error content do not leak.
+- Candidate owner review, version, test, fixture activation, rejection and rollback remain enforced. `AGENTS.md`, `SKILL.md`, `.codex/skills`, registry manifests and runtime rules cannot change in this slice.
+- NANDA remains protected internal, endpoints empty and `externalRegisterable: false`.
+
+Verification:
+
+- expanded `pnpm owner:agent-learning:proof`
+- `pnpm owner:private-vertical:proof`
+- `pnpm agent:registry:check`
+- `pnpm owneros:qa-semantic:check`
+- DB validate/generate, TypeScript, build, Gate incomplete, JSON and diff checks
+
+## LOOP-259 Launch-Level And Gate Routing Review Acceptance
+
+Status: `DONE` at current-commit review/evidence scope. Formal launch remains `L0_LOCAL_PROTOTYPE`; Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
+
+- `RPT-090` and Loop 259 human/machine reports record formal L0, Manual Ops M1, conditional C3, Gate A/B/C 0/8, 0/6 and 0/6, Gmail `NOT_TRIGGERED` and human acceptance false.
+- Current launch, Auth, Work target, deployment target, preemption, owner-plan, freshness and Gate packets exist. Gate-all names tested commit `1410aa74ab6b0074c71f1863d361a43bb211c2ac`, deployed commit null, runtime/owner evidence false and 20 blocked criteria.
+- The last-five pattern is four runtime/trust slices plus one evidence-consumer repair; there is no documentation-only anti-repeat violation, but Loop 260 must still return to runtime/proof.
+- `R2STORE-012` is the shortest safe next slice. Exact deployment/Auth/conversation/file/Company approval or evidence may preempt only within its recorded scope.
+- The next route permits A3/C4 File Library trust, then A7/C1/C2/C3 source-connection persistence review. If no exact durability/Auth/deploy authority is ready at Loop 262, one consolidated owner handoff and pause replaces further adjacent fixture work.
+- AgentFacts-lite remains internal-only with 15/15 manifests, zero externally registerable and zero runtime discovery endpoints. No agent, UI, DB or external runtime field changes.
+- No product UI, Active UI ID, Prisma/migration, configured DB, env/Auth/provider/deploy/DNS/Gmail, public output, external collaboration or Gate state changes occur.
+
+Verification:
+
+- Loop 259 launch/Auth/Work/deploy/router/owner-plan/freshness/Gate packets
+- `pnpm agent:registry:check`
+- `pnpm interface:smoke:check`
+- `pnpm library:context-resolver:proof`
+- JSON parse, hash reconciliation and `git diff --check`
+
 ## OWNEROS-008 Work/Research/Company Protected Owner-Path Convergence Acceptance
 
 Status: `DONE` at protected server-only composition and disposable-fixture scope. Gate A4/A8, Gate B3, Gate C4, Gate A/B/C and human acceptance remain `NOT_ACHIEVED`.
