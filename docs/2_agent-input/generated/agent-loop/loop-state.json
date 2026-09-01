@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-02T01:00:00+08:00",
+  "updatedAt": "2026-09-02T01:20:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 259,
-    "completedLoops": 259,
-    "normalLoopsSinceLastLevelReview": 0,
+    "currentLoop": 260,
+    "completedLoops": 260,
+    "normalLoopsSinceLastLevelReview": 1,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "normal_runtime_trust_slice_unless_exact_owner_approval_or_fresh_auth_evidence_preempts",
-    "nextLoopNumber": 260,
+    "nextLoopType": "research_to_task_gap_review_plus_source_connection_persistence_boundary_unless_exact_owner_approval_or_fresh_auth_evidence_preempts",
+    "nextLoopNumber": 261,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 259 completed the required current-commit launch/Gate review: formal L0, Manual Ops M1, conditional C3 and Gate A/B/C 0/8, 0/6, 0/6 remain truthful; deployed commit/env/Auth and every durable owner path remain absent. Loop 260 selects R2STORE-012 exact resolver execution/repository-mode pairing and disabled zero-call proof unless exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval, or fresh AUTH-005 evidence, preempts within scope. After this one bounded fixture hardening, Loop 261 must review source-connection persistence and Loop 262 requires an approved durability/Auth/deploy path or consolidated owner handoff and pause.",
-    "lastCompletedTask": "LOOP-259-LAUNCH-LEVEL-AND-GATE-ROUTING-REVIEW",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-259-20260902-launch-level-review.md",
+    "nextRecommendedTask": "Loop 260 completed R2STORE-012 with 101 passing exact-mode and untrusted-result cases, but persisted context grants, configured R2 and signed-in round-trip evidence remain absent. Loop 261 owes RES-001/RES-002 plus AIINPUT-CONN-005 source-connection persistence boundary research unless exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval, or fresh AUTH-005 evidence, preempts within scope. If no durable/Auth/deploy authority is ready after that review, Loop 262 must issue one consolidated owner handoff and pause rather than add another adjacent fixture slice.",
+    "lastCompletedTask": "R2STORE-012-FILE-MEDIA-RESOLVER-EXECUTION-REPOSITORY-MODE-HARDENING",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-260-20260902-library-asset-context-resolver-hardening.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -168,6 +168,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 260 completed R2STORE-012: the protected File/Media resolver is auth-first, exact-pairs two execution/repository/presigner tuples, rejects disabled/mismatch/unrecognized dependencies before invocation, validates untrusted repository/presigner output and passes 101 cases. This closes an A3/C4 prerequisite only; Loop 261 owes RES-001/RES-002 plus AIINPUT-CONN-005, then exact durability/Auth/deploy work or a consolidated owner handoff is required.",
     "Loop 259 completed the fifth-normal-loop launch/Gate review: current-commit launch/Auth/Work/deploy/router/owner-plan/freshness/Gate packets keep formal L0, Manual Ops M1, conditional C3 and all 20 criteria blocked. Loop 260 selects R2STORE-012 as the final bounded fixture/runtime hardening before an exact durability/Auth/deploy path or consolidated owner handoff becomes mandatory; Loop 261 owes RES-001/RES-002 plus AIINPUT-CONN-005.",
     "Loop 258 completed OWNEROS-004C and the due RES-001/RES-002 cadence: explicit auth now precedes all Inbox return input/mode work, disabled and disposable repository pairs are exact, disabled invokes no loader/append, repository status and receipts are revalidated/whitelist-mapped, and 46 cases plus full regressions pass. A5/C4 and all Gates remain blocked because formal persistence, signed-in/deployed UI journey and owner evidence remain absent. Loop 259 owes the short launch review unless exact approved/Auth evidence work preempts; R2STORE-012 is the fallback.",
     "Loop 257 completed RESEARCH-BFF-019: the selected-field Research issues repository now sits behind a requireUser-first server-only list/detail façade with exact disabled/fixture/formal mode pairing, generic missing/cross-owner denial, defensive 14-key DTO remap, explicit read attempted/succeeded truth and 39 passing cases. Product default/configured DB remain disabled; A4/C4 and all Gates remain blocked. Loop 258 owes RES-001/RES-002 unless exact approved/Auth evidence work preempts.",
@@ -277,9 +278,9 @@
     "activation": "Activate when completedLoops >= 30 and launchLevels.current is below the final target.",
     "mode": "POST_30_CONVERGENCE",
     "activeSince": "2026-06-21T03:40:58+08:00",
-    "activeReason": "Loop 259 refreshed current-commit Gate truth after five runtime/trust loops. Formal launch remains L0_LOCAL_PROTOTYPE because signed-in owner Auth, approved durable conversation/file/Research/Company data, real R2/connectors, current-release deployment and owner acceptance evidence remain unproven. One bounded R2 resolver trust slice remains executable; after it, exact durability/Auth/deploy authority or a consolidated owner handoff is required. Source-connection OAuth, provider calls, configured DB permission writes, public output and external registration remain disabled.",
+    "activeReason": "Loop 260 closed the bounded File/Media resolver dependency and result trust drift, but formal launch remains L0_LOCAL_PROTOTYPE because signed-in owner Auth, approved durable conversation/file/Research/Company data, real R2/connectors, current-release deployment and owner acceptance evidence remain unproven. Loop 261 must convert the source-connection persistence gap into an executable boundary; after it, exact durability/Auth/deploy authority or a consolidated owner handoff is required. Source-connection OAuth, provider calls, configured DB permission writes, public output and external registration remain disabled.",
     "currentShortestPathBlockers": [
-      "Loop 259 current-commit review keeps Gate A/B/C at 0/8, 0/6 and 0/6. Loop 260 selects R2STORE-012 exact resolver mode pairing; exact AUTH-005 evidence or OWNEROS-002C/R2STORE-010/COMPANY-003/DEPLOY-002 approval preempts. If no durable authority appears after the Loop 261 source-connection review, Loop 262 must consolidate the owner handoff and pause instead of adding another fixture/readiness slice.",
+      "Loop 260 R2STORE-012 passes 101 protected resolver cases but does not persist context grants or call configured R2. Gate A/B/C remain 0/8, 0/6 and 0/6. Loop 261 owes RES-001/RES-002 plus AIINPUT-CONN-005; exact AUTH-005 evidence or OWNEROS-002C/R2STORE-010/COMPANY-003/DEPLOY-002 approval preempts. If no durable authority appears after that review, Loop 262 must consolidate the owner handoff and pause instead of adding another fixture/readiness slice.",
       "TEAMCOLLAB-003 through TEAMCOLLAB-006 are implemented/configured up to existing-Profile manual-link invitation lifecycle: configured PERSONAL/member/Project scope, custom invariants, append-only audit protection, reconciled Prisma history, create-team readiness, invitation catalog, and disposable service proof pass. The shortest remaining proof is signed-in owner named TEAM create/select plus second-existing-Profile invite/accept; provider/new-user onboarding, suspend/remove, transfer, feedback, and AI-memory runtime remain separately gated.",
       "AUTH-010 application runtime and static/browser proof are complete; provider completion requires the hosted Magic Link template to render {{ .Token }} while retaining {{ .ConfirmationURL }}, followed by one real inbox OTP sign-in.",
       "A successful AUTH-010 session can feed the existing /auth/status?proof=1 owner handoff and advance AUTH-005; formal launch remains L0 until AUTH-005, Work proof, and DEPLOY-002 evidence exist.",
@@ -560,8 +561,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 260 completed R2STORE-012: auth-first exact execution/repository/presigner tuples, disabled and mismatch zero-call behavior, runtime repository/presigner validation, exact fixture URL allowlist and 101 passing cases close an A3/C4 prerequisite without durable storage, real R2 or Gate change.",
     "Loop 259 completed the required fifth-normal-loop launch/Gate review: formal L0, Manual Ops M1, conditional C3, Gate A/B/C 0/8, 0/6, 0/6, Gmail NOT_TRIGGERED and human acceptance false remain current at start commit 1410aa74. R2STORE-012 is the Loop 260 runtime fallback; after one bounded hardening, exact durability/Auth/deploy work or an owner handoff is required.",
-    "Loop 258 completed OWNEROS-004C plus RES-001/RES-002 cadence: auth-first Inbox return execution, exact disabled/fixture pairing, disabled zero-call behavior, defensive receipt remap and 46 passing adversarial cases close a runtime trust drift without durability or Gate change.",
-    "Loop 257 completed RESEARCH-BFF-019: a requireUser-first Research list/detail façade exact-pairs disabled/fixture/formal repositories, remaps a 14-key DTO and passes 42 adversarial cases while configured product reads and all Gates remain disabled."
+    "Loop 258 completed OWNEROS-004C plus RES-001/RES-002 cadence: auth-first Inbox return execution, exact disabled/fixture pairing, disabled zero-call behavior, defensive receipt remap and 46 passing adversarial cases close a runtime trust drift without durability or Gate change."
   ]
 }

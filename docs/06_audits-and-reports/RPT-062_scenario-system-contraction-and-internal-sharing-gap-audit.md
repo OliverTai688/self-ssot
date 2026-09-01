@@ -488,3 +488,7 @@ This report changes the development direction by:
 - converting the remaining gaps into `OWNEROS-001..007` in `PLN-067` and `PLN-060` Phase 21.
 
 It does **not** add database schema, migration, OAuth, connector runtime, route/action, AI runtime, permission behavior, production deployment, or launch evidence.
+
+## 3.7 Loop 260 File Continuity Runtime Update
+
+`R2STORE-012` closes one BFF trust gap behind G8: the protected File/Media resolver now authenticates first, exact-pairs disabled or disposable execution/repository/presigner dependencies, performs zero calls on disabled/mismatch state, validates repository and presigner results at runtime, and emits explicit no-configured-DB/no-real-R2 execution truth. Its 101-case proof is a prerequisite only. G8 and Gate A3 remain open until multi-context grants are persisted and a signed-in owner completes a configured upload, reload, allowed download and unauthorized denial against the target environment.

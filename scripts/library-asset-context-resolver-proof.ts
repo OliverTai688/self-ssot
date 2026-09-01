@@ -38,7 +38,10 @@ type CaseResult = {
   id: string
   status: string
   failureCode: string | null
+  repositoryCallCount: number
   presignCallCount: number
+  repositoryReadSucceeded: boolean
+  fixturePresignSucceeded: boolean
 }
 
 function cloneRecord(record: LibraryAssetContextResolutionRecord) {
@@ -174,6 +177,7 @@ async function runCase({
   id,
   record = personalRecord(),
   repositoryStatus = "found",
+  repositoryResultOverride,
   repositoryThrows = false,
   userProfileId = OWNER_PROFILE,
   selector = selectorFor(record),
@@ -181,14 +185,18 @@ async function runCase({
   presignerThrows = false,
   presignerUrl = "https://fixture.invalid/download/receipt",
   presignerTtl = 300,
+  presignerResultOverride,
   expectedStatus,
   expectedFailure,
   expectedPresignCalls,
   expectedRepositoryCalls = 1,
+  expectedRepositorySucceeded,
+  expectedPresignSucceeded,
 }: {
   id: string
   record?: LibraryAssetContextResolutionRecord
   repositoryStatus?: "found" | "not_found" | "unavailable"
+  repositoryResultOverride?: unknown
   repositoryThrows?: boolean
   userProfileId?: string
   selector?: ReturnType<typeof selectorFor>
@@ -196,10 +204,13 @@ async function runCase({
   presignerThrows?: boolean
   presignerUrl?: string
   presignerTtl?: number
+  presignerResultOverride?: unknown
   expectedStatus: LibraryAssetContextDownloadResult["status"]
   expectedFailure: LibraryAssetContextDownloadResult["failureCode"]
   expectedPresignCalls: number
   expectedRepositoryCalls?: number
+  expectedRepositorySucceeded?: boolean
+  expectedPresignSucceeded?: boolean
 }) {
   const candidate = cloneRecord(record)
   mutate?.(candidate)
@@ -219,6 +230,9 @@ async function runCase({
     async loadBySelector(input) {
       repositoryCalls.push(input)
       if (repositoryThrows) throw new Error("raw repository secret should not escape")
+      if (repositoryResultOverride !== undefined) {
+        return repositoryResultOverride as never
+      }
       if (repositoryStatus === "not_found") return { status: "not_found" }
       if (repositoryStatus === "unavailable") {
         return { status: "unavailable", reasonCode: "repository_unavailable" }
@@ -233,11 +247,15 @@ async function runCase({
     async createDownloadUrl(input) {
       presignerCalls.push(input)
       if (presignerThrows) throw new Error("raw provider failure should not escape")
+      if (presignerResultOverride !== undefined) {
+        return presignerResultOverride as never
+      }
       return { downloadUrl: presignerUrl, expiresInSeconds: presignerTtl }
     },
   }
 
   const resolver = createLibraryAssetContextDownloadResolver({
+    executionMode: "disposable_fixture",
     resolveUser: async () => ({
       id: userProfileId,
       email: `${userProfileId}@example.invalid`,
@@ -259,6 +277,38 @@ async function runCase({
   assert.equal(value.runtime.networkEnabled, false)
   assert.equal(value.runtime.realR2PresigningEnabled, false)
   assert.equal(value.runtime.configuredDatabaseReadEnabled, false)
+  assert.equal(value.execution.executionMode, "disposable_fixture")
+  assert.equal(value.execution.repositoryMode, "disposable_fixture")
+  assert.equal(value.execution.presignerMode, "disposable_fixture")
+  assert.equal(value.execution.dataMode, "disposable_fixture")
+  assert.equal(
+    value.execution.repositoryReadAttempted,
+    expectedRepositoryCalls > 0,
+    `${id}: repository attempted truth`,
+  )
+  assert.equal(
+    value.execution.repositoryReadSucceeded,
+    expectedRepositorySucceeded ??
+      (expectedRepositoryCalls > 0 &&
+        !repositoryThrows &&
+        repositoryResultOverride === undefined &&
+        repositoryStatus !== "unavailable"),
+    `${id}: repository succeeded truth`,
+  )
+  assert.equal(
+    value.execution.fixturePresignAttempted,
+    expectedPresignCalls > 0,
+    `${id}: presign attempted truth`,
+  )
+  assert.equal(
+    value.execution.fixturePresignSucceeded,
+    expectedPresignSucceeded ?? expectedStatus === "ready_fixture_download",
+    `${id}: presign succeeded truth`,
+  )
+  assert.equal(value.execution.configuredDatabaseReadAttempted, false)
+  assert.equal(value.execution.configuredDatabaseReadSucceeded, false)
+  assert.equal(value.execution.realR2PresignAttempted, false)
+  assert.equal(value.execution.realR2PresignSucceeded, false)
   assert.equal(value.nanda.externalAgentDatabaseAccess, false)
   assert.equal(value.nanda.externalRegisterable, false)
   assert.equal(value.audit.objectKeyStored, false)
@@ -286,6 +336,9 @@ async function runCase({
     MEDIA_OBJECT_KEY,
     selector.assetId,
     selector.grantId,
+    "sk-live-hidden",
+    "raw repository secret",
+    "raw provider failure",
   ]) {
     assert.equal(
       serializedSafeOutput.includes(protectedValue),
@@ -310,7 +363,10 @@ async function runCase({
       id,
       status: value.status,
       failureCode: value.failureCode,
+      repositoryCallCount: repositoryCalls.length,
       presignCallCount: presignerCalls.length,
+      repositoryReadSucceeded: value.execution.repositoryReadSucceeded,
+      fixturePresignSucceeded: value.execution.fixturePresignSucceeded,
     } satisfies CaseResult,
   }
 }
@@ -367,6 +423,311 @@ async function main() {
     4,
   )
 
+  let disabledRepositoryCalls = 0
+  let disabledPresignerCalls = 0
+  const disabledOrder: string[] = []
+  const disabledResolver = createLibraryAssetContextDownloadResolver({
+    executionMode: "protected_runtime_disabled",
+    resolveUser: async () => {
+      disabledOrder.push("auth")
+      return { id: OWNER_PROFILE, email: "owner@example.invalid", role: "OWNER" }
+    },
+    now: () => {
+      disabledOrder.push("clock")
+      return NOW
+    },
+    repository: {
+      mode: "disabled_no_schema",
+      configuredDatabaseReadEnabled: false,
+      async loadBySelector() {
+        disabledRepositoryCalls += 1
+        return { status: "found", record: personalRecord() }
+      },
+    } as never,
+    presigner: {
+      mode: "disabled_no_network",
+      networkEnabled: false,
+      async createDownloadUrl() {
+        disabledPresignerCalls += 1
+        return {
+          downloadUrl: "https://fixture.invalid/download/receipt",
+          expiresInSeconds: 300,
+        }
+      },
+    } as never,
+  })
+  const disabledValue = await disabledResolver({ selector: selectorFor(personalRecord()) })
+  assert.equal(disabledValue.status, "unavailable_no_schema")
+  assert.equal(disabledValue.failureCode, "repository_unavailable")
+  assert.deepEqual(disabledOrder, ["auth", "clock"])
+  assert.equal(disabledRepositoryCalls, 0)
+  assert.equal(disabledPresignerCalls, 0)
+  assert.deepEqual(disabledValue.execution, {
+    executionMode: "protected_runtime_disabled",
+    repositoryMode: "disabled_no_schema",
+    presignerMode: "disabled_no_network",
+    dataMode: "no_formal_persistence",
+    repositoryReadAttempted: false,
+    repositoryReadSucceeded: false,
+    fixturePresignAttempted: false,
+    fixturePresignSucceeded: false,
+    configuredDatabaseReadAttempted: false,
+    configuredDatabaseReadSucceeded: false,
+    realR2PresignAttempted: false,
+    realR2PresignSucceeded: false,
+  })
+  cases.push({
+    id: "exact-disabled-tuple-has-no-callable-capability",
+    status: disabledValue.status,
+    failureCode: disabledValue.failureCode,
+    repositoryCallCount: 0,
+    presignCallCount: 0,
+    repositoryReadSucceeded: false,
+    fixturePresignSucceeded: false,
+  })
+
+  const mismatchTuples = [
+    ["protected_runtime_disabled", "disabled_no_schema", "disposable_fixture"],
+    ["protected_runtime_disabled", "disposable_fixture", "disabled_no_network"],
+    ["protected_runtime_disabled", "disposable_fixture", "disposable_fixture"],
+    ["disposable_fixture", "disabled_no_schema", "disabled_no_network"],
+    ["disposable_fixture", "disabled_no_schema", "disposable_fixture"],
+    ["disposable_fixture", "disposable_fixture", "disabled_no_network"],
+  ] as const
+
+  for (const [executionMode, repositoryMode, presignerMode] of mismatchTuples) {
+    let repositoryCalls = 0
+    let presignerCalls = 0
+    const resolver = createLibraryAssetContextDownloadResolver({
+      executionMode,
+      resolveUser: async () => ({
+        id: OWNER_PROFILE,
+        email: "owner@example.invalid",
+        role: "OWNER",
+      }),
+      now: () => NOW,
+      repository: {
+        mode: repositoryMode,
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          repositoryCalls += 1
+          return { status: "found", record: personalRecord() }
+        },
+      },
+      presigner: {
+        mode: presignerMode,
+        networkEnabled: false,
+        async createDownloadUrl() {
+          presignerCalls += 1
+          return {
+            downloadUrl: "https://fixture.invalid/download/receipt",
+            expiresInSeconds: 300,
+          }
+        },
+      },
+    } as never)
+    const value = await resolver(null as never)
+    assert.equal(value.status, "failure_safe")
+    assert.equal(value.failureCode, "dependency_mode_mismatch")
+    assert.equal(value.execution.dataMode, "unavailable_mode_mismatch")
+    assert.equal(value.execution.repositoryReadAttempted, false)
+    assert.equal(value.execution.fixturePresignAttempted, false)
+    assert.equal(repositoryCalls, 0)
+    assert.equal(presignerCalls, 0)
+    cases.push({
+      id: `mode-mismatch-${executionMode}-${repositoryMode}-${presignerMode}`,
+      status: value.status,
+      failureCode: value.failureCode,
+      repositoryCallCount: 0,
+      presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
+    })
+  }
+
+  const adversarialDependencyCases = [
+    {
+      id: "unrecognized-execution-mode",
+      executionMode: "configured_database",
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          throw new Error("must not load")
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          throw new Error("must not presign")
+        },
+      },
+    },
+    {
+      id: "unrecognized-repository-mode",
+      executionMode: "disposable_fixture",
+      repository: {
+        mode: "formal_database",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          throw new Error("must not load")
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          throw new Error("must not presign")
+        },
+      },
+    },
+    {
+      id: "unrecognized-presigner-mode",
+      executionMode: "disposable_fixture",
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          throw new Error("must not load")
+        },
+      },
+      presigner: {
+        mode: "real_r2",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          throw new Error("must not presign")
+        },
+      },
+    },
+    {
+      id: "configured-database-flag-is-rejected",
+      executionMode: "disposable_fixture",
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: true,
+        async loadBySelector() {
+          throw new Error("must not load")
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          throw new Error("must not presign")
+        },
+      },
+    },
+    {
+      id: "network-enabled-flag-is-rejected",
+      executionMode: "disposable_fixture",
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          throw new Error("must not load")
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: true,
+        async createDownloadUrl() {
+          throw new Error("must not presign")
+        },
+      },
+    },
+    {
+      id: "fixture-repository-missing-loader",
+      executionMode: "disposable_fixture",
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          throw new Error("must not presign")
+        },
+      },
+    },
+    {
+      id: "fixture-presigner-missing-method",
+      executionMode: "disposable_fixture",
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          throw new Error("must not load")
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+      },
+    },
+  ]
+
+  for (const adversarial of adversarialDependencyCases) {
+    let repositoryCalls = 0
+    let presignerCalls = 0
+    const repository = {
+      ...adversarial.repository,
+      ...(typeof (adversarial.repository as { loadBySelector?: unknown })
+        .loadBySelector === "function"
+        ? {
+            async loadBySelector() {
+              repositoryCalls += 1
+              return { status: "found", record: personalRecord() }
+            },
+          }
+        : {}),
+    }
+    const presigner = {
+      ...adversarial.presigner,
+      ...(typeof (adversarial.presigner as { createDownloadUrl?: unknown })
+        .createDownloadUrl === "function"
+        ? {
+            async createDownloadUrl() {
+              presignerCalls += 1
+              return {
+                downloadUrl: "https://fixture.invalid/download/receipt",
+                expiresInSeconds: 300,
+              }
+            },
+          }
+        : {}),
+    }
+    const resolver = createLibraryAssetContextDownloadResolver({
+      executionMode: adversarial.executionMode,
+      resolveUser: async () => ({
+        id: OWNER_PROFILE,
+        email: "owner@example.invalid",
+        role: "OWNER",
+      }),
+      now: () => NOW,
+      repository,
+      presigner,
+    } as never)
+    const value = await resolver(null as never)
+    assert.equal(value.status, "failure_safe")
+    assert.equal(value.failureCode, "dependency_mode_mismatch")
+    assert.equal(value.execution.dataMode, "unavailable_mode_mismatch")
+    assert.equal(value.execution.repositoryReadAttempted, false)
+    assert.equal(value.execution.fixturePresignAttempted, false)
+    assert.equal(repositoryCalls, 0)
+    assert.equal(presignerCalls, 0)
+    cases.push({
+      id: adversarial.id,
+      status: value.status,
+      failureCode: value.failureCode,
+      repositoryCallCount: 0,
+      presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
+    })
+  }
+
   type NegativeCase = Omit<
     Parameters<typeof runCase>[0],
     "expectedStatus" | "expectedPresignCalls"
@@ -397,13 +758,96 @@ async function main() {
       id: "repository-unavailable",
       repositoryStatus: "unavailable" as const,
       expectedFailure: "repository_unavailable" as const,
-      expectedStatus: "unavailable_no_schema" as const,
+      expectedStatus: "failure_safe" as const,
     },
     {
       id: "repository-throws-safe",
       repositoryThrows: true,
       expectedFailure: "temporary_unavailable" as const,
       expectedStatus: "failure_safe" as const,
+    },
+    ...[
+      ["repository-null-result", null],
+      ["repository-array-result", []],
+      ["repository-missing-status", {}],
+      ["repository-unknown-status", { status: "unexpected", secret: "sk-live-hidden" }],
+      ["repository-found-missing-record", { status: "found" }],
+      [
+        "repository-disabled-reason-in-fixture",
+        { status: "unavailable", reasonCode: "context_schema_not_approved" },
+      ],
+    ].map(([id, repositoryResultOverride]) => ({
+      id: id as string,
+      repositoryResultOverride,
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    })),
+    {
+      id: "repository-found-null-identity",
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.identity = null as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    },
+    {
+      id: "repository-found-null-asset",
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.asset = null as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    },
+    {
+      id: "repository-found-null-grant",
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.grant = null as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    },
+    {
+      id: "repository-found-non-string-bucket",
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.asset.bucket = 42 as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    },
+    {
+      id: "repository-found-malformed-team-context",
+      record: teamRecord(),
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.teamProjectContext = [] as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    },
+    {
+      id: "repository-found-malformed-company-context",
+      record: companyRecord(),
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.companyWorkspaceContext = { workspace: 42 } as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
+    },
+    {
+      id: "repository-found-malformed-c-level-clearance",
+      record: cLevelRecord(),
+      mutate: (record: LibraryAssetContextResolutionRecord) => {
+        record.cLevelClearance = { status: "ACTIVE" } as never
+      },
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
     },
     {
       id: "authenticated-profile-context-mismatch",
@@ -450,14 +894,18 @@ async function main() {
       mutate: (record: LibraryAssetContextResolutionRecord) => {
         record.asset.bucket = ""
       },
-      expectedFailure: "not_found_or_forbidden" as const,
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
     },
     {
       id: "empty-storage-object-key",
       mutate: (record: LibraryAssetContextResolutionRecord) => {
         record.asset.objectKey = " "
       },
-      expectedFailure: "not_found_or_forbidden" as const,
+      expectedFailure: "repository_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedRepositorySucceeded: false,
     },
     ...(["PENDING_REVIEW", "REVOKED", "ARCHIVED"] as const).map((status) => ({
       id: `grant-${status.toLowerCase()}`,
@@ -639,16 +1087,89 @@ async function main() {
     {
       id: "presigner-non-https",
       presignerUrl: "http://fixture.invalid/download/receipt",
-      expectedFailure: "temporary_unavailable" as const,
+      expectedFailure: "presigner_result_invalid" as const,
       expectedStatus: "failure_safe" as const,
       expectedPresignCalls: 1,
     },
     {
       id: "presigner-ttl-too-long",
       presignerTtl: 301,
-      expectedFailure: "temporary_unavailable" as const,
+      expectedFailure: "presigner_result_invalid" as const,
       expectedStatus: "failure_safe" as const,
       expectedPresignCalls: 1,
+    },
+    ...[
+      ["presigner-null-result", null],
+      ["presigner-missing-url", { expiresInSeconds: 300 }],
+      ["presigner-non-string-url", { downloadUrl: 42, expiresInSeconds: 300 }],
+      [
+        "presigner-userinfo-url",
+        {
+          downloadUrl: "https://user:secret@fixture.invalid/download/receipt",
+          expiresInSeconds: 300,
+        },
+      ],
+      [
+        "presigner-query-url",
+        {
+          downloadUrl: "https://fixture.invalid/download/receipt?token=sk-live-hidden",
+          expiresInSeconds: 300,
+        },
+      ],
+      [
+        "presigner-fragment-url",
+        {
+          downloadUrl: "https://fixture.invalid/download/receipt#secret",
+          expiresInSeconds: 300,
+        },
+      ],
+      [
+        "presigner-non-fixture-host",
+        {
+          downloadUrl: "https://real-r2.example.com/download/receipt",
+          expiresInSeconds: 300,
+        },
+      ],
+      [
+        "presigner-secret-in-host",
+        {
+          downloadUrl: "https://sk-live-hidden.invalid/download/receipt",
+          expiresInSeconds: 300,
+        },
+      ],
+      [
+        "presigner-secret-in-path",
+        {
+          downloadUrl: "https://fixture.invalid/sk-live-hidden",
+          expiresInSeconds: 300,
+        },
+      ],
+      [
+        "presigner-unexpected-port",
+        {
+          downloadUrl: "https://fixture.invalid:8443/download/receipt",
+          expiresInSeconds: 300,
+        },
+      ],
+    ].map(([id, presignerResultOverride]) => ({
+      id: id as string,
+      presignerResultOverride,
+      expectedFailure: "presigner_result_invalid" as const,
+      expectedStatus: "failure_safe" as const,
+      expectedPresignCalls: 1,
+      expectedPresignSucceeded: false,
+    })),
+    {
+      id: "presigner-extra-fields-are-not-passed-through",
+      presignerResultOverride: {
+        downloadUrl: "https://fixture.invalid/download/receipt",
+        expiresInSeconds: 300,
+        rawProviderSecret: "sk-live-hidden",
+      },
+      expectedFailure: null,
+      expectedStatus: "ready_fixture_download" as const,
+      expectedPresignCalls: 1,
+      expectedPresignSucceeded: true,
     },
   ]
 
@@ -657,6 +1178,7 @@ async function main() {
     const outcome = await runCase({
       record: baseRecord,
       repositoryStatus: testCase.repositoryStatus ?? "found",
+      repositoryResultOverride: testCase.repositoryResultOverride,
       repositoryThrows: testCase.repositoryThrows ?? false,
       selector: testCase.selector ?? selectorFor(baseRecord),
       mutate: testCase.mutate,
@@ -664,20 +1186,106 @@ async function main() {
       presignerUrl:
         testCase.presignerUrl ?? "https://fixture.invalid/download/receipt",
       presignerTtl: testCase.presignerTtl ?? 300,
+      presignerResultOverride: testCase.presignerResultOverride,
       id: testCase.id,
       expectedStatus: testCase.expectedStatus ?? "blocked",
       expectedFailure: testCase.expectedFailure,
       expectedPresignCalls: testCase.expectedPresignCalls ?? 0,
       expectedRepositoryCalls: testCase.expectedRepositoryCalls ?? 1,
+      expectedRepositorySucceeded: testCase.expectedRepositorySucceeded,
+      expectedPresignSucceeded: testCase.expectedPresignSucceeded,
     })
     cases.push(outcome.caseResult)
   }
 
+  const malformedRequests: Array<[string, unknown]> = [
+    ["runtime-request-null", null],
+    ["runtime-request-array", []],
+    ["runtime-request-missing-selector", {}],
+    ["runtime-request-null-selector", { selector: null }],
+    [
+      "runtime-request-extra-authority",
+      {
+        selector: selectorFor(personalRecord()),
+        ownerProfileId: OTHER_PROFILE,
+      },
+    ],
+    [
+      "runtime-selector-extra-authority",
+      {
+        selector: {
+          ...selectorFor(personalRecord()),
+          workspaceId: OTHER_TEAM_WORKSPACE,
+        },
+      },
+    ],
+    [
+      "runtime-selector-unknown-kind",
+      {
+        selector: {
+          ...selectorFor(personalRecord()),
+          assetKind: "DOCUMENT",
+        },
+      },
+    ],
+  ]
+
+  for (const [id, request] of malformedRequests) {
+    let repositoryCalls = 0
+    let presignerCalls = 0
+    const resolver = createLibraryAssetContextDownloadResolver({
+      executionMode: "disposable_fixture",
+      resolveUser: async () => ({
+        id: OWNER_PROFILE,
+        email: "owner@example.invalid",
+        role: "OWNER",
+      }),
+      now: () => NOW,
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          repositoryCalls += 1
+          return { status: "found", record: personalRecord() }
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          presignerCalls += 1
+          return {
+            downloadUrl: "https://fixture.invalid/download/receipt",
+            expiresInSeconds: 300,
+          }
+        },
+      },
+    })
+    const value = await resolver(request as never)
+    assert.equal(value.status, "blocked", `${id}: status`)
+    assert.equal(value.failureCode, "invalid_request", `${id}: failure`)
+    assert.equal(repositoryCalls, 0, `${id}: repository calls`)
+    assert.equal(presignerCalls, 0, `${id}: presigner calls`)
+    assert.equal(value.execution.repositoryReadAttempted, false)
+    assert.equal(value.execution.fixturePresignAttempted, false)
+    cases.push({
+      id,
+      status: value.status,
+      failureCode: value.failureCode,
+      repositoryCallCount: 0,
+      presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
+    })
+  }
+
   let unauthenticatedPresignCalls = 0
   let unauthenticatedRepositoryCalls = 0
+  let unauthenticatedClockCalls = 0
   const unauthenticatedResolver = createLibraryAssetContextDownloadResolver({
+    executionMode: "disposable_fixture",
     resolveUser: async () => {
-      throw new Error("Unauthorized")
+      throw new Error("raw auth sk-live-secret should not escape")
     },
     repository: {
       mode: "disposable_fixture",
@@ -698,20 +1306,122 @@ async function main() {
         }
       },
     },
-    now: () => NOW,
+    now: () => {
+      unauthenticatedClockCalls += 1
+      return NOW
+    },
   })
   await assert.rejects(
-    unauthenticatedResolver({ selector: selectorFor(personalRecord()) }),
-    /Unauthorized/,
+    unauthenticatedResolver(null as never),
+    (error) => error instanceof Error && error.message === "Unauthorized",
   )
+  assert.equal(unauthenticatedClockCalls, 0)
   assert.equal(unauthenticatedRepositoryCalls, 0)
   assert.equal(unauthenticatedPresignCalls, 0)
   cases.push({
     id: "unauthenticated-stops-before-repository-and-presign",
     status: "throws_unauthorized",
     failureCode: "identity_required",
+    repositoryCallCount: 0,
     presignCallCount: 0,
+    repositoryReadSucceeded: false,
+    fixturePresignSucceeded: false,
   })
+
+  let mismatchedAuthClockCalls = 0
+  const mismatchedAuthResolver = createLibraryAssetContextDownloadResolver({
+    executionMode: "protected_runtime_disabled",
+    resolveUser: async () => null as never,
+    now: () => {
+      mismatchedAuthClockCalls += 1
+      return NOW
+    },
+    repository: {
+      mode: "disposable_fixture",
+      configuredDatabaseReadEnabled: false,
+      async loadBySelector() {
+        throw new Error("must not run")
+      },
+    },
+    presigner: {
+      mode: "disposable_fixture",
+      networkEnabled: false,
+      async createDownloadUrl() {
+        throw new Error("must not run")
+      },
+    },
+  } as never)
+  await assert.rejects(
+    mismatchedAuthResolver(null as never),
+    (error) => error instanceof Error && error.message === "Unauthorized",
+  )
+  assert.equal(mismatchedAuthClockCalls, 0)
+  cases.push({
+    id: "auth-precedes-mode-mismatch-and-malformed-request",
+    status: "throws_unauthorized",
+    failureCode: "identity_required",
+    repositoryCallCount: 0,
+    presignCallCount: 0,
+    repositoryReadSucceeded: false,
+    fixturePresignSucceeded: false,
+  })
+
+  for (const [id, now] of [
+    [
+      "clock-throw-is-generic",
+      () => {
+        throw new Error("raw clock sk-live-secret should not escape")
+      },
+    ],
+    ["clock-invalid-date-is-generic", () => new Date("invalid")],
+  ] as const) {
+    let repositoryCalls = 0
+    let presignerCalls = 0
+    const resolver = createLibraryAssetContextDownloadResolver({
+      executionMode: "disposable_fixture",
+      resolveUser: async () => ({
+        id: OWNER_PROFILE,
+        email: "owner@example.invalid",
+        role: "OWNER",
+      }),
+      now,
+      repository: {
+        mode: "disposable_fixture",
+        configuredDatabaseReadEnabled: false,
+        async loadBySelector() {
+          repositoryCalls += 1
+          return { status: "found", record: personalRecord() }
+        },
+      },
+      presigner: {
+        mode: "disposable_fixture",
+        networkEnabled: false,
+        async createDownloadUrl() {
+          presignerCalls += 1
+          return {
+            downloadUrl: "https://fixture.invalid/download/receipt",
+            expiresInSeconds: 300,
+          }
+        },
+      },
+    })
+    await assert.rejects(
+      resolver(null as never),
+      (error) =>
+        error instanceof Error && error.message === "Library asset download unavailable",
+    )
+    assert.equal(repositoryCalls, 0)
+    assert.equal(presignerCalls, 0)
+    cases.push({
+      id,
+      status: "throws_generic_unavailable",
+      failureCode: "temporary_unavailable",
+      repositoryCallCount: 0,
+      presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
+    })
+  }
 
   const ownerLookupCalls: Array<{ kind: LibraryAssetKind; profileId: string }> = []
   const ownerLookup = createExistingOwnerScopedAssetLookup({
@@ -763,13 +1473,19 @@ async function main() {
       id: "existing-owner-scoped-file-service-adapter",
       status: "found",
       failureCode: null,
+      repositoryCallCount: 0,
       presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
     },
     {
       id: "existing-owner-scoped-media-service-adapter",
       status: "found",
       failureCode: null,
+      repositoryCallCount: 0,
       presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
     },
   )
 
@@ -809,13 +1525,19 @@ async function main() {
       id: "existing-owner-scoped-service-error-coalesced",
       status: "not_found_or_forbidden",
       failureCode: "not_found_or_forbidden",
+      repositoryCallCount: 0,
       presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
     },
     {
       id: "existing-owner-scoped-cross-owner-coalesced",
       status: "not_found_or_forbidden",
       failureCode: "not_found_or_forbidden",
+      repositoryCallCount: 0,
       presignCallCount: 0,
+      repositoryReadSucceeded: false,
+      fixturePresignSucceeded: false,
     },
   )
 
@@ -823,8 +1545,8 @@ async function main() {
     (item) => item.status === "ready_fixture_download" || item.status === "found",
   ).length
   const proof = {
-    taskId: "R2STORE-011",
-    status: "PASS_PROTECTED_CONTEXT_RESOLVER_FIXTURE_NO_R2_NETWORK",
+    taskId: "R2STORE-012",
+    status: "PASS_EXACT_MODE_AND_UNTRUSTED_RESULT_HARDENING_NO_R2_NETWORK",
     generatedAt: NOW.toISOString(),
     caseCount: cases.length,
     positiveCaseCount,
@@ -842,13 +1564,25 @@ async function main() {
       presignStopsAndSafeFailures: true,
       existingOwnerScopedStorageAdapter: true,
       noSecretUiSafeReceiptAndAudit: true,
+      authBeforeClockInputAndMode: true,
+      exactDisabledAndFixtureTuples: true,
+      sixDependencyModeMismatchesFailBeforeInvocation: true,
+      untypedDependencyModeAndCapabilityDriftFailsBeforeInvocation: true,
+      disabledTupleHasNoCallableCapability: true,
+      runtimeRequestAndRepositoryValidation: true,
+      safeFixtureUrlWhitelist: true,
+      repositoryAndPresignExecutionTruth: true,
     },
     runtime: {
       prismaSchemaEdited: false,
       executableMigrationCreated: false,
       configuredDatabaseRead: false,
+      configuredDatabaseReadAttempted: false,
+      configuredDatabaseReadSucceeded: false,
       configuredDatabaseWrite: false,
       realR2Presigning: false,
+      realR2PresignAttempted: false,
+      realR2PresignSucceeded: false,
       network: false,
       routeOrServerAction: false,
       productUiChanged: false,

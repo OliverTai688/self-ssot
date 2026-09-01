@@ -1,0 +1,965 @@
+{
+  "taskId": "R2STORE-012",
+  "status": "PASS_EXACT_MODE_AND_UNTRUSTED_RESULT_HARDENING_NO_R2_NETWORK",
+  "generatedAt": "2026-09-01T07:00:00.000Z",
+  "caseCount": 101,
+  "positiveCaseCount": 10,
+  "negativeCaseCount": 91,
+  "cases": [
+    {
+      "id": "personal-file",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "team-file-same-object",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "company-file-same-object",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "c-level-file-same-object",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "personal-media",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "team-media",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "personal-file-scan-not-required",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "exact-disabled-tuple-has-no-callable-capability",
+      "status": "unavailable_no_schema",
+      "failureCode": "repository_unavailable",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "mode-mismatch-protected_runtime_disabled-disabled_no_schema-disposable_fixture",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "mode-mismatch-protected_runtime_disabled-disposable_fixture-disabled_no_network",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "mode-mismatch-protected_runtime_disabled-disposable_fixture-disposable_fixture",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "mode-mismatch-disposable_fixture-disabled_no_schema-disabled_no_network",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "mode-mismatch-disposable_fixture-disabled_no_schema-disposable_fixture",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "mode-mismatch-disposable_fixture-disposable_fixture-disabled_no_network",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "unrecognized-execution-mode",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "unrecognized-repository-mode",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "unrecognized-presigner-mode",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "configured-database-flag-is-rejected",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "network-enabled-flag-is-rejected",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "fixture-repository-missing-loader",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "fixture-presigner-missing-method",
+      "status": "failure_safe",
+      "failureCode": "dependency_mode_mismatch",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "invalid-asset-selector",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "invalid-grant-selector",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-not-found",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-unavailable",
+      "status": "failure_safe",
+      "failureCode": "repository_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-throws-safe",
+      "status": "failure_safe",
+      "failureCode": "temporary_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-null-result",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-array-result",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-missing-status",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-unknown-status",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-missing-record",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-disabled-reason-in-fixture",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-null-identity",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-null-asset",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-null-grant",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-non-string-bucket",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-malformed-team-context",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-malformed-company-context",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "repository-found-malformed-c-level-clearance",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "authenticated-profile-context-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "selector-asset-kind-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "record-asset-id-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "record-grant-id-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "grant-asset-kind-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "grant-asset-id-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "empty-storage-bucket",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "empty-storage-object-key",
+      "status": "failure_safe",
+      "failureCode": "repository_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "grant-pending_review",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "grant-revoked",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "grant-archived",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "personal-cross-owner",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "personal-cross-owner-archived-does-not-leak-lifecycle",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "personal-workspace-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "personal-unexpected-team-workspace",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "team-workspace-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "team-project-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "team-membership-inactive",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "team-guest-without-direct-grant",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "company-publication-not-approved",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "company-workspace-mismatch",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "c-level-clearance-missing",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "c-level-clearance-revoked",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "c-level-clearance-other-profile",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "c-level-clearance-other-workspace",
+      "status": "blocked",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "asset-archived",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "asset-deleted",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "retention-missing",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "retention-expired",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "retention-equals-current-time",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "retention-invalid-date",
+      "status": "blocked",
+      "failureCode": "resource_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "scan-pending",
+      "status": "blocked",
+      "failureCode": "scan_not_ready",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "scan-failed",
+      "status": "blocked",
+      "failureCode": "scan_not_ready",
+      "repositoryCallCount": 1,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-throws-safe",
+      "status": "failure_safe",
+      "failureCode": "temporary_unavailable",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-non-https",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-ttl-too-long",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-null-result",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-missing-url",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-non-string-url",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-userinfo-url",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-query-url",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-fragment-url",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-non-fixture-host",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-secret-in-host",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-secret-in-path",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-unexpected-port",
+      "status": "failure_safe",
+      "failureCode": "presigner_result_invalid",
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "presigner-extra-fields-are-not-passed-through",
+      "status": "ready_fixture_download",
+      "failureCode": null,
+      "repositoryCallCount": 1,
+      "presignCallCount": 1,
+      "repositoryReadSucceeded": true,
+      "fixturePresignSucceeded": true
+    },
+    {
+      "id": "runtime-request-null",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "runtime-request-array",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "runtime-request-missing-selector",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "runtime-request-null-selector",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "runtime-request-extra-authority",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "runtime-selector-extra-authority",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "runtime-selector-unknown-kind",
+      "status": "blocked",
+      "failureCode": "invalid_request",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "unauthenticated-stops-before-repository-and-presign",
+      "status": "throws_unauthorized",
+      "failureCode": "identity_required",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "auth-precedes-mode-mismatch-and-malformed-request",
+      "status": "throws_unauthorized",
+      "failureCode": "identity_required",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "clock-throw-is-generic",
+      "status": "throws_generic_unavailable",
+      "failureCode": "temporary_unavailable",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "clock-invalid-date-is-generic",
+      "status": "throws_generic_unavailable",
+      "failureCode": "temporary_unavailable",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "existing-owner-scoped-file-service-adapter",
+      "status": "found",
+      "failureCode": null,
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "existing-owner-scoped-media-service-adapter",
+      "status": "found",
+      "failureCode": null,
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "existing-owner-scoped-service-error-coalesced",
+      "status": "not_found_or_forbidden",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    },
+    {
+      "id": "existing-owner-scoped-cross-owner-coalesced",
+      "status": "not_found_or_forbidden",
+      "failureCode": "not_found_or_forbidden",
+      "repositoryCallCount": 0,
+      "presignCallCount": 0,
+      "repositoryReadSucceeded": false,
+      "fixturePresignSucceeded": false
+    }
+  ],
+  "coverage": {
+    "fileAndMedia": true,
+    "personalTeamCompanyCLevel": true,
+    "singularObjectAcrossFourGrants": true,
+    "authorizationBeforeLifecycleDisclosure": true,
+    "grantLifecycle": true,
+    "retentionAndScan": true,
+    "twoProfileTwoWorkspaceProjectNegatives": true,
+    "cLevelClearanceNegatives": true,
+    "presignStopsAndSafeFailures": true,
+    "existingOwnerScopedStorageAdapter": true,
+    "noSecretUiSafeReceiptAndAudit": true,
+    "authBeforeClockInputAndMode": true,
+    "exactDisabledAndFixtureTuples": true,
+    "sixDependencyModeMismatchesFailBeforeInvocation": true,
+    "untypedDependencyModeAndCapabilityDriftFailsBeforeInvocation": true,
+    "disabledTupleHasNoCallableCapability": true,
+    "runtimeRequestAndRepositoryValidation": true,
+    "safeFixtureUrlWhitelist": true,
+    "repositoryAndPresignExecutionTruth": true
+  },
+  "runtime": {
+    "prismaSchemaEdited": false,
+    "executableMigrationCreated": false,
+    "configuredDatabaseRead": false,
+    "configuredDatabaseReadAttempted": false,
+    "configuredDatabaseReadSucceeded": false,
+    "configuredDatabaseWrite": false,
+    "realR2Presigning": false,
+    "realR2PresignAttempted": false,
+    "realR2PresignSucceeded": false,
+    "network": false,
+    "routeOrServerAction": false,
+    "productUiChanged": false,
+    "permissionWrite": false,
+    "publicOutput": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "gates": {
+    "gateA3Achieved": false,
+    "gateB3Achieved": false,
+    "gateC3Achieved": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false
+  }
+}

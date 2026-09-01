@@ -12,10 +12,14 @@ import type {
   TeamWorkspaceCapabilityInput,
 } from "@/lib/contracts/team-workspace-capability.contract"
 
-export const LIBRARY_ASSET_CONTEXT_RESOLVER_TASK_ID = "R2STORE-011" as const
+export const LIBRARY_ASSET_CONTEXT_RESOLVER_TASK_ID = "R2STORE-012" as const
 
 export const LIBRARY_ASSET_CONTEXT_RESOLVER_MODE =
-  "protected_server_fixture_no_r2_network" as const
+  "protected_server_exact_mode_no_r2_network" as const
+
+export type LibraryAssetContextResolverExecutionMode =
+  | "protected_runtime_disabled"
+  | "disposable_fixture"
 
 export type LibraryAssetKind = "FILE" | "MEDIA"
 
@@ -84,16 +88,30 @@ export type LibraryAssetContextRepositoryResult =
     }
   | {
       status: "unavailable"
-      reasonCode: "context_schema_not_approved" | "repository_unavailable"
+      reasonCode: "repository_unavailable"
     }
 
-export type LibraryAssetContextRepository = {
-  mode: "disabled_no_schema" | "disposable_fixture"
+export type LibraryAssetContextDisabledRepository = {
+  mode: "disabled_no_schema"
+  configuredDatabaseReadEnabled: false
+}
+
+export type LibraryAssetContextFixtureRepository = {
+  mode: "disposable_fixture"
   configuredDatabaseReadEnabled: false
   loadBySelector(input: {
     authenticatedProfileId: string
     selector: LibraryAssetContextSelector
   }): Promise<LibraryAssetContextRepositoryResult>
+}
+
+export type LibraryAssetContextRepository =
+  | LibraryAssetContextDisabledRepository
+  | LibraryAssetContextFixtureRepository
+
+export type LibraryAssetDisabledPresigner = {
+  mode: "disabled_no_network"
+  networkEnabled: false
 }
 
 export type LibraryAssetFixturePresigner = {
@@ -108,6 +126,10 @@ export type LibraryAssetFixturePresigner = {
     expiresInSeconds: number
   }>
 }
+
+export type LibraryAssetContextPresigner =
+  | LibraryAssetDisabledPresigner
+  | LibraryAssetFixturePresigner
 
 export type ExistingOwnerScopedAssetRecord = {
   id: string
@@ -141,6 +163,9 @@ export type LibraryAssetContextDownloadStatus =
 
 export type LibraryAssetContextDownloadFailureCode =
   | "invalid_request"
+  | "dependency_mode_mismatch"
+  | "repository_result_invalid"
+  | "presigner_result_invalid"
   | "not_found_or_forbidden"
   | "resource_unavailable"
   | "scan_not_ready"
@@ -175,6 +200,26 @@ export type LibraryAssetContextDownloadAuditEnvelope = {
   externalAgentDatabaseAccess: false
 }
 
+export type LibraryAssetContextExecutionTruth = {
+  executionMode: LibraryAssetContextResolverExecutionMode | "unrecognized"
+  repositoryMode:
+    | LibraryAssetContextRepository["mode"]
+    | "unrecognized"
+  presignerMode: LibraryAssetContextPresigner["mode"] | "unrecognized"
+  dataMode:
+    | "no_formal_persistence"
+    | "disposable_fixture"
+    | "unavailable_mode_mismatch"
+  repositoryReadAttempted: boolean
+  repositoryReadSucceeded: boolean
+  fixturePresignAttempted: boolean
+  fixturePresignSucceeded: boolean
+  configuredDatabaseReadAttempted: false
+  configuredDatabaseReadSucceeded: false
+  realR2PresignAttempted: false
+  realR2PresignSucceeded: false
+}
+
 export type LibraryAssetContextDownloadResult = {
   taskId: typeof LIBRARY_ASSET_CONTEXT_RESOLVER_TASK_ID
   mode: typeof LIBRARY_ASSET_CONTEXT_RESOLVER_MODE
@@ -183,6 +228,7 @@ export type LibraryAssetContextDownloadResult = {
   generatedAt: string
   receipt: LibraryAssetContextDownloadReceipt | null
   audit: LibraryAssetContextDownloadAuditEnvelope
+  execution: LibraryAssetContextExecutionTruth
   runtime: typeof LIBRARY_ASSET_CONTEXT_RESOLVER_RUNTIME
   nanda: typeof LIBRARY_ASSET_CONTEXT_RESOLVER_NANDA
 }
@@ -210,8 +256,10 @@ export const LIBRARY_ASSET_CONTEXT_RESOLVER_NANDA = {
   protocols: ["internal_bff_service_contract"] as const,
   capabilities: [
     "authorize_asset_context_before_presign",
+    "enforce_exact_execution_repository_presigner_mode_pair",
     "coalesce_missing_and_forbidden",
     "emit_no_secret_download_receipt",
+    "report_repository_and_presign_execution_truth",
   ] as const,
   skills: [] as const,
   auth: "requireUser_then_server_loaded_asset_grant_and_relationship_facts",

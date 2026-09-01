@@ -2622,7 +2622,7 @@ Verification:
 
 ## R2STORE-012 File/Media Resolver Execution/Repository Mode Hardening Acceptance
 
-Status: `TODO` for Loop 260. This is a Gate A3/C4 prerequisite only and cannot claim durable storage or real R2.
+Status: `DONE` at protected contract/service/disposable-proof scope. This is a Gate A3/C4 prerequisite only and does not claim durable storage or real R2.
 
 - The protected resolver authenticates before inspecting caller input or invoking injected clock, repository or presigner behavior.
 - Execution mode and repository/presigner capabilities are discriminated and exact-paired. Only protected-disabled/disabled and disposable-fixture/fixture paths are representable.
@@ -2631,6 +2631,9 @@ Status: `TODO` for Loop 260. This is a Gate A3/C4 prerequisite only and cannot c
 - Repository read attempted/succeeded and fixture presign attempted/succeeded are separate per-run truth fields; none imply configured DB or real R2.
 - Existing `AUT-009`, structural scope, grant lifecycle, retention, scan, HTTPS, 300-second TTL, `no-store`, no-secret audit and Personal/Team/Company/C-level negatives remain intact.
 - Product default remains disabled. No Prisma/schema/migration, configured database, real R2/network, route/action/UI, permission write, public output, external agent access/registration, Gmail or Gate state changes.
+- Runtime-cast drift is covered: unknown execution/repository/presigner modes, configured-database/network flags and missing fixture methods fail before invocation.
+- Fixture presigner output must be exactly `https://fixture.invalid/download/receipt`, with no alternate host, port, path, userinfo, query or fragment; secret-shaped host/path values fail closed.
+- `pnpm library:context-resolver:proof` passes 101 cases: 10 allow/adapter paths and 91 deny/unavailable/failure paths.
 
 Verification:
 

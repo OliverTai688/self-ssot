@@ -685,3 +685,7 @@ app/
 ---
 
 *本需求書以使用情境為核心撰寫。任何後續設計與開發，皆需回到「這個體驗解決了什麼」「對使用者產生什麼影響」兩個問題上做檢驗。*
+
+## 2026-09-02 Owner AI Work Desktop File Continuity Addendum
+
+The one-file/multiple-context journey requires a protected BFF resolver that derives identity server-side and treats context rows and signed-download results as untrusted. Product execution may only use an explicit disabled dependency tuple or an explicitly injected disposable fixture tuple; it must not infer capabilities from method presence. Disabled and mismatched modes perform no repository read or presign. This prerequisite is implemented by `R2STORE-012`, but the owner-visible outcome is not complete until persisted context grants, configured Cloudflare R2, signed-in upload/reload/download and unauthorized-denial evidence all pass.

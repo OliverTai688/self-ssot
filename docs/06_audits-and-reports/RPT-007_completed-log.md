@@ -1,5 +1,13 @@
 # Completed Log
 
+### R2STORE-012 — File/Media Resolver Mode And Result Hardening
+
+- Made authentication the first protected resolver operation and exact-paired execution, repository and presigner dependencies into two allowlisted tuples.
+- Disabled dependencies expose no callable capability; typed mismatch, unknown runtime mode, unsafe configured/network flag and missing fixture method all fail before repository or presigner invocation.
+- Runtime-validates repository and presigner payloads, records attempted/succeeded truth separately, and restricts fixture output to the exact `https://fixture.invalid/download/receipt` URL.
+- `pnpm library:context-resolver:proof` passes 101/101: 10 allow/adapter and 91 deny/unavailable/failure cases. Context-grant, formal Library, visibility, Team, registry, semantic, DB schema, type and production-build regressions pass.
+- Gate A3/C4 and all Gates remain incomplete. No formal DB mode, Prisma/schema/migration, configured DB, real R2/network, UI/route/action, permission/provider/deploy/public/external/Gmail state changed.
+
 ### LOOP-259 — Launch-Level And Gate Routing Review
 
 - Refreshed current-commit launch, Auth, Work target, deployment target, preemption, owner-plan, freshness and all-Gate packets at `1410aa74ab6b0074c71f1863d361a43bb211c2ac`.

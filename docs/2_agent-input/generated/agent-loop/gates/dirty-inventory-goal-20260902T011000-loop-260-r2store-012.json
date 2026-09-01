@@ -1,0 +1,16 @@
+{
+  "runId": "goal-20260902T011000-loop-260-r2store-012",
+  "loop": 260,
+  "recordedAt": "2026-09-02T01:10:00+08:00",
+  "hostClockObservedAt": "2026-09-01T21:54:23+08:00",
+  "clockObservation": "The host clock observed at acquisition predates the prior committed state's logical completion timestamp. Loop order, clean-start truth, lease ownership and evidence chronology use loop number plus commit ancestry; the host-clock skew is recorded rather than treated as a concurrent run.",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "baselineCheckpoint": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "startCommit": "ce7a619bb633d7a4293546088ea8b48327399c74",
+  "baselineAncestor": true,
+  "cleanAtAcquisition": true,
+  "dirtyPaths": [],
+  "overlapDetected": false,
+  "targetPathsDirtyAtAcquisition": false
+}

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260902T011000-loop-260-r2store-012",
+  "loop": 260,
+  "taskId": "R2STORE-012-FILE-MEDIA-RESOLVER-EXECUTION-REPOSITORY-MODE-HARDENING",
+  "status": "completed_protected_runtime_prerequisite_no_gate_change",
+  "startedAt": "2026-09-02T01:10:00+08:00",
+  "completedAt": "2026-09-02T01:20:00+08:00",
+  "startCommit": "ce7a619bb633d7a4293546088ea8b48327399c74",
+  "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+  "releaseBaselineAncestorVerified": true,
+  "selectedTask": {
+    "score": 21,
+    "maxScore": 25,
+    "reason": "Loop 259 routed one final bounded runtime trust slice before the due source-persistence research and consolidated durable/Auth/deploy owner handoff. The existing resolver had executable dependency-mode and untrusted-result drift while exact high-risk approvals and signed-in evidence were absent."
+  },
+  "proof": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-260-20260902-library-asset-context-resolver-hardening-proof.json",
+    "sha256": "adbd965086db388c80d7c248565aca794fc364535f33f0c15439643a1877fa28",
+    "casesPassed": 101,
+    "casesTotal": 101,
+    "positiveOrAdapterCases": 10,
+    "denyUnavailableOrFailureCases": 91
+  },
+  "gateEvidence": {
+    "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-260-20260902-gate-all.json",
+    "sha256": "5c41cbcfe9cf556942112bfaefcbd58cf998aae6be9df8e602e750342d94b82b",
+    "testedCommit": "ce7a619bb633d7a4293546088ea8b48327399c74",
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "allCriteriaBlocked": true,
+    "gmailSendAttempted": false,
+    "humanAcceptanceReady": false
+  },
+  "reports": {
+    "evidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-260-20260902-library-asset-context-resolver-hardening.md",
+    "evidenceSha256": "4c0423e553865df304ea93426f10d3933ad984053c3cc177c050dc768a38aeea",
+    "formalPath": "docs/06_audits-and-reports/RPT-091_loop-260-library-asset-context-resolver-hardening.md",
+    "formalSha256": "551911b1f94ed8f1e1652e1caa46fdc241a8926a9c45503d05572080edf72483"
+  },
+  "capabilityDelta": {
+    "authBeforeClockInputAndDependencies": true,
+    "exactExecutionRepositoryPresignerTuples": true,
+    "disabledDependenciesHaveNoCallableCapability": true,
+    "mismatchAndRuntimeCastDriftZeroInvocation": true,
+    "repositoryResultRuntimeValidated": true,
+    "presignerResultRuntimeValidated": true,
+    "exactFixtureUrlOriginAndPathAllowlist": true,
+    "repositoryAndPresignExecutionTruth": true,
+    "configuredDatabaseOrRealR2Enabled": false
+  },
+  "verification": {
+    "libraryContextResolverProof": "PASS_101_OF_101",
+    "contextGrantSchemaReview": "PASS",
+    "formalLibraryRegression": "PASS_21_OF_21",
+    "visibilityCapabilityRegression": "PASS_48_CASES",
+    "teamCapabilityRegression": "PASS",
+    "agentRegistry": "PASS_15_MANIFESTS_ZERO_EXTERNAL",
+    "semanticHarness": "PASS_12_NORMAL_12_NEGATIVE_13_SELF_TESTS",
+    "sourceBoundaryScan": "PASS",
+    "dbValidate": "PASS",
+    "dbGenerate": "PASS",
+    "typecheck": "PASS",
+    "productionBuild": "PASS",
+    "gateAll": "PASS_INCOMPLETE_20_OF_20_BLOCKED",
+    "gitDiffCheck": "PASS"
+  },
+  "nanda": {
+    "applies": true,
+    "lifecycle": "internal_protected_runtime_or_disposable_fixture",
+    "endpoints": [],
+    "registryStatus": "not_registered",
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "safety": {
+    "configuredDatabaseReadExecuted": false,
+    "databaseWriteExecuted": false,
+    "realR2OrNetworkExecuted": false,
+    "schemaOrMigrationChanged": false,
+    "productUiChanged": false,
+    "activeUiId": null,
+    "routeOrServerActionAdded": false,
+    "authOrEnvironmentChanged": false,
+    "providerOrDeploymentChanged": false,
+    "permissionOrPublicOutputChanged": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false,
+    "gmailSendAttempted": false,
+    "subagentsUsed": 1,
+    "subagentTouchedFiles": false,
+    "dirtyOverlapDetected": false,
+    "hostClockSkewObserved": true
+  },
+  "next": {
+    "researchCadenceDue": true,
+    "preemption": "Exact OWNEROS-002C, R2STORE-010, COMPANY-003 or DEPLOY-002 approval, or fresh AUTH-005 evidence, takes priority within its explicit scope.",
+    "fallback": "Loop 261 runs RES-001/RES-002 plus AIINPUT-CONN-005 source-connection persistence boundary research. If no durable/Auth/deploy authority is ready afterward, Loop 262 issues one consolidated owner handoff and pauses adjacent fixture work."
+  }
+}
