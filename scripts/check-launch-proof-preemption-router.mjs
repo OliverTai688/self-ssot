@@ -168,29 +168,39 @@ function authCandidate(authProof) {
 }
 
 function workCandidate(workTarget, workEvidence) {
+  const workProofRun = workEvidence?.evidence?.latest?.workProofRun
+  const completed =
+    workEvidence?.completion?.work009Completed === true || workProofRun?.workProofPassed === true
   const targetReady = workTarget?.canRunWork009 === true
   const evidenceReady = workEvidence?.evidence?.latest?.overall?.canRunWork009 === true
-  const ready = targetReady || evidenceReady
+  const ready = !completed && (targetReady || evidenceReady)
   const missing = Array.isArray(workTarget?.missing) ? workTarget.missing : []
   return {
     id: "WORK-009",
     label: "Disposable Work refresh proof",
-    state: ready ? "ready_to_run" : "blocked_by_owner_input",
+    state: completed ? "completed_proof" : ready ? "ready_to_run" : "blocked_by_owner_input",
     ready,
-    blockerLabels: missing,
-    evidenceSignal: ready ? "canRunWork009=true" : missing.join(", ") || "Work proof target missing",
-    nextAction: ready
-      ? "Run pnpm work:proof -- --run against the approved proof target."
-      : "Provide WORK_PROOF_DATABASE_URL plus explicit Work proof write confirmations.",
+    completed,
+    blockerLabels: completed ? [] : missing,
+    evidenceSignal: completed
+      ? `passing refresh-and-cleanup proof: ${workEvidence?.completion?.evidencePath ?? "latest Work proof run"}`
+      : ready
+        ? "canRunWork009=true"
+        : missing.join(", ") || "Work proof target missing",
+    nextAction: completed
+      ? "Keep the passing Work proof packet as WORK-009 evidence and route to the next incomplete launch proof."
+      : ready
+        ? "Run pnpm work:proof -- --run against the approved proof target."
+        : "Provide WORK_PROOF_DATABASE_URL plus explicit Work proof write confirmations.",
   }
 }
 
 function deployCandidate(launchProof, auth, work) {
   const deploymentMarkerPresent = launchProof?.readiness?.checks?.deploymentMarkerPresent === true
-  const ready = auth.ready && work.ready && deploymentMarkerPresent
+  const ready = auth.ready && work.completed === true && deploymentMarkerPresent
   const blocked = []
   if (!auth.ready) blocked.push("AUTH-005 not ready")
-  if (!work.ready) blocked.push("WORK-009 not ready")
+  if (work.completed !== true) blocked.push("WORK-009 proof not complete")
   if (!deploymentMarkerPresent) blocked.push("deployment marker missing")
 
   return {
@@ -230,6 +240,59 @@ function chooseRecommendation(candidates) {
   return candidates.find((candidate) => candidate.id === "RES-001-RESEARCH-REVIEW")
 }
 
+function runRouterSelfTests() {
+  const passingEvidence = {
+    completion: {
+      work009Completed: true,
+      evidencePath: "reports/passing-work-refresh-proof.json",
+    },
+    evidence: {
+      latest: {
+        workProofRun: { status: "passed", workProofPassed: true },
+        overall: { canRunWork009: true },
+      },
+    },
+  }
+  const completed = workCandidate({ canRunWork009: true, missing: [] }, passingEvidence)
+  const incomplete = workCandidate(
+    { canRunWork009: false, missing: ["passing refresh-and-cleanup proof"] },
+    { completion: { work009Completed: false }, evidence: { latest: {} } },
+  )
+  const runnable = workCandidate({ canRunWork009: true, missing: [] }, null)
+  const recommendationAfterCompletion = chooseRecommendation([
+    { id: "AUTH-005", ready: false },
+    completed,
+    { id: "DEPLOY-002", ready: false },
+    fallbackCandidate(),
+  ])
+
+  const cases = [
+    {
+      id: "passing-work-proof-becomes-completed-not-runnable",
+      passed: completed.state === "completed_proof" && completed.completed === true && completed.ready === false,
+    },
+    {
+      id: "incomplete-work-proof-is-not-completed",
+      passed: incomplete.completed === false && incomplete.state === "blocked_by_owner_input",
+    },
+    {
+      id: "ready-target-remains-runnable-before-proof",
+      passed: runnable.ready === true && runnable.completed === false && runnable.state === "ready_to_run",
+    },
+    {
+      id: "completed-work-proof-is-not-recommended-again",
+      passed: recommendationAfterCompletion?.id === "RES-001-RESEARCH-REVIEW",
+    },
+  ]
+
+  return {
+    passed: cases.every((testCase) => testCase.passed),
+    passedCount: cases.filter((testCase) => testCase.passed).length,
+    totalCount: cases.length,
+    cases,
+  }
+}
+
 const args = parseArgs(process.argv.slice(2))
 const errors = []
 const warnings = []
@@ -259,6 +322,8 @@ const latest = Object.fromEntries(
   Object.entries(LATEST_PATTERNS).map(([key, pattern]) => [key, latestByPattern(reportFiles, pattern)])
 )
 const packets = Object.fromEntries(Object.entries(latest).map(([key, file]) => [key, parseJson(file, errors)]))
+const selfTests = runRouterSelfTests()
+if (!selfTests.passed) errors.push("Launch proof preemption router self-tests failed.")
 
 for (const key of ["launch", "auth", "workTarget"]) {
   if (!latest[key]) warnings.push(`No latest ${key} proof packet found in ${REPORT_DIR}.`)
@@ -302,6 +367,7 @@ const payload = {
     nextAction: recommendation.nextAction,
   },
   candidates,
+  selfTests,
   manualOps: {
     latestStatus: packets.manualOps?.status ?? packets.manualOps?.summary?.status ?? "unknown",
     formalLaunchUnchanged: true,
@@ -319,7 +385,7 @@ const payload = {
   },
   blockedClaims: [
     "AUTH-005 success",
-    "WORK-009 success",
+    "WORK-009 success without passing refresh-and-cleanup proof",
     "WORK-007 success",
     "DEPLOY-002 success",
     "L1 launch upgrade",

@@ -247,6 +247,7 @@
 | [RPT-073_loop-241-owneros-core-module-convergence.md](../06_audits-and-reports/RPT-073_loop-241-owneros-core-module-convergence.md) | Loop 241 protected Work/Research/Company owner-path composition, truthful unavailable states, existing service/capability reuse and 40-case no-leak proof |
 | [RPT-074_loop-242-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-074_loop-242-launch-level-and-gate-a-routing-review.md) | Loop 242 combined launch and RES-001/RES-002 review, fresh Gate truth, Docker-disposable WORK-009 route and semantic proof-evidence follow-up |
 | [RPT-075_loop-243-work-refresh-proof.md](../06_audits-and-reports/RPT-075_loop-243-work-refresh-proof.md) | Loop 243 passing disposable Work DB migration/refresh/reconnect/derived-progress/cleanup proof, host cleanup and evidence-consumer drift routing |
+| [RPT-076_loop-244-work-proof-evidence-semantic-alignment.md](../06_audits-and-reports/RPT-076_loop-244-work-proof-evidence-semantic-alignment.md) | Loop 244 strict Work proof evidence resolution, current protected BFF source semantics, negative self-tests and completed-proof launch routing |
 
 ## 07 Research And Design
 

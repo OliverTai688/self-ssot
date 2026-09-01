@@ -931,6 +931,9 @@
 - `WORK-009` now has a passing local disposable DB proof under `ACC-004`: run mode, refresh after reconnect, derived progress `1/1`, expected task/note/deliverable markers, zero remaining proof rows and Docker container removal all pass.
 - This passing packet is Work persistence proof only. `WORK-007`, `AUTH-005`, `DEPLOY-002`, Research/Company real owner paths, Gate A, L1 and human acceptance remain incomplete.
 - `WORK-016` must make the resolver recognize the current `work-refresh-proof` filename, validate current protected BFF/service semantics instead of removed page copy/component names, and route launch evidence from the passing proof without product UI edits or false claims.
+- Loop 244 closes `WORK-016`: the resolver only treats a Work run as passing when status is `passed`, reconnect refresh is true, progress is `1/1`, project/done-task/pinned-note/delivered-client-visible-file markers are all true, cleanup is `passed`, and every remaining proof-row count is zero.
+- `pnpm work:proof-evidence:check`, `pnpm work:source:check`, and `pnpm launch:preempt:check` include fail-closed self-tests and must report `6/6`, `3/3`, and `4/4`. The launch router must expose `WORK-009` as `completed_proof`, `ready=false`, and must not recommend it again.
+- Current source acceptance is the protected Work workspace project-index BFF (`requireUser()` before `getWorkspaceProjectIndexForProfile()`), plus current Admin/Settings Server Component BFF loaders. Removed prose, component labels, or the historical Work `getProjects` page action are not acceptance contracts.
 
 - Loop 129 implementation: `WORK-014-LATEST-PROOF-EVIDENCE-RESOLVER` adds a server-only no-secret latest Work proof evidence resolver in `src/lib/services/work-proof-evidence.service.ts`.
 - `src/lib/contracts/work-proof-evidence.contract.ts` exports `WorkProofLatestEvidenceContract`, evidence family types, whitelisted generated proof directories, and prohibited exposure labels.

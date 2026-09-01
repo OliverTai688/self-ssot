@@ -59,7 +59,12 @@ const EVIDENCE_RULES = [
   {
     family: "work-proof-run",
     directory: REPORTS_DIRECTORY,
-    pattern: /^personal-os-loop-\d+-\d{8}-work-proof(?:-dry-run)?\.json$/,
+    pattern: /^personal-os-loop-\d+-\d{8}-work-(?:proof(?:-dry-run)?|refresh-proof)\.json$/,
+  },
+  {
+    family: "work-proof-run",
+    directory: REFRESH_DIRECTORY,
+    pattern: /^latest-work-refresh-proof\.json$/,
   },
   {
     family: "source-smoke",
@@ -144,23 +149,17 @@ const ADMIN_SURFACE_SERVICE_MARKERS = [
 ]
 
 const ADMIN_PAGE_MARKERS = [
-  "WorkProofEvidenceSurfaceTable",
-  "Work proof evidence",
-  "workProofEvidenceSurfaceContract",
-  "latestOverallPacketPath",
-  "nextOwnerAction",
-  "WORK-009",
-  "launch upgrade claimed",
+  'import { getAdminLaunchOverview } from "@/lib/services/admin-readiness.service"',
+  "await getAdminLaunchOverview()",
+  "overview.loop.nextRecommendedTask",
+  "<AdminHubClient model={model} />",
 ]
 
 const SETTINGS_PAGE_MARKERS = [
-  "buildWorkProofEvidenceSurfaceContract",
-  "Work proof evidence",
-  "workProofEvidenceSurfaceContract",
-  "latestOverallStatus",
-  "nextOwnerAction",
-  "does not run commands",
-  "claim WORK-009",
+  "getOwnerEvidenceConsoleContract",
+  "await Promise.all",
+  "ownerEvidenceConsoleContract.summary.primaryOwnerAction",
+  "<SettingsHubClient model={model}",
 ]
 
 const FORBIDDEN_RUNTIME_PATTERNS = [
@@ -247,6 +246,96 @@ function readOverallStatus(record) {
   return readString(record, "status", "unknown_packet_status")
 }
 
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function hasPassedWorkRefreshProof(record, status = readOverallStatus(record)) {
+  if (!isRecord(record) || status !== "passed") return false
+  const refresh = record.refresh
+  const cleanup = record.cleanup
+  if (!isRecord(refresh) || !isRecord(cleanup)) return false
+  const derivedProgress = refresh.derivedProgress
+  const markersFound = refresh.markersFound
+  const remaining = cleanup.remaining
+
+  return (
+    refresh.refreshed === true &&
+    isRecord(derivedProgress) &&
+    derivedProgress.tasksDone === 1 &&
+    derivedProgress.tasksTotal === 1 &&
+    isRecord(markersFound) &&
+    markersFound.project === true &&
+    markersFound.doneTask === true &&
+    markersFound.pinnedNote === true &&
+    markersFound.deliveredClientVisibleFile === true &&
+    cleanup.cleanup === "passed" &&
+    isRecord(remaining) &&
+    Object.values(remaining).every((value) => value === 0)
+  )
+}
+
+function runSelfTests() {
+  const reportRule = EVIDENCE_RULES.find(
+    (rule) => rule.family === "work-proof-run" && rule.directory === REPORTS_DIRECTORY,
+  )
+  const passing = {
+    status: "passed",
+    refresh: {
+      refreshed: true,
+      derivedProgress: { tasksDone: 1, tasksTotal: 1 },
+      markersFound: {
+        project: true,
+        doneTask: true,
+        pinnedNote: true,
+        deliveredClientVisibleFile: true,
+      },
+    },
+    cleanup: {
+      cleanup: "passed",
+      remaining: { profiles: 0, projects: 0, tasks: 0, notes: 0, deliverables: 0 },
+    },
+  }
+  const cases = [
+    {
+      id: "accept-current-refresh-proof-filename",
+      passed: reportRule?.pattern.test("personal-os-loop-243-20260901-work-refresh-proof.json") === true,
+    },
+    {
+      id: "reject-closeout-as-work-run",
+      passed: reportRule?.pattern.test("personal-os-loop-243-20260901-work-009-closeout.json") === false,
+    },
+    { id: "accept-complete-refresh-cleanup", passed: hasPassedWorkRefreshProof(passing) },
+    {
+      id: "reject-failed-status",
+      passed: !hasPassedWorkRefreshProof({ ...passing, status: "failed" }),
+    },
+    {
+      id: "reject-incomplete-cleanup",
+      passed: !hasPassedWorkRefreshProof({
+        ...passing,
+        cleanup: { ...passing.cleanup, remaining: { ...passing.cleanup.remaining, tasks: 1 } },
+      }),
+    },
+    {
+      id: "reject-missing-refresh-marker",
+      passed: !hasPassedWorkRefreshProof({
+        ...passing,
+        refresh: {
+          ...passing.refresh,
+          markersFound: { ...passing.refresh.markersFound, pinnedNote: false },
+        },
+      }),
+    },
+  ]
+  return {
+    passed: cases.every((testCase) => testCase.passed),
+    passedCount: cases.filter((testCase) => testCase.passed).length,
+    totalCount: cases.length,
+    cases,
+  }
+}
+
 function collectEvidencePackets() {
   const packets = []
 
@@ -267,6 +356,7 @@ function collectEvidencePackets() {
       let canRunWork009 = false
       let canRunDockerProof = false
       let canRunLocalProof = false
+      let workProofPassed = false
 
       try {
         const parsed = JSON.parse(fs.readFileSync(absolutePath, "utf8"))
@@ -276,6 +366,7 @@ function collectEvidencePackets() {
           canRunWork009 = readBoolean(parsed, "canRunWork009")
           canRunDockerProof = readBoolean(parsed, "canRunDockerProof")
           canRunLocalProof = readBoolean(parsed, "canRunLocalProof")
+          workProofPassed = rule.family === "work-proof-run" && hasPassedWorkRefreshProof(parsed, status)
         }
       } catch {
         status = "unparseable"
@@ -291,6 +382,7 @@ function collectEvidencePackets() {
         canRunWork009,
         canRunDockerProof,
         canRunLocalProof,
+        workProofPassed,
       })
     }
   }
@@ -353,6 +445,8 @@ function main() {
   }
 
   const generatedAt = new Date().toISOString()
+  const selfTests = runSelfTests()
+  if (!selfTests.passed) errors.push("Work proof filename/status/cleanup self-tests failed.")
   const packets = collectEvidencePackets()
   const latestOverallPacket = packets[0] ?? null
   const latestAgeMinutes = getAgeMinutes(latestOverallPacket, generatedAt)
@@ -385,15 +479,22 @@ function main() {
       id: ADMIN_SURFACE_ID,
       status: errors.length === 0 ? "protected_admin_settings_surface_ready" : "failed",
       validatesAdminReadinessService: true,
-      validatesAdminPage: true,
-      validatesSettingsPage: true,
+      validatesAdminPageBffLoader: true,
+      validatesSettingsPageBffLoader: true,
       rendersRawPacketBody: false,
       uiExecutesCommands: false,
       databaseConnectionAllowedBySurface: false,
       databaseWriteAllowedBySurface: false,
       launchLevelUpgradeClaimed: false,
-      work009Claimed: false,
+      work009CompletionRecognized:
+        latest.workProofRun?.workProofPassed === true && latest.workProofRun?.status === "passed",
     },
+    completion: {
+      work009Completed: latest.workProofRun?.workProofPassed === true,
+      evidencePath: latest.workProofRun?.workProofPassed === true ? latest.workProofRun.path : null,
+      requiresRefreshAndCleanup: true,
+    },
+    selfTests,
     safety: {
       scansWhitelistedDirectoriesOnly: true,
       returnsRawPacketBody: false,
@@ -405,7 +506,7 @@ function main() {
       externalAgentDatabaseAccessAllowed: false,
       printsSecrets: false,
       launchLevelUpgradeAllowed: false,
-      work009ClaimAllowed: false,
+      work009ClaimAllowedOnlyFromPassingRefreshAndCleanup: true,
     },
     errors,
   }

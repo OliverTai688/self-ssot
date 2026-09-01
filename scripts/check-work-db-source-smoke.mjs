@@ -159,6 +159,58 @@ function scanForbidden(text, patterns) {
   return patterns.filter(({ pattern }) => pattern.test(text)).map(({ label }) => label)
 }
 
+const WORK_LIST_PAGE_BFF_MARKERS = [
+  'import { requireUser } from "@/lib/services/auth.service"',
+  'import { getWorkspaceProjectIndexForProfile } from "@/lib/services/team-workspace.service"',
+  'export const dynamic = "force-dynamic"',
+  "const user = await requireUser()",
+  "getWorkspaceProjectIndexForProfile(user.id, requestedWorkspaceId)",
+  "<WorkClient",
+  "initialIndex={initialIndex}",
+]
+
+function hasCurrentWorkListBff(text) {
+  return hasAll(text, WORK_LIST_PAGE_BFF_MARKERS)
+}
+
+function runWorkListBffSelfTests(source) {
+  const cases = [
+    {
+      id: "accept-current-protected-workspace-bff-loader",
+      passed: hasCurrentWorkListBff(source),
+    },
+    {
+      id: "reject-loader-without-require-user",
+      passed: !hasCurrentWorkListBff(
+        source
+          ?.replace('import { requireUser } from "@/lib/services/auth.service"', "")
+          .replace("const user = await requireUser()", "const user = await removedRequireUser()") ?? null,
+      ),
+    },
+    {
+      id: "reject-loader-without-workspace-service",
+      passed: !hasCurrentWorkListBff(
+        source
+          ?.replace(
+            'import { getWorkspaceProjectIndexForProfile } from "@/lib/services/team-workspace.service"',
+            "",
+          )
+          .replace(
+            "getWorkspaceProjectIndexForProfile(user.id, requestedWorkspaceId)",
+            "removedWorkspaceProjectIndex(user.id, requestedWorkspaceId)",
+          ) ?? null,
+      ),
+    },
+  ]
+
+  return {
+    passed: cases.every((testCase) => testCase.passed),
+    passedCount: cases.filter((testCase) => testCase.passed).length,
+    totalCount: cases.length,
+    cases,
+  }
+}
+
 function buildPayload() {
   const texts = Object.fromEntries(Object.entries(FILES).map(([key, file]) => [key, read(file)]))
   const workComponentFiles = listFiles(WORK_COMPONENT_DIR).filter((file) => /\.(ts|tsx)$/.test(file))
@@ -185,21 +237,13 @@ function buildPayload() {
   }
 
   addMarker({
-    id: "work-list-page-server-action",
-    label: "Work list page loads through getProjects server action",
+    id: "work-list-page-protected-workspace-bff",
+    label: "Work list page loads through the protected workspace project-index BFF",
     file: FILES.listPage,
-    passed: hasAll(texts.listPage, [
-      'import { getProjects } from "@/app/actions/work"',
-      'export const dynamic = "force-dynamic"',
-      "await getProjects()",
-      "<WorkClient initialProjects={projects} />",
-    ]),
-    evidence: missingMarkers(texts.listPage, [
-      'import { getProjects } from "@/app/actions/work"',
-      'export const dynamic = "force-dynamic"',
-      "await getProjects()",
-      "<WorkClient initialProjects={projects} />",
-    ]).join(", ") || "all required list-page markers present",
+    passed: hasCurrentWorkListBff(texts.listPage),
+    evidence:
+      missingMarkers(texts.listPage, WORK_LIST_PAGE_BFF_MARKERS).join(", ") ||
+      "protected workspace project-index BFF markers present",
   })
 
   addMarker({
@@ -510,6 +554,11 @@ function buildPayload() {
     )
   }
 
+  const selfTests = runWorkListBffSelfTests(texts.listPage)
+  if (!selfTests.passed) {
+    failures.push("work-list-page-protected-workspace-bff: self-tests failed")
+  }
+
   return {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -541,6 +590,7 @@ function buildPayload() {
       docs: [FILES.acceptance, FILES.backlog, FILES.sprint, FILES.completedLog, FILES.tasks],
     },
     markers,
+    selfTests,
     failures,
     warnings,
     nextActions:
@@ -548,7 +598,8 @@ function buildPayload() {
         ? [
             "Keep WORK-013 as source regression proof only.",
             "Run AUTH-005 when Supabase public env plus signed-in /auth/status evidence is available.",
-            "Run WORK-009 only after a local/disposable proof target and write confirmations are ready.",
+            "Treat WORK-009 as complete only while the latest refresh-and-cleanup proof remains passing.",
+            "Run WORK-007 browser verification when a signed-in owner environment is available.",
           ]
         : [
             "Fix the failing source markers before claiming the Work DB source path is still intact.",

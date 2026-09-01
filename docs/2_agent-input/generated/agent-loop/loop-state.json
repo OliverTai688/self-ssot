@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T16:00:00+08:00",
+  "updatedAt": "2026-09-01T16:30:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 243,
-    "completedLoops": 243,
-    "normalLoopsSinceLastLevelReview": 1,
+    "currentLoop": 244,
+    "completedLoops": 244,
+    "normalLoopsSinceLastLevelReview": 2,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "normal_qa_alignment_loop",
-    "nextLoopNumber": 244,
+    "nextLoopType": "research_to_task_gap_review",
+    "nextLoopNumber": 245,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 243 completed WORK-009 with passing local disposable DB migration, reconnect refresh, four Work markers, derived progress 1/1, zero remaining proof rows and container/port cleanup. Run WORK-016 in Loop 244 so the evidence resolver recognizes the current work-refresh-proof filename, source checks validate the accepted service/BFF path and the launch router records WORK-009 as completed. Do not edit product UI or claim Auth/deploy/Gate completion. AUTH-005 owner evidence may preempt.",
-    "lastCompletedTask": "WORK-009",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.md",
+    "nextRecommendedTask": "Loop 244 completed WORK-016: strict refresh/marker/cleanup evidence semantics, current protected Work/Admin/Settings BFF validation and 13/13 focused self-tests now report WORK-009 as completed_proof and prevent rerouting it. Run the due LOOP-245 Gate A durability RES-001/RES-002 review and create one executable shortest-path slice. Signed-in AUTH-005 evidence or an exact already-recorded disposable-schema approval may preempt. Do not start UI work without a named UI ID and approved proposal.",
+    "lastCompletedTask": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-semantic-alignment.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -543,8 +543,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 244 completed WORK-016: current Work refresh proof is recognized only with passing refresh/1-of-1 progress/four markers/zero-row cleanup; current protected Work/Admin/Settings BFF checks and 13 focused self-tests pass; WORK-009 is completed_proof and cannot be routed again. Gates remain unchanged.",
     "Loop 243 completed WORK-009: real disposable Work DB migration/refresh/reconnect/derived-progress/proof-row cleanup and container removal all pass; final browser/Auth/deploy/Gate evidence remains pending.",
-    "Loop 242 completed the combined launch/research review: Gate and launch truth is unchanged, while Docker readiness made guarded WORK-009 executable.",
-    "Loop 241 completed OWNEROS-008: one protected Work/Research/Company composition keeps actual Work, gated Research and absent Company persistence truthful across 40 no-mock/no-leak cases with no Gate claim."
+    "Loop 242 completed the combined launch/research review: Gate and launch truth is unchanged, while Docker readiness made guarded WORK-009 executable."
   ]
 }

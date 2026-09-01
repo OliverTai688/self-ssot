@@ -2,6 +2,14 @@
 
 ## 2026-09-01
 
+### WORK-016 — Work Proof Evidence Semantic Checker Alignment
+
+- The Work proof resolver now accepts the current `personal-os-loop-243-20260901-work-refresh-proof.json` packet and requires passing status, reconnect refresh, derived progress `1/1`, all four Work markers, passing cleanup and zero remaining rows.
+- Work source smoke now validates the current protected `requireUser()` plus workspace project-index BFF loader; Work evidence checks validate the current Admin and Settings BFF loaders instead of removed page copy/component names.
+- Evidence, Work source and launch-router self-tests pass `6/6`, `3/3` and `4/4`; the launch router reports `WORK-009` as `completed_proof` and will not recommend the completed proof again.
+- TypeScript, Prisma validate/generate, the 12-surface semantic harness, Work simplified surface, 40-case core-module convergence and production build pass; Gate checks remain truthfully incomplete.
+- No product UI, DB connection/write, schema/migration, auth/provider/deployment state, Gmail, public output, external agent access/registration, Gate or human-acceptance claim changed.
+
 ### WORK-009 — Disposable Work Refresh Proof
 
 - Passed the real guarded Docker disposable Work proof: a newly created local proof-marked PostgreSQL target received existing migrations and the existing harness completed with child exit 0.

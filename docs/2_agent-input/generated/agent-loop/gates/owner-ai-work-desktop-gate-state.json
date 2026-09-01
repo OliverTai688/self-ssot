@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-01T16:00:00+08:00",
+  "updatedAt": "2026-09-01T16:30:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -50,7 +50,7 @@
   "proofPolicy": {
     "maxAgeHours": 72,
     "currentEvidenceStatus": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "reason": "Loop 241 added a current protected Work/Research/Company convergence composition and 40-case no-mock/no-leak proof, but Research live read and Company persistence remain unavailable and there is no signed-in configured/deployed owner journey. Every Gate A/B/C criterion remains incomplete; proposal and fixture evidence cannot be reused as criterion PASS."
+    "reason": "Loop 243 now has passing disposable Work persistence evidence and Loop 244 recognizes it as completed_proof with strict refresh/cleanup semantics. Research live read, Company persistence, signed-in configured/deployed owner journeys and every complete Gate criterion remain absent; partial Work proof cannot be reused as an A4/A8 or Gate PASS."
   },
   "gates": {
     "gateA": {
@@ -351,22 +351,22 @@
     "status": "IDLE",
     "runId": null,
     "startedAt": null,
-    "completedAt": "2026-09-01T16:00:00+08:00",
+    "completedAt": "2026-09-01T16:30:00+08:00",
     "startCommit": null,
     "dirtyInventoryPath": null,
-    "overlapAvoidedAt": "2026-09-01T16:00:00+08:00",
+    "overlapAvoidedAt": "2026-09-01T16:30:00+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
-    "runId": "goal-20260901T154500-loop-243-work-009",
+    "runId": "goal-20260901T160500-loop-244-work-016",
     "status": "COMPLETED",
-    "selectedTask": "WORK-009",
-    "startedAt": "2026-09-01T15:45:00+08:00",
-    "completedAt": "2026-09-01T16:00:00+08:00",
-    "startCommit": "604021db6b1e264157f12f70484cc3cf6199d4a1",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T154500-loop-243-work-009.json",
-    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-009-closeout.json",
-    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.md",
+    "selectedTask": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
+    "startedAt": "2026-09-01T16:05:00+08:00",
+    "completedAt": "2026-09-01T16:30:00+08:00",
+    "startCommit": "79965e6a7183b6494721bad91654e82216eca12d",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T160500-loop-244-work-016.json",
+    "machineProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-016-closeout.json",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-semantic-alignment.md",
     "gateAStatus": "NOT_ACHIEVED",
     "gateBStatus": "NOT_ACHIEVED",
     "gateCStatus": "NOT_ACHIEVED",
@@ -382,7 +382,6 @@
       "A8_PRIVATE_DEPLOYED_NO_MOCK_CORE_PROOF_EVIDENCE_MISSING",
       "GATE_A_DEPLOYED_COMMIT_ENV_MISSING",
       "GATE_A_FORMAL_L1_NOT_RECORDED",
-      "REQUIRED_READING_PRD_004_MISSING",
       "OWNEROS_002C_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
       "R2STORE_010_DISPOSABLE_SCHEMA_IMPLEMENTATION_APPROVAL_REQUIRED",
       "R2_MULTI_CONTEXT_GRANT_PERSISTENCE_REAL_R2_AND_OWNER_ROUND_TRIP_PENDING",
@@ -390,8 +389,8 @@
       "RESEARCH_LIVE_SELECTED_FIELD_READ_PENDING",
       "COMPANY_PRIVATE_SHARED_PERSISTENCE_AND_AUTHZ_REPOSITORY_PENDING"
     ],
-    "machineProofSha256": "0f76538602ae23d21047820942d76b6f497a0a447ad9ddf68b2aac0dbab44b8a",
-    "evidenceReportSha256": "8521662ed3b53c6e8c9ba307be6c5e3f6eb0c05eb810f21dc5cb28d5152a4b6b",
+    "machineProofSha256": "05dd585a803cf13fde9238a5610cd92e75c979f125b61617757a86e72f691255",
+    "evidenceReportSha256": "b01eda135a5edf11b051d0a02c530d81e3b8941963b1ef84d944073736706e0c",
     "gmailSendAttempted": false
   },
   "ownerVisibilityCapability": {
@@ -683,7 +682,7 @@
     "conditionalManualOps": "M1_MANUAL_OPS_READY",
     "conditionalProductMaturity": "C3_ARCHITECTURE_GATE_READY",
     "proofFreshness": "FRESH_INCOMPLETE_NO_CRITERION_PASS",
-    "nextRuntimeTask": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
+    "nextRuntimeTask": "LOOP-245-GATE-A-DURABILITY-RESEARCH-REVIEW",
     "preemptIfEvidenceAppears": "AUTH-005_SIGNED_IN_OWNER_EVIDENCE",
     "formalReportPath": "docs/06_audits-and-reports/RPT-074_loop-242-launch-level-and-gate-a-routing-review.md",
     "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-242-20260901-launch-level-review.md",
@@ -780,6 +779,39 @@
     "formalLaunchLevelChanged": false,
     "humanAcceptanceReady": false,
     "gmailSendAttempted": false,
+    "externalRegisterable": false
+  },
+  "workProofEvidenceSemanticAlignment": {
+    "taskId": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
+    "status": "PASS_WORK009_COMPLETED_PROOF_RECOGNIZED",
+    "checkedAt": "2026-09-01T16:30:00+08:00",
+    "work009State": "completed_proof",
+    "work009ReadyToRun": false,
+    "recognizedEvidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json",
+    "requiresPassingStatus": true,
+    "requiresReconnectRefresh": true,
+    "requiresDerivedProgressOneOfOne": true,
+    "requiresFourMarkers": true,
+    "requiresZeroRowCleanup": true,
+    "evidenceCheckerPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-check.json",
+    "evidenceCheckerSha256": "61006c371e0aadfa1e377c45f8e25dc7ea7a69ec12b01904739facb426b270a9",
+    "sourceSmokePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-source-smoke.json",
+    "sourceSmokeSha256": "f55e0e52cbe572bf5734befcbea91957e77d3d54f9194696b0257d9fc97ed0ec",
+    "routerProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-launch-proof-preemption-router.json",
+    "routerProofSha256": "ccef5ac9077e124fd7e77cc6cba1f9d364ae71a59b91181996e9d68b5b052598",
+    "formalReportPath": "docs/06_audits-and-reports/RPT-076_loop-244-work-proof-evidence-semantic-alignment.md",
+    "formalReportSha256": "c6dcb63c816dc204c182d2bd303e85811e7803941640e154d8d505260e3cb153",
+    "evidenceReportPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-semantic-alignment.md",
+    "evidenceReportSha256": "b01eda135a5edf11b051d0a02c530d81e3b8941963b1ef84d944073736706e0c",
+    "focusedSelfTestCount": 13,
+    "productUiEdited": false,
+    "databaseConnectionOrWrite": false,
+    "schemaOrMigrationChanged": false,
+    "providerOrDeploymentMutation": false,
+    "gateAchievementChanged": false,
+    "humanAcceptanceReady": false,
+    "gmailSendAttempted": false,
+    "externalAgentDatabaseAccess": false,
     "externalRegisterable": false
   },
   "ownerWorkSimplifiedSurface": {

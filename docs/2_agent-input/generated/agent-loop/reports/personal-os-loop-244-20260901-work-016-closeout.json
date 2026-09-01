@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T160500-loop-244-work-016",
+  "loopNumber": 244,
+  "selectedTask": "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
+  "status": "completed",
+  "startedAt": "2026-09-01T16:05:00+08:00",
+  "completedAt": "2026-09-01T16:30:00+08:00",
+  "git": {
+    "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+    "branch": "codex/gate-loop-release-baseline-20260831",
+    "startCommit": "79965e6a7183b6494721bad91654e82216eca12d",
+    "baselineAncestor": "900620e1f4b324e1e817edb24415f25f634f2301",
+    "dirtyAtStart": false,
+    "overlapDetected": false,
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T160500-loop-244-work-016.json"
+  },
+  "gateBefore": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+    "humanAcceptanceReady": false
+  },
+  "gateAfter": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED",
+    "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+    "humanAcceptanceReady": false
+  },
+  "selection": {
+    "candidateOrder": [
+      "WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT",
+      "AUTH-005",
+      "LOOP-245-GATE-A-DURABILITY-RESEARCH-REVIEW"
+    ],
+    "reason": "The real Work proof passed but three evidence consumers still treated the current proof/BFF shape as missing; fixing this prevents duplicate proof work and creates a reliable shortest-path launch signal.",
+    "acceptanceMapping": [
+      "WORK-013",
+      "WORK-014-LATEST-PROOF-EVIDENCE-RESOLVER",
+      "LAUNCH-ROUTER-001-PROOF-PREEMPTION-ROUTER",
+      "ACC-002",
+      "Gate A A4/A8 prerequisite only"
+    ]
+  },
+  "agents": {
+    "subAgentsUsed": 0,
+    "primaryOwnedIntegration": true,
+    "touchedProductUi": false
+  },
+  "research": {
+    "externalResearchRequired": false,
+    "basis": "Local current proof payload and protected BFF/source contracts were authoritative for this checker-alignment slice.",
+    "selectedPattern": "Full semantic passing predicate plus positive and fail-closed mutations.",
+    "rejectedPatterns": [
+      "filename-only completion",
+      "wrapper-only completion",
+      "obsolete page copy/component markers",
+      "reusing target readiness after completed proof"
+    ]
+  },
+  "result": {
+    "work009State": "completed_proof",
+    "work009ReadyToRun": false,
+    "recognizedEvidencePath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-243-20260901-work-refresh-proof.json",
+    "focusedSelfTestsPassed": 13,
+    "focusedSelfTestsTotal": 13,
+    "nextTask": "LOOP-245-GATE-A-DURABILITY-RESEARCH-REVIEW"
+  },
+  "evidence": {
+    "workProofEvidence": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-check.json",
+      "sha256": "61006c371e0aadfa1e377c45f8e25dc7ea7a69ec12b01904739facb426b270a9"
+    },
+    "workSourceSmoke": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-source-smoke.json",
+      "sha256": "f55e0e52cbe572bf5734befcbea91957e77d3d54f9194696b0257d9fc97ed0ec"
+    },
+    "launchRouter": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-launch-proof-preemption-router.json",
+      "sha256": "ccef5ac9077e124fd7e77cc6cba1f9d364ae71a59b91181996e9d68b5b052598"
+    },
+    "formalReport": {
+      "path": "docs/06_audits-and-reports/RPT-076_loop-244-work-proof-evidence-semantic-alignment.md",
+      "sha256": "c6dcb63c816dc204c182d2bd303e85811e7803941640e154d8d505260e3cb153"
+    },
+    "evidenceReport": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-244-20260901-work-proof-evidence-semantic-alignment.md",
+      "sha256": "b01eda135a5edf11b051d0a02c530d81e3b8941963b1ef84d944073736706e0c"
+    },
+    "freshness": "fresh_current_loop"
+  },
+  "verification": [
+    { "command": "node --check scripts/check-work-proof-evidence.mjs scripts/check-work-db-source-smoke.mjs scripts/check-launch-proof-preemption-router.mjs", "status": "passed" },
+    { "command": "pnpm work:proof-evidence:check", "status": "passed", "detail": "6/6 self-tests" },
+    { "command": "pnpm work:source:check", "status": "passed", "detail": "3/3 self-tests" },
+    { "command": "pnpm launch:preempt:check", "status": "passed", "detail": "4/4 self-tests; WORK-009 completed_proof" },
+    { "command": "pnpm owneros:qa-semantic:check", "status": "passed", "detail": "12/12 normal; 13 self-tests" },
+    { "command": "pnpm work:simplified:check", "status": "passed" },
+    { "command": "pnpm owner:core-module-convergence:proof", "status": "passed", "detail": "40 cases" },
+    { "command": "pnpm exec tsc --noEmit --pretty false", "status": "passed" },
+    { "command": "pnpm db:validate && pnpm db:generate", "status": "passed" },
+    { "command": "pnpm build", "status": "passed" },
+    { "command": "pnpm gate:all:check -- --allow-incomplete", "status": "passed_truthful_incomplete" },
+    { "command": "pnpm gate:a:check", "status": "expected_exit_1_not_achieved" }
+  ],
+  "externalActions": {
+    "databaseConnectionOrWrite": false,
+    "schemaOrMigrationApply": false,
+    "authProviderMutation": false,
+    "providerActivation": false,
+    "deployment": false,
+    "publicOutput": false,
+    "gmailSendAttempted": false,
+    "externalAgentDatabaseAccess": false,
+    "externalRegisterable": false
+  },
+  "gmail": {
+    "status": "NOT_TRIGGERED",
+    "reason": "Gate A is not achieved."
+  },
+  "blockers": [
+    "A1-A8 complete current runtime/owner/deployed evidence missing",
+    "OWNEROS-002C disposable schema implementation requires its exact approval",
+    "R2STORE-010 disposable schema implementation requires its exact approval",
+    "WORK-007 signed-in browser proof pending",
+    "Research live selected-field read and Company persistence pending",
+    "Deployment and human acceptance pending"
+  ]
+}

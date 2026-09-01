@@ -6,6 +6,7 @@ export type LaunchProofPreemptionCandidateId =
 
 export type LaunchProofPreemptionState =
   | "ready_to_run"
+  | "completed_proof"
   | "blocked_by_owner_input"
   | "blocked_downstream"
   | "fallback_research";
@@ -68,7 +69,7 @@ export const LAUNCH_PROOF_PREEMPTION_ROUTER_PROHIBITED_EXPOSURE = [
 
 export const LAUNCH_PROOF_PREEMPTION_ROUTER_BLOCKED_CLAIMS = [
   "AUTH-005 success",
-  "WORK-009 success",
+  "WORK-009 success without passing refresh-and-cleanup proof",
   "WORK-007 success",
   "DEPLOY-002 success",
   "L1 launch upgrade",
@@ -106,8 +107,9 @@ export const LAUNCH_PROOF_PREEMPTION_ROUTER_CONTRACT = {
       label: "Disposable Work refresh proof",
       state: "blocked_by_owner_input",
       evidenceSource: "latest Work proof target readiness or Work proof evidence packet",
-      readySignal: "canRunWork009=true",
-      blockedSignal: "Proof DB target or explicit write confirmations missing",
+      readySignal:
+        "canRunWork009=true before execution; passing refresh plus zero-row cleanup evidence moves the dynamic router state to completed_proof",
+      blockedSignal: "Proof DB target, explicit write confirmations, or passing refresh-and-cleanup evidence missing",
       nextAction:
         "Provide a safe proof target and run pnpm work:proof-target:check before pnpm work:proof -- --run.",
       ownerInputRequired: [

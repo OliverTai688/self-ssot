@@ -54,8 +54,14 @@ const WORK_PROOF_EVIDENCE_ALLOWED_PATTERNS = [
   {
     family: "work-proof-run",
     directory: WORK_PROOF_EVIDENCE_REPORTS_DIRECTORY,
-    pattern: /^personal-os-loop-\d+-\d{8}-work-proof(?:-dry-run)?\.json$/,
+    pattern: /^personal-os-loop-\d+-\d{8}-work-(?:proof(?:-dry-run)?|refresh-proof)\.json$/,
     label: "loop Work refresh proof runner packet",
+  },
+  {
+    family: "work-proof-run",
+    directory: WORK_PROOF_EVIDENCE_REFRESH_DIRECTORY,
+    pattern: /^latest-work-refresh-proof\.json$/,
+    label: "latest Work refresh proof runner packet",
   },
   {
     family: "source-smoke",
@@ -128,6 +134,33 @@ function readProofOverallStatus(record: JsonRecord) {
 
 function readTaskId(record: JsonRecord) {
   return readString(record, "taskId", readString(record, "id", "unknown_task"))
+}
+
+function hasPassedWorkRefreshProof(packet: WorkProofResolvedEvidencePacket | null) {
+  if (packet?.status !== "passed") return false
+
+  const refresh = packet.payload.refresh
+  const cleanup = packet.payload.cleanup
+  if (!isRecord(refresh) || !isRecord(cleanup)) return false
+
+  const derivedProgress = refresh.derivedProgress
+  const markersFound = refresh.markersFound
+  const remaining = cleanup.remaining
+
+  return (
+    refresh.refreshed === true &&
+    isRecord(derivedProgress) &&
+    derivedProgress.tasksDone === 1 &&
+    derivedProgress.tasksTotal === 1 &&
+    isRecord(markersFound) &&
+    markersFound.project === true &&
+    markersFound.doneTask === true &&
+    markersFound.pinnedNote === true &&
+    markersFound.deliveredClientVisibleFile === true &&
+    cleanup.cleanup === "passed" &&
+    isRecord(remaining) &&
+    Object.values(remaining).every((value) => value === 0)
+  )
 }
 
 async function readGeneratedJsonPacket({
@@ -229,7 +262,7 @@ function buildNextOwnerAction({
   workProofRunPacket: WorkProofResolvedEvidencePacket | null
   freshness: WorkProofEvidenceFreshness
 }) {
-  if (workProofRunPacket?.status === "passed") {
+  if (hasPassedWorkRefreshProof(workProofRunPacket)) {
     return "Inspect the latest Work proof packet, confirm cleanup passed, then proceed to WORK-007 or deployment proof."
   }
 
@@ -278,7 +311,7 @@ export async function resolveWorkProofEvidence({
   const latestAgeMinutes = getPacketAgeMinutes(latestOverallPacket, generatedAt)
   const missing = latestOverallPacket === null
   const stale = freshness === "stale"
-  const workProofPassed = latestWorkProofRunPacket?.status === "passed"
+  const workProofPassed = hasPassedWorkRefreshProof(latestWorkProofRunPacket)
 
   const contract: WorkProofLatestEvidenceContract = {
     id: "WORK-014-LATEST-PROOF-EVIDENCE-RESOLVER",
