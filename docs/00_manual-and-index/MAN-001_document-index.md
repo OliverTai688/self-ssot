@@ -254,6 +254,7 @@
 | [RPT-080_loop-248-personal-os-vercel-target-readiness.md](../06_audits-and-reports/RPT-080_loop-248-personal-os-vercel-target-readiness.md) | Loop 248 exact-host no-secret Vercel project/domain/DNS readiness classifier, `project_missing` finding, staged provider approval boundary and DEPLOY-005 handoff |
 | [RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md](../06_audits-and-reports/RPT-081_loop-249-personal-os-vercel-project-domain-dns-setup.md) | Loop 249 approved repository-matching Vercel project identification, Git-ignored release link, exact domain/DNS setup, public resolution/TLS proof, rollback and current-release deployment handoff |
 | [RPT-082_loop-250-company-private-shared-read-bff.md](../06_audits-and-reports/RPT-082_loop-250-company-private-shared-read-bff.md) | Loop 250 Company private/shared server-only read BFF, explicit unavailable production repository, 35-case Personal Private/Company Internal/C-level authorization proof and persistence-schema handoff |
+| [RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md](../06_audits-and-reports/RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md) | Loop 251 repeated-approval idempotency proof, authenticated Vercel/Cloudflare plus DNS/HTTPS revalidation, no provider mutation and current readiness-evidence cursor repair |
 
 ## 07 Research And Design
 

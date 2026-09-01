@@ -1,5 +1,12 @@
 # Completed Log
 
+### DEPLOY-005A — Project/Domain/DNS Idempotent Revalidation
+
+- Reconciled the repeated exact DEPLOY-004 approval against the already-completed Loop 249 setup; no provider mutation was repeated.
+- Authenticated Vercel confirmed the repository-matching project and exact Production domain remain valid; authenticated Cloudflare confirmed one exact DNS-only CNAME with automatic TTL; public DNS, TLS and HTTPS 200 pass.
+- Repaired the readiness checker's obsolete Loop 247 default provider cursor by reading the current Gate-state readiness shape while preserving legacy packet compatibility; 10/10 classification and 2/2 parser cases pass, with the correct current blocker `deployed_commit_unknown`.
+- No project/domain/DNS/deployment/env/Auth/permission/database/schema/UI/Gmail action occurred. Gate A/B/C, formal L0 and human acceptance remain unchanged; the next external step still needs exact `DEPLOY-002` approval.
+
 ### COMPANY-002 — Company Private / Shared Protected Read BFF
 
 - Added `RES-038`, a typed server-only Company read contract/service, disabled default repository and `pnpm company:private-shared-read:proof`.

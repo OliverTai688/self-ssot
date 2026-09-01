@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path"
 const TASK_ID = "DEPLOY-004-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-READINESS"
 const ALLOWED_HOSTNAME = "www.person.yzedtech.com"
 const DEFAULT_PROVIDER_PACKET =
-  "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-247-20260901-deployment-domain-readiness.json"
+  "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json"
 const DEFAULT_LAUNCH_PROOF =
   "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-248-20260901-launch-proof.json"
 const DEFAULT_AUTH_PROOF =
@@ -131,14 +131,63 @@ async function safeResolve(method, hostname) {
 function providerSignals(packet) {
   const provider = packet?.providerReadOnly ?? {}
   const classification = packet?.classification ?? {}
+  const current = packet?.deploymentDomainReadiness ?? {}
   return {
-    evidencePresent: packet?.target?.hostname === ALLOWED_HOSTNAME,
-    connectorConnected: provider.connectorConnected === true,
-    projectFound: provider.personalOsProjectFound === true,
-    domainAssigned: provider.targetDomainFound === true,
-    deploymentExists: provider.deploymentExists === true || provider.targetUrlFetchSucceeded === true,
-    deployedCommitKnown: classification.deployedCommitKnown === true,
+    evidencePresent:
+      packet?.target?.hostname === ALLOWED_HOSTNAME || current.hostname === ALLOWED_HOSTNAME,
+    connectorConnected:
+      provider.connectorConnected === true || current.vercelConnectorConnected === true,
+    projectFound:
+      provider.personalOsProjectFound === true || current.personalOsProjectFound === true,
+    domainAssigned: provider.targetDomainFound === true || current.targetDomainFound === true,
+    deploymentExists:
+      provider.deploymentExists === true ||
+      provider.targetUrlFetchSucceeded === true ||
+      current.browserResult === "HTTPS_200_TLS_VALID",
+    deployedCommitKnown:
+      classification.deployedCommitKnown === true || current.deployedCommitKnown === true,
   }
+}
+
+function runProviderSignalSelfTests() {
+  const legacy = providerSignals({
+    target: { hostname: ALLOWED_HOSTNAME },
+    providerReadOnly: {
+      connectorConnected: true,
+      personalOsProjectFound: true,
+      targetDomainFound: true,
+      deploymentExists: true,
+    },
+    classification: { deployedCommitKnown: true },
+  })
+  const current = providerSignals({
+    deploymentDomainReadiness: {
+      hostname: ALLOWED_HOSTNAME,
+      vercelConnectorConnected: true,
+      personalOsProjectFound: true,
+      targetDomainFound: true,
+      browserResult: "HTTPS_200_TLS_VALID",
+      deployedCommitKnown: false,
+    },
+  })
+  const cases = [
+    {
+      name: "legacy_provider_packet",
+      passed: Object.values(legacy).every((value) => value === true),
+    },
+    {
+      name: "current_gate_state_cursor",
+      passed:
+        current.evidencePresent &&
+        current.connectorConnected &&
+        current.projectFound &&
+        current.domainAssigned &&
+        current.deploymentExists &&
+        !current.deployedCommitKnown,
+    },
+  ]
+  if (!cases.every((item) => item.passed)) throw new Error("provider_signal_self_test_failed")
+  return { passed: cases.length, total: cases.length, cases }
 }
 
 function launchSignals(packet) {
@@ -291,6 +340,7 @@ async function main() {
   }
   const classification = classify(signals)
   const selfTests = runSelfTests()
+  const providerSignalSelfTests = runProviderSignalSelfTests()
   const payload = {
     schemaVersion: 1,
     taskId: TASK_ID,
@@ -337,6 +387,7 @@ async function main() {
       },
     ],
     selfTests,
+    providerSignalSelfTests,
     safety: {
       readOnlyDnsLookup: true,
       projectCreatedOrLinked: false,

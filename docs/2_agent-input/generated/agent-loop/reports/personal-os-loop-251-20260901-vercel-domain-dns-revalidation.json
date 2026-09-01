@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T194000-loop-251-deploy-004-revalidation",
+  "taskId": "DEPLOY-005A-PERSONAL-OS-PROJECT-DOMAIN-DNS-IDEMPOTENT-REVALIDATION",
+  "recordedAt": "2026-09-01T19:45:00+08:00",
+  "status": "project_domain_dns_healthy_no_mutation_required",
+  "target": {
+    "provider": "vercel",
+    "hostname": "www.person.yzedtech.com",
+    "exactHostnameOnly": true
+  },
+  "approval": {
+    "tokenMatched": true,
+    "token": "APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP",
+    "previouslyConsumedByLoop": 249,
+    "repeatedApprovalHandledIdempotently": true
+  },
+  "vercel": {
+    "authenticatedDashboardAvailable": true,
+    "repositoryMatchingProjectVisible": true,
+    "localLinkMatchesVisibleProject": true,
+    "exactDomainAssigned": true,
+    "exactDomainConfiguration": "VALID_PRODUCTION",
+    "connectedAppAvailable": true,
+    "connectedAppProjectReadResult": "PROJECT_NOT_VISIBLE_TO_CONNECTED_APP_READ_SURFACE",
+    "rawProviderIdsStored": false,
+    "rawProviderPayloadStored": false
+  },
+  "cloudflare": {
+    "authenticatedDashboardAvailable": true,
+    "exactRecordCount": 1,
+    "recordType": "CNAME",
+    "proxyMode": "DNS_ONLY",
+    "ttlCategory": "AUTOMATIC",
+    "targetMatchesPublicDns": true,
+    "rawRecordTargetStored": false
+  },
+  "publicProof": {
+    "aRecordCount": 2,
+    "cnameRecordCount": 1,
+    "httpsStatusCategory": "SUCCESS_200",
+    "tlsValid": true
+  },
+  "mutation": {
+    "projectCreatedOrRelinked": false,
+    "domainAssignedOrReassigned": false,
+    "dnsCreatedUpdatedOrDeleted": false,
+    "deploymentOrPromotionStarted": false,
+    "environmentOrSecretChanged": false,
+    "authOrPermissionChanged": false,
+    "databaseOrSchemaChanged": false
+  },
+  "classification": {
+    "projectDomainDnsReady": true,
+    "primaryBlocker": "deployed_commit_unknown",
+    "deploy002SeparatelyApproved": false,
+    "gateA8Claimed": false,
+    "formalLaunchUpgradeClaimed": false,
+    "humanAcceptanceReady": false
+  },
+  "safety": {
+    "providerIdsStored": false,
+    "tokensOrEnvironmentValuesStored": false,
+    "databaseUrlsOrHostsStored": false,
+    "privateLogsStored": false,
+    "productUiChanged": false,
+    "gmailSendAttempted": false,
+    "externalRegisterable": false
+  }
+}

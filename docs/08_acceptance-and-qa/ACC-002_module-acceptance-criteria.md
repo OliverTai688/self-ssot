@@ -577,6 +577,8 @@
 - Rollback removes the new project-domain assignment and restores the exact pre-change DNS values. Any ambiguous ownership, rollback failure or unexpected target relationship ends the task without proceeding to deployment.
 - Loop 249 identified the existing repository-matching `self-ssot` project rather than creating a duplicate, created a Git-ignored local release link, assigned only the exact hostname, confirmed the prior exact DNS state was absent, added one provider-required DNS-only CNAME, and verified Vercel valid configuration, public DNS, TLS and HTTPS 200.
 - The exact hostname now aliases the pre-existing Production deployment as the direct consequence of the approved domain assignment; no new deployment or promotion occurred. That existing deployment is not the tested release checkpoint, so `DEPLOY-002`, A8, formal L1, Gate A/B/C and human acceptance remain unclaimed.
+- A repeated `APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP` token must be reconciled idempotently: if the exact project/domain/DNS state is already healthy, the operator performs no duplicate write and records a no-op proof. Loop 251 passes this rule with authenticated Vercel/Cloudflare plus public DNS/HTTPS evidence.
+- The default readiness checker must consume current project/domain readiness rather than a pre-setup historical packet. Loop 251 reads the current Gate-state cursor, preserves legacy packet parsing, passes 10/10 ordered classification plus 2/2 provider-parser cases, and reports `deployed_commit_unknown` without provider mutation.
 
 ## ENV-005 Local Route Identity Smoke Acceptance
 

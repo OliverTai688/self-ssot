@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "runId": "goal-20260901T194000-loop-251-deploy-004-revalidation",
+  "loop": 251,
+  "taskId": "DEPLOY-005A-PERSONAL-OS-PROJECT-DOMAIN-DNS-IDEMPOTENT-REVALIDATION",
+  "startedAt": "2026-09-01T19:40:00+08:00",
+  "completedAt": "2026-09-01T19:50:00+08:00",
+  "status": "completed_idempotent_revalidation_no_provider_mutation",
+  "formalLaunchLevel": "L0_LOCAL_PROTOTYPE",
+  "gateStatus": {
+    "gateA": "NOT_ACHIEVED",
+    "gateB": "NOT_ACHIEVED",
+    "gateC": "NOT_ACHIEVED"
+  },
+  "gmailStatus": "NOT_TRIGGERED",
+  "gmailSendAttempted": false,
+  "humanAcceptanceReady": false,
+  "result": {
+    "approvalPreviouslyConsumedByLoop249": true,
+    "repeatedApprovalHandledIdempotently": true,
+    "repositoryMatchingProjectVisibleInAuthenticatedDashboard": true,
+    "exactDomainValidProduction": true,
+    "exactDnsOnlyCnamePresent": true,
+    "dnsResolves": true,
+    "httpsStatus200": true,
+    "tlsVerified": true,
+    "providerOrDnsMutation": false,
+    "checkerDefaultEvidenceCursorRepaired": true,
+    "readinessStatus": "deployed_commit_unknown",
+    "classificationSelfTests": "10/10",
+    "providerParserSelfTests": "2/2"
+  },
+  "artifacts": {
+    "formalReport": {
+      "path": "docs/06_audits-and-reports/RPT-083_loop-251-vercel-domain-dns-idempotent-revalidation.md",
+      "sha256": "81e4b6acf0b84c88f050fa50f39c3601eaea62b3121be7524d458a0ee5751b48"
+    },
+    "evidenceReport": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-vercel-domain-dns-idempotent-revalidation.md",
+      "sha256": "97801130c5680fc3bcd4ae3daaecb1323946b8eda1f5bd49e99e6dc70d840531"
+    },
+    "providerRevalidation": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-vercel-domain-dns-revalidation.json",
+      "sha256": "c1d340cbff4fd2ceb5f3992a429cf2630f2cacb63873c7d3cc881a1b4443cb5c"
+    },
+    "targetReadiness": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-deployment-target-readiness.json",
+      "sha256": "b82901f41b3c6cf01860f6afb260ef8a82593514afe0d8757b9e863d3c912bdb"
+    },
+    "gateAll": {
+      "path": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-251-20260901-gate-all.json",
+      "sha256": "28d49ac0ecad4c8a0620a6a3fe4f62bed8c83e55372371f17b9a3e6fc49245f0"
+    },
+    "dirtyInventory": {
+      "path": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260901T194000-loop-251-deploy-004-revalidation.json",
+      "sha256": "d10cf9cec152e3901c1add13fc64a046b57bd3f67789562c0e258ca2c1b7cea0"
+    }
+  },
+  "safety": {
+    "startCommit": "8c53519da2e614cd42b4fc1de05591c6bc235657",
+    "overlapDetected": false,
+    "activeUiId": null,
+    "ownerApprovalTokenMatched": true,
+    "providerOrDnsMutation": false,
+    "deploymentOrPromotionMutation": false,
+    "environmentOrSecretMutation": false,
+    "authOrPermissionMutation": false,
+    "configuredDatabaseUsed": false,
+    "schemaOrMigrationApplied": false,
+    "productUiChanged": false,
+    "providerIdsStored": false,
+    "rawProviderPayloadStored": false,
+    "externalRegisterable": false
+  },
+  "approval": {
+    "received": true,
+    "token": "APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP",
+    "idempotencyDisposition": "ALREADY_CONSUMED_STATE_HEALTHY_NO_OP",
+    "nextRequiredToken": "APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF"
+  },
+  "next": {
+    "loop": 252,
+    "type": "overdue_research_to_task_review_or_exact_owner_approval",
+    "taskId": "COMPANY-003"
+  }
+}
