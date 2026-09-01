@@ -245,6 +245,7 @@
 | [RPT-071_loop-239-library-asset-context-grant-schema-review.md](../06_audits-and-reports/RPT-071_loop-239-library-asset-context-grant-schema-review.md) | Loop 239 human-review-required durable multi-context File/Media grant, origin, retention, signed-download and additive migration review with no-apply checker |
 | [RPT-072_loop-240-library-asset-context-resolver.md](../06_audits-and-reports/RPT-072_loop-240-library-asset-context-resolver.md) | Loop 240 protected server-only File/Media context resolver, existing owner-scoped adapter and 53-case network-disabled presigner proof |
 | [RPT-073_loop-241-owneros-core-module-convergence.md](../06_audits-and-reports/RPT-073_loop-241-owneros-core-module-convergence.md) | Loop 241 protected Work/Research/Company owner-path composition, truthful unavailable states, existing service/capability reuse and 40-case no-leak proof |
+| [RPT-074_loop-242-launch-level-and-gate-a-routing-review.md](../06_audits-and-reports/RPT-074_loop-242-launch-level-and-gate-a-routing-review.md) | Loop 242 combined launch and RES-001/RES-002 review, fresh Gate truth, Docker-disposable WORK-009 route and semantic proof-evidence follow-up |
 
 ## 07 Research And Design
 

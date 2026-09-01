@@ -1,0 +1,13 @@
+{
+  "runId": "goal-20260901T152500-loop-242-launch-review",
+  "recordedAt": "2026-09-01T15:25:00+08:00",
+  "releaseWorktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "releaseBranch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "82ac7da2ed2c5ba2034a4fb73d9282a601132eb0",
+  "baselineAncestor": "900620e1f4b324e1e817edb24415f25f634f2301",
+  "statusBeforeLease": "CLEAN",
+  "dirtyPathsBeforeLease": [],
+  "overlapDetected": false,
+  "activeUiId": null,
+  "selectedTask": "LOOP-242-LAUNCH-LEVEL-AND-GATE-A-ROUTING-REVIEW"
+}

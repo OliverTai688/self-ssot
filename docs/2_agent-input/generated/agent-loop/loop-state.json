@@ -1,7 +1,7 @@
 {
   "version": 2,
   "project": "Personal OS",
-  "updatedAt": "2026-09-01T15:20:00+08:00",
+  "updatedAt": "2026-09-01T15:40:00+08:00",
   "status": "ACTIVE_10_MIN_GATE_HEARTBEAT",
   "automation": {
     "id": "personal-os-20m-aggressive-launch-loop",
@@ -73,16 +73,16 @@
     "meaning": "Remaining launch no-upgrade reasons are owner/operator Manual Ops; this does not claim formal L1."
   },
   "loopProgress": {
-    "currentLoop": 241,
-    "completedLoops": 241,
-    "normalLoopsSinceLastLevelReview": 4,
+    "currentLoop": 242,
+    "completedLoops": 242,
+    "normalLoopsSinceLastLevelReview": 0,
     "levelReviewEveryLoops": 5,
-    "nextLoopType": "launch_level_review",
-    "nextLoopNumber": 242,
+    "nextLoopType": "normal_proof_loop",
+    "nextLoopNumber": 243,
     "post30Mode": "POST_30_CONVERGENCE",
-    "nextRecommendedTask": "Loop 241 completed OWNEROS-008: one requireUser-protected Work/Research/Company composition now uses the existing Work service, existing Research selected-field mapper and AUT-009 Company visibility capability while default Research live read and Company persistence remain explicit unavailable/no-mock. The 40-case proof passes with 10 positive/composition and 30 deny/unavailable/failure cases. Run the due LOOP-242 launch/Gate review next; AUTH-005 evidence or exact APPROVE_R2STORE_010_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION / APPROVE_OWNEROS_002C_SCHEMA_FOR_DISPOSABLE_IMPLEMENTATION may preempt. Gate A/B/C remain NOT_ACHIEVED.",
-    "lastCompletedTask": "OWNEROS-008",
-    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-241-20260901-owneros-core-module-convergence.md",
+    "nextRecommendedTask": "Loop 242 completed the combined launch and RES-001/RES-002 review. Formal L0, Manual Ops M1, conditional C3 and Gate A/B/C remain unchanged, but the Docker disposable Work runner now reports canRunDockerProof=true against a local proof-marked non-valuable target. Run WORK-009 in Loop 243 with --run --setup and loop-specific packets; require passing child refresh plus cleanup before any Work proof claim. AUTH-005 owner evidence may preempt.",
+    "lastCompletedTask": "LOOP-242-LAUNCH-LEVEL-AND-GATE-A-ROUTING-REVIEW",
+    "lastCompletedReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-242-20260901-launch-level-review.md",
     "lastManualSteeringTask": "MANUAL-OPS-001",
     "lastManualSteeringReport": "docs/2_agent-input/generated/agent-loop/reports/personal-os-manual-ops-001-20260622-conditional-launch-gate.md"
   },
@@ -131,14 +131,15 @@
       219,
       227,
       232,
-      237
+      237,
+      242
     ],
     "researchReviewEveryLoops": 3,
     "researchTarget": "docs/07_research-and-design/RES-001_next-thirty-loop-maturity-research.md",
     "operatingSurfaceStandard": "docs/07_research-and-design/RES-002_saas-os-operating-surface-maturity-research.md",
     "reviewPrompt": "docs/2_agent-input/generated/agent-loop/prompts/whole-site-gap-review-loop.md",
-    "lastReviewAt": "2026-09-01T14:39:00+08:00",
-    "lastReviewReport": "docs/07_research-and-design/RES-035_owneros-durable-multi-context-asset-grant-research.md",
+    "lastReviewAt": "2026-09-01T15:40:00+08:00",
+    "lastReviewReport": "docs/06_audits-and-reports/RPT-074_loop-242-launch-level-and-gate-a-routing-review.md",
     "policy": "Run four narrow implementation loops, then one launch-level review loop. Every third loop in the next maturity phase must also run a RES-001 research-to-task gap review and apply RES-002 when maturing SaaS/OS operating surfaces; combine research and launch reviews when they coincide. Reset normalLoopsSinceLastLevelReview to 0 after each launch review. After loop 30, keep fifth-loop reviews short and focused on shortest-path convergence while using RES-001, RES-002, and RES-005 to prevent proof-waitpoint stagnation. If architecture/proof/evidence-heavy loops repeat and the owner flags missing scenario/interface progress, the next no-proof fallback must improve a scenario journey, runtime interaction, conditional L3 viewframe, or real-data/BFF slice before another architecture-only artifact."
   },
   "strategyFiles": {
@@ -162,6 +163,7 @@
     "acceptance": "docs/08_acceptance-and-qa/ACC-002_module-acceptance-criteria.md"
   },
   "priorityOrder": [
+    "Loop 242 completed the combined launch and RES-001/RES-002 review: formal L0, Manual Ops M1, conditional C3, Gate A/B/C NOT_ACHIEVED, Gmail NOT_TRIGGERED and human acceptance false remain truthful. Docker is now available and the guarded local proof runner reports canRunDockerProof=true, so WORK-009 is the next executable proof. WORK-016 is the conditional evidence-checker alignment; no UI rule prose restoration.",
     "Loop 241 completed OWNEROS-008: one protected convergence service uses actual Work authorization, the existing Research selected-field mapper and AUT-009 Company visibility while default Research live read and Company persistence remain explicit unavailable/no-mock. Forty cases prove one disposable three-module request, auth-before-loaders, cross-owner/workspace/private/shared/C-level failures and no body/source/identity leakage without UI/schema/configured DB/provider/deploy/Gate activation. LOOP-242 launch/Gate review is due unless Auth or exact schema approval preempts.",
     "Loop 240 completed R2STORE-011: the protected server-only File/Media resolver, disabled default repository, existing owner-scoped adapter and 53-case fake-presigner proof enforce AUT-009, no lifecycle disclosure before authorization, 180-day active/scan checks, no-secret receipts and one object across Personal/Team/Company/C-level grants without schema/DB/R2/UI/runtime activation. OWNEROS-008 is next unless Auth or exact schema approval preempts.",
     "Loop 239 completed R2STORE-010 and the due RES-001/RES-002 maturity reassessment: RES-035, SCH-008, MIG-010 and pnpm library:context-grant-schema-review:check make durable File/Media context grants, typed origins, 180-day archive/no purge, signed-download authorization, nullable-scope indexes, audit/backfill/rollback and the no-apply boundary human-reviewable. R2STORE-011 is the next server-only fixture; exact R2STORE-010/OWNEROS-002C disposable approvals or AUTH-005 evidence may preempt.",
@@ -540,8 +542,8 @@
     "Loop 126 completed LOOP-126: RPT-031 records the required RES-001/RES-002 Source Workflow Manual Ops convergence gap review, keeps formal launch at L0_LOCAL_PROTOTYPE, keeps Manual Ops at M1_MANUAL_OPS_READY, keeps conditional product maturity at C3_ARCHITECTURE_GATE_READY, scores DATTR-024Q at 88/100 High, completes three same-issue research rounds, and routes loop 127 to DATTR-024Q-SOURCE-WORKFLOW-PROOF-TARGET-HANDOFF-SURFACE unless AUTH-005 or WORK-009 prerequisites appear."
   ],
   "recentLoopSummary": [
+    "Loop 242 completed the combined launch/research review: Gate and launch truth is unchanged, while Docker readiness makes guarded WORK-009 the next executable proof.",
     "Loop 241 completed OWNEROS-008: one protected Work/Research/Company composition keeps actual Work, gated Research and absent Company persistence truthful across 40 no-mock/no-leak cases with no Gate claim.",
-    "Loop 240 completed R2STORE-011: one protected File/Media resolver enforces server-loaded Personal/Team/Company/C-level context, AUT-009, retention/scan and a network-disabled 300-second fake presigner across 53 cases with no Gate claim.",
-    "Loop 239 completed R2STORE-010 plus the due RES-001/RES-002 reassessment: multi-context File/Media grant, origin, retention, signed-download and migration decisions are HUMAN_REVIEW_REQUIRED with a passing no-apply checker; no Prisma/R2/runtime/Gate change occurred."
+    "Loop 240 completed R2STORE-011: one protected File/Media resolver enforces server-loaded Personal/Team/Company/C-level context, AUT-009, retention/scan and a network-disabled 300-second fake presigner across 53 cases with no Gate claim."
   ]
 }

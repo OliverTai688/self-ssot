@@ -185,6 +185,16 @@ This research track is successful when:
 
 ## 11. Rejected Alternatives
 
+### Loop 242 combined launch/research reassessment
+
+Loop 242 re-ran this research cadence together with the required launch review. The same-issue focus was the shortest remaining real-data proof after Loops 238–241 established shared visibility, durable asset-grant design, a protected asset resolver, and honest Work/Research/Company convergence.
+
+- Local product/code lens: Work remains the only operational DB-backed module and already owns a guarded refresh harness.
+- Data/BFF/safety lens: Docker is now available; the existing runner creates a local proof-marked non-valuable PostgreSQL target, refuses external targets, injects confirmation only into its child proof, and removes a newly created container.
+- Acceptance/operator lens: only a passing child packet with refresh and cleanup proof can close `WORK-009`; it cannot substitute for Auth, deployment, Gate A or Gmail evidence.
+
+The selected executable artifact is `WORK-009` through the Docker disposable path. `WORK-016-WORK-PROOF-EVIDENCE-SEMANTIC-CHECKER-ALIGNMENT` is the conditional follow-up because the latest evidence resolver still checks removed Admin/Settings display markers. The rejected pattern is restoring rule/launch prose to product UI; the checker must validate protected BFF/service semantics instead.
+
 - Claiming NANDA readiness because internal AgentFacts-lite manifests exist. Rejected because runtime endpoint, auth, scopes, trust, observability, rollback, and approval are missing.
 - Starting broad UI expansion without per-module BFF/API and agent operation boundaries. Rejected because it would create more surfaces without operational maturity.
 - Turning all mock data into production data silently. Rejected because demo seed data and runtime mock data have different safety meanings.
