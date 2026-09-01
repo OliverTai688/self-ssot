@@ -1,0 +1,10 @@
+{
+  "runId": "goal-20260901T122452-owner-provider-fixture",
+  "recordedAt": "2026-09-01T12:24:52+08:00",
+  "worktree": "/Users/pzps0964713/Documents/github/self-stucture-v1-gate-release",
+  "branch": "codex/gate-loop-release-baseline-20260831",
+  "startCommit": "3f0c771fcde94690824aa6674fbc93f0b59faf9d",
+  "dirtyPaths": [],
+  "overlapStatus": "PASS_CLEAN",
+  "notes": "Lease acquired only after a clean-worktree check. Sub-agents are not used."
+}

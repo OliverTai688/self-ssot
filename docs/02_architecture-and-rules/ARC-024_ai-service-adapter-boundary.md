@@ -68,3 +68,15 @@ Selection logic: check `process.env.AI_ADAPTER` at service initialization. Defau
 - [x] Selection strategy and environment variable pattern described
 - [ ] `AIService` interface extracted to a shared types file (follow-on)
 - [ ] `AnthropicAIService` implementation (after AUTH-001 + API key decision)
+
+---
+
+## 2026-09-01 Owner AI Work Desktop Fixture Boundary (`OWNEROS-002E`)
+
+The first OwnerConversation provider slice is intentionally narrower than a real provider adapter. It is a server-only, dependency-injected deterministic fixture that consumes only a protected `OWNEROS-002D` Personal Private loader result. The public service input is limited to `conversationId` and `messageId`; caller owner/workspace identity, provider selection, model choice, credentials, and raw adapter configuration are not accepted.
+
+Before fixture execution, the service requires a resolved Personal Private ContextPackage with every required authorization check passing, `providerSafe: true`, `redactionApplied: true`, zero denied references, an owner-authored submitted/context-resolved message, and no secret-like prompt or source label. Provider-bound context uses sequential tokens plus safe type/label/redaction metadata; source IDs remain only in the draft audit provenance and are not sent to the adapter.
+
+The result is always proposal-only and unpersisted. Success returns a deterministic owner-review proposal. Disabled, failure, timeout, unauthorized, cross-owner, unsafe-message, and unsafe-context paths fail closed with typed reason codes; raw errors are never returned. The no-secret audit envelope stores opaque conversation/message/context/source references, counts, model reference, decision, and redaction posture, but never stores the message body, provider payload, secret, or raw identity.
+
+This slice does not use `AI_ADAPTER`, environment variables, a provider SDK, network access, database writes, public output, or external registration. Real provider selection and activation remain separate review/approval work. AgentFacts-lite posture is internal protected fixture, `provider: fixture:none`, no endpoints, and `externalRegisterable: false`.

@@ -2218,6 +2218,31 @@ Verification:
 - `pnpm exec tsc --noEmit --pretty false`
 - `git diff --check`
 
+## OWNEROS-002E Provider Fixture And No-Secret Audit Acceptance
+
+Status: `DONE` at deterministic fixture/no-network scope. Gate A2 and Gate C2 remain `NOT_ACHIEVED`.
+
+Acceptance:
+
+- `src/lib/contracts/owner-ai-work-desktop-provider-fixture.contract.ts` defines the caller-minimal request, internal adapter request/result, proposal-only safe result, typed failure codes, no-secret draft audit envelope, runtime flags, stop conditions, and internal AgentFacts-lite manifest.
+- `src/lib/services/owner-ai-work-desktop-provider-fixture.service.ts` is server-only and consumes the protected `OWNEROS-002D` loader. It requires Personal Private scope, complete authorization checks, `providerSafe`, redaction, zero denied refs, an owner-authored eligible message, coherent source refs, and no secret-like content before adapter invocation.
+- Provider-bound context contains sequential tokens and safe metadata, not owner/workspace identity, source IDs, audit paths, credentials, or client-selected provider/model configuration. Opaque source refs remain in the draft audit provenance.
+- Fixture success is deterministic, proposal-only, owner-review-required, and unpersisted. Disabled, raw failure, timeout, unsafe request/context, cross-owner, non-owner message, and unauthenticated cases fail closed with typed or protected errors.
+- The audit envelope contains no message body, provider payload, provider secret, or raw owner identity. It is not persisted in this slice.
+- Runtime flags and NANDA posture keep real provider execution, network, env selection, secret reads, DB read/write, response persistence, route/action, public output, external agent DB access, and external registration disabled.
+- `pnpm owner:provider-fixture:proof` passes 13 positive/negative cases. Real provider, DB-backed conversation/audit persistence, owner-signed-in browser response, deployed failure recovery, and fresh operations evidence remain required for Gate A2/C2.
+
+Verification:
+
+- `pnpm owner:provider-fixture:proof`
+- `pnpm owner:conversation-loader:proof`
+- `pnpm owner:conversation-runtime:check`
+- `pnpm owner:chat-context:check`
+- `pnpm db:validate`
+- `pnpm db:generate`
+- `pnpm exec tsc --noEmit --pretty false`
+- `git diff --check`
+
 ## OWNEROS-AUTO-001 Ten-Minute Gate Automation Acceptance
 
 - Existing automation id `personal-os-20m-aggressive-launch-loop` is updated, not duplicated; it remains a heartbeat on the same Codex task, is `PAUSED` during preflight, and retains `FREQ=MINUTELY;INTERVAL=10` for a later explicit resume.
