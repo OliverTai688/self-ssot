@@ -634,23 +634,25 @@ function journalBlocksHaveContent(blocks: unknown): boolean {
  * 同一筆命令裡排在前面的變更已經寫進去了。
  */
 async function assertJournalDeletesAreEmpty(changes: RowChange[], ctx: ApplyContext): Promise<void> {
-  const days = changes
-    .filter((change) => change.collection === "journal" && change.op === "delete")
-    .map((change) => toDateOnly(change.id))
-    .filter((day): day is Date => day !== null)
-  if (!days.length) return
+  for (const [collection, visibility] of [["journal", "company"], ["privateJournal", "private"]] as const) {
+    const days = changes
+      .filter((change) => change.collection === collection && change.op === "delete")
+      .map((change) => toDateOnly(change.id))
+      .filter((day): day is Date => day !== null)
+    if (!days.length) continue
 
-  const rows = await db.operatingJournalEntry.findMany({
-    where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate: { in: days } },
-    select: { onDate: true, blocks: true },
-  })
-  const written = rows.filter((row) => journalBlocksHaveContent(row.blocks))
-  if (!written.length) return
+    const rows = await db.operatingJournalEntry.findMany({
+      where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, visibility, onDate: { in: days } },
+      select: { onDate: true, blocks: true },
+    })
+    const written = rows.filter((row) => journalBlocksHaveContent(row.blocks))
+    if (!written.length) continue
 
-  const list = written.map((row) => row.onDate.toISOString().slice(0, 10)).join("、")
-  throw new ForbiddenChangeError(
-    `日誌 ${list} 有內容，不能整天刪除；這筆變更沒有套用，原本的內容還在。請重新整理頁面。`,
-  )
+    const list = written.map((row) => row.onDate.toISOString().slice(0, 10)).join("、")
+    throw new ForbiddenChangeError(
+      `日誌 ${list} 有內容，不能整天刪除；這筆變更沒有套用，原本的內容還在。請重新整理頁面。`,
+    )
+  }
 }
 
 /**
@@ -660,15 +662,24 @@ async function assertJournalDeletesAreEmpty(changes: RowChange[], ctx: ApplyCont
  * 這樣同一天兩個席位各寫各的，不會因為推導出同一個 id 而互相覆蓋。
  */
 async function applyJournal(change: RowChange, ctx: ApplyContext): Promise<void> {
+  await applyJournalBook(change, ctx, "company")
+}
+
+/** 個人空間的日誌：同一張表的 private 那一本。visibility 由集合決定，不信任前端送來的欄位。 */
+async function applyPrivateJournal(change: RowChange, ctx: ApplyContext): Promise<void> {
+  await applyJournalBook(change, ctx, "private")
+}
+
+async function applyJournalBook(change: RowChange, ctx: ApplyContext, visibility: "company" | "private"): Promise<void> {
   const onDate = toDateOnly(change.id)
   if (!onDate) throw new Error(`journal ${change.id} is not a date key`)
 
-  const key = { workspaceId_authorId_onDate: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate } }
+  const key = { workspaceId_authorId_onDate_visibility: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, visibility } }
 
   if (change.op === "delete") {
     // 走到這裡的 delete 已經過 assertJournalDeletesAreEmpty()：那一天是空白頁。
     await db.operatingJournalEntry.deleteMany({
-      where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate },
+      where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, visibility },
     })
     return
   }
@@ -677,12 +688,11 @@ async function applyJournal(change: RowChange, ctx: ApplyContext): Promise<void>
   const data = {
     title: str(row.title),
     blocks: toJson(row.blocks, []),
-    visibility: str(row.visibility) ?? "company",
   }
 
   await db.operatingJournalEntry.upsert({
     where: key,
-    create: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, ...data },
+    create: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, visibility, ...data },
     update: data,
   })
 }
@@ -2048,6 +2058,7 @@ const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: App
   goals: applyGoal,
   decisions: applyDecision,
   journal: applyJournal,
+  privateJournal: applyPrivateJournal,
   phases: applyPhase,
   milestones: applyMilestone,
   objectives: applyObjective,

@@ -2542,3 +2542,18 @@ Verification:
 
 證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md`
 
+
+## 營運工作台精簡化（PLN-077 · RES-045）— 2026-12-05
+
+- [x] 日誌：新的一天第一段字不按 Enter、重新整理後仍在；打字後立刻重新整理，最後一段字在新頁約 3 秒內出現。
+- [x] 兩批保存同時進來時版本號不會重複，雙方之後都會把對方的變更併進來。
+- [x] 保存失敗會自動重送；任何保存請求最多等 20 秒。
+- [x] AI 回答最多 4 分鐘，超過 6 分鐘還在「回答中」的那一則會自動標成失敗；按停止後輸入框立刻可用；回答中打字不被打斷。
+- [x] 標題列只有模組名與分頁；沒有標語、設計說明、版本字樣、「介面示例」。
+- [x] 公司側欄為 日誌／營運／專案／金流／訊號／AI；營運分頁列有「配置」「出勤」；專案總表有「內部承諾」「外部承諾」與「文件庫」；訊號 · 待處理有「通知」；新對話可選助理。
+- [x] 面板裡沒有第二層框；統計列是一個框加直線；空狀態一句話。
+- [x] 個人空間的私人日誌在資料庫模式下保存，團隊日誌看不到，個人空間也看不到團隊日誌。
+- [x] 登入後落在工作台；舊的 mock 頁導回工作台；`/work` 只有標題、主要動作與清單。
+- [x] 以第二個席位讀取工作台資料（`loadOperatingStore`，拋棄式 DB）：`privateJournal` 為空、整份資料不含對方的私人內容，對方的團隊日誌照常在 `journalPeer`。
+
+證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md`、`…-round2.md`

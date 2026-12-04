@@ -264,8 +264,14 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
    */
   const journal: Record<string, unknown> = {}
   const journalPeer: Record<string, unknown> = {}
+  // 個人空間的那一本：查詢已經只取得到自己的 private 列，這裡再擋一次，別人的不可能進來。
+  const privateJournal: Record<string, unknown> = {}
   for (const row of journalRows) {
-    const entry = { title: row.title ?? iso(row.onDate), blocks: row.blocks, visibility: row.visibility }
+    const entry = { title: row.title ?? iso(row.onDate), blocks: row.blocks }
+    if (row.visibility === "private") {
+      if (row.authorId === viewerProfileId) privateJournal[iso(row.onDate)] = entry
+      continue
+    }
     if (row.authorId === viewerProfileId) journal[iso(row.onDate)] = entry
     else journalPeer[iso(row.onDate)] = entry
   }
@@ -817,6 +823,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
 
     journal,
     journalPeer,
+    privateJournal,
     repos,
     capacity,
     timesheet,

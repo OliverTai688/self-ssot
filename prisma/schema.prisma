@@ -1852,7 +1852,8 @@ model OperatingJournalEntry {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  @@unique([workspaceId, authorId, onDate], map: "operating_journal_author_day_key")
+  /// 一人一天一本團隊日誌、一本私人日誌（工作台的個人空間，RES-045 第 2 輪）
+  @@unique([workspaceId, authorId, onDate, visibility], map: "operating_journal_author_day_key")
   @@index([workspaceId, onDate], map: "operating_journal_workspace_date_idx")
   @@map("operating_journal_entries")
 }

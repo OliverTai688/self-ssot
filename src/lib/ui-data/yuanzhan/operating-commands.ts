@@ -25,6 +25,8 @@
  */
 export const PERSISTED_COLLECTIONS = [
   'journal',
+  // 工作台個人空間的日誌：同一張表、visibility=private，只有作者讀得到
+  'privateJournal',
   'dayLogs',
   'todayIssues',
   'phases',
@@ -79,6 +81,7 @@ export type PersistedCollection = (typeof PERSISTED_COLLECTIONS)[number]
  */
 export const KEYED_COLLECTIONS: readonly PersistedCollection[] = [
   'journal',
+  'privateJournal',
   'repos',
   'capacity',
   'timesheet',
@@ -107,6 +110,7 @@ export const WRITE_ENABLED_COLLECTIONS: readonly PersistedCollection[] = [
   'objectives',
   // M2：日常協作
   'journal',
+  'privateJournal',
   'projects',
   'issues',
   'goals',

@@ -4769,3 +4769,9 @@ Owner 指示建立目標：刪掉多餘介面、以三提案方式優化到專�
 - 拋棄式 Postgres：負責人的存檔沒帶預算，預算不變；成員送 0 給負責人的專案，預算仍是 880,000；成員送 1 給自己的專案，預算仍是 10,000；改名照常生效。
 
 行為變更：成員不能再設定專案預算。
+
+## 2026-12-05 — 營運工作台精簡化 第 2 輪（PLN-077 · RES-045 §7 · SSOT-2～4、SSOT-8）
+
+Owner 指示 B 全部照建議做、公司與個人一起優化、可大改、直接推 main。逐路徑盤點（拋棄式 DB 與 showcase 兩種資料）後三提案選 B2「一個工作台」：公司側欄收斂為 日誌／營運／專案／金流／訊號／AI（容量與承諾以呈現層併入，模組 id 不變）、通知併入訊號、AI 團隊改為新對話選助理；共用元件規則（一層框、統計列、說明框只留警告、說明句依開頭比對移除）；個人空間私人日誌改為真的保存（`privateJournal`，migration `20261205120000_private_journal_book` 放寬唯一鍵）；Next 舊站登入落點改為工作台、mock 路由以 redirect 退場、`/work` 精簡。
+
+驗證：tsc 0、`pnpm build` 通過、persistence／command fields 364／commands 44／journal-ai 90／autosave-merge 10／cashflow 等檢查通過；拋棄式 Postgres 實測私人日誌與團隊日誌同日並存且互相看不到。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round2.md`。

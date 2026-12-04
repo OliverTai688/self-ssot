@@ -2,9 +2,9 @@
 
 - 日期：2026-12-05
 - 依據：Owner 2026-12-05 指示（「觀察有在使用和沒有使用的介面，把奇怪多餘的介面刪掉，整體介面透過三提案實作方式實作優化，直到像專業的 AI SSOT SaaS 系統，不會有 nested card 或多餘的文字，超級簡約但明確；功能不能有 bug，像日誌儲存不完整或操作卡住」）
-- 範圍：`/company/operating`（圓展營運工作台 v5）。Personal OS 的 `(dashboard)` 舊頁面不在本目標內
+- 範圍：`/company/operating`（圓展營運工作台 v5，含個人空間）；第 2 輪起 Owner 指示 Personal OS 的 `(dashboard)` 舊頁面一起納入
 - 三提案與選定方向：[`RES-045`](../07_research-and-design/RES-045_operating-workbench-ssot-polish-three-proposals.md)
-- 狀態：**進行中**（第 1 輪：穩定性修正＋提案 A 的全站外殼精簡）
+- 狀態：**進行中**（第 1 輪 A 外殼減法、第 2 輪 B2 一個工作台，皆已推上 main）
 
 ---
 
@@ -42,3 +42,4 @@
 | 輪次 | 日期 | 選定提案 | 內容 | 驗證 |
 |---|---|---|---|---|
 | 1 | 2026-12-05 | A（外殼減法） | 日誌保存 J1～J6、卡住 H1～H6、外殼減法（`RES-045` §3、§4.1） | tsc、build、persistence 與日誌檢查、拋棄式 DB 實測；[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md) |
+| 2 | 2026-12-05 | B2（一個工作台） | 公司側欄 6 模組、共用元件規則、個人私人日誌保存、Next 舊站退場（`RES-045` §7） | tsc、build、persistence／欄位契約／日誌檢查、拋棄式 DB 實測私人日誌隔離；[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round2.md) |

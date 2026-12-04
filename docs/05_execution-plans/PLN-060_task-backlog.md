@@ -7,9 +7,10 @@ Owner 指示刪掉多餘介面、三提案優化到專業 AI SSOT SaaS，並修�
 | Task ID | 範圍 | Status | 依賴 | 驗收重點 |
 |---|---|---|---|---|
 | SSOT-1 | 日誌保存（J1～J6）＋AI／保存卡住（H1～H6）＋提案 A 外殼減法 | DONE（分支 `claude/ssot-polish`，未推） | — | RES-045 §3、§4.1；拋棄式 DB 實測重新整理不掉字 |
-| SSOT-2 | 登入落點改到工作台、Next 側欄只留真入口 | PROPOSED — Owner 決定 | SSOT-1 | RES-045 §5-1 |
-| SSOT-3 | 一個收件匣（通知鈴併入訊號）、一個檔案庫（文件併入專案檔案） | PROPOSED — Owner 決定 | SSOT-1 | §5-2、§5-3 |
-| SSOT-4 | 承諾併入專案；AI 團隊改為對話裡的工具組選擇 | PROPOSED — Owner 決定 | SSOT-1 | §5-4、§5-5；RES-042 |
+| SSOT-2 | 登入落點改到工作台、Next 側欄只留真入口；舊 mock 路由導回工作台 | DONE（2026-12-05 推上 main） | SSOT-1 | RES-045 §7.4 |
+| SSOT-3 | 一個收件匣（通知鈴併入訊號）、文件庫移到專案總表 | DONE（2026-12-05 推上 main） | SSOT-1 | RES-045 §7.4 |
+| SSOT-4 | 承諾併入專案總表、容量併入營運；AI 團隊改為新對話選助理 | DONE（2026-12-05 推上 main） | SSOT-1 | RES-045 §7.4 |
+| SSOT-8 | 個人空間私人日誌保存（`privateJournal`，唯一鍵加 visibility）＋共用元件規則（一層框、統計列、說明框） | DONE（2026-12-05 推上 main，含 migration） | SSOT-1 | RES-045 §7.3、§7.4 |
 | SSOT-5 | Drive 上傳逾時與取消、`wire()` 只掃新增節點、編輯時少序列化 | TODO | SSOT-1 | RES-045 §3.2 未修項 |
 | SSOT-6 | 同一天逐區塊合併（兩個分頁同寫不互蓋）＋命令交易化 | TODO | SSOT-1 | 需要伺服器端合併規則 |
 | SSOT-7 | 修好既有失敗的檢查（tsx 頂層 await、依日期的斷言、journal-ai 用量 `toFixed`），並更新 signal-inbox 的分頁預期 | TODO | — | `pnpm ops:check` 全綠 |

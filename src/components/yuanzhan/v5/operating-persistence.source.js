@@ -88,20 +88,35 @@ function opOwnJournal() {
   return team[OP_SEAT];
 }
 
+/** 個人空間那一本（privateJournal）：同樣只認登入者自己的，與畫面停在哪個空間無關。 */
+function opOwnPrivateJournal() {
+  const personal = DB.journalBooks && DB.journalBooks.personal;
+  if (!personal) return DB.privateJournal || (DB.privateJournal = {});
+  if (!personal[OP_SEAT]) personal[OP_SEAT] = {};
+  return personal[OP_SEAT];
+}
+
 /** 合併伺服器現況時的讀寫也走同一本，否則人在個人空間時會把團隊日誌併進私人那一本。 */
 function opRead(collection) {
-  return collection === 'journal' ? opOwnJournal() : DB[collection];
+  if (collection === 'journal') return opOwnJournal();
+  if (collection === 'privateJournal') return opOwnPrivateJournal();
+  return DB[collection];
 }
 
 function opWrite(collection, value) {
   const team = DB.journalBooks && DB.journalBooks.team;
+  const personal = DB.journalBooks && DB.journalBooks.personal;
   if (collection === 'journal' && team) team[OP_SEAT] = value;
+  else if (collection === 'privateJournal' && personal) personal[OP_SEAT] = value;
   else DB[collection] = value;
 }
 
 function opSnap() {
   return snapshotCollections(
-    Object.create(DB, { journal: { value: opOwnJournal(), enumerable: true } }),
+    Object.create(DB, {
+      journal: { value: opOwnJournal(), enumerable: true },
+      privateJournal: { value: opOwnPrivateJournal(), enumerable: true }
+    }),
     OP_WRITE_ENABLED
   );
 }
@@ -301,14 +316,14 @@ function opEnqueue(op, ent, label, before, detail, options) {
   // 有內容的一天不會被「整天刪除」：畫面上沒有這個操作（唯一的 delete 是復原剛新增的
   // 空白日期）。比對出這種變更，只可能是比對的對象錯了，送出去就是資料遺失 ——
   // 攔下來不送，其餘照常；伺服器端有同一道檢查（applyJournal）。
-  const held = changes.filter(c => c.collection === 'journal' && c.op === 'delete'
-    && opJournalDayHasContent((from.journal || {})[c.id]));
+  const held = changes.filter(c => (c.collection === 'journal' || c.collection === 'privateJournal') && c.op === 'delete'
+    && opJournalDayHasContent((from[c.collection] || {})[c.id]));
   if (held.length) {
     changes = changes.filter(c => !held.includes(c));
     console.error('[operating] refused to delete journal days that have content', held.map(c => c.id));
     OP_HELD_NOTE = '日誌有 ' + held.length + ' 天被判定為整天刪除，已攔下未送出，伺服器上的內容沒有變。請重新整理';
     // 只把被攔下的那幾天從基準線拿掉，其餘的差異照常往下走。
-    if (OP_BASELINE && OP_BASELINE.journal) for (const c of held) delete OP_BASELINE.journal[c.id];
+    if (OP_BASELINE) for (const c of held) if (OP_BASELINE[c.collection]) delete OP_BASELINE[c.collection][c.id];
     if (OP_STATUS === 'idle') opSetStatus('idle');
   }
   if (!changes.length) return;

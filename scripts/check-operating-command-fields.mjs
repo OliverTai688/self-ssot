@@ -154,7 +154,7 @@ const REVERSE_LOOKUP_MODELS = [
 const COMPOSITE_KEYS = {
   OrganizationSetting: ['orgKey', 'key'],
   RhythmSession: ['rhythmId', 'occurrenceDate'],
-  OperatingJournalEntry: ['workspaceId', 'authorId', 'onDate'],
+  OperatingJournalEntry: ['workspaceId', 'authorId', 'onDate', 'visibility'],
   OperatingCommandLog: ['workspaceId', 'clientRefHash'],
   OperatingCapacityPlan: ['workspaceId', 'actorKey'],
   OperatingTimesheet: ['workspaceId', 'actorKey'],

@@ -1,5 +1,10 @@
 # Current Sprint
 
+
+## Owner-directed 營運工作台精簡化 第 2 輪（PLN-077 · SSOT-2～4、SSOT-8）— 2026-12-05
+
+三提案選 B2「一個工作台」並推上 main：公司側欄收斂為 6 個模組（容量→營運、承諾→專案、文件庫→專案總表、通知→訊號、AI 團隊→新對話選助理），共用元件規則（一層框、統計列、說明框只留警告），個人空間私人日誌真的保存（migration `20261205120000_private_journal_book`），Next 舊站 mock 路由導回工作台、登入落點改為工作台、`/work` 精簡。驗證：tsc 0、build 通過、persistence 與欄位契約等檢查通過、拋棄式 DB 實測私人日誌隔離。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round2.md)。
+
 ## Owner-directed GD-6a 資料庫每日備份＋GD-2 專案對應雲端 — 2026-12-05
 
 Owner：「都做」。

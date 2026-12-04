@@ -87,3 +87,6 @@
 .sg-cand.on{border-top-color:var(--pri-br)}
 /* 日誌回顧裡的內嵌物件：用底色區分，不再加框 */
 .jr-entry .eb-obj{border-color:transparent;background:var(--surface-2)}
+
+/* 編輯列的快捷鍵提示：按鈕本身已經寫了動作，鍵位放在按鈕的 title */
+.doc-bar .kbdhint{display:none}

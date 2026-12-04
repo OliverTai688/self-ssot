@@ -6298,7 +6298,8 @@ const journals = {
   },
   personal: {
     yz: {},
-    lily: {}
+    lily: {},
+    [DB.me]: DB.privateJournal || {}
   }
 };
 DB.journalBooks = journals;
@@ -6446,7 +6447,8 @@ function openSpaces() {
 }
 /* 個人空間的日誌文字還沒有接上保存：資料庫那一頭是「一人一天一筆」，私人的那一本沒有地方放。
    在 database 模式要把這件事講出來，否則寫的人以為有存。 */
-const PERSONAL_JOURNAL_UNSAVED = initialState.dataSource === 'database';
+/* 個人空間的日誌在資料庫模式下存成 privateJournal（visibility=private，只有作者讀得到）。 */
+const PERSONAL_JOURNAL_UNSAVED = false;
 function switchSpace(next) {
   saveJournalDraft();
   space = next;
@@ -14784,18 +14786,33 @@ function opOwnJournal() {
   return team[OP_SEAT];
 }
 
+/** 個人空間那一本（privateJournal）：同樣只認登入者自己的，與畫面停在哪個空間無關。 */
+function opOwnPrivateJournal() {
+  const personal = DB.journalBooks && DB.journalBooks.personal;
+  if (!personal) return DB.privateJournal || (DB.privateJournal = {});
+  if (!personal[OP_SEAT]) personal[OP_SEAT] = {};
+  return personal[OP_SEAT];
+}
+
 /** 合併伺服器現況時的讀寫也走同一本，否則人在個人空間時會把團隊日誌併進私人那一本。 */
 function opRead(collection) {
-  return collection === 'journal' ? opOwnJournal() : DB[collection];
+  if (collection === 'journal') return opOwnJournal();
+  if (collection === 'privateJournal') return opOwnPrivateJournal();
+  return DB[collection];
 }
 function opWrite(collection, value) {
   const team = DB.journalBooks && DB.journalBooks.team;
-  if (collection === 'journal' && team) team[OP_SEAT] = value;else DB[collection] = value;
+  const personal = DB.journalBooks && DB.journalBooks.personal;
+  if (collection === 'journal' && team) team[OP_SEAT] = value;else if (collection === 'privateJournal' && personal) personal[OP_SEAT] = value;else DB[collection] = value;
 }
 function opSnap() {
   return snapshotCollections(Object.create(DB, {
     journal: {
       value: opOwnJournal(),
+      enumerable: true
+    },
+    privateJournal: {
+      value: opOwnPrivateJournal(),
       enumerable: true
     }
   }), OP_WRITE_ENABLED);
@@ -14998,13 +15015,13 @@ function opEnqueue(op, ent, label, before, detail, options) {
   // 有內容的一天不會被「整天刪除」：畫面上沒有這個操作（唯一的 delete 是復原剛新增的
   // 空白日期）。比對出這種變更，只可能是比對的對象錯了，送出去就是資料遺失 ——
   // 攔下來不送，其餘照常；伺服器端有同一道檢查（applyJournal）。
-  const held = changes.filter(c => c.collection === 'journal' && c.op === 'delete' && opJournalDayHasContent((from.journal || {})[c.id]));
+  const held = changes.filter(c => (c.collection === 'journal' || c.collection === 'privateJournal') && c.op === 'delete' && opJournalDayHasContent((from[c.collection] || {})[c.id]));
   if (held.length) {
     changes = changes.filter(c => !held.includes(c));
     console.error('[operating] refused to delete journal days that have content', held.map(c => c.id));
     OP_HELD_NOTE = '日誌有 ' + held.length + ' 天被判定為整天刪除，已攔下未送出，伺服器上的內容沒有變。請重新整理';
     // 只把被攔下的那幾天從基準線拿掉，其餘的差異照常往下走。
-    if (OP_BASELINE && OP_BASELINE.journal) for (const c of held) delete OP_BASELINE.journal[c.id];
+    if (OP_BASELINE) for (const c of held) if (OP_BASELINE[c.collection]) delete OP_BASELINE[c.collection][c.id];
     if (OP_STATUS === 'idle') opSetStatus('idle');
   }
   if (!changes.length) return;
@@ -32133,7 +32150,7 @@ function polishLocalize() {
    `.note` 同時被拿來放資料（期間、未通過項數、工時），不能整類隱藏；這裡依開頭比對。
    開頭對到的整段移除；→ 右邊有字的改成那幾個字。 */
 const POLISH_PROSE = ['日曆與清單是', '拖曳卡片改變', '表格視圖把', '「補入帳」會把', '稽核軌跡與「資料流」不同', 'B＝數量', '這些規則寫在 runtime', '席位目前來自環境變數', '設定的變更會記在', '這些營運資料目前仍是合成', '基礎與個人設定存在', '填了日期的里程碑才會進', '遷移時刻意', '這是介面示例：稽核', '也可以把檔案直接拖到', '官方帳號開通後', '連結後才會收到個人推播', '每日摘要尚未啟用', '五項全成立才結算', '給外包、接案者的外部報帳連結尚未開放', '補齊金額與歸屬後', '點一列開抽屜', '鎖定這個月時，會把', '里程碑獎金掛在里程碑上', '設定銀行帳戶與期初餘額後計算', 'Management 若長期超過'];
-const POLISH_SHORTEN = [['尚無反向連結。', '尚無反向連結'], ['尚無子任務。', '尚無子任務'], ['尚無關聯。', '尚無關聯'], ['這一次開啟後還沒有標記已處理的訊號', '沒有']];
+const POLISH_SHORTEN = [['尚無反向連結。', '尚無反向連結'], ['尚無子任務。', '尚無子任務'], ['尚無關聯。', '尚無關聯'], ['這一次開啟後還沒有標記已處理的訊號', '沒有'], ['還沒有物件從這頁誕生', '沒有']];
 function polishProse(scope) {
   if (!scope) return;
   scope.querySelectorAll('.note, .hint, .cc-note, .cf-muted, .panel-h .sub, .kpi .s, .empty').forEach(el => {
@@ -32150,7 +32167,19 @@ const polishBaseEnhance2 = enhanceView;
 enhanceView = function () {
   polishBaseEnhance2();
   polishProse($('#inner'));
+  if (space === 'personal' && S.wb === 'journal') polishPersonalJournal();
 };
+/** 個人空間的日誌：自己的本子不需要「僅自己」標籤，也不需要在自己的頁面上給自己留言。 */
+function polishPersonalJournal() {
+  const inner = $('#inner');
+  if (!inner) return;
+  inner.querySelectorAll('.panel-h .chip').forEach(c => {
+    if (c.textContent.trim() === '僅自己') c.remove();
+  });
+  inner.querySelectorAll('.panel-h h3').forEach(h => {
+    if (h.textContent.trim() === '私人備註') h.closest('.panel')?.remove();
+  });
+}
 const polishBasePaintDrawer = paintDrawer;
 paintDrawer = function (...args) {
   const out = polishBasePaintDrawer.apply(this, args);

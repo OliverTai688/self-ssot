@@ -152,7 +152,7 @@ const POLISH_PROSE = [
   '每日摘要尚未啟用', '五項全成立才結算', '給外包、接案者的外部報帳連結尚未開放', '補齊金額與歸屬後', '點一列開抽屜',
   '鎖定這個月時，會把', '里程碑獎金掛在里程碑上', '設定銀行帳戶與期初餘額後計算', 'Management 若長期超過'
 ];
-const POLISH_SHORTEN = [['尚無反向連結。', '尚無反向連結'], ['尚無子任務。', '尚無子任務'], ['尚無關聯。', '尚無關聯'], ['這一次開啟後還沒有標記已處理的訊號', '沒有']];
+const POLISH_SHORTEN = [['尚無反向連結。', '尚無反向連結'], ['尚無子任務。', '尚無子任務'], ['尚無關聯。', '尚無關聯'], ['這一次開啟後還沒有標記已處理的訊號', '沒有'], ['還沒有物件從這頁誕生', '沒有']];
 function polishProse(scope) {
   if (!scope) return;
   scope.querySelectorAll('.note, .hint, .cc-note, .cf-muted, .panel-h .sub, .kpi .s, .empty').forEach(el => {
@@ -166,7 +166,15 @@ const polishBaseEnhance2 = enhanceView;
 enhanceView = function () {
   polishBaseEnhance2();
   polishProse($('#inner'));
+  if (space === 'personal' && S.wb === 'journal') polishPersonalJournal();
 };
+/** 個人空間的日誌：自己的本子不需要「僅自己」標籤，也不需要在自己的頁面上給自己留言。 */
+function polishPersonalJournal() {
+  const inner = $('#inner');
+  if (!inner) return;
+  inner.querySelectorAll('.panel-h .chip').forEach(c => { if (c.textContent.trim() === '僅自己') c.remove(); });
+  inner.querySelectorAll('.panel-h h3').forEach(h => { if (h.textContent.trim() === '私人備註') h.closest('.panel')?.remove(); });
+}
 const polishBasePaintDrawer = paintDrawer;
 paintDrawer = function (...args) {
   const out = polishBasePaintDrawer.apply(this, args);

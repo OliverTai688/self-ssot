@@ -4,7 +4,7 @@ let space='team', journalAuthor=DB.me;
    寫死 yz 的話，Lily 登入時她自己的日誌會被放進宇星的欄位，她的編輯區是空的，
    一打字就等於用空白覆蓋掉她原本那一天。DB.journalPeer 是對方的（唯讀，不參與比對）。 */
 const jPeerKey=Object.keys(DB.people).find(w=>w!==DB.me)||'lily';
-const journals={team:{[DB.me]:DB.journal,[jPeerKey]:DB.journalPeer||{}},personal:{yz:{},lily:{}}};
+const journals={team:{[DB.me]:DB.journal,[jPeerKey]:DB.journalPeer||{}},personal:{yz:{},lily:{},[DB.me]:DB.privateJournal||{}}};
 DB.journalBooks=journals;
 /* 讀回來的內容不能被無條件蓋掉。這三個集合都有存進資料庫，但載入後又被指派成空陣列，
    於是留言與檔案「重新整理就消失」——其實是存進去了、只是被清掉沒顯示出來。
@@ -46,7 +46,8 @@ switchUser=function(){saveJournalDraft();closeDrawer(true);closeModal();closeCmd
 function openSpaces(){openModal('切換空間','個人日誌僅自己可見；圓展工作日誌輸入即讓團隊看見。','',`<button class="btn ${space==='personal'?'pri':''}" onclick="switchSpace('personal')">個人空間</button><button class="btn ${space==='team'?'pri':''}" onclick="switchSpace('team')">圓展空間</button>`)}
 /* 個人空間的日誌文字還沒有接上保存：資料庫那一頭是「一人一天一筆」，私人的那一本沒有地方放。
    在 database 模式要把這件事講出來，否則寫的人以為有存。 */
-const PERSONAL_JOURNAL_UNSAVED=initialState.dataSource==='database';
+/* 個人空間的日誌在資料庫模式下存成 privateJournal（visibility=private，只有作者讀得到）。 */
+const PERSONAL_JOURNAL_UNSAVED=false;
 function switchSpace(next){saveJournalDraft();space=next;journalAuthor=DB.me;UNDO=[];REDO=[];closeModal();closeDrawer(true);closeCmdk();closeSummon();S.wb='journal';S.tab=0;render();if(next==='personal'&&PERSONAL_JOURNAL_UNSAVED)toast('個人空間的日誌文字目前只留在這個分頁，重新整理後不會保留；圓展空間的日誌不受影響')}
 const originalRenderRail=renderRail;
 renderRail=function(){
