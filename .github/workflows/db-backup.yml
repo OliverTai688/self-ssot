@@ -63,8 +63,16 @@ jobs:
           if [ -n "$missing" ]; then echo "missing:$missing"; exit 1; fi
           echo "configuration ok"
 
-      - name: Install age
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null && age --version
+      - name: Install age 1.4.0
+        # Owner 的金鑰是 age 1.4 預設的後量子金鑰（age1pq…）；Ubuntu 套件庫的舊版 age 不認得。
+        # 用官方釋出檔並釘住 sha256，下載內容被換掉就會失敗。
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/age.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tgz" | sha256sum -c -
+          tar -xzf /tmp/age.tgz -C /tmp
+          sudo install -m 0755 /tmp/age/age /usr/local/bin/age
+          age --version
 
       - name: Dump public schema
         env:
