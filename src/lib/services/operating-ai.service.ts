@@ -309,6 +309,11 @@ async function noticeBudgetOnce(actor: AiActor, block: BudgetBlock, spend: Month
   })
 }
 
+/** 給其他入口（月結助理）共用的預算檢查。 */
+export async function assertAiBudget(actor: AiActor) {
+  return assertBudget(actor)
+}
+
 /** 送出前檢查：這個席位那一份這個月還能不能問（RES-040 §4）。 */
 async function assertBudget(actor: AiActor) {
   const { spend } = await spendBetween(actor.workspaceId, taipeiMonthStart())

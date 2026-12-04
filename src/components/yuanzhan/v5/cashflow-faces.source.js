@@ -1265,7 +1265,9 @@ function cfLock() {
   const before = prev ? JSON.parse(JSON.stringify(prev)) : null;
   const log = [...(prev?.log || []), { at: Date.now(), by: DB.me, action: 'close' }];
   // RES-044 FIN-1／FIN-3：異常說明與報告快照一起定版。快照只新增，伺服器也會擋改寫。
-  const findings = typeof finFindings === 'function' ? finFindings(m).filter(f => f.answer).map(({ go, ...f }) => f) : (prev?.findings || []);
+  // 已說明的異常全部留下：月結助理補入帳後異常會消失，但說明是稽核軌跡，不能跟著不見
+  const live = typeof finFindings === 'function' ? finFindings(m).filter(f => f.answer).map(({ go, ...f }) => f) : [];
+  const findings = [...(prev?.findings || []).filter(f => f.answer && !live.some(x => x.id === f.id)), ...live];
   const snaps = Array.isArray(prev?.snapshots) ? prev.snapshots : [];
   const snapshot = typeof finSnapshot === 'function' ? { v: snaps.length + 1, at: Date.now(), by: DB.me, data: finSnapshot(m, checks) } : null;
   const rec = { id: m, st: 'closed', by: DB.me, at: Date.now(), checklist: checks.map(c => ({ l: c.l, n: c.n, of: c.of })), log, findings, snapshots: snapshot ? [...snaps, snapshot] : snaps };
@@ -1292,7 +1294,8 @@ function cfCloseView() {
   const m = cfMonth(), rec = cfPeriod(m), locked = cfLocked(m);
   const checks = cfChecks(m), left = checks.filter(c => !c.ok).length;
   const hasData = DB.txns.some(t => t.d.slice(0, 7) === m) || DB.bank.some(b => b.d.slice(0, 7) === m);
-  const bar = `<div class="cf-bar">${cfPeriodBar()}</div>`;
+  // RES-044 FIN-11：月結助理放在最上面；沒有資料時它會請你上傳檔案
+  const bar = `<div class="cf-bar">${cfPeriodBar()}</div>` + (typeof finAiPanel === 'function' ? finAiPanel(m) : '');
   if (!hasData && !rec) return bar + cfEmpty(`${cfMonthLabel(m)} 還沒有可結帳的項目`, '帳本有交易之後，這裡會列出鎖帳前要完成的事。', `<button class="btn pri" onclick="cfGo('ledger')">前往帳本</button>`);
   const rows = checks.map(c => `<div class="cf-chk ${c.ok ? 'ok' : ''}"><span class="ic">${c.ok ? svg('check', 12) : ''}</span><span class="lb">${c.l}</span><span class="cnt">${c.inverse ? (c.of ? '還有 ' + c.of + ' 筆' : '—') : c.of ? c.n + '/' + c.of : (c.empty || '—')}</span>${c.ok || locked ? '<span></span>' : `<button class="link" onclick="cfGo('${c.go}')">前往 ${svg('chevronRight', 11)}</button>`}</div>`).join('');
   let foot;
