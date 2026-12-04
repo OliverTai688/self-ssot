@@ -822,18 +822,19 @@ Owner 2026-11-05 要求：日誌要有像 Claude 一樣的 AI —— 多個對�
 
 ## FIN — 公司財務信用與定期文件（RES-044，2026-12-04）
 
-Owner 2026-12-04 提問：要累積公司的財務信用，負責人只提供少數項目，系統就能持續產出給投資人與市場看的文件，並看得到資產狀況、異常、專案與產品毛利。畫面只在 `YZUI-023` 金流內擴充；新分頁要先在 REF-003 登記 UI ID。設計見 RES-044；**Q1～Q6 回覆前不改 schema、不產對外文件**。
+Owner 2026-12-04 提問：要累積公司的財務信用，負責人只提供少數項目，系統就能持續產出給投資人與市場看的文件，並看得到資產狀況、異常、專案與產品毛利。畫面只在 `YZUI-023` 金流內擴充；新分頁要先在 REF-003 登記 UI ID。設計見 RES-044。**Q1～Q6 已於 2026-12-04 回覆（RES-044 §13.1）**；schema 變更套用正式 DB 與任何對外文件仍需 Owner 核准。
 
 | ID | 任務 | 模組 | 負責 | 狀態 | 優先 | 風險 | 前置 | 可能動到的檔案 | 驗收 | 驗證 | 備註 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| FIN-0 | Owner 回覆 RES-044 §13 六題（記帳士收資料的格式、人力成本率、產品線分類、投資人報告對象與頻率、異常門檻、封帳日） | 金流／營運設定 | Owner | PROPOSED | P0 | LOW | RES-044 | — | 有書面回覆 | Owner 回覆 | 只有 Owner 能做 |
+| FIN-0 | Owner 回覆 RES-044 §13 六題（記帳士收資料的格式、人力成本率、產品線分類、投資人報告對象與頻率、異常門檻、封帳日） | 金流／營運設定 | Owner | DONE（2026-12-04：記帳交給 Simpany；人力成本率照建議，並先讓工時功能可發布；產品線照建議；對外改為銀行版與政府版；門檻、封帳日照建議） | P0 | LOW | RES-044 | — | 有書面回覆 | Owner 回覆 | 待 Owner 向 Simpany 確認收資料格式、401 由誰申報 |
 | FIN-1 | 封帳加上異常問答：規則 A1～A10（純函式）、`OperatingPeriod.findings`、月結檢查擴充到 7 項、高嚴重度異常未回答就不能鎖帳、每月最多 10 題 | 圓展營運工作台／金流 | Claude | PROPOSED | P1 | HIGH | FIN-0（Q5、Q6） | `prisma/schema.prisma`、`cashflow-faces.source.js`、`src/lib/finance/anomaly-rules.ts`（新）、`operating-commands.service.ts`、生成物 | 每條規則都有正反例；回答留下作者與時間；鎖帳時 findings 跟著定版 | 規則單元測試；`tsc`；`db:validate`／`db:generate`；拋棄式 DB 跑完整封帳流程 | 金流是高風險模組；schema 變更要審查 |
 | FIN-2 | 發票匯入與三方對帳：`OperatingInvoice`（銷項／進項、作廢、折讓）、電子發票平台 CSV 匯入、建議配對、交易加 `taxAmount` | 圓展營運工作台／金流 | Claude | PROPOSED | P2 | MEDIUM | FIN-0（Q1） | schema、`reconView`、匯入路由 | 重複匯入不重複；作廢與折讓正確；差異清單出現發票欄 | 平台樣本匯入測試；配對測試 | 不串平台 API、不存平台帳密 |
 | FIN-3 | 封帳快照與月結報告：鎖帳時產出 JSON 快照和 PDF，存進 R2 保險庫，用 `OperatingAsset` 登記；重封產生新版本並標明已更正 | 圓展營運工作台／金流 | Claude | PROPOSED | P1 | MEDIUM | FIN-1；RES-043 R2 保險庫 | `src/lib/finance/period-report.ts`（新）、R2 服務 | 報告數字與封帳當下一致；舊版保留 | 快照比對測試 | 需要 Owner 設定 R2 保留鎖 |
-| FIN-4 | 401 對帳底稿：雙數月封帳後產出 Excel（銷項、進項、差異表、憑證清單） | 圓展營運工作台／金流 | Claude | PROPOSED | P2 | MEDIUM | FIN-2、FIN-3 | `src/lib/finance/vat-workpaper.ts`（新） | 每列差異有原因或列為異常；合計和發票平台總額勾稽 | 黃金檔比對 | 稅務認定以記帳士為準 |
+| FIN-4 | 401 對帳底稿：雙數月封帳後產出 Excel（銷項、進項、差異表、憑證清單） | 圓展營運工作台／金流 | Claude | PROPOSED | P2 | MEDIUM | FIN-2、FIN-3 | `src/lib/finance/vat-workpaper.ts`（新） | 每列差異有原因或列為異常；合計和發票平台總額勾稽 | 黃金檔比對 | 稅務認定以記帳士（Simpany）為準；若 401 由 Simpany 申報，改為拿回申報書做事後勾稽 |
 | FIN-5 | 專案三條進度條（完成度、成本、收款）與人力成本：費率由薪資試算 ÷ 確認的工時推算、異常 A9 | 圓展營運工作台／金流＋專案 | Claude | PROPOSED | P1 | HIGH | FIN-0（Q2） | 洞察 · 專案、`operating-store.service.ts` | 成員看不到個人費率；沒有期款的里程碑用個數平分 | 權限測試；計算單元測試 | 費率只在伺服器端計算 |
 | FIN-6 | 產品線彙總：`OperatingProjectProfile.productLine`、產品毛利表、報價參考區間；少於 3 案不顯示平均 | 圓展營運工作台／金流 | Claude | PROPOSED | P3 | LOW | FIN-0（Q3）、FIN-5 | schema、洞察 | 少於 3 案只列個案 | 單元測試 | 分類變更要留紀錄 |
-| FIN-7 | 投資人月報與季報：`finance.*` 唯讀工具、AI 草擬文字、數字全部取自快照、核准後才能分享 | 公司 AI 工具庫／金流 | Claude | PROPOSED — HUMAN_APPROVAL_REQUIRED | P3 | HIGH | FIN-3、FIN-0（Q4） | `src/lib/ai/tools/finance/*`（新）、工具庫登記 | 未核准不能分享；AI 文字附引用 | 工具測試；核准流程測試 | 對外輸出；`externalRegisterable: false` |
+| FIN-7 | 對外報告銀行版（資金面，每季）與政府版（非資金資產，每半年）：`finance.*` 唯讀工具、AI 草擬文字、數字全部取自快照、核准後才能分享 | 公司 AI 工具庫／金流 | Claude | PROPOSED — HUMAN_APPROVAL_REQUIRED | P3 | HIGH | FIN-3、FIN-6、FIN-9 | `src/lib/ai/tools/finance/*`（新）、工具庫登記 | 未核准不能分享；AI 文字附引用 | 工具測試；核准流程測試 | 對外輸出；`externalRegisterable: false` |
+| FIN-9 | 工時功能可發布（RES-044 §13.2）：月份與約定工時改讀設定（拿掉寫死的 `2026-09`、`lily` 130h）、每天的時間可分配到專案、法規說明移到使用手冊、拿掉無效的推估按鈕、Owner 發布開關（未發布時成員看不到分頁） | 圓展營運工作台／容量 · 出勤紀錄 | Claude | DONE — implementation（2026-12-04；拋棄式 DB 驗證通過；待推 main 部署後由 Owner 發布） | P1 | MEDIUM | Owner 2026-12-04「修好讓我發」 | `source-patches.mjs` 或新 extension、`OperatingTimesheet.weeks`、使用手冊、生成物 | 沒有寫死的月份與人名；未發布時成員看不到；分配到專案的時間 FIN-5 讀得到；確認、更正、鎖定規則不變 | `tsc`；生成後檢查；拋棄式 DB 跑填寫 → 確認 → 鎖定；成員與負責人兩種權限 | 出勤紀錄是法遵文件，不能動到既有的確認與鎖定紀錄 |
 | FIN-8 | 信用檔案室：`OperatingAsset` 加「信用檔案」標籤與更新頻率，到期未更新就跳訊號 | 圓展營運工作台／文件 | Claude | PROPOSED | P3 | LOW | RES-043 GD 系列 | 資產服務、訊號規則 | 到期文件出現在訊號 | 單元測試 | — |
 
-建議順序：FIN-1 → FIN-3 → FIN-5 → FIN-2 → FIN-4 → FIN-6 → FIN-8 → FIN-7。研究與設計：[RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md)。
+建議順序：FIN-1 → FIN-3 → FIN-9 → FIN-5 → FIN-2 → FIN-4 → FIN-6 → FIN-8 → FIN-7。研究與設計：[RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md)。

@@ -130,6 +130,7 @@
 
 | File | Purpose |
 |---|---|
+| [PBK-002_attendance-record-guide.md](../04_playbook/PBK-002_attendance-record-guide.md) | 出勤紀錄說明：勞基法 §30／勞動事件法 §38、本人填寫與確認、專案分配、負責人的工時設定與發布（RES-044 FIN-9） |
 | [PBK-001_launch-env-unblock-handoff.md](../04_playbook/PBK-001_launch-env-unblock-handoff.md) | No-secret operator handoff for Supabase env, auth status evidence, Work proof target, deployment marker, and launch task routing |
 
 ## 05 Execution Plans
@@ -278,7 +279,7 @@
 | [RES-040](../07_research-and-design/RES-040_claude-federation-and-a-qi-budget-design.md) | AI 團隊直接接 Claude：沿用 take-seat 阿麒的接法（Vercel OIDC 身份聯合，伺服器不放金鑰）與預算設計（台灣時間月份、負責人保留一份、預留 US$0.50、用完每月記一次）；預設 Sonnet 5.5、加 Haiku 5.5；Owner 2026-12-04 指示 |
 | [RES-042](../07_research-and-design/RES-042_company-ai-tool-library-interview-ai-journal-project-tools-research.md) | 公司 AI 工具庫（提案）：一個公司 AI＋工具庫取代每模組一個助理；日誌、專案為內建工具組，訪談 AI（interview-ai repo）為第一個外部服務工具；工具定義、選工具組、訪談資料邊界（研究／IRB 類不給）、分期任務 TL-1～5 與 IA-*；Owner 決策 Q1～Q6 待定 |
 | [RES-043](../07_research-and-design/RES-043_project-module-google-drive-mapping-and-ai-filing-tools-research.md) | 公司文件系統（第二版解決方案）：一本文件登記簿（擴充 `OperatingAsset`）為 SSOT；Google 雲端是工作面、R2 是只新增不覆寫的保險庫（每個版本、保留鎖）；AI 依專案模板與命名規則整理（AI 檔名為主、原始檔名為輔，整批核准後才開自動駕駛）；DB 與檔案的備份還原集中在 R2；公司知識四層與機密等級供公司 AI 內部使用；分期 GD-0～6；Owner 2026-12-04 全部照建議採納 |
-| [RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md) | 公司財務信用與定期文件（提案）：一本帳＋差異表；每月封帳六步（收、匯入、對、問、封、產），負責人只丟銀行與發票檔、回答異常；發票為三方對帳第三方、401 對帳底稿；異常規則 A1～A10；月結報告、投資人月報、季報、信用檔案室與紀律指標；專案三條進度條（完成度、成本、收款）與人力成本、產品線彙總；分期 FIN-0～8；Owner 決策 Q1～Q6 待定 |
+| [RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md) | 公司財務信用與定期文件（提案）：一本帳＋差異表；每月封帳六步（收、匯入、對、問、封、產），負責人只丟銀行與發票檔、回答異常；發票為三方對帳第三方、401 對帳底稿；異常規則 A1～A10；月結報告、投資人月報、季報、信用檔案室與紀律指標；專案三條進度條（完成度、成本、收款）與人力成本、產品線彙總；分期 FIN-0～9；Q1～Q6 已回覆（2026-12-04：Simpany 記帳、工時先可發布 FIN-9、對外改為銀行版與政府版） |
 
 ## 08 Acceptance And QA
 

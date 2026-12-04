@@ -110,6 +110,14 @@ export function createV5State(
 
   if (dataSource === 'database' && store) {
     Object.assign(data as unknown as Record<string, unknown>, store)
+    // capacity／timesheet 以人為 key，會被資料庫的 map 整包換掉；還沒有資料列的人就變成 undefined，
+    // 週配置（vAlloc）與首頁工時會在 `[who].reduce`／`.length` 上丟錯。每個人都補一個空陣列。
+    const seats = new Set(['yz', 'lily', ...Object.keys((data as { people?: object }).people ?? {})])
+    for (const key of ['capacity', 'timesheet'] as const) {
+      const map = ((data as unknown as Record<string, unknown>)[key] ?? {}) as Record<string, unknown>
+      for (const who of seats) if (!Array.isArray(map[who])) map[who] = []
+      ;(data as unknown as Record<string, unknown>)[key] = map
+    }
   }
 
   let viewer: V5Viewer | null = null

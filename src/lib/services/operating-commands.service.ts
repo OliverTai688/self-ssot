@@ -881,6 +881,21 @@ async function applyCapacity(change: RowChange, ctx: ApplyContext): Promise<void
 }
 
 async function applyTimesheet(change: RowChange, ctx: ApplyContext): Promise<void> {
+  // 出勤紀錄是法遵文件：每個人只能寫自己的；`__` 開頭的保留鍵（發布開關、約定工時，RES-044 FIN-9）只有負責人能寫。
+  const reserved = change.id.startsWith("__")
+  if (reserved && ctx.actorKey !== OWNER_ACTOR) {
+    throw new ForbiddenChangeError("出勤設定由負責人處理。")
+  }
+  if (!reserved && change.id !== ctx.actorKey && ctx.actorKey !== OWNER_ACTOR) {
+    throw new ForbiddenChangeError("出勤紀錄只能由本人填寫。")
+  }
+  if (change.op !== "delete") {
+    const after: unknown = change.after
+    const shapeOk = reserved
+      ? after !== null && typeof after === "object" && !Array.isArray(after)
+      : Array.isArray(after)
+    if (!shapeOk) throw new ForbiddenChangeError("出勤資料格式不正確。")
+  }
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
   if (change.op === "delete") {
     await db.operatingTimesheet.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })

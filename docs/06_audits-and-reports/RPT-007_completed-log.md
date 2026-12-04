@@ -4651,3 +4651,15 @@ Owner 指示「提交並推上 main」。`086f90cc6f` 推送後 Vercel 部署成
 正式站探測：未簽章的 `POST /api/line/webhook` 回 200、body 0 bytes；`GET` 回 405；未登入的 `GET /api/company/line` 回 401。
 
 尚未驗證：正式環境還沒有 `LINE_CHANNEL_SECRET`／`LINE_CHANNEL_ACCESS_TOKEN`，所以 webhook 目前不收任何東西，也還沒有任何一個真的 LINE 帳號連結過。下一步在 Owner：設定密鑰、填 webhook URL 並按 Verify、關閉官方帳號的自動回應，然後在訊號頁「來源與推播」連結並傳測試推播。
+
+## 2026-12-04 — RES-044 Owner 回覆與 FIN-9 出勤紀錄可發布
+
+Owner 回覆 RES-044 的六題：記帳交給 Simpany；人力成本率照建議，並且先把工時功能做到可以發布；產品線照建議；對外報告改為銀行版與政府版；異常門檻、封帳日照建議。回覆記在 RES-044 §13.1，PLN-060 新增 FIN-9。
+
+FIN-9 已實作：
+- 出勤分頁新增負責人的發布開關、每人的約定月工時、月份切換、每週專案分配（`w.alloc`，按月攤提給 FIN-5 使用）。
+- 法規長文移到 PBK-002，拿掉無效的推估按鈕和寫死的 lily／130h／143h／2026-09。
+- 伺服器 `applyTimesheet` 加上檢查：成員只能寫自己的紀錄，`__settings` 只有負責人能寫。
+- `v5-state.ts` 補上每個人的空 capacity／timesheet，修好資料庫模式下週配置報錯的問題。
+
+沒有 migration。驗證：tsc、ui:yuanzhan:check、runtime 全分頁檢查（錯誤 0）都通過；拋棄式本機 Postgres 上以負責人和成員跑完「設定 → 發布 → 填寫 → 分配 → 確認」，兩種越權寫入都被伺服器擋下。尚未推 main、尚未部署。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-fin9-timesheet-publish.md`。

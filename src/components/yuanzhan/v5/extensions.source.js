@@ -269,7 +269,6 @@ const baseEnhanceView=enhanceView;
 enhanceView=function(){baseEnhanceView();
  if(S.wb==='money'&&cfKey()==='ledger'&&S.ledgerView==='表格')applyLedgerFilter();
  if(S.wb==='desk'&&S.tab===2||S.wb==='commit'){const a=$('#inner > .source-actions');if(a){a.classList.add('header-extra');$('#wbRule').replaceChildren(a)}}
- if(S.wb==='capacity'&&S.tab===3&&!DB.policy.normalHours){const first=$('.kpi');first.querySelector('.v').textContent=tsWeeks(isOwner()?S.tsWho:DB.me).length?first.querySelector('.v').textContent.split('/')[0]+' h':'—';first.querySelector('.s').textContent='尚未設定約定工時';}
  if(S.wb==='project'&&S.tab===3){const r=DB.repos[S.proj];if(r)root.querySelectorAll('.tree .f').forEach(el=>{const entry=r.tree.find(f=>f.f===el.textContent);if(entry?.fileId){el.onclick=()=>{S.fileVersion={id:entry.fileId,index:entry.version-1};openDrawer('file',entry.fileId)};}});}
 };
 // Keep command palette entries consistent with the original {t,h,ic,run} contract.
