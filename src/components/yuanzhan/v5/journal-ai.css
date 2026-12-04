@@ -130,6 +130,8 @@
 .ja-usage.hot .ja-usage-bar i{background:var(--warn,#e3a33b)}
 .ja-usage.hot .ja-usage-h b{color:var(--warn,#e3a33b)}
 .ja-usage-s{line-height:1.6}
+.ja-usage-w{color:var(--warn,#e3a33b)}
+.ja-usage-w svg{vertical-align:-1px}
 .ja-usage + .ja-arch{margin-top:6px}
 
 /* AI 團隊模組：助理、共享、提案（JAI-S4） */
@@ -167,3 +169,4 @@
 .ja-by{font-size:11px;color:var(--text-3, #8a929c);margin-right:2px;white-space:nowrap}
 @media (max-width:640px){.ja-model{max-width:132px}}
 
+.ja-model-slot{display:contents}

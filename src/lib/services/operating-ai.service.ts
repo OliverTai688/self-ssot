@@ -11,6 +11,22 @@ import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
 import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
 import { citeLabels, resolvePins, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
+import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
+import {
+  addSpend,
+  BUDGET_TEXT,
+  budgetBlock,
+  budgetConfig,
+  emptySpend,
+  nearCapTwoMonths,
+  poolOfSeat,
+  taipeiMonthKey,
+  taipeiMonthStart,
+  teamCapMicro,
+  toUsd,
+  type BudgetBlock,
+  type MonthSpend,
+} from "@/lib/ai/journal-ai/budget"
 
 /**
  * AI 團隊的對話（RES-037 · RES-038）。
@@ -218,55 +234,112 @@ export async function listMessages(actor: AiActor, sessionId: string): Promise<{
   return { session: toSessionView(session, actor), messages: rows.map(toMessageView) }
 }
 
-/* ---------- 每月上限（D5） ---------- */
+/* ---------- 每月預算（D5 → RES-040 §4，沿用阿麒的兩份額度） ---------- */
 
-export function monthlyCapMicroUsd(): number {
-  const usd = Number(process.env.JOURNAL_AI_MONTHLY_CAP_USD ?? "150")
-  return Math.round((Number.isFinite(usd) && usd >= 0 ? usd : 150) * 1_000_000)
+export function aiBudgetConfig() {
+  return budgetConfig({ cap: process.env.JOURNAL_AI_MONTHLY_CAP_USD, reserve: process.env.JOURNAL_AI_OWNER_RESERVE_USD })
 }
 
-export async function monthSpentMicroUsd(workspaceId: string, now = new Date()): Promise<number> {
-  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+/** 一段期間內每則回答的費用，依「誰問的」分進負責人／同事兩份（共享對話裡同事接著問，花的是同事那一份）。 */
+async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise<{ spend: MonthSpend; bySeat: Record<string, { micro: number; answers: number }> }> {
   const rows = await db.operatingAiMessage.findMany({
-    where: { role: "assistant", createdAt: { gte: since }, session: { workspaceId } },
-    select: { usage: true },
+    where: { role: "assistant", createdAt: to ? { gte: from, lt: to } : { gte: from }, session: { workspaceId } },
+    select: { usage: true, authorKey: true, session: { select: { ownerKey: true } } },
   })
-  return rows.reduce((sum, r) => sum + (Number((r.usage as { costMicroUsd?: number } | null)?.costMicroUsd) || 0), 0)
-}
-
-/** 本月用量（D5）。workspace 的總額決定上限；負責人另外看得到每個席位各用了多少。 */
-export async function usageSummary(actor: AiActor, now = new Date()) {
-  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-  const rows = await db.operatingAiMessage.findMany({
-    where: { role: "assistant", createdAt: { gte: since }, session: { workspaceId: actor.workspaceId } },
-    select: { usage: true, session: { select: { ownerKey: true } } },
-  })
+  const spend = emptySpend()
   const bySeat: Record<string, { micro: number; answers: number }> = {}
-  let total = 0
   for (const r of rows) {
     const micro = Number((r.usage as { costMicroUsd?: number } | null)?.costMicroUsd) || 0
-    total += micro
-    const seat = (bySeat[r.session.ownerKey] ??= { micro: 0, answers: 0 })
+    const seatKey = r.authorKey ?? r.session.ownerKey // 舊列沒有 authorKey＝建立者問的
+    addSpend(spend, seatKey, micro)
+    const seat = (bySeat[seatKey] ??= { micro: 0, answers: 0 })
     seat.micro += micro
     seat.answers += 1
   }
-  const usd = (micro: number) => Math.round(micro / 10_000) / 100
+  return { spend, bySeat }
+}
+
+const BUDGET_NOTICE_LABEL: Record<BudgetBlock, string> = {
+  month_total: "本月 AI 額度用完",
+  month_team: "本月同事的 AI 額度用完",
+}
+
+/** 用完的那一份，每月在稽核軌跡記一次（阿麒是在交流區發一則；這裡負責人看稽核軌跡與 AI 團隊分頁）。 */
+async function noticeBudgetOnce(actor: AiActor, block: BudgetBlock, spend: MonthSpend) {
+  const already = await db.operatingCommandLog.findFirst({
+    where: { workspaceId: actor.workspaceId, entity: "日誌 AI", label: BUDGET_NOTICE_LABEL[block], createdAt: { gte: taipeiMonthStart() } },
+    select: { id: true },
+  })
+  if (already) return
+  const c = aiBudgetConfig()
+  await db.operatingCommandLog.create({
+    data: {
+      workspaceId: actor.workspaceId,
+      clientRefHash: createHash("sha256").update(randomUUID()).digest("hex"),
+      actorProfileId: actor.profileId,
+      actorKey: actor.seatKey,
+      op: "create",
+      entity: "日誌 AI",
+      label: BUDGET_NOTICE_LABEL[block],
+      detail:
+        block === "month_team"
+          ? `同事 US$${toUsd(spend.teamMicro).toFixed(2)} / ${toUsd(teamCapMicro(c)).toFixed(2)}；負責人保留的額度照常可用`
+          : `全公司 US$${toUsd(spend.totalMicro).toFixed(2)} / ${toUsd(c.capMicro).toFixed(2)}；下個月 1 號（台灣時間）恢復`,
+      collections: ["aiMessages"],
+      changeCount: 0,
+      riskLevel: "low",
+    },
+  })
+}
+
+/** 送出前檢查：這個席位那一份這個月還能不能問（RES-040 §4）。 */
+async function assertBudget(actor: AiActor) {
+  const { spend } = await spendBetween(actor.workspaceId, taipeiMonthStart())
+  const block = budgetBlock(spend, poolOfSeat(actor.seatKey), aiBudgetConfig())
+  if (!block) return
+  await noticeBudgetOnce(actor, block, spend).catch((err) => console.error("[journal-ai] budget notice failed", err))
+  throw new AiBudgetError(BUDGET_TEXT[block])
+}
+
+/** 本月用量。workspace 的總額決定上限；負責人另外看得到每個席位、兩份額度與上個月。 */
+export async function usageSummary(actor: AiActor, now = new Date()) {
+  const since = taipeiMonthStart(now)
+  const c = aiBudgetConfig()
+  const [{ spend, bySeat }, last] = await Promise.all([
+    spendBetween(actor.workspaceId, since),
+    spendBetween(actor.workspaceId, taipeiMonthStart(now, -1), since),
+  ])
   const mine = bySeat[actor.seatKey] ?? { micro: 0, answers: 0 }
+  const pool = poolOfSeat(actor.seatKey)
+  const block = budgetBlock(spend, pool, c)
   return {
-    month: since.toISOString().slice(0, 7),
-    // 畫面的「運作中／示範模式」：伺服器有沒有模型金鑰（不回傳金鑰本身）
+    month: taipeiMonthKey(now),
+    // 畫面的「運作中／示範模式」：伺服器有沒有接上模型（不回傳金鑰本身）
     provider: journalAiProvider(),
     // 接上了哪幾家、可選哪些模型、新對話預設哪一個（RES-039）。只有名稱，沒有金鑰。
     providers: configuredProviders().map((id) => ({ id, label: PROVIDER_LABEL[id] })),
     models: journalAiModels().map((m) => ({ id: m.id, label: m.label, note: m.note, provider: m.provider })),
     defaultModel: journalAiModel(),
-    capUsd: usd(monthlyCapMicroUsd()),
-    spentUsd: usd(total),
-    mineUsd: usd(mine.micro),
+    // Claude 怎麼登入：API 金鑰／身份聯合（Vercel OIDC）／未設定（RES-040）
+    claudeAuth: CLAUDE_AUTH_LABEL[claudeAuthMode()],
+    capUsd: toUsd(c.capMicro),
+    spentUsd: toUsd(spend.totalMicro),
+    mineUsd: toUsd(mine.micro),
     mineAnswers: mine.answers,
-    // 只有負責人席位看得到別人的用量（只有金額與次數，沒有內容）
-    ...(actor.seatKey === "yz"
-      ? { bySeat: Object.entries(bySeat).map(([seat, v]) => ({ seat, usd: usd(v.micro), answers: v.answers })) }
+    // 我花的是哪一份、這一份還能不能問
+    pool,
+    blocked: block ? BUDGET_TEXT[block] : null,
+    teamCapUsd: toUsd(teamCapMicro(c)),
+    teamSpentUsd: toUsd(spend.teamMicro),
+    // 只有負責人席位看得到別人的用量（只有金額與次數，沒有內容）、保留額度與上個月
+    ...(pool === "owner"
+      ? {
+          bySeat: Object.entries(bySeat).map(([seat, v]) => ({ seat, usd: toUsd(v.micro), answers: v.answers })),
+          ownerReserveUsd: toUsd(c.ownerReserveMicro),
+          ownerSpentUsd: toUsd(spend.ownerMicro),
+          lastMonthUsd: toUsd(last.spend.totalMicro),
+          nearCap: nearCapTwoMonths(spend, last.spend, c),
+        }
       : {}),
   }
 }
@@ -355,9 +428,7 @@ export async function prepareTurn(actor: AiActor, sessionId: string, input: Turn
   if (busy && Date.now() - busy.updatedAt.getTime() < 10 * 60 * 1000) throw new AiStateError("上一則還在回答中。")
   if (busy) await db.operatingAiMessage.update({ where: { id: busy.id }, data: { status: "error", error: "回答中途中斷了。" } })
 
-  if ((await monthSpentMicroUsd(actor.workspaceId)) >= monthlyCapMicroUsd()) {
-    throw new AiBudgetError("這個月的 AI 用量已到上限，下個月 1 號重新開始。")
-  }
+  await assertBudget(actor)
 
   const last = await db.operatingAiMessage.findFirst({ where: { sessionId }, orderBy: { seq: "desc" }, select: { seq: true } })
   const seq = (last?.seq ?? 0) + 1

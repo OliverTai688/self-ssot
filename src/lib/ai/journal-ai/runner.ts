@@ -5,6 +5,7 @@ import OpenAI from "openai"
 import { toResponseInputItem } from "openai/lib/responses/ResponseInputItems"
 
 import { nativeCiteMarkers } from "./citations"
+import { claudeAuthMode, claudeClient, describeClaudeAuthError } from "./claude-auth"
 import { fromOpenAIOutput, hasCompaction, toAnthropicMessages, toOpenAIInput, toOpenAITools, type StoredMessage } from "./convert"
 import { queryTerms, type JournalCorpus } from "./corpus"
 import { availableModels, costMicroUsd, defaultModelFor, resolveRunProvider, type ProviderId } from "./models"
@@ -14,7 +15,7 @@ import { JOURNAL_AI_TOOLS, runTool, type ProposalDraft, type SentRef, type ToolO
  * 一輪對話：使用者送出一則 → 模型查工具、回答 → 結束（RES-037 §6.2）。
  *
  * 三個供應者（RES-039）：
- *   anthropic  Claude（伺服器有 ANTHROPIC_API_KEY 或 ANTHROPIC_AUTH_TOKEN）
+ *   anthropic  Claude（API 金鑰，或 Vercel OIDC 身份聯合，見 claude-auth.ts／RES-040）
  *   openai     OpenAI Responses API（伺服器有 OPENAI_API_KEY）
  *   mock       一家都沒接上時：不呼叫任何模型，真的跑工具（權限、搜尋、引用都驗得到），答案由工具結果組成
  * 每個對話記錄自己的模型，使用者隨時可換；用哪一家由模型決定。`JOURNAL_AI_PROVIDER=mock` 強制示範模式。
@@ -45,7 +46,7 @@ export type Provider = ProviderId | "mock"
 export function configuredProviders(): ProviderId[] {
   if (process.env.JOURNAL_AI_PROVIDER === "mock") return []
   const out: ProviderId[] = []
-  if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) out.push("anthropic")
+  if (claudeAuthMode() !== "none") out.push("anthropic")
   if (process.env.OPENAI_API_KEY) out.push("openai")
   return out
 }
@@ -144,7 +145,7 @@ function textOf(content: ContentBlock[]): string {
 }
 
 async function runAnthropic(p: RunParams): Promise<RunResult> {
-  const client = new Anthropic()
+  const client = claudeClient()
   const turn: MessageParam[] = []
   const steps: ToolStep[] = []
   const sentRefs: SentRef[] = []
@@ -195,7 +196,12 @@ async function runAnthropic(p: RunParams): Promise<RunResult> {
     } catch (err) {
       if (err instanceof Anthropic.APIUserAbortError || p.signal.aborted) return done("stopped")
       if (err instanceof Anthropic.RateLimitError) return done("error", "模型目前太忙，請稍後再試。")
-      if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return done("error", "伺服器的模型金鑰無效。")
+      // 金鑰或身份聯合的問題：說清楚是哪一種，負責人才知道去哪裡修
+      const auth = describeClaudeAuthError(err)
+      if (auth) {
+        console.error("[journal-ai] claude auth", auth)
+        return done("error", auth)
+      }
       if (err instanceof Anthropic.BadRequestError) {
         console.error("[journal-ai] bad request", err.message)
         return done("error", "這一則送不出去（請求格式被模型拒絕）。")

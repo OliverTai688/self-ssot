@@ -1,5 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server"
 
+import { warmClaudeAuth } from "@/lib/ai/journal-ai/claude-auth"
+import { runProviderFor } from "@/lib/ai/journal-ai/runner"
 import {
   executeTurn,
   listMessages,
@@ -47,6 +49,9 @@ export async function POST(request: NextRequest, ctx: Ctx) {
     if (!input) return aiError(400, "bad_request", "問題不能是空的。")
 
     const prepared = await prepareTurn(actor, id, input)
+    // Claude 用身份聯合時：在回應之前、這次請求還在的時候換好 Claude token（RES-040 §3）。
+    // 回答在 after() 裡跑，那時拿不拿得到 Vercel 的請求 token 沒有保證。
+    if (runProviderFor(prepared.session.model) === "anthropic") await warmClaudeAuth()
     const encoder = new TextEncoder()
     let send: (event: string, data: unknown) => void = () => {}
     let close: () => void = () => {}

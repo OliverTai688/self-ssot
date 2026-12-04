@@ -1,5 +1,17 @@
 # Completed Log
 
+## 2026-12-04
+
+### JAI-S6 — 直接接 Claude：阿麒的接法（Vercel OIDC 身份聯合）與預算設計（UI-088 · RES-040）
+
+- Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和阿麒的結構與預算設計，你可以跨 session 分析」。讀了 take-seat 的 `src/server/agent/*`、`ARC-009 §8`、AQ-002／AQ-003 報告與相關工作階段。
+- **接法**：沒有 `ANTHROPIC_API_KEY`、有 `ANTHROPIC_FEDERATION_RULE_ID`＋`ANTHROPIC_ORGANIZATION_ID` 時，用 `@vercel/oidc` 取這次部署的 OIDC token（audience `https://api.anthropic.com`、每次新的一張），經 SDK `oidcFederationProvider` 換成短期 Claude token。回答在 `after()` 裡跑，所以路由在回應前先換好 token（`warmClaudeAuth`）。登入錯誤分開說明。
+- **預算**：台灣時間的月份；負責人保留 `JOURNAL_AI_OWNER_RESERVE_USD`（預設 45）同事吃不到；依「誰問的」算；預留 US$0.50；用完每月在稽核記一次；負責人看得到上個月與兩個月 80% 提示。
+- **模型**：預設 Sonnet 5.5，加 Haiku 5.5；OpenAI 程式保留、沒設金鑰不會出現。
+- **順手修**：模型選單在用量比輸入框晚載入時不會出現（S5 起的時序問題），改成用量到了再補上。
+- Verification：`pnpm ops:journal-ai:check` **75/75**（新增 M19、B1–B8，M3 改預設）；`tsc` 0、eslint（AI 目錄）0；generate PASS（786）。本機身份聯合：模式認得、拿不到 OIDC token 時錯誤寫明且沒有送出模型請求、金鑰優先。拋棄式 DB＋假 Claude 端點：預設 Sonnet 回答完成、US$0.05 記在負責人那一份；總額到上限 → 429「這個月的 AI 額度用完了」、兩次嘗試只記一筆稽核；同事那一份用完時負責人照樣能問。手機寬度選單不溢出。
+- **待 Owner**：Claude Console 規則與 Vercel 變數（RES-040 §6），之後部署與真模型驗收。[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md)
+
 ## 2026-11-24
 
 ### JAI-S5 — AI 團隊的模型：Claude 與 OpenAI 自由切換（UI-088 · RES-039）

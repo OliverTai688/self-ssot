@@ -2525,3 +2525,19 @@ Verification:
 
 證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261124-ai-provider-switch-s5.md`
 
+## Claude 身份聯合與兩份預算（UI-088 · JAI-S6，2026-12-04）
+
+機檢：`pnpm ops:journal-ai:check`（M19、B1–B8）。依據 `RES-040`。
+
+- [x] 沒有 `ANTHROPIC_API_KEY`、有 `ANTHROPIC_FEDERATION_RULE_ID`＋`ANTHROPIC_ORGANIZATION_ID` 時，Claude 算接上，登入方式是「身份聯合（Vercel OIDC）」；兩者都有時用金鑰。
+- [x] 拿不到 Vercel OIDC token 時，那一則回答寫明原因，不送出模型請求。
+- [x] 月份用台灣時間；同事最多用「上限 − 負責人保留」，負責人可用到整個上限；送出前預留 US$0.50。
+- [x] 費用算在「誰問的」那一份：同事在共享對話裡接著問，花同事那一份。
+- [x] 額度用完時擋下並說明；同一份每月在稽核軌跡只記一次。
+- [x] 用量面板顯示同事那一份；負責人另外看到保留額度、上個月、登入方式，兩個月都到 80% 時提示。
+- [x] 新對話預設 Claude Sonnet 5.5；選單有 Haiku 5.5；既有對話維持原本的模型。
+- [ ] Owner 在 Claude Console 建規則、在 Vercel 設四個變數並部署後，正式站用量面板顯示「Claude 登入：身份聯合（Vercel OIDC）」。
+- [ ] 正式站問「最近報價怎麼付款」，答案引用日誌行；Claude Console 的規則頁有一筆交換紀錄。
+
+證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md`
+

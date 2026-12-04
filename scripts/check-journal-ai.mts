@@ -13,6 +13,7 @@ import { deflateRawSync } from 'node:zlib'
 import { citeLabels, JOURNAL_AI_TOOLS, resolvePins, runTool, TOOL_NAMES } from '../src/lib/ai/journal-ai/tools'
 import { fromOpenAIOutput, hasCompaction, toAnthropicMessages, toOpenAIInput, toOpenAITools, type StoredMessage } from '../src/lib/ai/journal-ai/convert'
 import { availableModels, costMicroUsd, defaultModelFor, providerOfModel, resolveRunProvider } from '../src/lib/ai/journal-ai/models'
+import { addSpend, budgetBlock, budgetConfig, emptySpend, nearCapTwoMonths, poolOfSeat, taipeiMonthKey, taipeiMonthStart, teamCapMicro } from '../src/lib/ai/journal-ai/budget'
 import { toResponseInputItem } from 'openai/lib/responses/ResponseInputItems'
 
 const results: [string, string, string][] = []
@@ -165,8 +166,8 @@ ok('P5 日期格式不對被擋', runTool(corpus, 'propose_item', { kind: 'task'
 /* ---------- RES-039：Claude／OpenAI 切換 ---------- */
 ok('M1 一家都沒接上 → 示範模式', resolveRunProvider('gpt-6.2-sol', []) === 'mock' && resolveRunProvider('claude-opus-5-5', ['openai'], true) === 'mock')
 ok('M2 模型決定供應者；那一家沒接上回 null（不偷偷換家）', resolveRunProvider('gpt-6.2-sol', ['openai']) === 'openai' && resolveRunProvider('claude-opus-5-5', ['anthropic', 'openai']) === 'anthropic' && resolveRunProvider('claude-opus-5-5', ['openai']) === null)
-ok('M3 預設模型：只有 OpenAI → gpt-6.2-sol；兩家 → Claude；指定的那家接上才用指定的',
-  defaultModelFor(['openai']) === 'gpt-6.2-sol' && defaultModelFor(['anthropic', 'openai']) === 'claude-opus-5-5' && defaultModelFor(['openai'], 'gpt-6.2-astra') === 'gpt-6.2-astra' && defaultModelFor(['openai'], 'claude-sonnet-5-5') === 'gpt-6.2-sol')
+ok('M3 預設模型：只有 OpenAI → gpt-6.2-sol；兩家 → Claude Sonnet；指定的那家接上才用指定的',
+  defaultModelFor(['openai']) === 'gpt-6.2-sol' && defaultModelFor(['anthropic', 'openai']) === 'claude-sonnet-5-5' && defaultModelFor(['openai'], 'gpt-6.2-astra') === 'gpt-6.2-astra' && defaultModelFor(['openai'], 'claude-sonnet-5-5') === 'gpt-6.2-sol')
 ok('M4 選單只列接上的那一家', availableModels(['openai']).every((m) => m.provider === 'openai') && availableModels(['openai']).length === 2 && availableModels([]).length === 0)
 ok('M5 名單外的模型依名稱猜供應者、以最貴的估價', providerOfModel('gpt-7-x') === 'openai' && providerOfModel('claude-x') === 'anthropic' && costMicroUsd('gpt-7-x', { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }) === 8_000_000)
 ok('M6 OpenAI 計價：Sol 輸入 $2、輸出 $10、快取讀 $0.10', costMicroUsd('gpt-6.2-sol', { input: 1000, output: 1000, cacheRead: 1000, cacheWrite: 0 }) === 12_100)
@@ -224,6 +225,26 @@ ok('M17 拒答被認出來', fromOpenAIOutput([{ type: 'message', id: 'm3', role
 const compacted: StoredMessage[] = [claudeHistory[0], { role: 'assistant', content: [{ type: 'compaction', content: '先前討論了報價分期', encrypted_content: null }, { type: 'text', text: '好' }] }, { role: 'user', content: '繼續' }]
 const oc = toOpenAIInput('SYS', compacted)
 ok('M18 Claude 壓縮過的對話 → OpenAI 只送摘要之後的部分＋摘要文字', hasCompaction(compacted) && !JSON.stringify(oc).includes('input_image') && JSON.stringify(oc).includes('先前討論了報價分期') && oc[oc.length - 1].content === '繼續')
+
+/* ---------- RES-040：預設模型與每月預算（沿用阿麒的兩份額度） ---------- */
+ok('M19 Claude 的預設改成 Sonnet 5.5；選單有 Haiku 5.5（$0.10／$0.50）',
+  defaultModelFor(['anthropic']) === 'claude-sonnet-5-5' && availableModels(['anthropic']).map((m) => m.id).join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5'
+  && costMicroUsd('claude-haiku-5-5', { input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0 }) === 600_000)
+
+const bc = budgetConfig({})
+ok('B1 預設上限 US$150、負責人保留 US$45、同事最多 US$105', bc.capMicro === 150_000_000 && bc.ownerReserveMicro === 45_000_000 && teamCapMicro(bc) === 105_000_000)
+ok('B2 保留不超過上限；壞值用預設', budgetConfig({ cap: '20', reserve: '50' }).ownerReserveMicro === 20_000_000 && budgetConfig({ cap: 'x', reserve: '-1' }).capMicro === 150_000_000 && budgetConfig({ cap: 'x', reserve: '-1' }).ownerReserveMicro === 45_000_000)
+ok('B3 負責人席位花負責人那一份，其他人花同事那一份', poolOfSeat('yz') === 'owner' && poolOfSeat('lily') === 'team')
+const sp = (team: number, owner: number) => addSpend(addSpend(emptySpend(), 'lily', team), 'yz', owner)
+ok('B4 同事那一份到「上限 − 保留 − US$0.50」→ 只擋同事，負責人照常',
+  budgetBlock(sp(104_500_000, 0), 'team', bc) === 'month_team' && budgetBlock(sp(104_500_000, 0), 'owner', bc) === null && budgetBlock(sp(104_400_000, 0), 'team', bc) === null)
+ok('B5 總額到上限 − US$0.50 → 所有人都停，負責人也一樣', budgetBlock(sp(100_000_000, 49_500_000), 'owner', bc) === 'month_total' && budgetBlock(sp(100_000_000, 49_500_000), 'team', bc) === 'month_total')
+ok('B6 同事用不到負責人保留：同事 US$104 時負責人還有 US$45 可用', budgetBlock(sp(104_000_000, 45_000_000), 'owner', bc) === null && budgetBlock(sp(104_000_000, 45_500_000), 'owner', bc) === 'month_total')
+ok('B7 月份用台灣時間：UTC 11/30 16:00 已是台灣 12 月',
+  taipeiMonthKey(new Date('2026-11-30T16:00:00Z')) === '2026-12' && taipeiMonthKey(new Date('2026-11-30T15:59:59Z')) === '2026-11'
+  && taipeiMonthStart(new Date('2026-12-04T06:00:00Z')).toISOString() === '2026-11-30T16:00:00.000Z'
+  && taipeiMonthStart(new Date('2026-01-10T00:00:00Z'), -1).toISOString() === '2025-11-30T16:00:00.000Z')
+ok('B8 這個月與上個月都到 80% 才提示', nearCapTwoMonths(sp(0, 120_000_000), sp(0, 120_000_000), bc) && !nearCapTwoMonths(sp(0, 120_000_000), sp(0, 119_000_000), bc))
 
 const failed = results.filter((r) => r[0] === 'FAIL')
 for (const [s, n, e] of results) console.log(`${s}  ${n}${e ? '  → ' + e : ''}`)

@@ -275,6 +275,7 @@
 | [RES-037](../07_research-and-design/RES-037_journal-ai-assistant-multi-session-research.md) | 日誌 AI 設計：多對話、上傳圖文、以 viewer 權限搜尋日誌／物件／檔案的只讀工具、引用驗證、資料出境與成本、Owner 六題決策、JAI-S1～S4 分段 |
 | [RES-038](../07_research-and-design/RES-038_ai-team-module-sharing-and-proposals.md) | AI 團隊模組：AI 移到左側自己的模組（對話／AI 團隊兩個分頁）、助理清單（日誌運作中，金流、專案規劃中）、共享對話與每人各自的模型歷史、AI 草擬議題與任務由人確認建立；Owner 2026-11-20 四題決定 |
 | [RES-039](../07_research-and-design/RES-039_ai-model-provider-switching-claude-openai.md) | AI 團隊的模型供應者：Claude 與 OpenAI 同時接上、每個對話自己選模型且可中途切換；單一存法＋送出時轉換（OpenAI Responses API、store:false、加密推理原樣送回）；Owner 2026-11-24 指示 |
+| [RES-040](../07_research-and-design/RES-040_claude-federation-and-a-qi-budget-design.md) | AI 團隊直接接 Claude：沿用 take-seat 阿麒的接法（Vercel OIDC 身份聯合，伺服器不放金鑰）與預算設計（台灣時間月份、負責人保留一份、預留 US$0.50、用完每月記一次）；預設 Sonnet 5.5、加 Haiku 5.5；Owner 2026-12-04 指示 |
 
 ## 08 Acceptance And QA
 

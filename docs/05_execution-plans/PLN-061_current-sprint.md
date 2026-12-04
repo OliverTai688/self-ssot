@@ -1,5 +1,13 @@
 # Current Sprint
 
+## Owner-directed 直接接 Claude（阿麒的接法與預算，JAI-S6）— 2026-12-04
+
+Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和阿麒的結構與預算設計」。設計 `RES-040`。
+
+本機完成並驗證（尚未 commit／部署）：Claude 可用 Vercel OIDC 身份聯合登入（不放金鑰）；每月上限改台灣時間、負責人保留 US$45 同事吃不到、預留 US$0.50、用完每月在稽核記一次；預設 Sonnet 5.5、加 Haiku 5.5；用量面板顯示兩份額度與登入方式。沒有 migration。
+
+待 Owner：Claude Console 新增 `self-ssot` production 規則與服務帳號；Vercel Production 設 `ANTHROPIC_FEDERATION_RULE_ID`、`ANTHROPIC_ORGANIZATION_ID`、`ANTHROPIC_SERVICE_ACCOUNT_ID`、`ANTHROPIC_WORKSPACE_ID`，拿掉 `OPENAI_API_KEY`（若有）；`CRON_SECRET`。
+
 ## Owner-directed 模型供應者切換（JAI-S5）— 2026-11-24
 
 Owner：「幫我接上 API，我想要接 OpenAI API」「我希望之後可以 OpenAI 或是 Claude 可以自由切換選擇」。設計 `RES-039`。

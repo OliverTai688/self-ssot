@@ -1,25 +1,27 @@
 {
   "schema": "personal-os.agentfacts-lite",
   "version": "0.1.0",
-  "generatedAt": "2026-11-18",
+  "generatedAt": "2026-12-04",
   "note": "Runtime agent. Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry (and scripts/check-agent-registry.mjs) only admits governance-only ARC-020 agents.",
   "manifest": {
     "id": "personal-os:journal-assistant",
     "agent_name": "urn:agent:personal-os:JournalAssistant",
     "label": "JournalAssistant",
     "description": "Answers a seat's questions about the company journal, objects and files, using read-only search tools scoped to what that seat can already see. Every factual sentence carries a server-verified citation.",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "provider": {
-      "name": "Anthropic (Claude API) or OpenAI (Responses API), chosen per conversation",
+      "name": "Anthropic (Claude API); OpenAI (Responses API) only if OPENAI_API_KEY is set",
       "url": "https://platform.claude.com ; https://developers.openai.com",
       "models": [
-        "claude-opus-5-5",
         "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-haiku-5-5",
         "gpt-6.2-astra",
         "gpt-6.2-sol"
       ],
-      "defaultModel": "claude-opus-5-5 when Claude is configured, else gpt-6.2-sol",
+      "defaultModel": "claude-sonnet-5-5 when Claude is configured (JOURNAL_AI_MODEL overrides), else gpt-6.2-sol",
       "effort": "medium",
+      "claudeAuth": "workload identity federation (Vercel OIDC token exchanged for a short-lived Claude token; no stored key) or ANTHROPIC_API_KEY; the key wins when both are set",
       "openaiState": "store:false; encrypted reasoning kept in our DB",
       "fallbacks": "Claude: server-side fallback default; no cross-provider auto-fallback"
     },
@@ -101,7 +103,8 @@
       "methods": [
         "requireUser()",
         "Yuanzhan seat",
-        "session owner, or any seat when the owner has shared it"
+        "session owner, or any seat when the owner has shared it",
+        "server-to-Claude: Vercel OIDC federation rule scoped to project self-ssot production (RES-040)"
       ],
       "requiredScopes": [
         "operating seat"
@@ -123,7 +126,10 @@
         "disposable-DB + R2 attachment proof 2026-11-18",
         "disposable-DB purge/audit/usage proof 2026-11-18",
         "disposable-DB two-seat sharing/proposal proof 2026-11-20",
-        "local fake-endpoint proof of Claude/OpenAI switching in one conversation 2026-11-24"
+        "local fake-endpoint proof of Claude/OpenAI switching in one conversation 2026-11-24",
+        "scripts/check-journal-ai.mts (75/75, B1-B8 budget shares)",
+        "local federation-mode proof (missing OIDC token -> readable error, no model request) 2026-12-04",
+        "disposable-DB budget proof: cap block + one audit notice per month, owner allowed when team share is used up 2026-12-04"
       ]
     },
     "observability": {
@@ -132,13 +138,14 @@
         "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261118-journal-ai-s2.md",
         "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261118-journal-ai-s3.md",
         "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261120-ai-team-s4.md",
-        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261124-ai-provider-switch-s5.md"
+        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261124-ai-provider-switch-s5.md",
+        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md"
       ],
-      "lastVerification": "2026-11-24",
+      "lastVerification": "2026-12-04",
       "telemetryClaims": [
         "per-message sentRefs (what was sent to the model)",
         "per-message usage and cost estimate",
-        "monthly cap JOURNAL_AI_MONTHLY_CAP_USD",
+        "monthly cap JOURNAL_AI_MONTHLY_CAP_USD (Taiwan months) with owner reserve JOURNAL_AI_OWNER_RESERVE_USD; one audit row per month when a share runs out",
         "per-answer audit row in operating_command_logs (counts and cost only, no content)"
       ]
     },
@@ -147,6 +154,7 @@
       "externalRegisterable": false,
       "registrationStatus": "not-registered",
       "registryTargets": []
-    }
+    },
+    "sourceOfTruth": "docs/07_research-and-design/RES-040_claude-federation-and-a-qi-budget-design.md"
   }
 }

@@ -28793,7 +28793,7 @@ function jaModelPicker() {
   if (!u) return '';
   const models = u.models || [];
   const s = jaSession(JA.active);
-  if (!models.length) return '<span class="chip c-w ja-model-x" title="伺服器還沒接上 Claude 或 OpenAI 的金鑰">示範模式</span>';
+  if (!models.length) return '<span class="chip c-w ja-model-x" title="伺服器還沒接上 Claude（金鑰或身份聯合）或 OpenAI">示範模式</span>';
   const cur = s ? s.model : JA.pickModel || u.defaultModel;
   if (s && !s.isOwner) return `<span class="ja-model-x" title="建立者選的模型">${svg('bot', 11)} ${esc(s.modelLabel || s.model)}</span>`;
   const known = models.some(m => m.id === cur);
@@ -28837,7 +28837,7 @@ function jaComposer() {
     jaPaste(event);
   })}>${esc(JA.draft)}</textarea>
     <div class="ja-files" id="jaFiles">${jaFilesInner()}</div>
-    <div class="ja-comp-b">${orButton(JA_KEY)}${jaModelPicker()}<label class="btn sm" title="附上圖片、PDF、Word、Excel、PowerPoint 或文字檔（也可以直接貼上或拖進來）">${svg('paperclip', 12)} 檔案<input type="file" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx" ${bind("change", (event, element) => {
+    <div class="ja-comp-b">${orButton(JA_KEY)}<span id="jaModelSlot" class="ja-model-slot">${jaModelPicker()}</span><label class="btn sm" title="附上圖片、PDF、Word、Excel、PowerPoint 或文字檔（也可以直接貼上或拖進來）">${svg('paperclip', 12)} 檔案<input type="file" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx" ${bind("change", (event, element) => {
     jaPick(element);
   })}></label><span class="sp"></span>
       ${busy ? `<button class="btn sm" ${bind("click", (event, element) => {
@@ -29362,10 +29362,12 @@ function jaTeamView() {
   if (OP_LIVE && !JA.usage) jaLoadUsage();
   const mode = JA.usage && JA.usage.provider && JA.usage.provider !== 'mock' ? '運作中' : '示範模式';
   const via = JA.usage && (JA.usage.providers || []).length ? '（' + JA.usage.providers.map(p => p.label).join('、') + '）' : '';
+  // Claude 怎麼登入（RES-040）：API 金鑰、身份聯合（Vercel OIDC）或未設定
+  const auth = JA.usage && JA.usage.claudeAuth ? 'Claude 登入方式：' + JA.usage.claudeAuth : '';
   const count = (JA.sessions || []).filter(s => s.agent === 'journal' || !s.agent).length;
   const rows = JA_TEAM.map(a => `<tr>
       <td><b>${svg('bot', 12)} ${esc(a.nm)}</b></td>
-      <td>${a.live ? `<span class="chip ${mode === '運作中' ? 'c-o' : 'c-w'}">${mode}${esc(via)}</span>` : '<span class="chip c-n">規劃中</span>'}</td>
+      <td>${a.live ? `<span class="chip ${mode === '運作中' ? 'c-o' : 'c-w'}" title="${esc(auth)}">${mode}${esc(via)}</span>` : '<span class="chip c-n">規劃中</span>'}</td>
       <td class="ja-team-t">${esc(a.reads)}</td>
       <td class="ja-team-t">${esc(a.does)}</td>
       <td>${a.live ? `${count} 個對話` : '—'}</td>
@@ -29631,16 +29633,23 @@ async function jaLoadUsage() {
   }
   const el = root.querySelector('#jaUsage');
   if (el) el.outerHTML = jaUsageHtml();
+  // 輸入框比用量先畫好時，模型選單是空的：用量到了再補上
+  const slot = root.querySelector('#jaModelSlot');
+  if (slot) slot.innerHTML = jaModelPicker();
 }
 function jaUsageHtml() {
   const u = JA.usage;
   if (!u) return '<div class="ja-usage" id="jaUsage"></div>';
   const pct = u.capUsd ? Math.min(100, Math.round(u.spentUsd / u.capUsd * 100)) : 0;
   const seats = Array.isArray(u.bySeat) && u.bySeat.length > 1 ? `<div class="ja-usage-s">${u.bySeat.map(x => `${esc(person(x.seat) || x.seat)} US$${x.usd.toFixed(2)}`).join(' · ')}</div>` : '';
-  return `<div class="ja-usage ${pct >= 90 ? 'hot' : ''}" id="jaUsage" title="本月全公司日誌 AI 用量；到上限後要等下個月才能再問">
+  // 兩份額度（RES-040 §4）：同事最多用「上限 − 負責人保留」，負責人可以用到整個上限
+  const team = u.teamCapUsd != null ? `<div class="ja-usage-s">同事的額度 US$${u.teamSpentUsd.toFixed(2)} / ${u.teamCapUsd}</div>` : '';
+  const owner = u.ownerReserveUsd != null ? `<div class="ja-usage-s">負責人保留 US$${u.ownerReserveUsd} · 上個月 US$${u.lastMonthUsd.toFixed(2)}</div>` + (u.claudeAuth ? `<div class="ja-usage-s">Claude 登入：${esc(u.claudeAuth)}</div>` : '') + (u.nearCap ? `<div class="ja-usage-s ja-usage-w">${svg('warn', 11)} 這個月和上個月都超過上限的 80%：考慮調高上限，或把常用的對話換成 Sonnet／Haiku</div>` : '') : '';
+  const blocked = u.blocked ? `<div class="ja-usage-s ja-usage-w">${esc(u.blocked)}</div>` : '';
+  return `<div class="ja-usage ${pct >= 90 || u.blocked ? 'hot' : ''}" id="jaUsage" title="本月（台灣時間）全公司 AI 用量；到上限後要等下個月 1 號才能再問">
     <div class="ja-usage-h"><span>本月用量</span><b>US$${u.spentUsd.toFixed(2)} / ${u.capUsd}</b></div>
     <div class="ja-usage-bar"><i style="width:${pct}%"></i></div>
-    <div class="ja-usage-s">你用了 US$${u.mineUsd.toFixed(2)}（${u.mineAnswers} 則）</div>${seats}</div>`;
+    <div class="ja-usage-s">你用了 US$${u.mineUsd.toFixed(2)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${blocked}</div>`;
 }
 VIEWS.ai = tab => tab === 1 ? jaTeamView() : jaView();
 
