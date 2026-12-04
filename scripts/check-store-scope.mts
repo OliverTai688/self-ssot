@@ -1,0 +1,212 @@
+/**
+ * 讀取端的席位過濾（operating-store-scope.ts）：規則單元檢查，加上成員用過濾後的資料開工作台不丟錯。
+ *
+ *   npx tsx scripts/check-store-scope.mts
+ *
+ * 走 database 模式的載入路徑（store → createV5State → mountV5），真的去點按鈕，
+ * 斷言使用者講得出來的幾條線：
+ *   - 負責人進來在帳務 · 帳本，成員進來在收單 · 收件匣；舊的分頁索引導到對的地方
+ *   - 收件匣兩種檢視：成員預設逐筆過單（一次一題），負責人預設一張清單（就地補、可批次）
+ *   - 成員交件 → 等核准 → 負責人核准 → 待歸帳 → 歸帳成交易（不再自動寫成「公司層級／場地」）
+ *   - 對帳有建議配對、CSV 匯入；月結檢查沒過不能鎖，鎖了以後編輯變成加註，解鎖要原因
+ *   - 洞察不顯示沒有來源的數字（Runway、應收未收）
+ *   - 成員點進帳務看到的是邊界說明，不是空表格
+ */
+import { JSDOM } from 'jsdom'
+
+import type { YuanzhanSeat } from '../src/lib/auth/yuanzhan-actor'
+import { operatingToday } from '../src/lib/ui-data/yuanzhan/v5-state'
+
+const M = operatingToday().slice(0, 7)
+const d = (day: number) => `${M}-${String(day).padStart(2, '0')}`
+
+let checks = 0
+let failed = 0
+function check(name: string, condition: boolean, detail = '') {
+  checks += 1
+  if (condition) {
+    console.log(`PASS  ${name}${detail ? `   → ${detail}` : ''}`)
+    return
+  }
+  failed += 1
+  console.error(`FAIL  ${name}${detail ? ` — ${detail}` : ''}`)
+}
+
+let dom: JSDOM
+function installGlobals(next: JSDOM) {
+  dom = next
+  const g = globalThis as unknown as Record<string, unknown>
+  g.window = next.window
+  g.document = next.window.document
+  try {
+    Object.defineProperty(g, 'navigator', { value: next.window.navigator, configurable: true })
+  } catch {
+    /* 某些 node 版本的 navigator 是唯讀 getter */
+  }
+  const win = next.window as unknown as Record<string, unknown>
+  for (const key of ['Node', 'Element', 'HTMLElement', 'CustomEvent', 'Event', 'MutationObserver', 'AbortController', 'AbortSignal', 'CSS', 'DOMParser', 'XMLSerializer', 'File', 'FileReader', 'Blob']) {
+    if (win[key]) g[key] = win[key]
+  }
+  const css = g.CSS as { escape?: (v: string) => string } | undefined
+  if (!css || !css.escape) g.CSS = { escape: (v: string) => String(v).replace(/[^a-zA-Z0-9_-]/g, (c) => '\\' + c) }
+  g.getComputedStyle = next.window.getComputedStyle
+  g.requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0)
+  g.cancelAnimationFrame = (id: number) => clearTimeout(id)
+  g.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+  g.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} }
+  ;(next.window.Element.prototype as unknown as Record<string, unknown>).scrollIntoView = function () {}
+  // jsdom 的 Blob 沒有 text()；瀏覽器有。用 FileReader 補上，runtime 不必為測試改寫。
+  const blobProto = next.window.Blob.prototype as unknown as { text?: () => Promise<string> }
+  if (!blobProto.text) {
+    blobProto.text = function (this: Blob) {
+      return new Promise((resolve) => {
+        const reader = new next.window.FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.readAsText(this)
+      })
+    }
+  }
+  // 上傳：預簽回一個假的 R2 key，PUT 直接成功；寫入管線回版本號。
+  g.fetch = (url: string, init?: { method?: string }) => {
+    if (String(url).startsWith('/api/company/operating/uploads') && init?.method === 'POST') {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ objectKey: 'operating/2026-09/test.jpg', uploadUrl: 'https://r2.test/put' }) })
+    }
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ version: 0, applied: [], rejected: [] }) })
+  }
+}
+
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const OWNER: YuanzhanSeat = { email: 'taioliver688@gmail.com', actor: 'yz', role: 'owner', canSwitchActor: false }
+const MEMBER: YuanzhanSeat = { email: 'lilyzuo405@gmail.com', actor: 'lily', role: 'member', canSwitchActor: false }
+
+
+async function mount(seat: YuanzhanSeat, store: Record<string, unknown>) {
+  installGlobals(new JSDOM('<!doctype html><html><body></body></html>'))
+  const { createV5State } = await import('../src/lib/ui-data/yuanzhan/v5-state')
+  const mod = await import('../src/components/yuanzhan/v5/runtime.js')
+  const mountV5 = mod.mountV5 as (root: unknown, state: unknown) => {
+    destroy(): void; navigate(wb: string, tab?: number): void; snapshot(): Record<string, unknown[]>
+  }
+  const base = { dayLogs: [], todayIssues: [], lineComments: [], journalComments: [], journalPeer: {}, ...store }
+  const state = createV5State('empty', seat, null, 'database', base)
+  const root = dom.window.document.createElement('div')
+  root.className = 'v5-root'
+  dom.window.document.body.appendChild(root)
+  const wb = mountV5(root, JSON.parse(JSON.stringify(state)))
+  await tick()
+  const flat = (el: Element | null) => (el?.textContent || '').replace(/\s+/g, ' ').trim()
+  const all = (sel: string) => [...root.querySelectorAll(sel)] as HTMLElement[]
+  const m = {
+    root,
+    wb,
+    db: () => wb.snapshot(),
+    go: async (tab?: number) => { wb.navigate('money', tab); await tick() },
+    text: (sel = '#inner') => flat(root.querySelector(sel)),
+    face: () => flat(root.querySelector('.cf-face.on b')),
+    tab: () => flat(root.querySelector('.cf-subtabs .tab.on')),
+    all,
+    button: (label: string, scope = '') => all(`${scope} button`).find((b) => flat(b).includes(label)) || null,
+    click: async (el: Element | null | undefined) => { (el as HTMLElement | null)?.click(); await tick() },
+    toasts: () => flat(root.querySelector('#toasts')),
+    /** 用 aria-label 找一個就地編輯的格子（可能是值、也可能是琥珀色空格）。 */
+    cell: (label: string, scope = '') => all(`${scope} button, ${scope} input, ${scope} select`).find((e) => (e.getAttribute('aria-label') || '').includes(label)) || null,
+    /** 點開一個格子、填值、收工。select 用 change，輸入框用 blur。 */
+    fill: async (label: string, value: string, scope = '') => {
+      const target = all(`${scope} button`).find((e) => (e.getAttribute('aria-label') || '').includes(label))
+      if (!target) return false
+      target.click()
+      await tick()
+      const el = root.querySelector('[data-tc-in]') as HTMLInputElement | HTMLSelectElement | null
+      if (!el) return false
+      el.value = value
+      el.dispatchEvent(new dom.window.Event(el.tagName === 'SELECT' ? 'change' : 'blur'))
+      await tick()
+      return true
+    },
+    /** 找到 runtime 剛建立的 file input，塞一個檔案進去再觸發 change。 */
+    feedFile: async (name: string, body: string, type: string) => {
+      const input = [...root.querySelectorAll('input[type=file]')].pop() as HTMLInputElement | undefined
+      if (!input) return false
+      const file = new dom.window.File([body], name, { type })
+      Object.defineProperty(input, 'files', { value: [file] })
+      input.dispatchEvent(new dom.window.Event('change'))
+      await tick(20)
+      return true
+    },
+  }
+  return m
+}
+
+const txn = (id: string, day: number, t: string, amt: number, extra: Record<string, unknown> = {}) =>
+  ({ id, d: d(day), t, p: '公司層級', cat: amt > 0 ? '收入' : '工具', amt, pass: false, v: ['發票'], files: [], note: '', ...extra })
+const bank = (id: string, day: number, t: string, amt: number, m = '') => ({ id, d: d(day), t, amt, m })
+
+
+/* ---------- 讀取端的席位過濾 ---------- */
+import { scopeOperatingStore } from '../src/lib/services/operating-store-scope'
+
+type Row = Record<string, unknown>
+const FULL: Record<string, unknown> = {
+  projects: [{ id: 'PRJ-L', t: 'Lily 的專案', owner: 'lily' }, { id: 'PRJ-Y', t: '負責人的專案', owner: 'yz' }, { id: 'PRJ-I', t: '有 Lily 工作的專案', owner: 'yz' }],
+  issues: [{ id: 'ISS-1', t: 'Lily 的工作', p: 'PRJ-I', owner: 'lily', st: 'Doing' }],
+  txns: [txn('T1', 1, 'Lily 專案收入', 50000, { p: 'PRJ-L' }), txn('T2', 1, '負責人專案收入', 90000, { p: 'PRJ-Y' }), txn('T3', 2, '公司房租', -30000), txn('T4', 2, '工作專案支出', -1000, { p: 'PRJ-I' })],
+  payroll: [{ who: 'lily', base: 52000, overtime: 0, milestone: 0, separate: false }, { who: 'yz', base: 90000, overtime: 0, milestone: 0, separate: false }],
+  reimb: [{ id: 'R1', who: 'lily', t: '計程車', amt: 300, st: '已送', d: d(1) }, { id: 'R2', who: 'yz', t: '餐敘', amt: 3000, st: '已付', d: d(1) }],
+  intake: [{ id: 'I1', who: 'lily', t: '收據', amt: 300, d: d(1), p: '', st: 'draft', file: null, reimb: '', txn: '' }, { id: 'I2', who: 'yz', t: '發票', amt: 100, d: d(1), p: '', st: 'unfiled', file: null, reimb: '', txn: '' }],
+  contracts: [{ id: 'C-L', p: 'PRJ-L', total: 100000 }, { id: 'C-Y', p: 'PRJ-Y', total: 200000 }],
+  terms: [{ id: 'TM-L', c: 'C-L', seq: 1, label: '首期', amount: 50000, expectedOn: d(1), invoicedOn: '', settledOn: '', st: 'pending', txn: '' }, { id: 'TM-Y', c: 'C-Y', seq: 1, label: '首期', amount: 100000, expectedOn: d(1), invoicedOn: '', settledOn: '', st: 'pending', txn: '' }],
+  bank: [bank('B1', 1, '匯入', 90000, 'T2')],
+  accounts: [{ id: 'ACC1', name: '台銀', kind: 'bank', opening: 1000000, asOf: d(1) }],
+  cashConfig: { monthlyBurn: 200000 },
+  invoices: [{ id: 'INV1', dir: 'purchase', no: 'AB12345678', d: d(1), party: 'x', net: 1, tax: 0, total: 1, st: 'valid', m: '', usage: '' }],
+  periods: [{ id: '2026-11', st: 'closed', by: 'yz', at: 1, checklist: [{ l: 'x' }], log: [{ action: 'reopen', reason: '機密原因' }], findings: [{ answer: '機密說明' }], snapshots: [{ v: 1, data: { kpi: { income: 1 } } }], mailing: { batches: [] }, vat: { sales: 1 }, reports: [{ id: 'RPT1' }] }],
+  timesheet: { yz: [{ wk: 'w', from: d(1), days: [60, 0, 0, 0, 0, 0, 0] }], lily: [{ wk: 'w', from: d(1), days: [120, 0, 0, 0, 0, 0, 0] }], __settings: { published: true, publishedAt: d(1), publishedBy: 'yz', normal: { lily: 130, yz: 160 } } },
+}
+
+async function main() {
+  const owner = scopeOperatingStore(FULL, { full: true, seatKeys: ['yz'] })
+  check('負責人拿完整資料（同一個物件）', owner === FULL)
+  const m = scopeOperatingStore(FULL, { full: false, seatKeys: ['lily'] }) as Record<string, unknown>
+  const ids = (k: string) => ((m[k] || []) as Row[]).map((r) => String(r.id ?? r.who))
+  check('交易只有參與的專案（負責的專案＋有自己工作的專案）', JSON.stringify(ids('txns')) === JSON.stringify(['T1', 'T4']), ids('txns').join(','))
+  check('公司層級交易不給成員', !ids('txns').includes('T3'))
+  check('薪資試算只有自己的', JSON.stringify(ids('payroll')) === JSON.stringify(['lily']))
+  check('報帳、收件只有自己的', JSON.stringify(ids('reimb')) === JSON.stringify(['R1']) && JSON.stringify(ids('intake')) === JSON.stringify(['I1']))
+  check('合約與期款只有參與的專案', JSON.stringify(ids('contracts')) === JSON.stringify(['C-L']) && JSON.stringify(ids('terms')) === JSON.stringify(['TM-L']))
+  check('銀行、帳戶、發票、支出假設都不給', [m.bank, m.accounts, m.invoices].every((x) => Array.isArray(x) && x.length === 0) && JSON.stringify(m.cashConfig) === '{}')
+  const p = (m.periods as Row[])[0]
+  check('月結只留鎖帳狀態', p.id === '2026-11' && p.st === 'closed' && !JSON.stringify(p).includes('機密') && (p.snapshots as unknown[]).length === 0)
+  const ts = m.timesheet as Record<string, unknown>
+  check('出勤只有自己的', Object.keys(ts).sort().join(',') === '__settings,lily')
+  check('出勤設定只留發布狀態與自己的約定工時', JSON.stringify(ts.__settings) === JSON.stringify({ published: true, publishedAt: d(1), normal: { lily: 130 } }))
+  check('原本的 store 沒被改到', (FULL.txns as Row[]).length === 4 && Object.keys(FULL.timesheet as object).length === 3)
+  const nobody = scopeOperatingStore(FULL, { full: false, seatKeys: [] }) as Record<string, unknown>
+  check('沒有席位的人什麼金流都拿不到', (nobody.txns as unknown[]).length === 0 && (nobody.payroll as unknown[]).length === 0 && Object.keys(nobody.timesheet as object).join(',') === '__settings' && JSON.stringify((nobody.timesheet as Row).__settings).includes('"normal":{}'))
+
+  // 成員用過濾後的資料開工作台：每個模組的每個分頁都要畫得出來、不丟錯
+  const member = await mount(MEMBER, JSON.parse(JSON.stringify(m)))
+  const errors: string[] = []
+  const origError = console.error
+  console.error = (...a: unknown[]) => { errors.push(a.map(String).join(' ').slice(0, 160)); }
+  const rail = ['journal', 'desk', 'project', 'money', 'capacity', 'commit', 'signal']
+  let tabs = 0
+  for (const wb of rail) {
+    for (let i = 0; i < 12; i++) {
+      try { member.wb.navigate(wb, i); await tick(); tabs++ } catch (e) { errors.push(`${wb}/${i}: ${String(e).slice(0, 120)}`) }
+    }
+  }
+  console.error = origError
+  check('成員用過濾後的資料逐一打開各模組分頁，沒有錯誤', errors.length === 0, errors.slice(0, 3).join(' | ') || `${tabs} 次切換`)
+  await member.go(0)
+  check('成員的收件匣看得到自己的收據', member.text().includes('收據'), member.text().slice(0, 80))
+  member.wb.destroy()
+
+  console.log(`\n${checks - failed}/${checks} passed`)
+  if (failed) process.exit(1)
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

@@ -1,0 +1,90 @@
+/**
+ * 讀取端的席位過濾（RES-044 後續：成員資料隔離）。
+ *
+ * 在這之前，loadOperatingStore() 把整個工作區的金流與人事資料送進每一個成員的瀏覽器，
+ * 畫面上靠 isOwner()／canSeeTxn() 藏起來。藏起來不等於看不到：打開開發者工具就讀得到。
+ * 這一層在伺服器把成員不該拿到的列拿掉，畫面、重新整理（/store）、AI 語料走的都是同一份。
+ *
+ * 規則跟畫面的判斷一致（runtime 的 myProjects()、canSeeTxn()、can()）：
+ *   - 交易：只有「參與的專案」的交易（專案負責人，或專案裡有自己負責的工作）。公司層級的交易不給。
+ *   - 薪資試算、出勤：只有自己的。出勤設定只留「有沒有發布」與自己的約定工時。
+ *   - 報帳、收件匣：只有自己送的。
+ *   - 合約、期款：只有參與的專案。
+ *   - 銀行明細、現金帳戶、支出假設、發票：不給（對帳、現金燈、發票都是負責人的頁面）。
+ *   - 月結：只留「哪個月鎖了」，異常說明、快照、401、寄件、報告都拿掉。
+ *
+ * 寫入不受影響：寫入管線比的是瀏覽器載到的列之間的差異，沒載到的列不會被當成刪除；
+ * 這些集合的寫入權限也已經在 operating-commands.service.ts 裡擋了。
+ *
+ * 純函式、不碰資料庫，方便用腳本檢查（scripts/check-store-scope.mts）。
+ */
+
+type Row = Record<string, unknown>
+
+export type StoreViewerScope = {
+  /** 負責人或可以切換身分的共用帳號：拿完整資料 */
+  full: boolean
+  /** 檢視者的席位代號（yz、lily…） */
+  seatKeys: string[]
+}
+
+const arr = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : [])
+const str = (value: unknown): string => (typeof value === "string" ? value : "")
+
+/** 參與的專案：專案負責人，或專案裡有自己負責的工作（與 runtime 的 myProjects() 同一條）。 */
+export function memberProjectIds(store: Record<string, unknown>, seatKeys: string[]): Set<string> {
+  const mine = new Set(seatKeys)
+  const ids = new Set<string>()
+  for (const p of arr(store.projects)) if (mine.has(str(p.owner)) && str(p.id)) ids.add(str(p.id))
+  for (const i of arr(store.issues)) if (mine.has(str(i.owner)) && str(i.p)) ids.add(str(i.p))
+  return ids
+}
+
+export function scopeOperatingStore<T extends Record<string, unknown>>(store: T, scope: StoreViewerScope): T {
+  if (scope.full) return store
+  const mine = new Set(scope.seatKeys)
+  const projects = memberProjectIds(store, scope.seatKeys)
+  const out: Record<string, unknown> = { ...store }
+
+  if ("txns" in store) out.txns = arr(store.txns).filter((t) => projects.has(str(t.p)))
+  if ("payroll" in store) out.payroll = arr(store.payroll).filter((p) => mine.has(str(p.who)))
+  if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))
+  if ("intake" in store) out.intake = arr(store.intake).filter((x) => mine.has(str(x.who)))
+
+  if ("contracts" in store) out.contracts = arr(store.contracts).filter((c) => projects.has(str(c.p)))
+  if ("terms" in store) {
+    const contracts = new Set(arr(out.contracts).map((c) => str(c.id)))
+    out.terms = arr(store.terms).filter((t) => contracts.has(str(t.c)))
+  }
+
+  if ("bank" in store) out.bank = []
+  if ("accounts" in store) out.accounts = []
+  if ("invoices" in store) out.invoices = []
+  if ("cashConfig" in store) out.cashConfig = {}
+
+  if ("periods" in store) {
+    // 鎖帳狀態成員需要（已結帳月份的交易要唯讀）；其餘都是負責人的東西
+    out.periods = arr(store.periods).map((p) => ({
+      id: p.id, st: p.st, by: "", at: 0, checklist: [], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [],
+    }))
+  }
+
+  if (store.timesheet && typeof store.timesheet === "object") {
+    const sheet = store.timesheet as Record<string, unknown>
+    const scoped: Record<string, unknown> = {}
+    for (const key of scope.seatKeys) if (key in sheet) scoped[key] = sheet[key]
+    const settings = sheet.__settings
+    if (settings && typeof settings === "object") {
+      const s = settings as Row
+      const normal = (s.normal && typeof s.normal === "object" ? s.normal : {}) as Row
+      scoped.__settings = {
+        published: s.published === true,
+        publishedAt: str(s.publishedAt),
+        normal: Object.fromEntries(scope.seatKeys.filter((k) => k in normal).map((k) => [k, normal[k]])),
+      }
+    }
+    out.timesheet = scoped
+  }
+
+  return out as T
+}

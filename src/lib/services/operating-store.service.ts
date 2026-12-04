@@ -2,6 +2,7 @@ import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
+import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
 
 /**
  * 讀取路徑（PLN-074 M5）。
@@ -98,6 +99,12 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
   })
   const seatByProfile = seatKeyMap(profiles)
   const viewerSeatKeys = [seatByProfile.get(viewerProfileId)].filter((key): key is string => Boolean(key))
+  // 負責人或可切換身分的共用帳號拿完整資料；其他人只拿自己該看的（operating-store-scope.ts）
+  const viewerSeats = seats.filter((seat) => viewerSeatKeys.includes(seat.actor))
+  const viewerScope = {
+    full: viewerSeats.some((seat) => seat.role === "owner" || seat.canSwitchActor),
+    seatKeys: viewerSeatKeys,
+  }
 
   const [
     goals,
@@ -320,7 +327,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
     })
   }
 
-  return {
+  const store: OperatingStore = {
     goals: withRef(goals).map((row) => ({
       id: row.workbenchRef,
       t: row.title,
@@ -841,4 +848,5 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       ...(row.deferred > 0 ? { deferred: row.deferred } : {}),
     })),
   }
+  return scopeOperatingStore(store, viewerScope)
 }

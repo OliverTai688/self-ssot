@@ -4704,3 +4704,19 @@ Migration `20261205090000_fin_credibility` 只有新增。
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-fin-all.md`；操作說明：PBK-003。
 
 2026-12-05 推上 main（`2b853ae607`），Vercel 部署成功；正式 DB 的 `prisma migrate status` 回報 26 個 migration、schema up to date。正式站未登入探測：頁面 307，commands API 與 AI sessions API 都是 401。下一步在 Owner：照 PBK-003 走一次 11 月封帳，並匯入 Simpany 的真實匯出檔。
+
+## 2026-12-05 — FIN-10 讀取端的席位過濾
+
+`loadOperatingStore()` 回傳前，依檢視者的席位過濾。成員只拿到：
+- 參與專案的交易、合約與期款；
+- 自己的薪資試算、出勤、報帳與收件；
+- 月結只有鎖帳狀態。
+
+銀行、現金帳戶、支出假設與發票都不給成員。頁面、/store 與 AI 語料是同一份資料，三條路徑一次涵蓋。
+
+驗證：
+- tsc PASS。
+- check-store-scope 14/14，其中成員逐一切換各模組分頁 84 次，沒有錯誤。
+- 拋棄式 Postgres 上對照負責人與成員的 /store：成員的回應與頁面 HTML 都不含公司層級交易、他人薪資、銀行、發票與月結說明。
+
+證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-member-store-scope.md`。
