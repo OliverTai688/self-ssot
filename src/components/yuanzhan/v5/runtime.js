@@ -28309,7 +28309,7 @@ function jaRenameDone(id, value) {
   });else render();
 }
 async function jaDelete(id) {
-  if (!confirm('刪除這個對話？刪除後清單裡看不到，30 天後永久刪除。')) return;
+  if (!confirm('刪除這個對話？刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉。')) return;
   try {
     await jaFetch(JA_API + '/' + encodeURIComponent(id), {
       method: 'DELETE'

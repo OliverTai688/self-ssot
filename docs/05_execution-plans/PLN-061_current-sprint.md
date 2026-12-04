@@ -10,7 +10,9 @@ Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和�
 
 `CRON_SECRET` 已設定（2026-12-04，Vercel Production、Secret；Owner 自己產生並貼上，值不在任何文件或對話裡）。重新部署（`dee578c4c5` 的 redeploy）後，`/api/cron/journal-ai-purge` 不帶或帶錯的 Bearer 都回 401（之前 503 `not_configured`）；Vercel Cron Jobs 頁顯示這條排程 Active、每天 19:00 UTC（台灣 03:00），首次執行在 2026-12-05 03:00（台灣）。Vercel 已把這種 Cron Jobs 標為 Legacy、建議改用 Schedules；目前照常運作。
 
-待 Owner：隔天在 Vercel Cron Jobs 看到第一次執行（200）；OpenAI 帳戶裡的那把金鑰若不再用，到 OpenAI 停用。
+2026-12-04 Owner：「我不太想要永久清掉，想要保存起來」→ D6 改為**刪除＝從清單隱藏，內容永久保存，不自動清除**。拿掉 Vercel 排程（`vercel.json` crons）、`/api/cron/journal-ai-purge` 路由、`pnpm ops:ai:purge` 與 `purgeDeletedSessions`；刪除確認改成「刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉」。資料表與 `deletedAt` 不變，沒有 migration；已刪除的對話目前沒有畫面可以看或還原（要的話另做「已刪除」清單）。`CRON_SECRET` 不再使用。
+
+待 Owner：Vercel 的 `CRON_SECRET` 可以刪掉（已不使用）；OpenAI 帳戶裡的那把金鑰若不再用，到 OpenAI 停用。
 
 ## Owner-directed 模型供應者切換（JAI-S5）— 2026-11-24
 

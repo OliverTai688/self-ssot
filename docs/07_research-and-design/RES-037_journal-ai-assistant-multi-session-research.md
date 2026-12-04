@@ -344,7 +344,7 @@ Owner 回覆「Use them, start S1」：D1–D6 全部照 §9 的建議。
 | D3 | 對話只有建立者看得到 | 所有查詢都帶 `(id, workspaceId, ownerId)`；別人一律 404 |
 | D4 | 附件每次直接送、不存供應商 | S1 沒有聊天上傳（S2）；不使用 Files API |
 | D5 | Opus 5.5、effort medium、月上限 US$150 | `JOURNAL_AI_MODEL`、`JOURNAL_AI_MONTHLY_CAP_USD`；達上限回 429 |
-| D6 | 軟刪除、30 天後清除 | `deletedAt`；清除排程在 S3 |
+| D6 | 軟刪除、30 天後清除 → **2026-12-04 改為永久保存**（見下方附註） | `deletedAt`；清除排程在 S3，2026-12-04 拿掉 |
 
 與設計不同之處：
 
@@ -387,5 +387,8 @@ Owner 回覆「Use them, start S1」：D1–D6 全部照 §9 的建議。
 | 用量 | 對話清單底部顯示本月全公司用量／上限、自己的用量；負責人另外看到各席位（只有金額與次數） | D5 的上限要看得到，不是到了才知道 |
 | 稽核 | 每一則回答在 `operating_command_logs` 留一列（工作台「稽核軌跡」讀這張）：送出日誌幾行、物件幾個、檔案幾份、字數、花費、模型。**不記問題與答案** | D3：對話只有本人看得到，稽核不能變成繞過它的後門 |
 | Compaction | 上一輪輸入（含快取）超過 12 萬 token 才帶 `compact-2026-01-12`；回傳的 compaction 區塊與其他區塊一起原樣存回 | 短對話不送 beta 參數，少一個會壞的地方；摘要指示要求保留 cite |
-| 30 天清除（D6） | Vercel Cron 每天 03:00（台灣）打 `/api/cron/journal-ai-purge`；沒有設定 `CRON_SECRET` 一律拒絕。另有 `pnpm ops:ai:purge`（預設 dry run） | 寧可不清，也不要任何人打一下網址就能觸發刪除。附件檔案不刪（可能已存進文件庫或被引用） |
+| 30 天清除（D6；2026-12-04 已拿掉，改為永久保存） | Vercel Cron 每天 03:00（台灣）打 `/api/cron/journal-ai-purge`；沒有設定 `CRON_SECRET` 一律拒絕。另有 `pnpm ops:ai:purge`（預設 dry run） | 寧可不清，也不要任何人打一下網址就能觸發刪除。附件檔案不刪（可能已存進文件庫或被引用） |
 
+## 附註：D6 改為永久保存（2026-12-04）
+
+2026-12-04 Owner：「我不太想要永久清掉，想要保存起來」→ D6 改為**刪除＝從清單隱藏，內容永久保存，不自動清除**。拿掉 Vercel 排程（`vercel.json` crons）、`/api/cron/journal-ai-purge` 路由、`pnpm ops:ai:purge` 與 `purgeDeletedSessions`；刪除確認改成「刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉」。資料表與 `deletedAt` 不變，沒有 migration；已刪除的對話目前沒有畫面可以看或還原（要的話另做「已刪除」清單）。`CRON_SECRET` 不再使用。

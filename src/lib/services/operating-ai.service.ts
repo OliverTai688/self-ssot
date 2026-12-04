@@ -222,7 +222,7 @@ export async function updateSession(
   return toSessionView(row, actor)
 }
 
-/** 軟刪除（D6）：30 天後由清理排程真的刪掉。 */
+/** 軟刪除（D6，2026-12-04 Owner 改為永久保存）：清單裡看不到，資料留在資料庫，不會自動清除。 */
 export async function deleteSession(actor: AiActor, sessionId: string): Promise<void> {
   await ownedSession(actor, sessionId)
   await db.operatingAiSession.update({ where: { id: sessionId }, data: { deletedAt: new Date() } })
@@ -373,20 +373,6 @@ async function writeAiAudit(actor: AiActor, sessionId: string, message: AiMessag
       riskLevel: "low",
     },
   })
-}
-
-/**
- * 清除：軟刪除超過 30 天的對話真的刪掉（D6）。訊息跟著 cascade。
- * 附件不刪：它們是正式的檔案物件，可能已被存進文件庫或在別處被引用；孤兒清理另管。
- */
-export const PURGE_AFTER_DAYS = 30
-export async function purgeDeletedSessions(params: { apply: boolean; now?: Date }) {
-  const before = new Date((params.now ?? new Date()).getTime() - PURGE_AFTER_DAYS * 86_400_000)
-  const where = { deletedAt: { lt: before } }
-  const due = await db.operatingAiSession.count({ where })
-  if (!params.apply || !due) return { before: before.toISOString(), due, deleted: 0 }
-  const { count } = await db.operatingAiSession.deleteMany({ where })
-  return { before: before.toISOString(), due, deleted: count }
 }
 
 /* ---------- 送出一則 ---------- */

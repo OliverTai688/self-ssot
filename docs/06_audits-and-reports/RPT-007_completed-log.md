@@ -2,6 +2,11 @@
 
 ## 2026-12-04
 
+### JAI-S6b — 刪除的 AI 對話改為永久保存（RES-037 D6 附註）
+
+- 2026-12-04 Owner：「我不太想要永久清掉，想要保存起來」→ D6 改為**刪除＝從清單隱藏，內容永久保存，不自動清除**。拿掉 Vercel 排程（`vercel.json` crons）、`/api/cron/journal-ai-purge` 路由、`pnpm ops:ai:purge` 與 `purgeDeletedSessions`；刪除確認改成「刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉」。資料表與 `deletedAt` 不變，沒有 migration；已刪除的對話目前沒有畫面可以看或還原（要的話另做「已刪除」清單）。`CRON_SECRET` 不再使用。
+- Verification：`pnpm ops:journal-ai:check` 75/75；generate PASS（786）；`pnpm build` PASS；`tsc` 0（`.next/dev` 舊快取除外）；`src`、`scripts`、`package.json`、`vercel.json` 已無任何清除路徑。
+
 ### JAI-S6 — 直接接 Claude：阿麒的接法（Vercel OIDC 身份聯合）與預算設計（UI-088 · RES-040）
 
 - Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和阿麒的結構與預算設計，你可以跨 session 分析」。讀了 take-seat 的 `src/server/agent/*`、`ARC-009 §8`、AQ-002／AQ-003 報告與相關工作階段。
