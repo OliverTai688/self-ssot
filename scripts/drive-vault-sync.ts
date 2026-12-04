@@ -84,6 +84,8 @@ async function main() {
 /** 只讀走訪：每種處理方式各幾個、總大小多少。 */
 async function dryRun(api: DriveApi, rootId: string) {
   const tally: Record<string, { count: number; bytes: number }> = {}
+  const owners: Record<string, number> = {}
+  const largest: { name: string; bytes: number }[] = []
   let folders = 0
   const walk = async (folderId: string, depth: number) => {
     for (const child of await api.listChildren(folderId)) {
@@ -98,10 +100,14 @@ async function dryRun(api: DriveApi, rootId: string) {
       tally[bucket] ??= { count: 0, bytes: 0 }
       tally[bucket].count += 1
       tally[bucket].bytes += Number(child.size ?? 0)
+      const owner = child.owners?.[0]?.emailAddress ?? "(unknown)"
+      owners[owner] = (owners[owner] ?? 0) + 1
+      largest.push({ name: child.name, bytes: Number(child.size ?? 0) })
     }
   }
   await walk(rootId, 0)
-  console.log(JSON.stringify({ folders, byPlan: tally }, null, 2))
+  largest.sort((a, b) => b.bytes - a.bytes)
+  console.log(JSON.stringify({ folders, byPlan: tally, byOwner: owners, largest: largest.slice(0, 5) }, null, 2))
   console.log("（Google 原生檔案的大小要匯出後才知道，這裡算 0）")
 }
 

@@ -39,6 +39,13 @@ import { formatAssetRefCode } from "@/lib/ui-data/yuanzhan/operating-assets"
 /** GD-2 的專案權限做好之前，雲端檔案只有 Owner 席位看得到（RES-043 §8.3、PLN-060 GD-2）。 */
 export const DRIVE_ASSET_AUTHOR_KEY = "yz"
 
+/**
+ * 只有這個帳號可以成為公司雲端連線（RES-043 §4.2、隱私權政策第二點）。
+ * 2026-12-04 第一次授權誤選了 Owner 個人帳號 —— 個人帳號也看得到共用資料夾，所以光檢查
+ * 根資料夾擋不住。環境變數 `GOOGLE_DRIVE_ACCOUNT_EMAIL` 可以覆寫。
+ */
+export const DEFAULT_DRIVE_ACCOUNT_EMAIL = "team.yzedtech@gmail.com"
+
 /** `2_2026 Projects`（RES-043 §2.1）。環境變數 `GOOGLE_DRIVE_ROOT_FOLDER_ID` 可以覆寫。 */
 export const DEFAULT_DRIVE_ROOT_FOLDER_ID = "1TsFfzrD9e5LQR3baCLW8w9fuuOty5TXQ"
 
@@ -102,6 +109,7 @@ export function readDriveConfig() {
     clientSecret: clientSecret as string,
     tokenKey: parseSecretBoxKey(tokenKey),
     rootFolderId: process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID || DEFAULT_DRIVE_ROOT_FOLDER_ID,
+    accountEmail: (process.env.GOOGLE_DRIVE_ACCOUNT_EMAIL || DEFAULT_DRIVE_ACCOUNT_EMAIL).trim().toLowerCase(),
   }
 }
 

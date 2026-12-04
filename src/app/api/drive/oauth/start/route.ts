@@ -16,6 +16,7 @@ const DRIVE_STATE_COOKIE = "drive_oauth_state"
  *
  * state 存在 httpOnly cookie，回呼時比對 —— 擋掉別人把他自己的授權碼塞進我們的回呼（CSRF）。
  * redirect_uri 由這次請求的網址推出來，所以正式站與 localhost 各自對到 GCP 登記的那一個。
+ * login_hint 帶團隊帳號，Google 會直接把它放在帳號選擇的第一個（回呼仍會再檢查一次）。
  */
 export async function GET(request: NextRequest) {
   const actor = await resolveDriveOwner()
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
 
   const state = randomBytes(32).toString("base64url")
   const redirectUri = new URL("/api/drive/oauth/callback", request.nextUrl.origin).toString()
-  const response = NextResponse.redirect(buildDriveAuthUrl({ clientId: config.clientId, redirectUri, state }))
+  const response = NextResponse.redirect(buildDriveAuthUrl({ clientId: config.clientId, redirectUri, state, loginHint: config.accountEmail }))
   response.cookies.set(DRIVE_STATE_COOKIE, state, {
     httpOnly: true,
     secure: request.nextUrl.protocol === "https:",

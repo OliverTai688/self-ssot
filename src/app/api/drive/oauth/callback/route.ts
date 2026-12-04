@@ -57,6 +57,8 @@ export async function GET(request: NextRequest) {
     }
     const api = createGoogleDriveApi({ ...config, refreshToken: tokens.refreshToken })
     const [about, root] = await Promise.all([api.about(), api.getFile(config.rootFolderId)])
+    // 只接受團隊帳號：個人帳號也看得到共用資料夾，所以只檢查根資料夾擋不住選錯帳號。
+    if (about.emailAddress.trim().toLowerCase() !== config.accountEmail) return back({ drive_error: "wrong_account" })
     if (!root || root.mimeType !== FOLDER_MIME) return back({ drive_error: "root_folder_not_visible" })
 
     await saveDriveConnection({

@@ -121,6 +121,9 @@ check("每次都要求同意（重連也拿得到 refresh token）", auth.search
 check("scope 是完整雲端", auth.searchParams.get("scope") === DRIVE_SCOPE)
 check("帶 state", auth.searchParams.get("state") === "s1")
 check("redirect_uri 原樣帶上", auth.searchParams.get("redirect_uri") === "https://x.test/api/drive/oauth/callback")
+const hinted = new URL(buildDriveAuthUrl({ clientId: "cid", redirectUri: "https://x.test/cb", state: "s", loginHint: "team.yzedtech@gmail.com" }))
+check("帶團隊帳號的 login_hint", hinted.searchParams.get("login_hint") === "team.yzedtech@gmail.com")
+check("沒給就不帶 login_hint", !auth.searchParams.has("login_hint"))
 
 console.log(`drive-vault check: ${passed}/${passed + failures.length}`)
 if (failures.length > 0) {
