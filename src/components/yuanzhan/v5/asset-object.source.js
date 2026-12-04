@@ -162,6 +162,7 @@ async function astPresign(file, retryOf) {
  * Content-Type 是簽進網址的一部分，送出去的必須與伺服器簽的那一個一字不差，否則 R2 回 403。
  * 所以有 `options.contentType`（伺服器回的）就用它；沒有才退回 `file.type`（專案硬碟那條路）。
  */
+const AST_STALL_MS = 45000;
 function astPut(uploadUrl, file, onPct, options) {
   return new Promise((resolve, reject) => {
     if (!uploadUrl) return reject(Error('上傳網址已失效，請重試'));
@@ -169,14 +170,20 @@ function astPut(uploadUrl, file, onPct, options) {
     const type = (options && options.contentType) || file.type;
     xhr.open('PUT', uploadUrl, true);
     if (type) xhr.setRequestHeader('Content-Type', type);
-    xhr.upload.onprogress = e => { if (e.lengthComputable) onPct(Math.round(e.loaded / e.total * 100)); };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300)
+    // 停住偵測：45 秒沒有任何進度就中止。大檔案一直有進度事件，不會被誤殺；
+    // 斷掉的手機網路則不會讓「上傳中 63%」永遠停在畫面上、也擋住同一批後面的檔案。
+    let stalled = false, watch = 0;
+    const kick = () => { clearTimeout(watch); watch = setTimeout(() => { stalled = true; xhr.abort(); }, AST_STALL_MS); };
+    const done = () => { clearTimeout(watch); if (options && options.rid) AST_XHR.delete(options.rid); };
+    xhr.upload.onprogress = e => { kick(); if (e.lengthComputable) onPct(Math.round(e.loaded / e.total * 100)); };
+    xhr.onload = () => { done(); (xhr.status >= 200 && xhr.status < 300)
       ? resolve()
-      : reject(Error('上傳失敗（HTTP ' + xhr.status + '）'));
-    xhr.onerror = () => reject(Error('連線中斷'));
-    xhr.ontimeout = () => reject(Error('上傳逾時'));
-    xhr.onabort = () => reject(Error('已取消上傳'));
+      : reject(Error('上傳失敗（HTTP ' + xhr.status + '）')); };
+    xhr.onerror = () => { done(); reject(Error('連線中斷')); };
+    xhr.ontimeout = () => { done(); reject(Error('上傳逾時')); };
+    xhr.onabort = () => { done(); reject(Error(stalled ? '上傳停住超過 45 秒，已中止，請再試一次' : '已取消上傳')); };
     if (options && options.rid) AST_XHR.set(options.rid, xhr);
+    kick();
     xhr.send(file);
   });
 }
@@ -187,7 +194,8 @@ async function astFinalize(assetId, outcome) {
   const res = await fetch(UPLOAD_ENDPOINT, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ assetId, outcome })
+    body: JSON.stringify({ assetId, outcome }),
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(payload.error || '上傳未完成');

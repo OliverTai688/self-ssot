@@ -181,3 +181,24 @@ paintDrawer = function (...args) {
   polishProse($('#drBody'));
   return out;
 };
+
+/* ---------- 表單：標題就是標題，不再有重複的麵包屑與規則說明 ---------- */
+const POLISH_FORM_SUB = [
+  '專案類型必須在啟動前確認', '里程碑是對外承諾的交付點', '手動建立的事件可自由編輯與刪除', '五個欄位：', 'TODO 是要做的事',
+  '建立後會同時出現在', '金額為負代表支出', '改名稱不會改變參考碼', '貼上網址，存成一個'
+];
+if (typeof paintFormModal === 'function') {
+  const polishBasePaintForm = paintFormModal;
+  paintFormModal = function (...args) {
+    const out = polishBasePaintForm.apply(this, args);
+    const crumb = $('#fmCrumb');
+    if (crumb) crumb.style.display = 'none';
+    const sub = $('#fmSub');
+    if (sub) {
+      sub.innerHTML = sub.innerHTML.replace(/　·　五欄都要填（Handbook B\.3）/, '');
+      const t = sub.textContent.trim();
+      if (!t || POLISH_FORM_SUB.some(p => t.startsWith(p))) sub.style.display = 'none';
+    }
+    return out;
+  };
+}

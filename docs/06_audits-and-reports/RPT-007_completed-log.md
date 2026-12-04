@@ -4775,3 +4775,7 @@ Owner 指示建立目標：刪掉多餘介面、以三提案方式優化到專�
 Owner 指示 B 全部照建議做、公司與個人一起優化、可大改、直接推 main。逐路徑盤點（拋棄式 DB 與 showcase 兩種資料）後三提案選 B2「一個工作台」：公司側欄收斂為 日誌／營運／專案／金流／訊號／AI（容量與承諾以呈現層併入，模組 id 不變）、通知併入訊號、AI 團隊改為新對話選助理；共用元件規則（一層框、統計列、說明框只留警告、說明句依開頭比對移除）；個人空間私人日誌改為真的保存（`privateJournal`，migration `20261205120000_private_journal_book` 放寬唯一鍵）；Next 舊站登入落點改為工作台、mock 路由以 redirect 退場、`/work` 精簡。
 
 驗證：tsc 0、`pnpm build` 通過、persistence／command fields 364／commands 44／journal-ai 90／autosave-merge 10／cashflow 等檢查通過；拋棄式 Postgres 實測私人日誌與團隊日誌同日並存且互相看不到。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round2.md`。
+
+## 2026-12-05 — SSOT-5 上傳與頁面變慢（PLN-077 第 2 輪續）
+
+上傳（附件與專案檔案）45 秒沒有進度就中止並說明，不再停在「上傳中 63%」並擋住同一批後面的檔案；上傳完成確認 30 秒、專案 API 預設 60 秒逾時。事件綁定的全頁掃描只在有待綁定處理器時執行（打字、AI 串流、進度更新不再觸發全掃）。表單拿掉與標題重複的麵包屑、規則副標與「存檔後會連動到」清單；專案「下一步」空狀態一句話。驗證：tsc 0、build 通過、asset pipeline 42/42、project drive 140/140、project capability、persistence、journal-ai 90、autosave-merge 10、contract 48；拋棄式 DB 瀏覽器實測側欄、分頁、⌘K、新增專案表單存檔正常。

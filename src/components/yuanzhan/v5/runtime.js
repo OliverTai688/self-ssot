@@ -64,6 +64,9 @@ const handlers = new Map();
 const bind = (type, fn) => {const id=String(++bindId);handlers.set(id,{type,fn});return 'data-v5-'+type+'="'+id+'"';};
 let active = true;
 const wire = () => {
+ // 沒有待綁定的處理器就不掃：打字、AI 串流、上傳進度這些 DOM 變更不會新增處理器，
+ // 以前每一次都掃全部元素的每個屬性，頁面內容越多越慢。
+ if (!handlers.size) return;
  root.querySelectorAll('*').forEach(el=>{
   for(const attr of [...el.attributes]){
    if(!attr.name.startsWith('data-v5-'))continue;
@@ -19996,6 +19999,7 @@ async function astPresign(file, retryOf) {
  * Content-Type 是簽進網址的一部分，送出去的必須與伺服器簽的那一個一字不差，否則 R2 回 403。
  * 所以有 `options.contentType`（伺服器回的）就用它；沒有才退回 `file.type`（專案硬碟那條路）。
  */
+const AST_STALL_MS = 45000;
 function astPut(uploadUrl, file, onPct, options) {
   return new Promise((resolve, reject) => {
     if (!uploadUrl) return reject(Error('上傳網址已失效，請重試'));
@@ -20003,14 +20007,43 @@ function astPut(uploadUrl, file, onPct, options) {
     const type = options && options.contentType || file.type;
     xhr.open('PUT', uploadUrl, true);
     if (type) xhr.setRequestHeader('Content-Type', type);
+    // 停住偵測：45 秒沒有任何進度就中止。大檔案一直有進度事件，不會被誤殺；
+    // 斷掉的手機網路則不會讓「上傳中 63%」永遠停在畫面上、也擋住同一批後面的檔案。
+    let stalled = false,
+      watch = 0;
+    const kick = () => {
+      clearTimeout(watch);
+      watch = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, AST_STALL_MS);
+    };
+    const done = () => {
+      clearTimeout(watch);
+      if (options && options.rid) AST_XHR.delete(options.rid);
+    };
     xhr.upload.onprogress = e => {
+      kick();
       if (e.lengthComputable) onPct(Math.round(e.loaded / e.total * 100));
     };
-    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(Error('上傳失敗（HTTP ' + xhr.status + '）'));
-    xhr.onerror = () => reject(Error('連線中斷'));
-    xhr.ontimeout = () => reject(Error('上傳逾時'));
-    xhr.onabort = () => reject(Error('已取消上傳'));
+    xhr.onload = () => {
+      done();
+      xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(Error('上傳失敗（HTTP ' + xhr.status + '）'));
+    };
+    xhr.onerror = () => {
+      done();
+      reject(Error('連線中斷'));
+    };
+    xhr.ontimeout = () => {
+      done();
+      reject(Error('上傳逾時'));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(Error(stalled ? '上傳停住超過 45 秒，已中止，請再試一次' : '已取消上傳'));
+    };
     if (options && options.rid) AST_XHR.set(options.rid, xhr);
+    kick();
     xhr.send(file);
   });
 }
@@ -20026,7 +20059,8 @@ async function astFinalize(assetId, outcome) {
     body: JSON.stringify({
       assetId,
       outcome
-    })
+    }),
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(payload.error || '上傳未完成');
@@ -22923,7 +22957,7 @@ function pmBrief(p) {
     <div class="pm-next-h"><span class="pm-eyebrow">下一步</span><span class="pm-sp"></span>${can ? `<button type="button" class="btn sm" ${bind("click", (event, element) => {
     pmBriefForm(p.id);
   })}>${svg('pen')} ${p.next || p.desc ? '修改' : '填寫'}</button>` : ''}</div>
-    <p class="pm-next-t ${p.next ? '' : 'none'}">${esc(p.next || '還沒寫下一步。寫一句接下來要做的事，專案總表就看得到每個案子卡在哪。')}</p>
+    <p class="pm-next-t ${p.next ? '' : 'none'}">${esc(p.next || '還沒寫下一步')}</p>
     ${p.desc ? `<p class="pm-next-d">${esc(p.desc)}</p>` : ''}
   </section>`;
 }
@@ -25563,13 +25597,25 @@ function pmSaved() {
   });
 }
 async function pmApi(url, init) {
-  const res = await fetch(url, init && init.body ? {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(init.body)
-  } : init);
+  // 每個請求都有上限（預設 60 秒）：沒有上限的請求一卡住，按鈕就永遠停在處理中。
+  const ms = init && init.timeout || 60000;
+  const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  let res;
+  try {
+    res = await fetch(url, init && init.body ? {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(init.body),
+      signal
+    } : {
+      ...(init || {}),
+      signal
+    });
+  } catch (e) {
+    throw Error(e && e.name === 'TimeoutError' ? '伺服器沒有回應，請再試一次' : '連線中斷，請再試一次');
+  }
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(payload.error || '操作失敗（HTTP ' + res.status + '）');
   return payload;
@@ -32186,6 +32232,24 @@ paintDrawer = function (...args) {
   polishProse($('#drBody'));
   return out;
 };
+
+/* ---------- 表單：標題就是標題，不再有重複的麵包屑與規則說明 ---------- */
+const POLISH_FORM_SUB = ['專案類型必須在啟動前確認', '里程碑是對外承諾的交付點', '手動建立的事件可自由編輯與刪除', '五個欄位：', 'TODO 是要做的事', '建立後會同時出現在', '金額為負代表支出', '改名稱不會改變參考碼', '貼上網址，存成一個'];
+if (typeof paintFormModal === 'function') {
+  const polishBasePaintForm = paintFormModal;
+  paintFormModal = function (...args) {
+    const out = polishBasePaintForm.apply(this, args);
+    const crumb = $('#fmCrumb');
+    if (crumb) crumb.style.display = 'none';
+    const sub = $('#fmSub');
+    if (sub) {
+      sub.innerHTML = sub.innerHTML.replace(/　·　五欄都要填（Handbook B\.3）/, '');
+      const t = sub.textContent.trim();
+      if (!t || POLISH_FORM_SUB.some(p => t.startsWith(p))) sub.style.display = 'none';
+    }
+    return out;
+  };
+}
 paintUser();
 renderRail();
 render();

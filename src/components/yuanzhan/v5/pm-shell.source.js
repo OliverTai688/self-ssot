@@ -186,9 +186,17 @@ function pmSaved() {
 }
 
 async function pmApi(url, init) {
-  const res = await fetch(url, init && init.body
-    ? { ...init, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }
-    : init);
+  // 每個請求都有上限（預設 60 秒）：沒有上限的請求一卡住，按鈕就永遠停在處理中。
+  const ms = (init && init.timeout) || 60000;
+  const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  let res;
+  try {
+    res = await fetch(url, init && init.body
+      ? { ...init, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body), signal }
+      : { ...(init || {}), signal });
+  } catch (e) {
+    throw Error(e && e.name === 'TimeoutError' ? '伺服器沒有回應，請再試一次' : '連線中斷，請再試一次');
+  }
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(payload.error || ('操作失敗（HTTP ' + res.status + '）'));
   return payload;

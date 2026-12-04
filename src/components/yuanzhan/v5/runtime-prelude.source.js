@@ -55,6 +55,9 @@ const handlers = new Map();
 const bind = (type, fn) => {const id=String(++bindId);handlers.set(id,{type,fn});return 'data-v5-'+type+'="'+id+'"';};
 let active = true;
 const wire = () => {
+ // 沒有待綁定的處理器就不掃：打字、AI 串流、上傳進度這些 DOM 變更不會新增處理器，
+ // 以前每一次都掃全部元素的每個屬性，頁面內容越多越慢。
+ if (!handlers.size) return;
  root.querySelectorAll('*').forEach(el=>{
   for(const attr of [...el.attributes]){
    if(!attr.name.startsWith('data-v5-'))continue;

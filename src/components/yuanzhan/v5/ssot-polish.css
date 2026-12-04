@@ -90,3 +90,6 @@
 
 /* 編輯列的快捷鍵提示：按鈕本身已經寫了動作，鍵位放在按鈕的 title */
 .doc-bar .kbdhint{display:none}
+
+/* 表單底部的「存檔後會連動到」：系統自己會連動，不需要在填表時讀一張清單 */
+.effects{display:none}

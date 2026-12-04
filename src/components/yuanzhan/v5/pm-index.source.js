@@ -230,7 +230,7 @@ function pmBrief(p) {
   const can = editable(p);
   return `<section class="pm-next">
     <div class="pm-next-h"><span class="pm-eyebrow">下一步</span><span class="pm-sp"></span>${can ? `<button type="button" class="btn sm" onclick="pmBriefForm('${p.id}')">${svg('pen')} ${p.next || p.desc ? '修改' : '填寫'}</button>` : ''}</div>
-    <p class="pm-next-t ${p.next ? '' : 'none'}">${esc(p.next || '還沒寫下一步。寫一句接下來要做的事，專案總表就看得到每個案子卡在哪。')}</p>
+    <p class="pm-next-t ${p.next ? '' : 'none'}">${esc(p.next || '還沒寫下一步')}</p>
     ${p.desc ? `<p class="pm-next-d">${esc(p.desc)}</p>` : ''}
   </section>`;
 }
