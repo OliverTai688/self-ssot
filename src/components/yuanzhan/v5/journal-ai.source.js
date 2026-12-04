@@ -500,7 +500,7 @@ function jaView() {
     : msgs.map(jaMsgHtml).join('') + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
   return `<div class="ja ${JA.drawer ? 'drawer' : ''} ${JA.sheet ? 'sheet' : ''}">
     <aside class="ja-list" aria-label="對話清單">
-      <button class="btn pri ja-new" onclick="jaNew()">${svg('plus', 12)} 新對話</button>
+      <div class="ja-newwrap"><button class="btn pri ja-new" onclick="jaNewPick()">${svg('plus', 12)} 新對話</button>${JA.newMenu ? `<div class="ja-newmenu" role="menu">${jaPresets().map(a => `<button type="button" role="menuitem" onclick="jaNewWith('${a.id}')">${svg('bot', 12)} ${esc(a.nm)}</button>`).join('')}</div>` : ''}</div>
       <input class="ja-find" aria-label="搜尋對話" placeholder="搜尋對話" value="${esc(JA.q)}" oninput="jaSetQ(this.value)">
       <div id="jaSessions" class="ja-sessions">${jaSessionGroups()}</div>
       ${jaUsageHtml()}
@@ -879,7 +879,15 @@ function jaTeamView() {
   return panel('AI 團隊', '每位助理只讀得到你看得到的資料，只能提案、不能自己寫入', `<div class="sg-scroll"><table class="tbl ja-team"><thead><tr><th>助理</th><th>狀態</th><th>讀得到</th><th>會做的事</th><th>對話</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, '', true)
     + (JA.usage ? panel('本月用量', JA.usage.month, jaUsageHtml()) : '');
 }
-function jaNewWith(agent) { nav('ai', JA_TAB); jaNew(agent); }
+function jaNewWith(agent) { JA.newMenu = false; nav('ai', JA_TAB); jaNew(agent); }
+/** 新對話可以選的助理（同一個公司 AI 的工具組預設，RES-042）：只有一個就直接開。 */
+function jaPresets() { return JA_TEAM.filter(a => a.live && (!a.ownerOnly || isOwner())); }
+function jaNewPick() {
+  const list = jaPresets();
+  if (list.length <= 1) return jaNew(list[0] && list[0].id);
+  JA.newMenu = !JA.newMenu;
+  render();
+}
 
 /* ---------- 從日誌與物件「問 AI」（JAI-S3）---------- */
 

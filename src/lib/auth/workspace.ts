@@ -18,7 +18,7 @@ export const DEFAULT_WORKSPACE: WorkspaceMode = "company"
 
 export const WORKSPACE_LANDING: Record<WorkspaceMode, string> = {
   company: "/company/operating",
-  personal: "/ai-input",
+  personal: "/company/operating",
 }
 
 export const WORKSPACE_META: Record<

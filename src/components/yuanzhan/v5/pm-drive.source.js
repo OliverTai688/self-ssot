@@ -484,7 +484,6 @@ function pmFolderMain(p, f) {
     <div class="pm-up" id="pmUpState" role="status" aria-live="polite" hidden></div>`;
 
   const notes = [];
-  if (inbox) notes.push(`<p class="pm-hint">${svg('inbox', 12)}<span>分散上傳的檔案先落在這裡。整理＝把它指到正確的資料夾；檔案本體不會被移動。</span></p>`);
   if (pmNoIndex(f)) notes.push(`<p class="pm-hint crit">${svg('lock', 12)}<span>這裡的檔案不建立全文索引：資料夾權限擋不住全文搜尋，所以敏感內容連索引都不留。</span></p>`);
   if (meeting) notes.push(`<p class="pm-hint">${svg('calendar', 12)}<span>這是會議「${esc(meeting.title)}」（${meeting.onDate}）的資料夾。</span><button type="button" class="pm-link" onclick="pmJump('meeting',null,'檔案',{meeting:'${meeting.id}'})">看會議屬性</button></p>`);
   linkedMs.forEach(m => notes.push(`<p class="pm-hint">${svg('flag', 12)}<span>里程碑「${esc(m.title)}」的交付夾。</span><button type="button" class="pm-link" onclick="pmJump('plan','tree','檔案')">看計劃</button></p>`));

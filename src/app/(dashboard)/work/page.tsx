@@ -1,3 +1,5 @@
+import type { Metadata } from "next"
+
 import { requireUser } from "@/lib/services/auth.service"
 import { getTeamWorkspaceCreateReadinessForProfile } from "@/lib/services/team-workspace-command.service"
 import { getTeamWorkspaceInvitationIndexForProfile } from "@/lib/services/team-workspace-invitation.service"
@@ -7,6 +9,8 @@ import type { TeamWorkspaceInvitationIndexDto } from "@/types/team-workspace-inv
 import WorkClient from "./work-client"
 
 export const dynamic = "force-dynamic"
+
+export const metadata: Metadata = { title: "工作" }
 
 type WorkPageSearchParams = {
   workspace?: string | string[]

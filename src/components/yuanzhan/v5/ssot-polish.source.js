@@ -10,7 +10,7 @@
    ================================================================== */
 
 /** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。 */
-const POLISH_HIDDEN_TABS = { capacity: ['流量指標', '預測'], signal: ['對話分析'] };
+const POLISH_HIDDEN_TABS = { capacity: ['流量指標', '預測'], signal: ['對話分析'], ai: ['AI 團隊'] };
 
 function polishHiddenTab(wb, i) {
   const w = WB.find(x => x.id === wb);
@@ -31,6 +31,7 @@ enhanceView = function () {
   if (polishHiddenTab(S.wb, S.tab)) { setTab(0); return; }
   const names = POLISH_HIDDEN_TABS[S.wb];
   if (names) root.querySelectorAll('#tabs .tab').forEach(b => { if (names.includes(b.textContent.trim())) b.remove(); });
+  polishGroupTabs();
 
   polishLocalize();
 
@@ -48,6 +49,76 @@ renderRail = function () {
   polishBaseRenderRail();
   // 正式資料下「介面示例」是錯的；示例模式由頁面上方的橫幅說明，不必在側欄再講一次。
   root.querySelectorAll('#rail .mode-label').forEach(el => el.remove());
+  if (space !== 'team') {
+    // 個人空間：私人日誌之後接上個人的工作專案（/work，資料庫裡的個人專案）。
+    const first = root.querySelector('#rail .rail-i');
+    if (first && !root.querySelector('#rail .polish-work')) first.insertAdjacentHTML('afterend', `<a class="rail-i polish-work" href="/work">${svg('project')}<em>工作</em></a>`);
+    return;
+  }
+  const btn = nm => [...root.querySelectorAll('#rail .rail-i')].find(b => b.querySelector('em')?.textContent.trim() === nm);
+  // 容量、承諾、文件不再是側欄的模組（RES-045 第 2 輪）：分頁接到營運與專案，文件庫在專案總表。
+  for (const nm of ['容量', '承諾', '文件']) btn(nm)?.remove();
+  const host = POLISH_HOST[S.wb];
+  if (host) btn(WB.find(w => w.id === host)?.nm)?.classList.add('on');
+  // 通知併進訊號：鈴鐺的未讀數加到訊號的徽章上。
+  const sig = btn('訊號');
+  const unread = typeof ntUnread === 'function' ? ntUnread() : 0;
+  if (sig && unread) {
+    const b = sig.querySelector('.bdg');
+    const n = (b ? parseInt(b.textContent, 10) || 0 : 0) + unread;
+    if (b) b.textContent = n; else sig.insertAdjacentHTML('beforeend', `<i class="bdg">${n}</i>`);
+  }
+};
+
+/* ---------- 呈現層合併：營運＋容量、專案＋承諾 ----------
+   模組 id 不變（很多地方依 S.wb 判斷），只把分頁接到另一個模組的分頁列上，標題與側欄跟著主模組。 */
+const POLISH_HOST = { capacity: 'operating', commit: 'project' };
+const POLISH_GUEST_TABS = {
+  operating: [['capacity', 0, '配置'], ['capacity', 3, '出勤']],
+  project: [['commit', 0, '內部承諾'], ['commit', 1, '外部承諾']]
+};
+function polishGuestBtn([wb, i, nm]) {
+  const on = S.wb === wb && S.tab === i;
+  return `<button type="button" class="tab ${on ? 'on' : ''}" onclick="nav('${wb}',${i})">${nm}</button>`;
+}
+function polishGroupTabs() {
+  if (space !== 'team') return;
+  const tabs = $('#tabs');
+  if (!tabs) return;
+  const host = POLISH_HOST[S.wb] || S.wb;
+  const guests = POLISH_GUEST_TABS[host];
+  if (!guests) return;
+  if (host === 'operating') {
+    if (S.wb === 'capacity') {
+      const w = WB.find(x => x.id === 'operating');
+      if (!w) return;
+      $('#wbName').textContent = w.nm;
+      tabs.innerHTML = w.tabs.map((t, i) => `<button type="button" class="tab" onclick="nav('operating',${i})">${t}</button>`).join('');
+    }
+    tabs.insertAdjacentHTML('beforeend', guests.map(polishGuestBtn).join(''));
+    return;
+  }
+  // 專案：只在總表那一層接上承諾；進了某個專案，分頁列是那個專案自己的。
+  if (S.wb === 'commit') {
+    $('#wbName').textContent = '專案';
+    tabs.innerHTML = `<button type="button" class="tab" onclick="nav('project',0);pmList()">所有專案</button>` + guests.map(polishGuestBtn).join('');
+  } else if (S.wb === 'project' && S.pmList) {
+    tabs.insertAdjacentHTML('beforeend', guests.map(polishGuestBtn).join(''));
+  }
+}
+
+/* ---------- 通知併進訊號 · 待處理 ---------- */
+const polishBaseSignal = VIEWS.signal;
+VIEWS.signal = tab => {
+  const base = polishBaseSignal(tab);
+  if (tab !== 0 || space !== 'team' || typeof ntItems !== 'function') return base;
+  const items = ntItems();
+  if (!items.length) return base;
+  const unread = items.filter(i => !i.seen).length;
+  const rows = items.slice(0, 20).map(i => `<button type="button" class="row nt-row ${i.seen ? 'seen' : ''}" onclick="ntOpen('${i.kind}','${esc(i.ref)}')">
+      ${i.seen ? '' : '<span class="nt-dot" aria-label="新的"></span>'}<span class="t">${esc(i.title)}</span><span class="m">${esc(i.text || '')}</span><span class="nt-at">${esc(ntTime(i.at))}</span></button>`).join('');
+  const act = unread ? `<button type="button" class="btn sm" onclick="ntMarkAllSeen();render()">全部已讀</button>` : '';
+  return base + `<div style="height:12px"></div>` + panel('通知', unread ? unread + ' 則未讀' : '', `<div class="nt-rows">${rows}</div>`, act, true);
 };
 
 // 版本字樣、資料流、設計說明三個入口用 CSS 收起（ssot-polish.css）：其他程式還會寫它們，元素要留著。
@@ -70,3 +141,35 @@ function polishLocalize() {
     }
   });
 }
+
+/* ---------- 說明句：只拿掉解釋「為什麼／怎麼運作」的段落，資料與空狀態留著 ----------
+   `.note` 同時被拿來放資料（期間、未通過項數、工時），不能整類隱藏；這裡依開頭比對。
+   開頭對到的整段移除；→ 右邊有字的改成那幾個字。 */
+const POLISH_PROSE = [
+  '日曆與清單是', '拖曳卡片改變', '表格視圖把', '「補入帳」會把', '稽核軌跡與「資料流」不同', 'B＝數量',
+  '這些規則寫在 runtime', '席位目前來自環境變數', '設定的變更會記在', '這些營運資料目前仍是合成', '基礎與個人設定存在',
+  '填了日期的里程碑才會進', '遷移時刻意', '這是介面示例：稽核', '也可以把檔案直接拖到', '官方帳號開通後', '連結後才會收到個人推播',
+  '每日摘要尚未啟用', '五項全成立才結算', '給外包、接案者的外部報帳連結尚未開放', '補齊金額與歸屬後', '點一列開抽屜',
+  '鎖定這個月時，會把', '里程碑獎金掛在里程碑上', '設定銀行帳戶與期初餘額後計算', 'Management 若長期超過'
+];
+const POLISH_SHORTEN = [['尚無反向連結。', '尚無反向連結'], ['尚無子任務。', '尚無子任務'], ['尚無關聯。', '尚無關聯'], ['這一次開啟後還沒有標記已處理的訊號', '沒有']];
+function polishProse(scope) {
+  if (!scope) return;
+  scope.querySelectorAll('.note, .hint, .cc-note, .cf-muted, .panel-h .sub, .kpi .s, .empty').forEach(el => {
+    const t = el.textContent.trim();
+    if (POLISH_PROSE.some(p => t.startsWith(p))) { el.remove(); return; }
+    const sh = POLISH_SHORTEN.find(([p]) => t.startsWith(p));
+    if (sh) el.textContent = sh[1];
+  });
+}
+const polishBaseEnhance2 = enhanceView;
+enhanceView = function () {
+  polishBaseEnhance2();
+  polishProse($('#inner'));
+};
+const polishBasePaintDrawer = paintDrawer;
+paintDrawer = function (...args) {
+  const out = polishBasePaintDrawer.apply(this, args);
+  polishProse($('#drBody'));
+  return out;
+};

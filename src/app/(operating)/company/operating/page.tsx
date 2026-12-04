@@ -13,7 +13,7 @@ import { createV5State } from "@/lib/ui-data/yuanzhan/v5-state"
 import { V5Desktop } from "@/components/yuanzhan/v5/desktop"
 
 export const dynamic = "force-dynamic"
-export const metadata = { title: "圓展營運工作台 | Personal OS" }
+export const metadata = { title: "圓展營運工作台" }
 
 export default async function OperatingPage() {
   const auth = await resolveCurrentUser()
@@ -36,8 +36,8 @@ export default async function OperatingPage() {
             （員工視角）或 <code className="rounded bg-muted px-1 py-0.5">:yz</code>（負責人視角）。
           </p>
           <div className="flex gap-3 text-sm">
-            <Link className="underline underline-offset-4" href="/ai-input">
-              回到 Personal OS
+            <Link className="underline underline-offset-4" href="/work">
+              前往工作專案
             </Link>
             <Link className="underline underline-offset-4" href="/login?ws=company">
               換一個帳號登入

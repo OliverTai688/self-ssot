@@ -363,8 +363,7 @@ function ccProjectPane(pid) {
   }).join('');
   h += panel(esc(p.t), c ? `${c.id} · 合約 ${nt(c.total)} · 月結 ${c.termsDays} 天${c.clause ? ' · ' + esc(c.clause) : ''}` : '',
     `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>期</th><th>條件</th><th class="num">金額</th><th class="num">占比</th><th class="num">預計收款</th><th class="num">實際收款</th><th class="num">落差</th><th>狀態</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-     <div class="cc-note">${svg('clock', 12)}<div><b>這個客戶的付款落差：${lag.house ? '尚無足夠自己的歷史，先用全公司中位數 ' : '中位數 '}+${lag.lag} 天</b>${lag.n ? `（${lag.n} 筆已收期款）` : ''}。推演不用原始的預計收款日，而是把它平移 ${lag.lag} 天 —— 到期日是合約寫的，實際到帳是客戶決定的。</div></div>
-     <div class="cc-note">${svg('bolt', 12)}<div>占比欄只是建立期款時的輔助值，金額才是權威：改合約總額不會回算已存在的期款金額。</div></div>`,
+     <div class="cc-note">${svg('clock', 12)}<div><b>這個客戶的付款落差：${lag.house ? '尚無足夠自己的歷史，先用全公司中位數 ' : '中位數 '}+${lag.lag} 天</b>${lag.n ? `（${lag.n} 筆已收期款）` : ''}。推演不用原始的預計收款日，而是把它平移 ${lag.lag} 天 —— 到期日是合約寫的，實際到帳是客戶決定的。</div></div>`,
     isOwner() ? `<button class="btn sm" onclick="ccTermForm('${c.id}')">${svg('plus', 11)} 新增期款</button>` : '', true);
   return h;
 }
@@ -386,7 +385,7 @@ function ccOverduePane() {
   }).join('');
   return h + panel('逾期期款 · 催款清單', '逾期不進推演，只進燈號', `<div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>專案</th><th>期</th><th class="num">金額</th><th class="num">預計收款</th><th class="num">逾期</th><th>影響</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="cc-note">${svg('bolt', 12)}<div><b>逾期的錢刻意不平移進未來某個月。</b>研究過的做法是「把逾期款改估在本月收回」，否決 —— 那會讓推演永遠樂觀，而且每過一個月就自動再樂觀一次。它只出現在這張清單與燈號的硬門檻裡。</div></div>`, '', true);
+    `, '', true);
 }
 
 /* ---------- 推演 ---------- */
@@ -569,7 +568,7 @@ function ccBoundary() {
   return panel('公司整體資金只有負責人看得到', '契約 §18',
     `<p class="cc-note-p">兩顆燈與推演屬於公司層級。你參與的案子的期款進度看得到：</p>
      <div class="cc-mine">${mine.length ? mine.map(p => ccCard(p, true)).join('') : '<div class="cc-none">你目前沒有帶合約的專案。</div>'}</div>
-     <p class="cc-note-p">你的單據與報帳在<b>收單 · 我的報帳</b>；出勤在<b>容量 · 出勤紀錄</b>。</p>`,
+     <p class="cc-note-p">你的單據與報帳在<b>收單 · 我的報帳</b>；出勤在<b>營運 · 出勤</b>。</p>`,
     `<button class="btn" onclick="cfGo('mine')">前往我的報帳 ${svg('chevronRight', 11)}</button>`, true);
 }
 /** 多帳戶：帳戶燈的分子是所有帳戶期初的總和，所以這一條要看得到有幾個帳戶。 */

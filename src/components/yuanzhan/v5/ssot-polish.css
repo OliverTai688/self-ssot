@@ -29,3 +29,61 @@
 .rq-board-wrap .rq-col{background:transparent;border:0;border-radius:0;border-left:1px solid var(--border);padding:10px 16px;min-height:120px}
 .rq-board-wrap .rq-col:first-child{border-left:0}
 .rq-board-wrap .rq-eod{background:transparent}
+
+/* 通知併入訊號：鈴鐺收起，訊號 · 待處理多一個「通知」清單 */
+#noticeBtn{display:none!important}
+.nt-rows{display:flex;flex-direction:column}
+.nt-row{display:grid;grid-template-columns:8px minmax(0,auto) minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 14px;border-bottom:1px solid var(--border)}
+.nt-row:last-child{border-bottom:0}
+.nt-row:hover{background:var(--surface-2)}
+.nt-row.seen{color:var(--text-2)}
+.nt-row .t{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-row .m{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-row .nt-at{font:11px var(--mono);color:var(--text-3)}
+.nt-row:not(:has(.nt-dot))::before{content:"";grid-column:1}
+
+/* 只有一個分頁時不顯示分頁列 */
+#tabs:not(:has(.tab:nth-child(2))){display:none}
+
+/* AI · 新對話選助理 */
+.ja-newwrap{position:relative}
+.ja-newwrap .ja-new{width:100%}
+.ja-newmenu{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);display:flex;flex-direction:column;padding:4px;background:var(--surface-2);border:1px solid var(--border-2);border-radius:var(--r);box-shadow:var(--shadow)}
+.ja-newmenu button{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;font-size:12.5px;color:var(--text-2);text-align:left}
+.ja-newmenu button:hover{background:var(--surface-3);color:var(--text)}
+
+/* ==================================================================
+   共用元件規則（RES-045 第 2 輪）
+   1. 一層框：面板裡的卡片、統計格、分組框都不再有自己的框，改用細線
+   2. 說明框（.hint）只留警告與錯誤，而且攤平成一行彩色字
+   3. 統計列＝一個框＋直線分隔，不是一排小卡
+   ================================================================== */
+.hint:not(.w):not(.d){display:none}
+.hint.w,.hint.d{background:transparent;border:0;border-radius:0;padding:4px 0}
+.hint.w{color:var(--warn)}.hint.d{color:var(--danger)}
+.pm-hint:not(.crit):not(:has(button)){display:none}
+
+.kpis{gap:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.kpis>.kpi{border:0;border-radius:0;background:transparent;box-shadow:none}
+.kpis>.kpi+.kpi{border-left:1px solid var(--border)}
+.panel .kpis{border:0;border-radius:0;background:transparent;border-bottom:1px solid var(--border)}
+.panel .kpi{border:0;border-radius:0;background:transparent}
+
+.panel .cc-card{border:0;border-radius:0;background:transparent;border-bottom:1px solid var(--border);padding:9px 2px}
+.panel .cc-card:last-child{border-bottom:0}
+.panel .jr-entry{border:0;border-radius:0;border-bottom:1px solid var(--border);margin:0;padding:10px 2px}
+.panel .jr-entry:last-child{border-bottom:0}
+.panel .tg{border:0;background:transparent;padding:4px 0}
+.rq-board-wrap .rq-zone.late{border-width:0 0 0 3px;border-radius:0;background:transparent;margin:12px 16px 0;padding:2px 0 2px 12px}
+
+/* 回覆／請求卡片 → 列：不再是一張張有框的卡，只留左側色條表示狀態；逾期仍是紅底 */
+.rq-card{background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--border)}
+.rq-card:hover{background:var(--surface-2)}
+.rq-card.late{border:0;border-bottom:1px solid var(--border);background:var(--danger-bg)}
+.rq-board-wrap .rq-col{padding:4px 0}
+.rq-board-wrap .rq-col>*:not(.rq-card){padding-left:16px;padding-right:16px}
+/* 訊號 · 可能的訊號：外層虛線框留著（它是一組待確認的東西），裡面的候選改成列 */
+.sg-cand{border:0;border-top:1px solid var(--border);border-radius:0;background:transparent;padding:10px 0 0}
+.sg-cand.on{border-top-color:var(--pri-br)}
+/* 日誌回顧裡的內嵌物件：用底色區分，不再加框 */
+.jr-entry .eb-obj{border-color:transparent;background:var(--surface-2)}

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import { headers } from "next/headers"
 
-import { createLoginPath } from "@/lib/auth/redirect"
+import { DEFAULT_AUTHENTICATED_PATH, createLoginPath } from "@/lib/auth/redirect"
 import { getDemoLoginConfig } from "@/lib/auth/demo-login"
 import { resolveCurrentUser } from "@/lib/services/auth.service"
 import { buildFormalLibraryAssetIndex } from "@/lib/services/library-asset-index.service"
@@ -19,7 +19,6 @@ import { ProductLanguageProvider } from "@/lib/context/product-language-context"
 import { LibraryClassificationProvider } from "@/lib/context/library-classification-context"
 import { WorkspaceProvider } from "@/lib/context/workspace-context"
 import { AppSidebar } from "@/components/layout/app-sidebar"
-import { AiContextPanel } from "@/components/ai/ai-context-panel"
 
 export const dynamic = "force-dynamic"
 
@@ -32,7 +31,7 @@ export default async function DashboardLayout({
   const currentUser = auth.user
 
   if (!currentUser) {
-    const requestPath = (await headers()).get("x-personal-os-path") ?? "/ai-input"
+    const requestPath = (await headers()).get("x-personal-os-path") ?? DEFAULT_AUTHENTICATED_PATH
     redirect(createLoginPath(requestPath, auth.status))
   }
 
@@ -71,7 +70,6 @@ export default async function DashboardLayout({
                             <div className="flex flex-1 flex-col overflow-hidden">
                               {children}
                             </div>
-                            <AiContextPanel />
                           </div>
                         </LibraryClassificationProvider>
                       </LifeProvider>

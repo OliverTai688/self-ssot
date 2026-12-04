@@ -1,4 +1,4 @@
-export const DEFAULT_AUTHENTICATED_PATH = "/ai-input"
+export const DEFAULT_AUTHENTICATED_PATH = "/company/operating"
 
 const PROTECTED_APP_PATH_PREFIXES = [
   "/ai-input",

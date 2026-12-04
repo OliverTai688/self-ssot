@@ -31,7 +31,6 @@ export function ProjectCard({
   project,
   detailHref,
   projectRole,
-  accessSource,
   isReadOnly = false,
 }: ProjectCardProps) {
   const { copy } = useProductLanguage()
@@ -104,13 +103,6 @@ export function ProjectCard({
           </Badge>
         )}
       </div>
-
-      {accessSource && accessSource !== "none" && (
-        <p className="text-[11px] text-muted-foreground">
-          {cardCopy.accessSourcePrefix}
-          {cardCopy.accessSources[accessSource]}
-        </p>
-      )}
 
       {/* Progress */}
       <div className="flex flex-col gap-1">

@@ -18532,8 +18532,7 @@ function ccProjectPane(pid) {
     })}>標記收款</button>` : ''}</td></tr>`;
   }).join('');
   h += panel(esc(p.t), c ? `${c.id} · 合約 ${nt(c.total)} · 月結 ${c.termsDays} 天${c.clause ? ' · ' + esc(c.clause) : ''}` : '', `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>期</th><th>條件</th><th class="num">金額</th><th class="num">占比</th><th class="num">預計收款</th><th class="num">實際收款</th><th class="num">落差</th><th>狀態</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-     <div class="cc-note">${svg('clock', 12)}<div><b>這個客戶的付款落差：${lag.house ? '尚無足夠自己的歷史，先用全公司中位數 ' : '中位數 '}+${lag.lag} 天</b>${lag.n ? `（${lag.n} 筆已收期款）` : ''}。推演不用原始的預計收款日，而是把它平移 ${lag.lag} 天 —— 到期日是合約寫的，實際到帳是客戶決定的。</div></div>
-     <div class="cc-note">${svg('bolt', 12)}<div>占比欄只是建立期款時的輔助值，金額才是權威：改合約總額不會回算已存在的期款金額。</div></div>`, isOwner() ? `<button class="btn sm" ${bind("click", (event, element) => {
+     <div class="cc-note">${svg('clock', 12)}<div><b>這個客戶的付款落差：${lag.house ? '尚無足夠自己的歷史，先用全公司中位數 ' : '中位數 '}+${lag.lag} 天</b>${lag.n ? `（${lag.n} 筆已收期款）` : ''}。推演不用原始的預計收款日，而是把它平移 ${lag.lag} 天 —— 到期日是合約寫的，實際到帳是客戶決定的。</div></div>`, isOwner() ? `<button class="btn sm" ${bind("click", (event, element) => {
     ccTermForm(c.id);
   })}>${svg('plus', 11)} 新增期款</button>` : '', true);
   return h;
@@ -18561,7 +18560,7 @@ function ccOverduePane() {
   }).join('');
   return h + panel('逾期期款 · 催款清單', '逾期不進推演，只進燈號', `<div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>專案</th><th>期</th><th class="num">金額</th><th class="num">預計收款</th><th class="num">逾期</th><th>影響</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="cc-note">${svg('bolt', 12)}<div><b>逾期的錢刻意不平移進未來某個月。</b>研究過的做法是「把逾期款改估在本月收回」，否決 —— 那會讓推演永遠樂觀，而且每過一個月就自動再樂觀一次。它只出現在這張清單與燈號的硬門檻裡。</div></div>`, '', true);
+    `, '', true);
 }
 
 /* ---------- 推演 ---------- */
@@ -18914,7 +18913,7 @@ function ccBoundary() {
   const mine = ccVisibleProjects().filter(p => ccContractOf(p.id));
   return panel('公司整體資金只有負責人看得到', '契約 §18', `<p class="cc-note-p">兩顆燈與推演屬於公司層級。你參與的案子的期款進度看得到：</p>
      <div class="cc-mine">${mine.length ? mine.map(p => ccCard(p, true)).join('') : '<div class="cc-none">你目前沒有帶合約的專案。</div>'}</div>
-     <p class="cc-note-p">你的單據與報帳在<b>收單 · 我的報帳</b>；出勤在<b>容量 · 出勤紀錄</b>。</p>`, `<button class="btn" ${bind("click", (event, element) => {
+     <p class="cc-note-p">你的單據與報帳在<b>收單 · 我的報帳</b>；出勤在<b>營運 · 出勤</b>。</p>`, `<button class="btn" ${bind("click", (event, element) => {
     cfGo('mine');
   })}>前往我的報帳 ${svg('chevronRight', 11)}</button>`, true);
 }
@@ -22791,6 +22790,9 @@ PMV.index = function () {
   })}></label>
     <span class="pm-sp"></span>
     <span class="pm-tcount" id="pmIxCount">${pmIxRows().length} / ${DB.projects.length}</span>
+    <button type="button" class="btn" ${bind("click", (event, element) => {
+    openFiles();
+  })}>${svg('file')} 文件庫</button>
     <button type="button" class="btn pri" ${bind("click", (event, element) => {
     formProject();
   })}>${svg('plus')} 新專案</button>
@@ -24403,7 +24405,6 @@ function pmFolderMain(p, f) {
     </div>
     <div class="pm-up" id="pmUpState" role="status" aria-live="polite" hidden></div>`;
   const notes = [];
-  if (inbox) notes.push(`<p class="pm-hint">${svg('inbox', 12)}<span>分散上傳的檔案先落在這裡。整理＝把它指到正確的資料夾；檔案本體不會被移動。</span></p>`);
   if (pmNoIndex(f)) notes.push(`<p class="pm-hint crit">${svg('lock', 12)}<span>這裡的檔案不建立全文索引：資料夾權限擋不住全文搜尋，所以敏感內容連索引都不留。</span></p>`);
   if (meeting) notes.push(`<p class="pm-hint">${svg('calendar', 12)}<span>這是會議「${esc(meeting.title)}」（${meeting.onDate}）的資料夾。</span><button type="button" class="pm-link" ${bind("click", (event, element) => {
     pmJump('meeting', null, '檔案', {
@@ -29136,9 +29137,11 @@ function jaView() {
   })}>${esc(q)}</button>`).join('')}</div></div>` : msgs.map(jaMsgHtml).join('') + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
   return `<div class="ja ${JA.drawer ? 'drawer' : ''} ${JA.sheet ? 'sheet' : ''}">
     <aside class="ja-list" aria-label="對話清單">
-      <button class="btn pri ja-new" ${bind("click", (event, element) => {
-    jaNew();
-  })}>${svg('plus', 12)} 新對話</button>
+      <div class="ja-newwrap"><button class="btn pri ja-new" ${bind("click", (event, element) => {
+    jaNewPick();
+  })}>${svg('plus', 12)} 新對話</button>${JA.newMenu ? `<div class="ja-newmenu" role="menu">${jaPresets().map(a => `<button type="button" role="menuitem" ${bind("click", (event, element) => {
+    jaNewWith(a.id);
+  })}>${svg('bot', 12)} ${esc(a.nm)}</button>`).join('')}</div>` : ''}</div>
       <input class="ja-find" aria-label="搜尋對話" placeholder="搜尋對話" value="${esc(JA.q)}" ${bind("input", (event, element) => {
     jaSetQ(element.value);
   })}>
@@ -29798,8 +29801,19 @@ function jaTeamView() {
   return panel('AI 團隊', '每位助理只讀得到你看得到的資料，只能提案、不能自己寫入', `<div class="sg-scroll"><table class="tbl ja-team"><thead><tr><th>助理</th><th>狀態</th><th>讀得到</th><th>會做的事</th><th>對話</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, '', true) + (JA.usage ? panel('本月用量', JA.usage.month, jaUsageHtml()) : '');
 }
 function jaNewWith(agent) {
+  JA.newMenu = false;
   nav('ai', JA_TAB);
   jaNew(agent);
+}
+/** 新對話可以選的助理（同一個公司 AI 的工具組預設，RES-042）：只有一個就直接開。 */
+function jaPresets() {
+  return JA_TEAM.filter(a => a.live && (!a.ownerOnly || isOwner()));
+}
+function jaNewPick() {
+  const list = jaPresets();
+  if (list.length <= 1) return jaNew(list[0] && list[0].id);
+  JA.newMenu = !JA.newMenu;
+  render();
 }
 
 /* ---------- 從日誌與物件「問 AI」（JAI-S3）---------- */
@@ -31958,7 +31972,8 @@ function finReportView() {
 /** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。 */
 const POLISH_HIDDEN_TABS = {
   capacity: ['流量指標', '預測'],
-  signal: ['對話分析']
+  signal: ['對話分析'],
+  ai: ['AI 團隊']
 };
 function polishHiddenTab(wb, i) {
   const w = WB.find(x => x.id === wb);
@@ -31982,6 +31997,7 @@ enhanceView = function () {
   if (names) root.querySelectorAll('#tabs .tab').forEach(b => {
     if (names.includes(b.textContent.trim())) b.remove();
   });
+  polishGroupTabs();
   polishLocalize();
   const scn = $('#wbScn');
   if (scn) scn.textContent = '';
@@ -31996,6 +32012,91 @@ renderRail = function () {
   polishBaseRenderRail();
   // 正式資料下「介面示例」是錯的；示例模式由頁面上方的橫幅說明，不必在側欄再講一次。
   root.querySelectorAll('#rail .mode-label').forEach(el => el.remove());
+  if (space !== 'team') {
+    // 個人空間：私人日誌之後接上個人的工作專案（/work，資料庫裡的個人專案）。
+    const first = root.querySelector('#rail .rail-i');
+    if (first && !root.querySelector('#rail .polish-work')) first.insertAdjacentHTML('afterend', `<a class="rail-i polish-work" href="/work">${svg('project')}<em>工作</em></a>`);
+    return;
+  }
+  const btn = nm => [...root.querySelectorAll('#rail .rail-i')].find(b => b.querySelector('em')?.textContent.trim() === nm);
+  // 容量、承諾、文件不再是側欄的模組（RES-045 第 2 輪）：分頁接到營運與專案，文件庫在專案總表。
+  for (const nm of ['容量', '承諾', '文件']) btn(nm)?.remove();
+  const host = POLISH_HOST[S.wb];
+  if (host) btn(WB.find(w => w.id === host)?.nm)?.classList.add('on');
+  // 通知併進訊號：鈴鐺的未讀數加到訊號的徽章上。
+  const sig = btn('訊號');
+  const unread = typeof ntUnread === 'function' ? ntUnread() : 0;
+  if (sig && unread) {
+    const b = sig.querySelector('.bdg');
+    const n = (b ? parseInt(b.textContent, 10) || 0 : 0) + unread;
+    if (b) b.textContent = n;else sig.insertAdjacentHTML('beforeend', `<i class="bdg">${n}</i>`);
+  }
+};
+
+/* ---------- 呈現層合併：營運＋容量、專案＋承諾 ----------
+   模組 id 不變（很多地方依 S.wb 判斷），只把分頁接到另一個模組的分頁列上，標題與側欄跟著主模組。 */
+const POLISH_HOST = {
+  capacity: 'operating',
+  commit: 'project'
+};
+const POLISH_GUEST_TABS = {
+  operating: [['capacity', 0, '配置'], ['capacity', 3, '出勤']],
+  project: [['commit', 0, '內部承諾'], ['commit', 1, '外部承諾']]
+};
+function polishGuestBtn([wb, i, nm]) {
+  const on = S.wb === wb && S.tab === i;
+  return `<button type="button" class="tab ${on ? 'on' : ''}" ${bind("click", (event, element) => {
+    nav(wb, i);
+  })}>${nm}</button>`;
+}
+function polishGroupTabs() {
+  if (space !== 'team') return;
+  const tabs = $('#tabs');
+  if (!tabs) return;
+  const host = POLISH_HOST[S.wb] || S.wb;
+  const guests = POLISH_GUEST_TABS[host];
+  if (!guests) return;
+  if (host === 'operating') {
+    if (S.wb === 'capacity') {
+      const w = WB.find(x => x.id === 'operating');
+      if (!w) return;
+      $('#wbName').textContent = w.nm;
+      tabs.innerHTML = w.tabs.map((t, i) => `<button type="button" class="tab" ${bind("click", (event, element) => {
+        nav('operating', i);
+      })}>${t}</button>`).join('');
+    }
+    tabs.insertAdjacentHTML('beforeend', guests.map(polishGuestBtn).join(''));
+    return;
+  }
+  // 專案：只在總表那一層接上承諾；進了某個專案，分頁列是那個專案自己的。
+  if (S.wb === 'commit') {
+    $('#wbName').textContent = '專案';
+    tabs.innerHTML = `<button type="button" class="tab" ${bind("click", (event, element) => {
+      nav('project', 0);
+      pmList();
+    })}>所有專案</button>` + guests.map(polishGuestBtn).join('');
+  } else if (S.wb === 'project' && S.pmList) {
+    tabs.insertAdjacentHTML('beforeend', guests.map(polishGuestBtn).join(''));
+  }
+}
+
+/* ---------- 通知併進訊號 · 待處理 ---------- */
+const polishBaseSignal = VIEWS.signal;
+VIEWS.signal = tab => {
+  const base = polishBaseSignal(tab);
+  if (tab !== 0 || space !== 'team' || typeof ntItems !== 'function') return base;
+  const items = ntItems();
+  if (!items.length) return base;
+  const unread = items.filter(i => !i.seen).length;
+  const rows = items.slice(0, 20).map(i => `<button type="button" class="row nt-row ${i.seen ? 'seen' : ''}" ${bind("click", (event, element) => {
+    ntOpen(i.kind, esc(i.ref));
+  })}>
+      ${i.seen ? '' : '<span class="nt-dot" aria-label="新的"></span>'}<span class="t">${esc(i.title)}</span><span class="m">${esc(i.text || '')}</span><span class="nt-at">${esc(ntTime(i.at))}</span></button>`).join('');
+  const act = unread ? `<button type="button" class="btn sm" ${bind("click", (event, element) => {
+    ntMarkAllSeen();
+    render();
+  })}>全部已讀</button>` : '';
+  return base + `<div style="height:12px"></div>` + panel('通知', unread ? unread + ' 則未讀' : '', `<div class="nt-rows">${rows}</div>`, act, true);
 };
 
 // 版本字樣、資料流、設計說明三個入口用 CSS 收起（ssot-polish.css）：其他程式還會寫它們，元素要留著。
@@ -32027,6 +32128,35 @@ function polishLocalize() {
     }
   });
 }
+
+/* ---------- 說明句：只拿掉解釋「為什麼／怎麼運作」的段落，資料與空狀態留著 ----------
+   `.note` 同時被拿來放資料（期間、未通過項數、工時），不能整類隱藏；這裡依開頭比對。
+   開頭對到的整段移除；→ 右邊有字的改成那幾個字。 */
+const POLISH_PROSE = ['日曆與清單是', '拖曳卡片改變', '表格視圖把', '「補入帳」會把', '稽核軌跡與「資料流」不同', 'B＝數量', '這些規則寫在 runtime', '席位目前來自環境變數', '設定的變更會記在', '這些營運資料目前仍是合成', '基礎與個人設定存在', '填了日期的里程碑才會進', '遷移時刻意', '這是介面示例：稽核', '也可以把檔案直接拖到', '官方帳號開通後', '連結後才會收到個人推播', '每日摘要尚未啟用', '五項全成立才結算', '給外包、接案者的外部報帳連結尚未開放', '補齊金額與歸屬後', '點一列開抽屜', '鎖定這個月時，會把', '里程碑獎金掛在里程碑上', '設定銀行帳戶與期初餘額後計算', 'Management 若長期超過'];
+const POLISH_SHORTEN = [['尚無反向連結。', '尚無反向連結'], ['尚無子任務。', '尚無子任務'], ['尚無關聯。', '尚無關聯'], ['這一次開啟後還沒有標記已處理的訊號', '沒有']];
+function polishProse(scope) {
+  if (!scope) return;
+  scope.querySelectorAll('.note, .hint, .cc-note, .cf-muted, .panel-h .sub, .kpi .s, .empty').forEach(el => {
+    const t = el.textContent.trim();
+    if (POLISH_PROSE.some(p => t.startsWith(p))) {
+      el.remove();
+      return;
+    }
+    const sh = POLISH_SHORTEN.find(([p]) => t.startsWith(p));
+    if (sh) el.textContent = sh[1];
+  });
+}
+const polishBaseEnhance2 = enhanceView;
+enhanceView = function () {
+  polishBaseEnhance2();
+  polishProse($('#inner'));
+};
+const polishBasePaintDrawer = paintDrawer;
+paintDrawer = function (...args) {
+  const out = polishBasePaintDrawer.apply(this, args);
+  polishProse($('#drBody'));
+  return out;
+};
 paintUser();
 renderRail();
 render();

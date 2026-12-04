@@ -51,7 +51,9 @@ export function ProjectFilterBar({
 
       <Select value={sortKey} onValueChange={(v) => onSortChange(v as SortKey)}>
         <SelectTrigger size="sm" className="w-32">
-          <SelectValue />
+          <SelectValue>
+            {(value: SortKey) => workCopy.projectFilter.sort[value] ?? value}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="updatedAt">{workCopy.projectFilter.sort.updatedAt}</SelectItem>

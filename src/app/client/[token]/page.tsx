@@ -20,7 +20,7 @@ export const revalidate = 0
 export const runtime = "nodejs"
 
 export const metadata: Metadata = {
-  title: "Client Portal | Personal OS",
+  title: "Client Portal",
   description: "Client-visible project status and deliverables from Personal OS.",
   robots: {
     index: false,

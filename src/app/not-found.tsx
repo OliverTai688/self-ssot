@@ -4,10 +4,10 @@ import { ArrowLeftIcon, FileQuestionIcon, LockIcon, ShieldCheckIcon } from "luci
 
 import { RouteStatePanel } from "@/components/layout/route-state-panel"
 import { Button } from "@/components/ui/button"
-import { createLoginPath } from "@/lib/auth/redirect"
+import { DEFAULT_AUTHENTICATED_PATH, createLoginPath } from "@/lib/auth/redirect"
 
 export const metadata: Metadata = {
-  title: "Not Found | Personal OS",
+  title: { absolute: "Not Found | Personal OS" },
   robots: {
     index: false,
     follow: false,
@@ -29,7 +29,7 @@ export default function NotFound() {
             <ArrowLeftIcon className="size-4" />
             Public entry
           </Button>
-          <Button render={<Link href={createLoginPath("/ai-input")} prefetch={false} />}>
+          <Button render={<Link href={createLoginPath(DEFAULT_AUTHENTICATED_PATH)} prefetch={false} />}>
             <LockIcon className="size-4" />
             Owner login
           </Button>

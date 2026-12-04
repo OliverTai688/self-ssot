@@ -10,7 +10,7 @@ import type { ReactNode } from "react"
  */
 
 export const metadata: Metadata = {
-  title: "隱私權政策 · Personal OS",
+  title: "隱私權政策",
   description: "圓展教育科技有限公司內部營運系統 Personal OS 的隱私權政策。",
 }
 

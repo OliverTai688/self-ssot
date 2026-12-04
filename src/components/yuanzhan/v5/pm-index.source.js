@@ -141,6 +141,7 @@ PMV.index = function () {
     <label class="pm-tsearch">${svg('search')}<input type="search" value="${esc(st.q)}" placeholder="找專案、客戶或下一步" aria-label="篩選專案" oninput="pmIxQuery(this.value)"></label>
     <span class="pm-sp"></span>
     <span class="pm-tcount" id="pmIxCount">${pmIxRows().length} / ${DB.projects.length}</span>
+    <button type="button" class="btn" onclick="openFiles()">${svg('file')} 文件庫</button>
     <button type="button" class="btn pri" onclick="formProject()">${svg('plus')} 新專案</button>
   </div>`;
 
