@@ -2,6 +2,21 @@
 
 ## 2026-12-05
 
+### GD-6a — 資料庫每日加密備份到 R2（RES-043）
+
+- `.github/workflows/db-backup.yml`：每天 02:30。pg_dump public → 臨時 PG17 還原驗證（筆數落在 dump 前後之間）→ age 1.4 後量子公鑰加密 → R2 `backup/db/` → 讀回比對 sha256。repo 公開，所以紀錄只印摘要。
+- Owner 執行 `setup-db-backup.sh` 設定 secrets。agent 曾替 Owner 啟動這支腳本，中止前已設了 1 個 secret，已如實告知，並由 Owner 自己重跑。
+- 第一次執行加密失敗（Ubuntu 舊版 age 不認得 age1pq），改裝 age 1.4.0（釘 sha256）後成功：89 表、8,429 筆，`backup/db/2026/12/2026-12-04T173807Z.pgc.age`。
+- `backup/db/` 90 天保留鎖已設，實測刪不掉。待 Owner 跑 `restore-drill.sh`。
+
+### GD-2 — 專案 ↔ 雲端資料夾提案與機密等級（資料層，未改可見範圍）
+
+- Migration `20261205100000_drive_project_links`（純新增）。比對：編號對 `0_工作區`，名稱對 `[ PROJECT ]`／共用資料夾。機密等級依資料夾與原始檔名判斷，人工設定不被覆蓋，同步時自動重算。
+- Verification：`ops:drive-vault:check` 77/77、`ops:drive-vault:proof` 67/67、`tsc` 0、eslint 0、build 通過。
+- 開放給成員與畫面拆成 GD-2b（要 REF-003 UI ID 與 Owner 核准）。[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-db-backup-and-drive-project-links.md)
+
+## 2026-12-05
+
 ### 訪談 AI 正式接上公司 AI（RES-042 TL-3＋IA-M2M-1 上線）
 
 - Owner：「幫我設」。interview-ai 正式站：使用者研究、專家訪談、官網白名單搜集設成「全部」，新增「內部員工月訪談」也設「全部」（Owner 選的；研究類都不勾）。目前四類都 0 場，17 場未分類一律不給。

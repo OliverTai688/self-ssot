@@ -6,6 +6,11 @@
  *   pnpm ops:drive-vault -- --full --apply        第一次完整抓取（寫正式庫與 R2）
  *   pnpm ops:drive-vault -- --incremental --apply 手動跑一輪增量同步
  *   pnpm ops:drive-vault -- --reconcile [--sample 20]  對帳：雲端數量 vs 登記 vs 保險庫，抽驗 sha256
+ *   pnpm ops:drive-vault -- --classify [--apply]       依資料夾與檔名重新判斷機密等級（GD-2）
+ *   pnpm ops:drive-vault -- --propose-links [--apply]  比對系統專案 ↔ 雲端資料夾，寫成 PROPOSED
+ *   pnpm ops:drive-vault -- --list-links               列出所有對應與狀態
+ *   pnpm ops:drive-vault -- --confirm-links <id…|all-proposed>   Owner 確認（--reject-links 拒絕）
+ *   pnpm ops:drive-vault -- --add-link <專案編號> <資料夾名稱的一段> [角色]   Owner 手動指定
  *
  * 沒有 --apply 的 --full／--incremental 會拒絕執行：寫入正式環境要明說。
  */
@@ -23,6 +28,14 @@ import {
   runFullCrawl,
   runIncrementalSync,
 } from "../src/lib/services/drive-vault.service"
+import {
+  addProjectLink,
+  applySensitivityRules,
+  computeProjectLinkProposals,
+  decideProjectLinks,
+  listProjectLinks,
+  saveProjectLinkProposals,
+} from "../src/lib/services/drive-projects.service"
 import { OPERATING_WORKSPACE_SLUG } from "../src/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "../src/lib/services/operating-store.service"
 import { createR2VaultStore } from "../src/lib/storage/r2-vault-store"
@@ -38,6 +51,64 @@ async function main() {
 
   if (has("--status")) {
     console.log(JSON.stringify(await readDriveStatus(workspaceId), null, 2))
+    return
+  }
+
+  // ── GD-2：機密等級與專案對應（只寫中繼資料，不改任何人看得到什麼）────────
+  if (has("--classify")) {
+    const result = await applySensitivityRules({ workspaceId, apply: has("--apply") })
+    console.log(JSON.stringify({ applied: has("--apply"), total: result.total, counts: result.counts, human: result.human, changed: result.changed }, null, 2))
+    for (const change of result.changes.filter((c) => c.to !== "general").slice(0, 80)) {
+      console.log(`  ${change.to.padEnd(12)} ${change.name}  ← ${change.reason}`)
+    }
+    return
+  }
+  if (has("--propose-links")) {
+    const result = await computeProjectLinkProposals({ workspaceId })
+    const label = (p: { projectId: string; driveFolderId: string }) =>
+      `${result.names.project.get(p.projectId)}  ⇄  ${result.names.folder.get(p.driveFolderId)}`
+    console.log(`提案 ${result.proposals.length} 筆（新的 ${result.fresh.length}，已存在 ${result.existing}）`)
+    for (const p of result.proposals) console.log(`  [${p.role}] ${label(p)}  （${p.reason}）`)
+    console.log(`\n雲端有、系統沒有對應專案的資料夾 ${result.unmatchedFolders.length} 個：`)
+    for (const f of result.unmatchedFolders) console.log(`  [${f.kind}] ${f.name}`)
+    if (has("--apply")) console.log(`\n已寫入提案：${await saveProjectLinkProposals({ workspaceId, proposals: result.fresh })} 筆（PROPOSED）`)
+    return
+  }
+  if (has("--list-links")) {
+    for (const link of await listProjectLinks({ workspaceId })) {
+      console.log(`${link.id}  ${link.status.padEnd(9)} [${link.role}] ${link.project}  ⇄  ${link.folder}  （${link.reason ?? ""}）`)
+    }
+    return
+  }
+  if (has("--add-link")) {
+    // --add-link <專案編號 legacyFolderNo> <資料夾名稱的一段> [MAIN|LEGACY_WORKSPACE|CLIENT_SHARED|ARCHIVE]
+    const at = args.indexOf("--add-link")
+    const [no, folderPart, roleArg] = args.slice(at + 1)
+    if (!no || !folderPart) throw new Error("--add-link <專案編號> <資料夾名稱的一段> [角色]")
+    const projects = await db.project.findMany({ where: { workspaceId, legacyFolderNo: no }, select: { id: true, name: true } })
+    const folders = await db.driveFolder.findMany({
+      where: { workspaceId, removedAt: null, name: { contains: folderPart } },
+      select: { driveFolderId: true, name: true },
+    })
+    if (projects.length !== 1) throw new Error(`編號 ${no} 對到 ${projects.length} 個專案：${projects.map((p) => p.name).join("、")}`)
+    if (folders.length !== 1) throw new Error(`「${folderPart}」對到 ${folders.length} 個資料夾：${folders.map((f) => f.name).join("、")}`)
+    const role = (roleArg ?? (/共用/.test(folders[0].name) ? "CLIENT_SHARED" : "MAIN")) as "MAIN" | "LEGACY_WORKSPACE" | "CLIENT_SHARED" | "ARCHIVE"
+    await addProjectLink({ workspaceId, projectId: projects[0].id, driveFolderId: folders[0].driveFolderId, role, decidedByProfileId: null })
+    console.log(`CONFIRMED（HUMAN）[${role}] ${projects[0].name}  ⇄  ${folders[0].name}`)
+    return
+  }
+  const decide = has("--confirm-links") ? "CONFIRMED" : has("--reject-links") ? "REJECTED" : null
+  if (decide) {
+    const flag = decide === "CONFIRMED" ? "--confirm-links" : "--reject-links"
+    const ids = args.slice(args.indexOf(flag) + 1).filter((arg) => !arg.startsWith("--"))
+    if (ids.length === 0) throw new Error(`${flag} 後面要接提案 id，或 all-proposed`)
+    const count = await decideProjectLinks({
+      workspaceId,
+      ids: ids[0] === "all-proposed" ? "all-proposed" : ids,
+      decision: decide,
+      decidedByProfileId: null,
+    })
+    console.log(`${decide}：${count} 筆`)
     return
   }
 

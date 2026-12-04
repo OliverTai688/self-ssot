@@ -589,6 +589,7 @@ model Project {
   phaseCycles  ProjectPhaseCycle[]  @relation("ProjectPhaseCycles")
   chatChannels ProjectChatChannel[] @relation("ProjectChatChannels")
   chatMessages ProjectChatMessage[] @relation("ProjectChatMessages")
+  driveLinks   ProjectDriveLink[]   @relation("ProjectDriveLinks")
 
   @@index([workspaceId, status], map: "projects_workspace_status_idx")
   @@index([workspaceId, lifecycleStage], map: "projects_workspace_lifecycle_idx")
@@ -2436,6 +2437,13 @@ model OperatingAsset {
   originalName     String?   @map("original_name")
   /// displayName 的來源：original | ai | human。AI 檔名（主）在 GD-4 才會出現。
   nameSource       String    @default("original") @map("name_source")
+  /// general | internal | confidential（RES-043 §8.3）。null＝不是雲端檔案。
+  /// 預設由資料夾與檔名規則判斷（GD-2），人工改過的（sensitivitySource = human）規則不再覆蓋。
+  sensitivity       String?  @map("sensitivity")
+  /// rule | human
+  sensitivitySource String?  @map("sensitivity_source")
+  /// 規則判斷的依據（例如「資料夾：專案單」），讓人看得懂為什麼是這個等級。
+  sensitivityReason String?  @map("sensitivity_reason")
   versions         OperatingAssetVersion[]
 
   deletedAt    DateTime? @map("deleted_at")
@@ -2517,6 +2525,36 @@ model DriveConnection {
   updatedAt             DateTime  @updatedAt @map("updated_at")
 
   @@map("drive_connections")
+}
+
+/// 專案 ↔ 雲端資料夾（RES-043 GD-2）。一個專案可以連好幾個資料夾，每個連結標角色。
+///
+/// 自動比對只會寫成 PROPOSED；Owner 確認後才是 CONFIRMED。權限（誰看得到連結資料夾裡的檔案）
+/// 只看 CONFIRMED，而且在 GD-2b 之前一律只有 Owner 席位看得到。
+model ProjectDriveLink {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId          String    @map("workspace_id") @db.Uuid
+  projectId            String    @map("project_id") @db.Uuid
+  project              Project   @relation("ProjectDriveLinks", fields: [projectId], references: [id], onDelete: Cascade)
+  driveFolderId        String    @map("drive_folder_id")
+  /// MAIN（2_2026 Projects 的專案資料夾）| LEGACY_WORKSPACE（0_工作區/NN.）| CLIENT_SHARED（對客戶共用）| ARCHIVE（封存的專案）
+  role                 String
+  /// PROPOSED | CONFIRMED | REJECTED
+  status               String    @default("PROPOSED")
+  /// AUTO | HUMAN
+  source               String    @default("AUTO")
+  /// 自動比對的分數（0～1）與理由，例如「編號 08 相同」「名稱相似 0.62」。
+  score                Float?
+  reason               String?
+  decidedByProfileId   String?   @map("decided_by_profile_id") @db.Uuid
+  decidedAt            DateTime? @map("decided_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  @@unique([projectId, driveFolderId], map: "project_drive_links_project_folder_unique")
+  @@index([workspaceId, driveFolderId], map: "project_drive_links_folder_idx")
+  @@index([workspaceId, status], map: "project_drive_links_status_idx")
+  @@map("project_drive_links")
 }
 
 /// 雲端資料夾的清單快取。資料夾不是檔案，不進保險庫；GD-2 的「專案 ↔ 資料夾」對應靠它。

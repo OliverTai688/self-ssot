@@ -234,6 +234,11 @@ try {
   check("4 Google 文件匯出、一般檔下載次數正確", drive.exports === 2 && drive.downloads === 5, { exports: drive.exports, downloads: drive.downloads })
   const folders = await db.driveFolder.count({ where: { workspaceId, removedAt: null } })
   check("4 資料夾快取 6 個", folders === 6, folders)
+  const quote = await db.operatingAsset.findUniqueOrThrow({ where: { driveFileId: "p-quote" } })
+  check("4 報價單資料夾裡的檔 → 內部（規則判斷）", quote.sensitivity === "internal" && quote.sensitivitySource === "rule" && (quote.sensitivityReason ?? "").includes("報價單"))
+  const spec0 = await db.operatingAsset.findUniqueOrThrow({ where: { driveFileId: "d-score" } })
+  check("4 一般專案檔 → 一般", spec0.sensitivity === "general")
+  check("4 每個雲端檔都判斷過等級", (await db.operatingAsset.count({ where: { workspaceId, sensitivity: null } })) === 0)
   connection = await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } })
   check("4 完整抓取後有游標", connection.changesPageToken === "0" && connection.pendingPageToken === null)
 
@@ -278,6 +283,13 @@ try {
   check("6 範圍外的變動不登記", (await db.operatingAsset.findUnique({ where: { driveFileId: "d-outside" } })) === null)
   connection = await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } })
   check("6 游標前進到最後", connection.changesPageToken === String(drive.changes.length))
+
+  /* ── 6b. 人工改過的等級，規則不再覆蓋 ───────────────────────────── */
+  await db.operatingAsset.update({ where: { driveFileId: "d-score" }, data: { sensitivity: "confidential", sensitivitySource: "human", sensitivityReason: "Owner 手動" } })
+  const { applySensitivityRules } = await import("../src/lib/services/drive-projects.service")
+  await applySensitivityRules({ workspaceId, apply: true })
+  const manual = await db.operatingAsset.findUniqueOrThrow({ where: { driveFileId: "d-score" } })
+  check("6b 人工設定的機密等級不被規則覆蓋", manual.sensitivity === "confidential" && manual.sensitivitySource === "human")
 
   /* ── 7. 被移除的檔又回來 ─────────────────────────────────────────── */
   drive.touch("p-quote", { trashed: false })

@@ -9,6 +9,8 @@ import { randomBytes } from "node:crypto"
 import { openSecret, parseSecretBoxKey, sealSecret, SecretBoxError } from "../src/lib/crypto/secret-box"
 import { buildDriveAuthUrl, DRIVE_SCOPE, FOLDER_MIME } from "../src/lib/drive/drive-api"
 import { kindForDriveFile, MAX_CAPTURE_BYTES, planCapture, shouldFetch, vaultObjectKey } from "../src/lib/drive/drive-capture"
+import { nameSimilarity, normalizeName, proposeProjectLinks } from "../src/lib/drive/drive-project-match"
+import { classifySensitivity } from "../src/lib/drive/drive-sensitivity"
 import {
   ASSET_REF_CODE_PATTERN,
   formatAssetRefCode,
@@ -124,6 +126,58 @@ check("redirect_uri 原樣帶上", auth.searchParams.get("redirect_uri") === "ht
 const hinted = new URL(buildDriveAuthUrl({ clientId: "cid", redirectUri: "https://x.test/cb", state: "s", loginHint: "team.yzedtech@gmail.com" }))
 check("帶團隊帳號的 login_hint", hinted.searchParams.get("login_hint") === "team.yzedtech@gmail.com")
 check("沒給就不帶 login_hint", !auth.searchParams.has("login_hint"))
+
+
+// ── 機密等級（GD-2）─────────────────────────────────────────────────
+const lvl = (folders: string[], file: string) => classifySensitivity({ folderNames: folders, fileName: file }).level
+check("專案單資料夾 → 機密", lvl(["2_2026 Projects", "與Lily的合作專案", "專案單"], "摸摸寵物_專案獎金確認單.docx") === "confidential")
+check("股東會議 → 機密", lvl(["2_2026 Projects", "與Lily的合作專案", "0_工作區", "20260818股東會議"], "錄音.m4a") === "confidential")
+check("全形 ＄＄＄ 財務試算表 → 機密", lvl(["2_2026 Projects", "與Lily的合作專案"], "＄＄＄圓圓展展｜圓圓滿滿 ＄＄＄") === "confidential")
+check("半形 $$$ 也認", lvl(["x"], "$$$ 帳") === "confidential")
+check("報價單資料夾 → 內部", lvl(["2_2026 Projects", "與Lily的合作專案", "2_專案報價單（開給客戶過的報價單都在這）"], "20261118-mk-01 報價單.pdf") === "internal")
+check("合作文件 NDA → 內部", lvl(["2_2026 Projects", "與Lily的合作專案", "1_合作文件"], "NDA") === "internal")
+check("規格書 → 一般", lvl(["2_2026 Projects", "[ PROJECT ] 大考中心-報告生成器"], "職涯風格量表_題本_2026_0209.docx") === "general")
+check("一層機密就整個機密（取最高）", lvl(["2_2026 Projects", "專案單", "1_合作文件"], "a.docx") === "confidential")
+check("理由寫得出哪一層", classifySensitivity({ folderNames: ["2_2026 Projects", "專案單"], fileName: "x" }).reason.includes("專案單"))
+
+// ── 專案比對（GD-2）─────────────────────────────────────────────────
+check("正規化去掉標籤與分級", normalizeName("[ PROJECT ] 大考中心-報告生成器") === "大考中心報告生成器")
+check("正規化去掉編號與尾碼", normalizeName("08. 大考中心AI報告生成 -3") === "大考中心ai報告生成")
+check("相似度：大考中心", nameSimilarity("大考中心 生涯興趣量表 AI 解釋系統", "[ PROJECT ] 大考中心-報告生成器") > 0.2)
+check("相似度：不相干接近 0", nameSimilarity("摸摸寵物系統", "[ PROJECT ] 記憶力課程 - 育群 1") < 0.1)
+const ROOT = "root"
+const F = (id: string, parent: string | null, name: string) => ({ driveFolderId: id, parentId: parent, name })
+const folders = [
+  F(ROOT, null, "2_2026 Projects"),
+  F("p-exam", ROOT, "[ PROJECT ] 大考中心-報告生成器"),
+  F("p-ssot", ROOT, "[ PROJECT ] 商會-SSOT 宜均"),
+  F("p-hr", ROOT, "[ PROJECT ] 人資系統 - 士銓、Timonthy"),
+  F("lily", ROOT, "與Lily的合作專案"),
+  F("shared-ssot", "lily", "商會SSOT共用資料夾"),
+  F("ws", "lily", "0_工作區"),
+  F("ws08", "ws", "08. 大考中心AI報告生成 -3"),
+  F("ws09", "ws", "09. 霽雲燕窩品牌行銷"),
+  F("ws13", "ws", "13.  品牌顧問鑫見康 MoU"),
+  F("arch", "ws", "封存的專案"),
+  F("arch09", "arch", "09. 禾境室內設計 - 3 (20260912暫時封存）"),
+]
+const projects = [
+  { id: "exam", name: "大考中心 生涯興趣量表 AI 解釋系統", clientName: "財團法人大學入學考試中心基金會", legacyFolderNo: "08", closed: false },
+  { id: "bird", name: "霽雲燕窩 品牌行銷", clientName: "霽雲燕窩", legacyFolderNo: "09", closed: false },
+  { id: "home", name: "禾境室內設計 Planner5D AI SSOT 導入", clientName: "禾境室內設計", legacyFolderNo: "09", closed: true },
+  { id: "ssot", name: "商會 SSOT", clientName: "Mina", legacyFolderNo: "07", closed: false },
+]
+const match = proposeProjectLinks({ rootFolderId: ROOT, folders, projects })
+const find = (folder: string) => match.proposals.find((p) => p.driveFolderId === folder)
+check("編號 08 → 大考中心（0_工作區）", find("ws08")?.projectId === "exam" && find("ws08")?.role === "LEGACY_WORKSPACE")
+check("編號 09 進行中 → 霽雲燕窩", find("ws09")?.projectId === "bird")
+check("編號 09 封存 → 禾境（ARCHIVE）", find("arch09")?.projectId === "home" && find("arch09")?.role === "ARCHIVE")
+check("[ PROJECT ] 大考中心 → MAIN", find("p-exam")?.projectId === "exam" && find("p-exam")?.role === "MAIN")
+check("[ PROJECT ] 商會-SSOT → 商會 SSOT", find("p-ssot")?.projectId === "ssot")
+check("商會SSOT共用資料夾 → CLIENT_SHARED", find("shared-ssot")?.projectId === "ssot" && find("shared-ssot")?.role === "CLIENT_SHARED")
+check("系統沒有的專案（人資系統）列為未對應", match.unmatchedFolders.some((f) => f.driveFolderId === "p-hr"))
+check("系統沒有的編號（13）列為未對應", match.unmatchedFolders.some((f) => f.driveFolderId === "ws13"))
+check("非專案資料夾（與Lily的合作專案）不會被提案", !find("lily") && !match.unmatchedFolders.some((f) => f.driveFolderId === "lily"))
 
 console.log(`drive-vault check: ${passed}/${passed + failures.length}`)
 if (failures.length > 0) {

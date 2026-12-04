@@ -21,6 +21,7 @@ import {
   vaultObjectKey,
 } from "@/lib/drive/drive-capture"
 import { sha256Hex, type VaultStore } from "@/lib/drive/vault-store"
+import { applySensitivityRules } from "@/lib/services/drive-projects.service"
 import { nextRefSeq } from "@/lib/services/operating-assets.service"
 import { formatAssetRefCode } from "@/lib/ui-data/yuanzhan/operating-assets"
 
@@ -60,6 +61,8 @@ export type DriveSyncReport = {
   unsupported: number
   skipped: number
   removed: number
+  /** 這一輪重新判斷後，機密等級有變的檔案數（GD-2）。 */
+  classified: number
   errors: { fileId: string; name?: string; code: string }[]
   complete: boolean
   durationMs: number
@@ -77,6 +80,7 @@ function emptyReport(mode: DriveSyncReport["mode"]): DriveSyncReport {
     unsupported: 0,
     skipped: 0,
     removed: 0,
+    classified: 0,
     errors: [],
     complete: false,
     durationMs: 0,
@@ -288,6 +292,7 @@ export async function runFullCrawl(input: {
     report.removed += goneFolders.count + goneAssets.count
   }
   report.complete = report.errors.length === 0
+  report.classified = (await applySensitivityRules({ workspaceId: ctx.workspaceId, apply: true })).changed
   report.durationMs = Date.now() - started
 
   await db.driveConnection.update({
@@ -354,6 +359,10 @@ export async function runIncrementalSync(input: {
   }
 
   report.complete = finished && report.errors.length === 0
+  // 有檔案或資料夾變動才重新判斷機密等級（資料夾改名或搬移也會改變檔案的等級）。
+  if (report.filesSeen + report.foldersSeen + report.removed > 0) {
+    report.classified = (await applySensitivityRules({ workspaceId: ctx.workspaceId, apply: true })).changed
+  }
   report.durationMs = Date.now() - started
   await db.driveConnection.update({
     where: { id: input.connection.id },
