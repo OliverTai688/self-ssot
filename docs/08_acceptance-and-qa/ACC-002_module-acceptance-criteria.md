@@ -2536,8 +2536,8 @@ Verification:
 - [x] 額度用完時擋下並說明；同一份每月在稽核軌跡只記一次。
 - [x] 用量面板顯示同事那一份；負責人另外看到保留額度、上個月、登入方式，兩個月都到 80% 時提示。
 - [x] 新對話預設 Claude Sonnet 5.5；選單有 Haiku 5.5；既有對話維持原本的模型。
-- [ ] Owner 在 Claude Console 建規則、在 Vercel 設四個變數並部署後，正式站用量面板顯示「Claude 登入：身份聯合（Vercel OIDC）」。
-- [ ] 正式站問「最近報價怎麼付款」，答案引用日誌行；Claude Console 的規則頁有一筆交換紀錄。
+- [x] Owner 在 Claude Console 建規則、在 Vercel 設四個變數並部署後，正式站用量面板顯示「Claude 登入：身份聯合（Vercel OIDC）」（2026-12-04）。
+- [x] 正式站問「最近報價怎麼付款」，答案引用日誌行；Claude Console 的規則頁有一筆交換紀錄（2026-12-04，Sonnet 5.5、3 個驗證過的引用、US$0.02；驗證事件成功）。
 
 證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md`
 

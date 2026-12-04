@@ -5,7 +5,7 @@
 - 畫面：`UI-088` 圓展營運工作台 · AI 模組（模型選單、本月用量、AI 團隊分頁）
 - 前置：[`RES-037`](RES-037_journal-ai-assistant-multi-session-research.md)（D5 每月上限）、[`RES-039`](RES-039_ai-model-provider-switching-claude-openai.md)（Claude／OpenAI 切換）
 - 參考：take-seat repo 的阿麒（`src/server/agent/*`、`ARC-009 §8`、AQ-002／AQ-003 報告，以及「阿麒預算規劃」等工作階段的紀錄）
-- 狀態：已在本機實作與驗證，待 Owner 在 Claude Console 與 Vercel 設定後部署（§6）
+- 狀態：已部署並在正式站驗證（2026-12-04，`845f5f03ed`；§6 的設定已完成，見 §10）
 
 ---
 
@@ -91,3 +91,10 @@ Claude 改用跟阿麒一樣的方式登入：伺服器不放 Claude 金鑰，�
 ## 9. 驗收
 
 見 `ACC-002`「Claude 身份聯合與兩份預算（JAI-S6）」一節；機檢 `pnpm ops:journal-ai:check` M19、B1–B8。
+
+## 10. 正式站設定與驗證（2026-12-04）
+
+正式站驗證（2026-12-04）：Claude Console 規則 `self-ssot-production`（`fdrl_01Bcuv1GA1wwzFw9ufXgxDCd`）＋服務帳號 `self-ssot-journal-ai`（Default 工作區、`workspace:developer`、600 秒）；Vercel Production 設四個 `ANTHROPIC_*`（Config），刪除 `OPENAI_API_KEY`；重新部署 `dpl_5zR57BNyZX8BRZE9mmghcV6xHxjf`（`845f5f03ed`）。用量回傳登入方式「身份聯合（Vercel OIDC）」、只有三個 Claude 模型、預設 Sonnet、上限 150／同事 105／保留 45；問「最近報價怎麼付款？」→ Claude Sonnet 5.5 26 秒完成、兩次搜尋日誌、3 個驗證過的引用（2 個標 ⟦?⟧ 未驗證）、US$0.02 記在負責人那一份；Claude Console 驗證事件 15:17:43（台灣）成功，規則 self-ssot-production → self-ssot-journal-ai。
+
+- Vercel 的「Redeploy」要輸入驗證器 App 的 6 位數碼；11/24 那次重新部署沒有完成，所以 `OPENAI_API_KEY` 一直沒有生效。
+- GitHub 的 deployments API 沒有記錄 12/04 的部署；要看部署狀態請看 Vercel 的 Deployments 頁。

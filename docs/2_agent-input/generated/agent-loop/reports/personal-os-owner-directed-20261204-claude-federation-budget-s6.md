@@ -15,7 +15,7 @@
 
 - 新增：`src/lib/ai/journal-ai/claude-auth.ts`（登入方式、身份聯合 credentials、`warmClaudeAuth`、共用 client、登入錯誤說明）、`budget.ts`（兩份額度純邏輯）、`RES-040`、依賴 `@vercel/oidc`。
 - 修改：`runner.ts`（用共用 client、登入錯誤）、`models.ts`（預設 Sonnet、加 Haiku）、`operating-ai.service.ts`（台灣月份、兩份額度、依提問者計、用完每月記一次、用量回傳）、messages 路由（after() 前換 token）、`journal-ai.source.js`／`.css`（用量面板、選單補畫、登入方式）、生成物、檢查腳本、文件、manifest 0.6.0。
-- 沒有 migration。尚未 commit、尚未部署。
+- 沒有 migration。已 commit（`845f5f03ed`）並部署。
 
 ## Strategic Review
 
@@ -45,9 +45,15 @@
 
 清理：暫加的 launch 設定已還原（主 checkout 與 worktree）；dev server、假端點、Postgres 已停止。沒有呼叫真正的模型服務，沒有碰正式 DB 或 R2。
 
+## Production Verification
+
+正式站驗證（2026-12-04）：Claude Console 規則 `self-ssot-production`（`fdrl_01Bcuv1GA1wwzFw9ufXgxDCd`）＋服務帳號 `self-ssot-journal-ai`（Default 工作區、`workspace:developer`、600 秒）；Vercel Production 設四個 `ANTHROPIC_*`（Config），刪除 `OPENAI_API_KEY`；重新部署 `dpl_5zR57BNyZX8BRZE9mmghcV6xHxjf`（`845f5f03ed`）。用量回傳登入方式「身份聯合（Vercel OIDC）」、只有三個 Claude 模型、預設 Sonnet、上限 150／同事 105／保留 45；問「最近報價怎麼付款？」→ Claude Sonnet 5.5 26 秒完成、兩次搜尋日誌、3 個驗證過的引用（2 個標 ⟦?⟧ 未驗證）、US$0.02 記在負責人那一份；Claude Console 驗證事件 15:17:43（台灣）成功，規則 self-ssot-production → self-ssot-journal-ai。
+
+這一題的對話留在正式站（負責人的對話清單），可自行刪除。
+
 ## Remaining Risks
 
-1. **正式的身份聯合還沒驗**：要 Owner 在 Claude Console 建 `self-ssot` 規則、在 Vercel 設四個變數並部署（`RES-040` §6）。
+1. **正式站已驗證**（見下方「Production Verification」）；只驗了一題，長時間（接近 300 秒）的回答與 token 續換還沒在正式站遇到。
 2. **`after()` 裡重新換 token**：預先換好的 token 夠一輪用（一輪最長 300 秒，剩不到 6 分鐘就重換）；若 Console 規則的 token 期限設得比 6 分鐘短，每次都會在請求當下重換，仍可運作。
 3. **Haiku 長提示價格**：超過 100K token 的請求牌價是 5 倍，價目表沒算，會低估。
 4. **正式站 OpenAI 金鑰**：如果 Vercel 裡留著 `OPENAI_API_KEY`，下次部署 OpenAI 也會出現在選單。
@@ -55,4 +61,4 @@
 
 ## Final Status
 
-`JAI-S6` 本機完成並驗證，未 commit、未部署。下一步：Owner 完成 `RES-040` §6 的設定，然後 commit、推上 main、部署，在正式站問一題驗收。
+`JAI-S6` DONE，已部署並在正式站驗證（2026-12-04，`845f5f03ed`）。

@@ -4,9 +4,11 @@
 
 Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和阿麒的結構與預算設計」。設計 `RES-040`。
 
-本機完成並驗證（尚未 commit／部署）：Claude 可用 Vercel OIDC 身份聯合登入（不放金鑰）；每月上限改台灣時間、負責人保留 US$45 同事吃不到、預留 US$0.50、用完每月在稽核記一次；預設 Sonnet 5.5、加 Haiku 5.5；用量面板顯示兩份額度與登入方式。沒有 migration。
+完成並已部署（2026-12-04，`845f5f03ed`）：Claude 可用 Vercel OIDC 身份聯合登入（不放金鑰）；每月上限改台灣時間、負責人保留 US$45 同事吃不到、預留 US$0.50、用完每月在稽核記一次；預設 Sonnet 5.5、加 Haiku 5.5；用量面板顯示兩份額度與登入方式。沒有 migration。
 
-待 Owner：Claude Console 新增 `self-ssot` production 規則與服務帳號；Vercel Production 設 `ANTHROPIC_FEDERATION_RULE_ID`、`ANTHROPIC_ORGANIZATION_ID`、`ANTHROPIC_SERVICE_ACCOUNT_ID`、`ANTHROPIC_WORKSPACE_ID`，拿掉 `OPENAI_API_KEY`（若有）；`CRON_SECRET`。
+正式站驗證（2026-12-04）：Claude Console 規則 `self-ssot-production`（`fdrl_01Bcuv1GA1wwzFw9ufXgxDCd`）＋服務帳號 `self-ssot-journal-ai`（Default 工作區、`workspace:developer`、600 秒）；Vercel Production 設四個 `ANTHROPIC_*`（Config），刪除 `OPENAI_API_KEY`；重新部署 `dpl_5zR57BNyZX8BRZE9mmghcV6xHxjf`（`845f5f03ed`）。用量回傳登入方式「身份聯合（Vercel OIDC）」、只有三個 Claude 模型、預設 Sonnet、上限 150／同事 105／保留 45；問「最近報價怎麼付款？」→ Claude Sonnet 5.5 26 秒完成、兩次搜尋日誌、3 個驗證過的引用（2 個標 ⟦?⟧ 未驗證）、US$0.02 記在負責人那一份；Claude Console 驗證事件 15:17:43（台灣）成功，規則 self-ssot-production → self-ssot-journal-ai。
+
+待 Owner：`CRON_SECRET`；OpenAI 帳戶裡的那把金鑰若不再用，到 OpenAI 停用。
 
 ## Owner-directed 模型供應者切換（JAI-S5）— 2026-11-24
 
