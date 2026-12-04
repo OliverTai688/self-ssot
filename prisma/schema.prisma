@@ -2371,6 +2371,24 @@ model OperatingAsset {
   /// 衍生檔座標。形狀仍在演進（縮圖尺寸、影片 poster、PDF 首頁），先整包存。
   derivatives  Json      @default("{}")
 
+  // ── 公司雲端（RES-043 GD-1）：origin = "drive" 的列才有值 ──────────────────
+  /// Google Drive 檔案 ID。官方保證整個生命週期不變（改名、搬移都一樣），所以拿它當對應鍵。
+  driveFileId      String?   @unique @map("drive_file_id")
+  driveParentId    String?   @map("drive_parent_id")
+  driveMimeType    String?   @map("drive_mime_type")
+  driveWebViewLink String?   @map("drive_web_view_link")
+  driveOwnerEmail  String?   @map("drive_owner_email")
+  /// 雲端的 `version`（int64，以字串存）。Google 文件沒有 md5，只能靠它判斷有沒有變。
+  driveVersion     String?   @map("drive_version")
+  driveModifiedAt  DateTime? @map("drive_modified_at")
+  /// 在雲端被刪、丟進垃圾桶、或移出同步範圍的時刻。保險庫裡的版本不受影響，照樣保存。
+  driveRemovedAt   DateTime? @map("drive_removed_at")
+  /// 第一次看到時的檔名（RES-043 §3.3「原始檔名（輔）」）。永不改。
+  originalName     String?   @map("original_name")
+  /// displayName 的來源：original | ai | human。AI 檔名（主）在 GD-4 才會出現。
+  nameSource       String    @default("original") @map("name_source")
+  versions         OperatingAssetVersion[]
+
   deletedAt    DateTime? @map("deleted_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
@@ -2381,7 +2399,96 @@ model OperatingAsset {
   @@index([workspaceId, workbenchRef], map: "operating_assets_ref_idx")
   @@index([projectId, folderId, status], map: "operating_assets_project_folder_idx")
   @@index([projectId, filedAt], map: "operating_assets_project_filed_idx")
+  @@index([workspaceId, driveParentId], map: "operating_assets_drive_parent_idx")
   @@map("operating_assets")
+}
+
+/// 保險庫裡的一個版本（RES-043 §3、§7）。只新增，不修改、不刪除。
+///
+/// bytes 在 `operating/{workspaceId}/vault/{assetId}/{sha256}`：同一份檔案內容沒變就不會再存一次。
+/// 不同檔案內容相同（RES-033 盤點有 6 組）各存一份 —— 讓 `OperatingAsset.objectKey`
+/// 的唯一約束維持原意，換來的只是幾 MB。
+model OperatingAssetVersion {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId        String         @map("asset_id") @db.Uuid
+  /// 資產被軟刪除也不能讓版本跟著消失：保險庫的意義就在這裡，所以 Restrict。
+  asset          OperatingAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  workspaceId    String         @map("workspace_id") @db.Uuid
+  /// 從 1 開始，每份檔案自己數。
+  seq            Int
+  /// ok | too_large | unsupported | failed。不是 ok 的列沒有 bytes，但留著當「這一版沒備到」的證據。
+  status         String         @default("ok")
+  errorCode      String?        @map("error_code")
+  sha256         String?
+  sizeBytes      Int?           @map("size_bytes")
+  bucket         String?
+  objectKey      String?        @map("object_key")
+  /// 存進來的格式。Google 文件匯出成 Office 格式，這裡記的是匯出後的 MIME。
+  contentType    String?        @map("content_type")
+  /// 由 Google 原生格式匯出而來時才有值（例如 application/vnd.google-apps.document）。
+  exportedFrom   String?        @map("exported_from")
+  driveVersion   String?        @map("drive_version")
+  driveMd5       String?        @map("drive_md5")
+  driveModifiedAt DateTime?     @map("drive_modified_at")
+  /// 當時雲端上的檔名：之後改名，舊版本還查得到當時叫什麼。
+  nameAtCapture  String         @map("name_at_capture")
+  capturedAt     DateTime       @default(now()) @map("captured_at")
+
+  @@unique([assetId, seq], map: "operating_asset_versions_seq_unique")
+  @@index([workspaceId, capturedAt], map: "operating_asset_versions_workspace_time_idx")
+  @@index([workspaceId, sha256], map: "operating_asset_versions_sha_idx")
+  @@map("operating_asset_versions")
+}
+
+/// 公司雲端連線（RES-043 §4.2）。每個工作區一條，由團隊帳號授權。
+model DriveConnection {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId           String    @unique @map("workspace_id") @db.Uuid
+  /// 授權的 Google 帳號（從 Drive `about.get` 取得，不信任前端）。
+  accountEmail          String    @map("account_email")
+  /// 同步範圍的根資料夾。
+  rootFolderId          String    @map("root_folder_id")
+  /// AES-256-GCM 加密後的 refresh token（`src/lib/crypto/secret-box.ts`）。明文不落地、不出伺服器。
+  encryptedRefreshToken String    @map("encrypted_refresh_token")
+  scope                 String
+  /// active | revoked | error
+  status                String    @default("active")
+  /// changes API 的游標。null＝還沒做過第一次完整抓取，排程不會動，等 CLI 跑完整抓取。
+  changesPageToken      String?   @map("changes_page_token")
+  /// 第一次完整抓取開始前先拿的游標：抓取期間的變動，完整抓取結束後從這裡接著追。
+  pendingPageToken      String?   @map("pending_page_token")
+  /// 同時只能有一個同步在跑。排程與 CLI 都先搶這個租約。
+  syncLeaseUntil        DateTime? @map("sync_lease_until")
+  lastFullCrawlAt       DateTime? @map("last_full_crawl_at")
+  lastSyncAt            DateTime? @map("last_sync_at")
+  lastSyncResult        Json      @default("{}") @map("last_sync_result")
+  lastError             String?   @map("last_error")
+  connectedByProfileId  String?   @map("connected_by_profile_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@map("drive_connections")
+}
+
+/// 雲端資料夾的清單快取。資料夾不是檔案，不進保險庫；GD-2 的「專案 ↔ 資料夾」對應靠它。
+model DriveFolder {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  driveFolderId  String    @map("drive_folder_id")
+  /// 根資料夾的 parent 是 null。
+  driveParentId  String?   @map("drive_parent_id")
+  name           String
+  ownerEmail     String?   @map("owner_email")
+  webViewLink    String?   @map("web_view_link")
+  driveModifiedAt DateTime? @map("drive_modified_at")
+  removedAt      DateTime? @map("removed_at")
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, driveFolderId], map: "drive_folders_workspace_folder_unique")
+  @@index([workspaceId, driveParentId], map: "drive_folders_parent_idx")
+  @@map("drive_folders")
 }
 
 /// 日誌裡召喚出來的結構化文件物件（會議紀錄、訪談稿之類）。

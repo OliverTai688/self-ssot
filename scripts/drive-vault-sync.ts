@@ -1,0 +1,130 @@
+/**
+ * 公司雲端 → 保險庫的 CLI（RES-043 GD-1）。對**正式**資料庫與 R2 執行（讀 .env.local）。
+ *
+ *   pnpm ops:drive-vault -- --status              連線與數量（唯讀）
+ *   pnpm ops:drive-vault -- --dry-run             走訪雲端、列出會存什麼（不寫任何東西）
+ *   pnpm ops:drive-vault -- --full --apply        第一次完整抓取（寫正式庫與 R2）
+ *   pnpm ops:drive-vault -- --incremental --apply 手動跑一輪增量同步
+ *   pnpm ops:drive-vault -- --reconcile [--sample 20]  對帳：雲端數量 vs 登記 vs 保險庫，抽驗 sha256
+ *
+ * 沒有 --apply 的 --full／--incremental 會拒絕執行：寫入正式環境要明說。
+ */
+import "./load-local-env"
+
+import { db } from "../src/lib/db"
+import { FOLDER_MIME, type DriveApi } from "../src/lib/drive/drive-api"
+import { planCapture } from "../src/lib/drive/drive-capture"
+import {
+  acquireSyncLease,
+  driveApiForConnection,
+  readDriveStatus,
+  reconcileVault,
+  releaseSyncLease,
+  runFullCrawl,
+  runIncrementalSync,
+} from "../src/lib/services/drive-vault.service"
+import { OPERATING_WORKSPACE_SLUG } from "../src/lib/services/operating-commands.service"
+import { findOperatingWorkspaceId } from "../src/lib/services/operating-store.service"
+import { createR2VaultStore } from "../src/lib/storage/r2-vault-store"
+
+const args = process.argv.slice(2)
+const has = (flag: string) => args.includes(flag)
+const sampleArg = args.indexOf("--sample")
+const sample = sampleArg >= 0 ? Number(args[sampleArg + 1]) : 20
+
+async function main() {
+  const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
+  if (!workspaceId) throw new Error("找不到營運工作區")
+
+  if (has("--status")) {
+    console.log(JSON.stringify(await readDriveStatus(workspaceId), null, 2))
+    return
+  }
+
+  const connection = await db.driveConnection.findUnique({ where: { workspaceId } })
+  if (!connection) throw new Error("還沒有公司雲端連線：請先由 Owner 在 /api/drive/oauth/start 完成授權")
+  const api = driveApiForConnection(connection)
+
+  if (has("--dry-run")) {
+    await dryRun(api, connection.rootFolderId)
+    return
+  }
+
+  if (has("--reconcile")) {
+    const cloud = await countCloud(api, connection.rootFolderId)
+    const rec = await reconcileVault({ workspaceId, store: createR2VaultStore(), sample })
+    console.log(JSON.stringify({ cloudFiles: cloud.files, cloudFolders: cloud.folders, ...rec }, null, 2))
+    const ok = cloud.files === rec.registered && rec.mismatches.length === 0
+    console.log(ok ? "對帳通過" : "對帳不通過")
+    if (!ok) process.exitCode = 1
+    return
+  }
+
+  const mode = has("--full") ? "full" : has("--incremental") ? "incremental" : null
+  if (!mode) throw new Error("要指定 --status、--dry-run、--full、--incremental 或 --reconcile")
+  if (!has("--apply")) throw new Error(`--${mode} 會寫入正式資料庫與 R2，請加上 --apply`)
+
+  if (!(await acquireSyncLease(connection.id, 6 * 60 * 60 * 1000))) {
+    throw new Error("另一個同步正在執行（租約未過期）")
+  }
+  try {
+    const store = createR2VaultStore()
+    const log = (line: string) => console.log(line)
+    const report =
+      mode === "full"
+        ? await runFullCrawl({ connection, api, store, log })
+        : await runIncrementalSync({ connection, api, store, budgetMs: 30 * 60 * 1000, log })
+    console.log(JSON.stringify(report, null, 2))
+    if (report.errors.length > 0) process.exitCode = 1
+  } finally {
+    await releaseSyncLease(connection.id)
+  }
+}
+
+/** 只讀走訪：每種處理方式各幾個、總大小多少。 */
+async function dryRun(api: DriveApi, rootId: string) {
+  const tally: Record<string, { count: number; bytes: number }> = {}
+  let folders = 0
+  const walk = async (folderId: string, depth: number) => {
+    for (const child of await api.listChildren(folderId)) {
+      if (child.mimeType === FOLDER_MIME) {
+        folders += 1
+        if (depth < 1) console.log("  ".repeat(depth) + "📁 " + child.name)
+        await walk(child.id, depth + 1)
+        continue
+      }
+      const plan = planCapture(child)
+      const bucket = plan.mode === "skip" ? "skip:" + plan.reason : plan.mode
+      tally[bucket] ??= { count: 0, bytes: 0 }
+      tally[bucket].count += 1
+      tally[bucket].bytes += Number(child.size ?? 0)
+    }
+  }
+  await walk(rootId, 0)
+  console.log(JSON.stringify({ folders, byPlan: tally }, null, 2))
+  console.log("（Google 原生檔案的大小要匯出後才知道，這裡算 0）")
+}
+
+async function countCloud(api: DriveApi, rootId: string) {
+  let files = 0
+  let folders = 0
+  const walk = async (folderId: string) => {
+    for (const child of await api.listChildren(folderId)) {
+      if (child.mimeType === FOLDER_MIME) {
+        folders += 1
+        await walk(child.id)
+      } else if (child.mimeType !== "application/vnd.google-apps.shortcut") {
+        files += 1
+      }
+    }
+  }
+  await walk(rootId)
+  return { files, folders }
+}
+
+main()
+  .catch((error) => {
+    console.error(error instanceof Error ? error.message : error)
+    process.exitCode = 1
+  })
+  .finally(() => db.$disconnect())

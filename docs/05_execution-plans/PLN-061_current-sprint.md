@@ -1,5 +1,35 @@
 # Current Sprint
 
+## Owner-directed 公司文件系統 GD-1（雲端連線＋文件登記簿＋R2 保險庫）— 2026-12-04
+
+Owner 對 `RES-043` §11「照建議採納」，接著指示「開始 GD-1」。分支 `claude/drive-vault`，**尚未部署**。
+
+完成：
+- migration `20261204090000_drive_vault`（純新增）：`OperatingAsset` 加雲端欄位與原始檔名，新表為版本、連線、資料夾。
+- refresh token 以 AES-256-GCM 加密保存。
+- 只讀的 Drive 用戶端。
+- 同步服務：完整抓取、增量同步、移除標記、同步租約、對帳。
+- OAuth、狀態、排程路由，只有 Owner 席位能用。
+- CLI `pnpm ops:drive-vault`。
+- GD-2 前雲端檔案只有 Owner 席位看得到。
+
+驗證：`tsc` 0、`ops:drive-vault:check` 53/53、`ops:drive-vault:proof`（拋棄式 DB＋假雲端）63/63、migration 重播與 schema 相符、`pnpm build` 通過。
+
+GCP（Owner 同意由 agent 代操作）：
+- 沿用閒置專案 `spatial-flag-417210`，改名為 Personal OS Drive，並啟用 Drive API。
+- 同意畫面設為外部；使用者資料政策由 Owner 自己勾選。
+- 加上 `drive` scope 與測試使用者 team.yzedtech@gmail.com。
+- 建好網頁 OAuth 用戶端。
+- 隱私權政策：Owner 2026-12-04 審閱草稿後說「照這樣做」，`/privacy` 頁另外走 `claude/privacy-page` 分支部署。品牌頁已填首頁 `https://www.person.yzedtech.com`、隱私權政策網址，授權網域 `yzedtech.com`。`d5511b31f3` 上線、正式站 `/privacy` 回 200 後，應用程式已發布成正式版（未驗證，上限 100 人）。
+
+Vercel 是 Pro 方案，`vercel.json` 已加上每 10 分鐘的 `/api/cron/drive-sync`。
+
+待 Owner：
+- 從建立對話框複製用戶端 ID 與密鑰，在 Vercel Production 與 `.env.local` 設定 `GOOGLE_DRIVE_CLIENT_ID`、`GOOGLE_DRIVE_CLIENT_SECRET`、`DRIVE_TOKEN_ENCRYPTION_KEY`（兩邊用同一把）。
+- `CRON_SECRET` 保留。
+
+之後：部署 → 用團隊帳號授權 → `--dry-run` → `--full --apply` → `--reconcile` → 設 R2 保留鎖。
+
 ## Owner-directed 公司 AI 工具庫（TL-1）— 2026-12-04
 
 Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、專案助理只是工具組預設；之後指示「開始 TL-1」。

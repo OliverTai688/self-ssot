@@ -51,7 +51,7 @@ export class AssetStateError extends Error {
  * 併發仍可能讓兩個請求算出同一個號；靠 ref_code 的 UNIQUE 擋下來，
  * 呼叫端重試。這與前端計數器的差別在於：撞號會失敗並重試，而不是靜靜寫進兩列同號資料。
  */
-async function nextRefSeq(workspaceId: string): Promise<number> {
+export async function nextRefSeq(workspaceId: string): Promise<number> {
   const rows = await db.operatingAsset.findMany({
     where: { workspaceId },
     select: { refCode: true },
