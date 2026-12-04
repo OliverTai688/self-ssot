@@ -10,9 +10,9 @@ import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachme
 import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
 import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
-import { citeLabels, resolvePins, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
+import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
 import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
-import { livePresetIds, toolsForPreset } from "@/lib/ai/tool-library/registry"
+import { livePresetIds, presetFor, toolsForPreset } from "@/lib/ai/tool-library/registry"
 import {
   addSpend,
   BUDGET_TEXT,
@@ -63,14 +63,7 @@ export type AiSessionView = {
   modelLabel: string
 }
 
-export type AiProposal = {
-  id: string
-  kind: "agenda" | "task"
-  title: string
-  detail: string
-  owner: string
-  due: string
-  sources: string[]
+export type AiProposal = Omit<ProposalDraft, "status"> & {
   status: "pending" | "accepted" | "dismissed"
   rid?: string
   by?: string
@@ -355,7 +348,7 @@ const COMPACT_AFTER_TOKENS = 120_000
  * 稽核列（工作台「稽核軌跡」讀的是 operating_command_logs）。
  * 只記數量與花費，不記問題與答案：對話只有本人看得到（D3），稽核不能變成繞過它的後門。
  */
-async function writeAiAudit(actor: AiActor, sessionId: string, message: AiMessageView, pinnedRefs: SentRef[], usage: { costMicroUsd?: number; model?: string }) {
+async function writeAiAudit(actor: AiActor, sessionId: string, message: AiMessageView, pinnedRefs: SentRef[], usage: { costMicroUsd?: number; model?: string }, agent = "journal") {
   const sent = [...pinnedRefs, ...message.sentRefs]
   const lines = new Set(sent.filter((r) => r.cite.startsWith("line:")).map((r) => r.cite)).size
   const files = new Set(sent.filter((r) => r.cite.startsWith("asset:")).map((r) => r.cite)).size
@@ -370,7 +363,8 @@ async function writeAiAudit(actor: AiActor, sessionId: string, message: AiMessag
       actorKey: actor.seatKey,
       op: "create",
       entity: "日誌 AI",
-      label: "對話 " + sessionId.slice(0, 8),
+      // 分類維持「日誌 AI」（預算提示也照這個查）；不是日誌助理時，標籤寫明是哪個入口
+      label: (agent === "journal" ? "" : presetFor(agent).label + " · ") + "對話 " + sessionId.slice(0, 8),
       detail: `${message.status === "done" ? "回答" : "未完成（" + message.status + "）"} · 送出日誌 ${lines} 行、物件 ${objects} 個、檔案 ${files} 份、約 ${chars} 字 · US$${cost.toFixed(4)} · ${usage.model ?? ""}`,
       collections: ["aiMessages"],
       changeCount: 1,
@@ -517,7 +511,7 @@ export async function executeTurn(
   try {
     const [rows, corpus] = await Promise.all([
       db.operatingAiMessage.findMany({ where: { sessionId: session.id, seq: { lt: prepared.user.seq } }, orderBy: { seq: "asc" } }),
-      loadJournalCorpus({ workspaceId: actor.workspaceId, viewerProfileId: actor.profileId, viewerKey: actor.seatKey, companyOnly: !!session.sharedAt }),
+      loadJournalCorpus({ workspaceId: actor.workspaceId, viewerProfileId: actor.profileId, viewerKey: actor.seatKey, companyOnly: !!session.sharedAt, today: todayIso() }),
     ])
     const pinned = resolvePins(corpus, input.pins)
     const hydrateCtx = newHydrateContext(actor.workspaceId, [actor.seatKey])
@@ -535,6 +529,7 @@ export async function executeTurn(
     const result = await runJournalAiTurn({
       corpus,
       tools: toolsForPreset(session.agent),
+      system: presetFor(session.agent).system,
       history: historyFor(rows, actor, session),
       user: { role: "user", content: userContent } as unknown as MessageParam,
       model: session.model,
@@ -576,7 +571,7 @@ export async function executeTurn(
     })
     await db.operatingAiSession.update({ where: { id: session.id }, data: { lastMessageAt: new Date() } })
     const view = toMessageView(row)
-    await writeAiAudit(actor, session.id, view, pinned.refs, result.usage).catch((error) => console.error("[journal-ai] audit failed", error))
+    await writeAiAudit(actor, session.id, view, pinned.refs, result.usage, session.agent).catch((error) => console.error("[journal-ai] audit failed", error))
     return view
   } catch (error) {
     console.error("[journal-ai] turn failed", error)

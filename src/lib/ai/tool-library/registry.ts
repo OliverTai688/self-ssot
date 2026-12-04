@@ -7,12 +7,16 @@
  *
  * 模型每一輪只看得到它那個預設選中的工具；工具清單之外的名字一律當不存在（runToolFrom）。
  */
+import { JOURNAL_AI_SYSTEM } from "@/lib/ai/journal-ai/system-prompt"
 import { JOURNAL_TOOL_DEFS } from "@/lib/ai/journal-ai/tools"
 
+import { PROJECT_AI_SYSTEM, PROJECT_TOOL_DEFS } from "./toolsets/project"
 import type { ToolDef, ToolDefinition, ToolsetId } from "./types"
 
-/** 所有登記的工具。新的工具組（project、interview…）在這裡加。 */
-export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS]
+/** 所有登記的工具。新的工具組（interview…）在這裡加。 */
+export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS]
+
+const JOURNAL_TOOL_IDS = ["journal.search", "journal.read_day", "objects.search", "objects.get", "journal.activity", "files.read", "journal.propose_item"] as const
 
 export type AiPresetId = "journal" | "cashflow" | "project"
 
@@ -23,17 +27,21 @@ export type AiPreset = {
   live: boolean
   /** 工具的 id，依序。順序就是送給模型的順序：工具在快取前綴最前面，改順序會讓整段快取失效。 */
   tools: readonly string[]
+  /** 系統提示。一字不改才吃得到快取。 */
+  system: string
 }
 
 export const AI_PRESETS: Record<AiPresetId, AiPreset> = {
-  journal: {
-    id: "journal",
-    label: "日誌助理",
+  journal: { id: "journal", label: "日誌助理", live: true, tools: JOURNAL_TOOL_IDS, system: JOURNAL_AI_SYSTEM },
+  cashflow: { id: "cashflow", label: "金流助理", live: false, tools: [], system: JOURNAL_AI_SYSTEM },
+  // 專案工具在前（入口的重點），日誌與物件工具照樣帶著：專案的脈絡常在日誌裡（RES-042 §3.3）。
+  project: {
+    id: "project",
+    label: "專案助理",
     live: true,
-    tools: ["journal.search", "journal.read_day", "objects.search", "objects.get", "journal.activity", "files.read", "journal.propose_item"],
+    tools: ["project.list", "project.get", "project.risks", "project.propose_task", "project.propose_status", ...JOURNAL_TOOL_IDS],
+    system: PROJECT_AI_SYSTEM,
   },
-  cashflow: { id: "cashflow", label: "金流助理", live: false, tools: [] },
-  project: { id: "project", label: "專案助理", live: false, tools: [] },
 }
 
 export function isAiPresetId(id: string): id is AiPresetId {
@@ -49,9 +57,12 @@ export function livePresetIds(): AiPresetId[] {
  * 這個預設拿到哪些工具。未知的預設回日誌助理那一組 —— 舊對話的 agent 欄位一律是 journal，
  * 這樣即使資料庫裡出現沒登記的值，也只會拿到最保守、早已上線的那一組。
  */
+export function presetFor(presetId: string): AiPreset {
+  return isAiPresetId(presetId) && AI_PRESETS[presetId].tools.length ? AI_PRESETS[presetId] : AI_PRESETS.journal
+}
+
 export function toolsForPreset(presetId: string): ToolDef[] {
-  const preset = isAiPresetId(presetId) && AI_PRESETS[presetId].tools.length ? AI_PRESETS[presetId] : AI_PRESETS.journal
-  return preset.tools.map((id) => {
+  return presetFor(presetId).tools.map((id) => {
     const tool = TOOL_LIBRARY.find((t) => t.id === id)
     if (!tool) throw new Error(`工具庫沒有登記這支工具：${id}`)
     return tool

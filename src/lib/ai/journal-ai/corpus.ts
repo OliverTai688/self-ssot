@@ -10,6 +10,8 @@
  * 模型在答案裡寫 ⟦cite⟧；伺服器只承認這個對話裡工具真的回傳過的 cite（citations.ts）。
  */
 
+import type { ProjectData } from "@/lib/ai/tool-library/project-data"
+
 export type ObjRef = { ty: string; rid: string }
 
 export type JournalLine = {
@@ -47,6 +49,10 @@ export type JournalCorpus = {
   dayTitles: Record<string, string>
   objects: CorpusObject[]
   activity: ActivityEvent[]
+  /** 今天（台灣時間 YYYY-MM-DD）。專案工具算逾期用；沒有時專案工具會說查不了。 */
+  today?: string
+  /** 專案、期、階段、里程碑、工作（RES-042 TL-2）。只有專案助理用得到。 */
+  projects?: ProjectData
 }
 
 /* ---------- cite ---------- */

@@ -2,6 +2,16 @@
 
 ## 2026-12-04
 
+### TL-2 — 公司 AI 的專案工具與專案助理（RES-042 §3.6）
+
+- Owner 指示「開始 TL-2」。
+- **工具**：`src/lib/ai/tool-library/project-data.ts`（從工作台 store 取專案、期、階段、里程碑、工作；階段狀態與 `pmStageState` 相同；狀態選項與理由規則與 `PM_ST`／`pmStatusMust` 相同）、`toolsets/project.ts`（`list_projects`、`get_project`、`project_risks` 規則算、`propose_project_task`、`propose_status_change`；`PROJECT_AI_SYSTEM`）。
+- **預設**：`project` 開放，專案工具在前、日誌與物件工具照帶；日誌助理不變。runner 收 `system`；`JOURNAL_AI_SYSTEM` 移到 `system-prompt.ts`（內容不變）。
+- **畫面**：AI 團隊表專案助理「運作中」、對話數依助理分開；對話標頭顯示是哪位助理；提案卡「專案工作」（按「建立」＝專案頁行內新增同一種列，可掛里程碑）與「狀態變更」（按「套用」＝`pmStatusApply`；狀態已變或該寫理由沒寫就不套用）。
+- **順手修**：`loadOperatingStore` 讀專案沒有 workspace 過濾（RES-042 §11），補上；稽核標籤寫入口名稱；示範模式會跑專案風險。
+- Verification：`ops:project-tools:check` **40/40**（新）；`ops:journal-ai:check` 85/85（TL4／TL5／TL6／TL10 依 TL-2 更新，TL1 日誌助理工具雜湊不變）；`ops:tool-library:check` 7/7；`tsc` 0；eslint 0；`next build --webpack` PASS；`ops:check` 其餘項目 PASS，`check-operating-runtime`／`check-operating-canvas`（top-level await）、`check-journal-space-switch`、`check-reply-jump` 在 main 上一樣失敗，與本次無關。本機拋棄式 Postgres＋mock 登入＋假 Claude 串流端點：專案助理查清單、讀專案、草擬兩個提案；按「建立」後 `project_tasks` 多一列（掛 MS-1、到期 12/12），按「套用」後「設計稿第一版」→ Doing、開始日填今天、專案頻道多一則 SYSTEM 狀態訊息、稽核兩筆；提案記為 accepted。
+- 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-tool-library-tl2.md`。
+
 ### TL-1 — 公司 AI 工具庫骨架（RES-042 Q1）
 
 - Owner 採納 `RES-042` Q1（一個公司 AI＋工具庫，助理只是工具組預設），指示「開始 TL-1」。

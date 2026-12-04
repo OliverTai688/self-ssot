@@ -2,6 +2,7 @@ import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
+import { projectDataFromStore } from "@/lib/ai/tool-library/project-data"
 import { loadOperatingStore } from "@/lib/services/operating-store.service"
 
 import {
@@ -62,8 +63,10 @@ export async function loadJournalCorpus(params: {
   viewerProfileId: string
   viewerKey: string
   companyOnly?: boolean
+  /** 今天（台灣時間），專案工具算逾期用 */
+  today?: string
 }): Promise<JournalCorpus> {
-  const { workspaceId, viewerProfileId, viewerKey, companyOnly } = params
+  const { workspaceId, viewerProfileId, viewerKey, companyOnly, today } = params
   const seats = getYuanzhanSeats()
   const [store, journalRows, profiles] = await Promise.all([
     loadOperatingStore(workspaceId, viewerProfileId),
@@ -121,5 +124,8 @@ export async function loadJournalCorpus(params: {
 
   const activity: ActivityEvent[] = list(store, "dayLogs").map((e) => ({ day: str(e.day), at: str(e.t), who: str(e.w), text: str(e.text) }))
 
-  return { viewer: viewerKey, seats: seats.map((s) => s.actor), lines, dayTitles, objects, activity }
+  // 專案、期、階段、里程碑、工作都是公司資料（store 已照 viewer 載入），共享對話也一樣用（RES-042 TL-2）
+  const projects = projectDataFromStore(store as unknown as Record<string, unknown>)
+
+  return { viewer: viewerKey, seats: seats.map((s) => s.actor), lines, dayTitles, objects, activity, today, projects }
 }

@@ -1,6 +1,6 @@
 # RES-042 公司 AI 工具庫：訪談 AI、日誌、專案作為可被識別的工具
 
-- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1 已完成（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
+- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1、TL-2 已完成（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
 - 編號說明：`main` 已有 RES-037～040（日誌 AI 系列），`claude/external-login` 另有一份未提交的 RES-040（公司 AI／個人分身），`codex/gate-loop-release-baseline-20260831` 有另一份 RES-041。本文取 RES-042 避開兩邊。external-login 合併時要在 MAN-001 一併整理 RES-040 撞號。
 - 上游文件：RES-037（日誌 AI）、RES-038（AI 團隊分享與提案）、RES-039（Claude／OpenAI 切換）、RES-040 federation（阿麒式預算）、RES-040 company-ai（公司 AI 與個人分身，外部 worktree）、ARC-028（AgentFacts-lite）
 - 外部 repo：`interview-ai`（FastAPI，HEAD `c6618c4`，2026-12-01）
@@ -83,7 +83,7 @@ type ToolDef<I, Ctx> = {
 |---|---|---|---|
 | `objects` 共用 | 內建 | `objects.search`、`objects.get`、`files.read` | 從日誌工具拆出 |
 | `journal` 日誌 | 內建 | `journal.search`、`journal.read_day`、`journal.activity`、`journal.propose_item` | 已上線，只改名 |
-| `project` 專案 | 內建 | `project.list`、`project.get`（階段、里程碑、工作、狀態）、`project.risks`（逾期、卡住、無負責人，**規則算，不用模型**）、`project.propose_task`、`project.propose_status`（倒退／關閉要附理由，沿用 `pmStatusApply` 規則） | 新做 |
+| `project` 專案 | 內建 | `project.list`、`project.get`（期、階段、里程碑、工作、狀態）、`project.risks`（逾期、進行太久、卡點、無負責人、階段逾期、里程碑沒日期，**規則算，不用模型**）、`project.propose_task`、`project.propose_status`（倒退／結案／取消要附理由，沿用 `pmStatusMust` 規則） | TL-2 完成 |
 | `cashflow` 金流 | 內建、高風險 | 先不開；只讀摘要也要等金流三面定案 | 不在本輪 |
 | `interview` 訪談 AI | 外部服務 | 見 §4 | 新做 |
 
@@ -108,6 +108,14 @@ type ToolDef<I, Ctx> = {
 - 送給模型的名字（`definition.name`）**上線後不改**：日誌工具仍是 `search_journal`、`get_object` 等。理由有三：Anthropic 的工具名不允許 `.`；舊對話裡存的 `tool_use` 用的是舊名字；工具定義在快取前綴最前面，改一個字整段快取就失效。
 - `ops:journal-ai:check` 的 TL1 用雜湊鎖住日誌助理送出的工具定義；要改得先確定是故意的再更新雜湊。
 - 實作上 `selectToolset` 叫 `toolsForPreset(presetId)`：未知或還沒有工具的預設一律退回日誌那一組（最保守、早已上線）；`AI_AGENTS_LIVE` 改由 `livePresetIds()` 產生。
+
+### 3.6 專案助理（TL-2 定案）
+
+- 「專案助理」是工具庫預設 `project`：專案五支工具在前，日誌與物件七支工具照樣帶著（專案的脈絡常在日誌裡），系統提示 `PROJECT_AI_SYSTEM`。日誌助理那一組不變（既有對話的快取不變）。
+- 引用：專案 `project:<id>`、工作 `issue:<id>`（與日誌引用的工作同一種，畫面本來就認得）。里程碑、期、階段先不給 cite：回答引用所屬專案；`get_project` 另給 `milestone:`／`cycle:` 的 ref，只用在提案參數。可點開的里程碑膠囊是 TL-2b。
+- 提案：`project_task`（掛專案、可掛里程碑）與 `status_change`（專案、期、里程碑、工作；階段要改日期、審核任務要審核人，不能提案）。按「建立」走專案頁行內新增同一種列，按「套用」走 `pmStatusApply`：理由規則、專案頻道的狀態紀錄、稽核都一樣；套用前若狀態已經變了就不套用。
+- 示範模式（沒接模型）會用規則跑一次專案風險。
+- 稽核分類維持「日誌 AI」（預算提示也照這個查），標籤前加入口名稱，例如「專案助理 · 對話 ab12cd34」。
 
 ## 4. 訪談 AI 作為工具
 
@@ -171,7 +179,8 @@ type ToolDef<I, Ctx> = {
 |---|---|---|---|---|---|
 | 0 | IA-PRIV-1 | interview-ai | 修 IA-3：撤回／刪除一併刪 `engine_state` | **完成 2026-12-04**（`20fcbee`、`tests/test_withdraw_engine_state.py`，已部署 Cloud Run `00008-6l8`） | 無 |
 | 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成並部署 2026-12-04**（`8810cc850e`，正式站真 Claude 經工具庫回答附引用）：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
-| 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法加 `task:`、`milestone:`、`phase:` | 情境 3 跑通；提案在瀏覽器經 `pmStatusApply` 落地 | TL-1 |
+| 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法見 §3.6 | **完成 2026-12-04**（未部署）：`ops:project-tools:check` 40/40；本機拋棄式 DB＋假 Claude 端點在畫面上建立專案工作、套用狀態變更，資料、專案頻道狀態紀錄、稽核都寫入 | TL-1 |
+| 2 | TL-2b | self-stucture | 里程碑、期、階段成為可引用、可點開的物件（`milestone:`／`cycle:`／`phase:` 膠囊，`obj-names.source.js` 的 `objFind` 等） | 回答可直接引用里程碑；點開跳到專案頁 | TL-2 |
 | 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | 無 key 401、錯 scope 403、`ai_share=none` 的類型完全看不到 | IA-PRIV-1 |
 | 3 | TL-3 | self-stucture | `interview.*` 工具＋ server-only client；無 env 時 mock 模式 | mock 下情境 1、2 跑通；真環境下撤回情境 5 通過 | TL-1、IA-M2M-1（真環境） |
 | 4 | TL-4 | self-stucture | 訪談成為可 `@` 的物件 | 情境 4 | TL-3 |
@@ -207,5 +216,5 @@ TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以�
 
 - interview-ai 的 API key 尚未上線前，不接真環境，只做 mock。
 - 若 Owner 決定研究類訪談也要給公司 AI，停：要先改同意書與 IRB。
-- `loadOperatingStore` 讀 `operatingProjectProfile` 沒有 workspace 過濾（`operating-store.service.ts:143`）；TL-2 開專案工具前先修或確認只有單一 workspace。
+- ~~`loadOperatingStore` 讀 `operatingProjectProfile` 沒有 workspace 過濾~~ TL-2 已修：改成 `where: { project: { workspaceId } }`。所有建立營運專案的路徑（`applyProject`、`import-workspace-projects.mjs`）都寫 workspace，同一支程式讀工作、階段、里程碑本來就這樣篩，所以不會藏掉既有專案。
 - RES-040 撞號未整理前，本文引用 RES-040 時一律寫全名。

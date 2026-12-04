@@ -469,7 +469,7 @@ function jaView() {
     <section class="ja-main" ondragover="jaDragOver(event)" ondrop="jaDrop(event)">
       <div class="ja-head">
         <button class="btn sm ja-mob" aria-label="對話清單" onclick="jaToggleDrawer()">${svg('list', 12)}</button>
-        <span class="ja-agent">${svg('bot', 12)} 日誌助理</span>
+        <span class="ja-agent">${svg('bot', 12)} ${esc(jaAgentName(s))}</span>
         <b title="${esc(s ? s.title : '新對話')}">${esc(s ? s.title : '新對話')}</b>
         ${s && s.shared ? `<span class="chip c-i">共享${s.isOwner ? '' : ' · ' + esc(person(s.ownerKey) || s.ownerKey) + ' 建立'}</span>` : ''}<span class="sp"></span>
         ${s && s.isOwner && (JA.msgs[s.id] || []).length ? `<button class="btn sm" onclick="jaShareOpen()">${svg('layers', 12)} ${s.shared ? '共享中' : '分享'}</button>` : ''}
@@ -668,6 +668,8 @@ function jaProposals(m, i) {
   if (!list.length) return '';
   const seats = Object.keys(DB.people || {});
   return list.map(p => {
+    if (p.kind === 'project_task') return jaPropProjectTaskCard(m, i, p, seats);
+    if (p.kind === 'status_change') return jaPropStatusCard(m, i, p);
     const what = p.kind === 'task' ? '任務' : '議題';
     if (p.status === 'accepted') {
       return `<div class="ja-prop done">${svg('check', 12)} 已建立${what}${p.rid && objFind('doc_object', p.rid) ? objRefChip({ ty: 'doc_object', rid: p.rid }) : '「' + esc(p.title) + '」'}${p.by && p.by !== DB.me ? `<span class="sg-meta">（${esc(person(p.by) || p.by)}）</span>` : ''}</div>`;
@@ -685,6 +687,77 @@ function jaProposals(m, i) {
       <div class="ja-prop-a"><button class="btn sm" onclick="jaPropSettle(${i},'${esc(p.id)}',false)">不要</button><button class="btn sm pri" onclick="jaPropSettle(${i},'${esc(p.id)}',true)">${svg('check', 12)} 建立${what}</button></div>
     </div>`;
   }).join('');
+}
+
+/* 專案助理的兩種提案（RES-042 TL-2）：專案底下的工作、狀態變更。按下去才寫，走專案頁同一條路。 */
+
+function jaPropProjectTaskCard(m, i, p, seats) {
+  const proj = P(p.project);
+  const pname = proj ? proj.t : p.project;
+  if (p.status === 'accepted') {
+    return `<div class="ja-prop done">${svg('check', 12)} 已在「${esc(pname)}」建立工作${p.rid && ISS(p.rid) ? objRefChip({ ty: 'issue', rid: p.rid }) : '「' + esc(p.title) + '」'}${p.by && p.by !== DB.me ? `<span class="sg-meta">（${esc(person(p.by) || p.by)}）</span>` : ''}</div>`;
+  }
+  if (p.status === 'dismissed') return `<div class="ja-prop done">${svg('x', 12)} 略過了「${esc(pname)}」的工作「${esc(p.title)}」</div>`;
+  const ms = p.milestone && MS(p.milestone);
+  return `<div class="ja-prop" data-prop="${esc(m.id + '|' + p.id)}">
+    <div class="ja-prop-h"><span class="chip c-o">待確認 · 專案工作</span><span class="sg-meta">${svg('project', 11)} ${esc(pname)}${ms ? '・' + esc(ms.title) : ''} · AI 草擬的，還沒有建立</span></div>
+    <input class="ja-prop-t" data-f="title" aria-label="標題" value="${esc(p.title)}">
+    <div class="ja-prop-r">
+      <label>負責<select data-f="owner">${seats.map(x => `<option value="${esc(x)}" ${x === (p.owner || DB.me) ? 'selected' : ''}>${esc(person(x) || x)}</option>`).join('')}</select></label>
+      <label>到期<input type="date" data-f="due" value="${esc(p.due || '')}"></label>
+    </div>
+    <textarea data-f="detail" rows="2" aria-label="預期成果" placeholder="預期成果（選填）">${esc(p.detail || '')}</textarea>
+    <div class="ja-prop-a"><button class="btn sm" onclick="jaPropSettle(${i},'${esc(p.id)}',false)">不要</button><button class="btn sm pri" onclick="jaPropSettle(${i},'${esc(p.id)}',true)">${svg('check', 12)} 建立工作</button></div>
+  </div>`;
+}
+
+function jaPropStatusCard(m, i, p) {
+  const t = p.target || {};
+  const cfg = PM_ST[t.ent];
+  const kind = cfg ? cfg.name : '狀態';
+  if (p.status === 'accepted') return `<div class="ja-prop done">${svg('check', 12)} 已套用${esc(kind)}「${esc(t.name || '')}」${esc(t.fromLabel || '')} → ${esc(t.toLabel || '')}</div>`;
+  if (p.status === 'dismissed') return `<div class="ja-prop done">${svg('x', 12)} 略過了${esc(kind)}「${esc(t.name || '')}」改成${esc(t.toLabel || '')}</div>`;
+  const proj = P(p.project);
+  return `<div class="ja-prop" data-prop="${esc(m.id + '|' + p.id)}">
+    <div class="ja-prop-h"><span class="chip c-w">待確認 · 狀態變更</span><span class="sg-meta">${proj ? svg('project', 11) + ' ' + esc(proj.t) + ' · ' : ''}AI 草擬的，還沒有改</span></div>
+    <div class="ja-prop-st"><b>${esc(kind)}「${esc(t.name || '')}」</b>　${esc(t.fromLabel || '')} → <b>${esc(t.toLabel || '')}</b></div>
+    <textarea data-f="reason" rows="2" aria-label="理由" placeholder="理由（往回改、結案、取消一定要寫）">${esc(t.reason || '')}</textarea>
+    <div class="ja-prop-a"><button class="btn sm" onclick="jaPropSettle(${i},'${esc(p.id)}',false)">不要</button><button class="btn sm pri" onclick="jaPropSettle(${i},'${esc(p.id)}',true)">${svg('check', 12)} 套用</button></div>
+  </div>`;
+}
+
+/** 建立專案工作：與專案頁行內新增同一種列（pm-status 的 pmQuickKey）。回傳新工作的 id；不能建時回空字串。 */
+function jaPropMakeTask(p, v) {
+  const proj = P(p.project);
+  if (!proj) { toast('找不到這個專案（可能已刪除）'); return ''; }
+  if (proj.status === '已結案') { toast('這個專案已結案，不能再加工作'); return ''; }
+  let id = '';
+  commit('create', 'TODO', v.title, () => {
+    id = nid('ISS');
+    DB.issues.unshift({
+      id, t: v.title, p: proj.id, owner: v.owner || DB.me, size: 'M', pri: 3, st: 'Todo', created: TODAY, started: '', done: '',
+      blocker: '', exp: v.detail || '', ev: 0, rel: [], cf: {}, sub: [], due: v.due || '', kind: 'TODO',
+      msId: p.milestone && MS(p.milestone) ? p.milestone : '', reviewer: '', reviewResult: '', reviewNote: '', reviewedAt: 0
+    });
+    return [`在 <b>${esc(proj.t)}</b> 建立工作`];
+  });
+  return id;
+}
+
+/** 套用狀態變更：走專案頁的 pmStatusApply（理由規則、狀態紀錄、稽核都一樣）。對象的狀態已經變了就不套用。 */
+function jaPropApplyStatus(p, reason) {
+  const t = p.target || {};
+  const cfg = PM_ST[t.ent];
+  const e = cfg && cfg.get(t.id);
+  if (!e) { toast('找不到要改的對象（可能已刪除）'); return false; }
+  const cur = cfg.cur(e);
+  if (cur !== t.from) { toast(`狀態已經變了（現在是 ${esc(pmStOpt(cfg, e, cur)[1])}），請再問一次`); return false; }
+  if (cfg.guard && !cfg.guard(e)) return false;
+  const why = cfg.block ? cfg.block(e, t.to) : '';
+  if (why) { toast(esc(why)); return false; }
+  if (pmStatusMust(cfg, e, t.to) && !reason) { toast('這個變更要寫理由'); return false; }
+  pmStatusApply(t.ent, t.id, t.to, reason);
+  return true;
 }
 
 async function jaPropRecord(sid, mid, pid, status, rid) {
@@ -707,6 +780,18 @@ async function jaPropSettle(i, pid, accept) {
   }
   const card = root.querySelector('[data-prop="' + m.id + '|' + pid + '"]');
   const val = f => { const el = card && card.querySelector('[data-f="' + f + '"]'); return el ? String(el.value || '').trim() : ''; };
+  if (p.kind === 'project_task' || p.kind === 'status_change') {
+    let rid = '';
+    if (p.kind === 'project_task') {
+      const title = val('title') || p.title;
+      if (!title) return toast('先寫標題');
+      rid = jaPropMakeTask(p, { title, owner: val('owner'), due: val('due'), detail: val('detail') });
+    } else if (jaPropApplyStatus(p, val('reason'))) rid = p.target.id;
+    if (!rid) return render();
+    try { await jaPropRecord(sid, m.id, pid, 'accepted', rid); }
+    catch (e) { toast('已' + (p.kind === 'project_task' ? '建立' : '套用') + '，但沒有記回對話：' + esc(e.message)); }
+    return render();
+  }
   const title = val('title') || p.title, detail = val('detail'), due = val('due'), owner = p.kind === 'task' ? (val('owner') || DB.me) : '';
   if (!title) return toast('先寫標題');
   saveJournalDraft();
@@ -729,21 +814,26 @@ async function jaPropSettle(i, pid, accept) {
 const JA_TEAM = [
   { id: 'journal', nm: '日誌助理', reads: '日誌、日誌誕生的物件（議題、任務、會議紀錄…）、專案、決策、交易、檔案與連結', does: '回答與引用、讀檔案、草擬議題與任務', live: true },
   { id: 'cashflow', nm: '金流助理', reads: '帳本、合約與期款、現金推演', does: '對帳與異常提醒、預算比對', live: false },
-  { id: 'project', nm: '專案助理', reads: '專案、階段與里程碑、工作、專案檔案', does: '進度整理、風險與延誤、草擬工作', live: false }
+  { id: 'project', nm: '專案助理', reads: '專案、期、階段與里程碑、專案工作，以及日誌與物件', does: '進度整理、規則找出風險與延誤、草擬專案工作與狀態變更', live: true }
 ];
+/** 這個對話是哪位助理（同一個公司 AI 的不同入口，RES-042）。 */
+function jaAgentName(s) {
+  const a = JA_TEAM.find(x => x.id === ((s && s.agent) || 'journal'));
+  return a ? a.nm : '日誌助理';
+}
 function jaTeamView() {
   if (OP_LIVE && !JA.usage) jaLoadUsage();
   const mode = JA.usage && JA.usage.provider && JA.usage.provider !== 'mock' ? '運作中' : '示範模式';
   const via = JA.usage && (JA.usage.providers || []).length ? '（' + JA.usage.providers.map(p => p.label).join('、') + '）' : '';
   // Claude 怎麼登入（RES-040）：API 金鑰、身份聯合（Vercel OIDC）或未設定
   const auth = JA.usage && JA.usage.claudeAuth ? 'Claude 登入方式：' + JA.usage.claudeAuth : '';
-  const count = (JA.sessions || []).filter(s => s.agent === 'journal' || !s.agent).length;
+  const count = id => (JA.sessions || []).filter(s => (s.agent || 'journal') === id).length;
   const rows = JA_TEAM.map(a => `<tr>
       <td><b>${svg('bot', 12)} ${esc(a.nm)}</b></td>
       <td>${a.live ? `<span class="chip ${mode === '運作中' ? 'c-o' : 'c-w'}" title="${esc(auth)}">${mode}${esc(via)}</span>` : '<span class="chip c-n">規劃中</span>'}</td>
       <td class="ja-team-t">${esc(a.reads)}</td>
       <td class="ja-team-t">${esc(a.does)}</td>
-      <td>${a.live ? `${count} 個對話` : '—'}</td>
+      <td>${a.live ? `${count(a.id)} 個對話` : '—'}</td>
       <td>${a.live ? `<button class="btn sm pri" onclick="jaNewWith('${a.id}')">${svg('plus', 12)} 新對話</button>` : ''}</td></tr>`).join('');
   return panel('AI 團隊', '每位助理只讀得到你看得到的資料，只能提案、不能自己寫入', `<div class="sg-scroll"><table class="tbl ja-team"><thead><tr><th>助理</th><th>狀態</th><th>讀得到</th><th>會做的事</th><th>對話</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, '', true)
     + (JA.usage ? panel('本月用量', JA.usage.month, jaUsageHtml()) : '');

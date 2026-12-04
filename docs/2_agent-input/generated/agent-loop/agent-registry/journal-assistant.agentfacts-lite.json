@@ -29,7 +29,7 @@
       "status": "prototype",
       "ownerModule": "company/operating · journal",
       "sourceOfTruth": "docs/07_research-and-design/RES-039_ai-model-provider-switching-claude-openai.md",
-      "team": "One company AI + tool library (RES-042 Q1, 2026-12-04); journal preset live; cashflow, project presets planned",
+      "team": "One company AI + tool library (RES-042 Q1, 2026-12-04); journal and project presets live; cashflow preset planned",
       "toolLibrary": "docs/07_research-and-design/RES-042_company-ai-tool-library-interview-ai-journal-project-tools-research.md"
     },
     "endpoints": {

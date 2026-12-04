@@ -157,6 +157,8 @@
 .ja-prop-r label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-3,#626b77)}
 .ja-prop textarea{width:100%;min-width:0;resize:vertical;font:inherit;font-size:13px}
 .ja-prop-a{display:flex;justify-content:flex-end;gap:6px}
+.ja-prop-st{font-size:13px;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.ja-prop-h .sg-meta svg{width:11px;height:11px;vertical-align:-1px}
 .ja-team td{vertical-align:top}
 .ja-team b{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .ja-team b svg{width:12px;height:12px}

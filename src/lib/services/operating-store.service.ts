@@ -140,7 +140,8 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
     messageRows,
   ] = await Promise.all([
     db.operatingGoal.findMany({ where: { workspaceId } }),
-    db.operatingProjectProfile.findMany({ include: { project: true } }),
+    // 只讀這個工作區的專案（工作、階段、里程碑本來就這樣篩；RES-042 §11）。
+    db.operatingProjectProfile.findMany({ where: { project: { workspaceId } }, include: { project: true } }),
     db.projectTask.findMany({ where: { project: { workspaceId } } }),
     db.projectPhaseNode.findMany({ where: { project: { workspaceId } } }),
     db.projectMilestone.findMany({ where: { phaseNode: { project: { workspaceId } } } }),

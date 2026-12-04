@@ -14,16 +14,36 @@ export type SentRef = { cite: string; label: string; chars: number }
 export type ToolStep = { tool: string; label: string; hits: number }
 /** 檔案記號：資料庫裡只存這個，送出前才由 attachments.ts 換成真的檔案區塊。 */
 export type AssetRefBlock = { type: "asset_ref"; ref: string; title: string }
-/** AI 草擬、等人確認的議題或任務（RES-038 §5）。工具本身不寫任何東西。 */
+/** 狀態變更提案的對象（RES-042 TL-2）。與專案頁的狀態籤同一套值。 */
+export type StatusChangeTarget = {
+  ent: "project" | "cycle" | "milestone" | "task"
+  id: string
+  name: string
+  from: string
+  to: string
+  fromLabel: string
+  toLabel: string
+  reason: string
+}
+
+/**
+ * AI 草擬、等人確認的東西（RES-038 §5、RES-042 TL-2）。工具本身不寫任何東西：人在畫面上按「建立」或「套用」才生效。
+ *   agenda／task     日誌裡的議題或任務
+ *   project_task     某個專案底下的工作（project 必填，milestone 可選）
+ *   status_change    專案、期、里程碑或工作的狀態（target 必填）
+ */
 export type ProposalDraft = {
   id: string
-  kind: "agenda" | "task"
+  kind: "agenda" | "task" | "project_task" | "status_change"
   title: string
   detail: string
   owner: string
   due: string
   sources: string[]
   status: "pending"
+  project?: string
+  milestone?: string
+  target?: StatusChangeTarget
 }
 export type ToolOutcome = { content: string; isError: boolean; refs: SentRef[]; step: ToolStep; blocks?: AssetRefBlock[]; proposal?: ProposalDraft }
 
