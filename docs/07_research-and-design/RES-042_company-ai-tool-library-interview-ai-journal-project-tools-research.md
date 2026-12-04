@@ -170,7 +170,7 @@ type ToolDef<I, Ctx> = {
 | 期 | ID | repo | 範圍 | 驗收 | 依賴 |
 |---|---|---|---|---|---|
 | 0 | IA-PRIV-1 | interview-ai | 修 IA-3：撤回／刪除一併刪 `engine_state` | **完成 2026-12-04**（`20fcbee`、`tests/test_withdraw_engine_state.py`，已部署 Cloud Run `00008-6l8`） | 無 |
-| 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成 2026-12-04**：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
+| 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成並部署 2026-12-04**（`8810cc850e`，正式站真 Claude 經工具庫回答附引用）：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
 | 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法加 `task:`、`milestone:`、`phase:` | 情境 3 跑通；提案在瀏覽器經 `pmStatusApply` 落地 | TL-1 |
 | 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | 無 key 401、錯 scope 403、`ai_share=none` 的類型完全看不到 | IA-PRIV-1 |
 | 3 | TL-3 | self-stucture | `interview.*` 工具＋ server-only client；無 env 時 mock 模式 | mock 下情境 1、2 跑通；真環境下撤回情境 5 通過 | TL-1、IA-M2M-1（真環境） |

@@ -8,7 +8,8 @@
 - **工具庫**：`src/lib/ai/tool-library/types.ts`（`ToolDef`、`ToolOutcome` 等共用形狀、`runToolFrom`：只在給定的工具組裡找、先驗參數）、`registry.ts`（`TOOL_LIBRARY`、`AI_PRESETS`：日誌助理開放、金流與專案規劃中；`toolsForPreset`：未知或沒有工具的預設退回日誌那一組；`livePresetIds`）。
 - **日誌工具**：`tools.ts` 的 switch 拆成每支工具一個執行函式，登記為 `journal.search`、`journal.read_day`、`objects.search`、`objects.get`、`journal.activity`、`files.read`、`journal.propose_item`。`INPUTS` 與送給模型的 `JOURNAL_AI_TOOLS` 逐字不變（舊對話、快取都接得上）。
 - **runner／service**：runner 收 `tools`，經 `runToolFrom` 執行（`Promise.all`，結果依呼叫順序）；OpenAI 工具定義改由同一份產生；`executeTurn` 傳 `toolsForPreset(session.agent)`；`AI_AGENTS_LIVE` 由 `livePresetIds()` 產生。
-- Verification：`ops:journal-ai:check` **85/85**（新增 TL1–TL10：工具定義雜湊不變、id 與名字不重複、預設都有登記、只開放日誌、退回規則、沒有寫入工具、經工具庫與直接執行結果相同、預設以外的工具當不存在、先驗參數、分組）；新增 `ops:tool-library:check`（本機假 Claude 串流端點：送出的工具定義與原本相同、兩個 tool_use 依序回 tool_result、預設以外的工具回錯誤、狀態 done）；`tsc --noEmit` 0；eslint（tool-library、tools、runner、AI service）0。真 Claude（身份聯合）只在正式站，部署後要問一題確認。
+- Verification：`ops:journal-ai:check` **85/85**（新增 TL1–TL10：工具定義雜湊不變、id 與名字不重複、預設都有登記、只開放日誌、退回規則、沒有寫入工具、經工具庫與直接執行結果相同、預設以外的工具當不存在、先驗參數、分組）；新增 `ops:tool-library:check`（本機假 Claude 串流端點：送出的工具定義與原本相同、兩個 tool_use 依序回 tool_result、預設以外的工具回錯誤、狀態 done）；`tsc --noEmit` 0；eslint（tool-library、tools、runner、AI service）0。
+- **部署與正式驗證**：正式站驗證（2026-12-04，`8810cc850e`，Vercel Production success）：Owner 帳號在 AI 模組開新對話問「這週日誌裡有哪些跟官網有關的事？」→ Claude Sonnet 5.5（身份聯合）經工具庫連續呼叫 search_journal、search_objects、list_activity、read_journal_day，回答附已驗證的引用（讀了 30 行日誌），US$0.06；未登入探測 sessions、usage 皆 401。
 - Manifest：`journal-assistant.agentfacts-lite.json` 0.7.0（skills 加 `libraryId`、`toolset`、registry 來源）；仍 `externalRegisterable: false`。
 - 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-tool-library-tl1.md`。
 ### JAI-S6b — 刪除的 AI 對話改為永久保存（RES-037 D6 附註）

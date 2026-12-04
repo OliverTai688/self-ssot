@@ -4,7 +4,9 @@
 
 Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、專案助理只是工具組預設；之後指示「開始 TL-1」。
 
-完成（分支 `claude/tool-library-tl1`，未部署）：新增 `src/lib/ai/tool-library/`（`ToolDef` 共用形狀、`TOOL_LIBRARY`、`AI_PRESETS`、`toolsForPreset`）；日誌 7 支工具改登記進工具庫（id `journal.*`／`objects.*`／`files.read`，模型看到的名字與定義逐字不變）；runner 經工具庫執行；`AI_AGENTS_LIVE` 由開放的預設產生。行為不變，沒有 migration、沒有畫面變動。
+完成並已部署（2026-12-04，`8810cc850e`）：新增 `src/lib/ai/tool-library/`（`ToolDef` 共用形狀、`TOOL_LIBRARY`、`AI_PRESETS`、`toolsForPreset`）；日誌 7 支工具改登記進工具庫（id `journal.*`／`objects.*`／`files.read`，模型看到的名字與定義逐字不變）；runner 經工具庫執行；`AI_AGENTS_LIVE` 由開放的預設產生。行為不變，沒有 migration、沒有畫面變動。
+
+正式站驗證（2026-12-04，`8810cc850e`，Vercel Production success）：Owner 帳號在 AI 模組開新對話問「這週日誌裡有哪些跟官網有關的事？」→ Claude Sonnet 5.5（身份聯合）經工具庫連續呼叫 search_journal、search_objects、list_activity、read_journal_day，回答附已驗證的引用（讀了 30 行日誌），US$0.06；未登入探測 sessions、usage 皆 401。
 
 下一步：`TL-2` 專案工具（`RES-042` §7）。`RES-042` Q2～Q6 仍待 Owner。
 

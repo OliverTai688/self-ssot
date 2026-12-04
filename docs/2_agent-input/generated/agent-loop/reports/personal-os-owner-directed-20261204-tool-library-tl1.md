@@ -41,7 +41,9 @@
 | `tsc --noEmit --pretty false` | 0 |
 | eslint（`src/lib/ai/tool-library`、`tools.ts`、`runner.ts`、`operating-ai.service.ts`） | 0 |
 
-未驗：真 Claude（身份聯合只在正式站）與 OpenAI 實機；部署後在正式站問一題即可確認。
+正式站：正式站驗證（2026-12-04，`8810cc850e`，Vercel Production success）：Owner 帳號在 AI 模組開新對話問「這週日誌裡有哪些跟官網有關的事？」→ Claude Sonnet 5.5（身份聯合）經工具庫連續呼叫 search_journal、search_objects、list_activity、read_journal_day，回答附已驗證的引用（讀了 30 行日誌），US$0.06；未登入探測 sessions、usage 皆 401。
+
+未驗：OpenAI 實機（正式站沒有設 OpenAI 金鑰）。
 
 ## Remaining Risks
 
