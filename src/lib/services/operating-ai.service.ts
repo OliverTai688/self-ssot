@@ -12,6 +12,7 @@ import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
 import { citeLabels, resolvePins, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
 import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
+import { livePresetIds, toolsForPreset } from "@/lib/ai/tool-library/registry"
 import {
   addSpend,
   BUDGET_TEXT,
@@ -179,8 +180,11 @@ export async function listSessions(actor: AiActor): Promise<AiSessionView[]> {
   return rows.map((row) => toSessionView(row, actor))
 }
 
-/** AI 團隊裡現在能用的助理。金流、專案助理規劃中（RES-038 §3）。 */
-export const AI_AGENTS_LIVE = new Set(["journal"])
+/**
+ * AI 團隊裡現在能用的助理＝工具庫裡開放的預設（RES-042：助理只是工具組預設，不是不同的 agent）。
+ * 金流、專案助理規劃中（RES-038 §3）。
+ */
+export const AI_AGENTS_LIVE: ReadonlySet<string> = new Set(livePresetIds())
 
 /** 選得到的模型：伺服器接上了那一家的才算（RES-039）。 */
 function assertModelUsable(model: string): void {
@@ -530,6 +534,7 @@ export async function executeTurn(
 
     const result = await runJournalAiTurn({
       corpus,
+      tools: toolsForPreset(session.agent),
       history: historyFor(rows, actor, session),
       user: { role: "user", content: userContent } as unknown as MessageParam,
       model: session.model,

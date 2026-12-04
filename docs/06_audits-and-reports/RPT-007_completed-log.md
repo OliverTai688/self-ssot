@@ -2,6 +2,15 @@
 
 ## 2026-12-04
 
+### TL-1 — 公司 AI 工具庫骨架（RES-042 Q1）
+
+- Owner 採納 `RES-042` Q1（一個公司 AI＋工具庫，助理只是工具組預設），指示「開始 TL-1」。
+- **工具庫**：`src/lib/ai/tool-library/types.ts`（`ToolDef`、`ToolOutcome` 等共用形狀、`runToolFrom`：只在給定的工具組裡找、先驗參數）、`registry.ts`（`TOOL_LIBRARY`、`AI_PRESETS`：日誌助理開放、金流與專案規劃中；`toolsForPreset`：未知或沒有工具的預設退回日誌那一組；`livePresetIds`）。
+- **日誌工具**：`tools.ts` 的 switch 拆成每支工具一個執行函式，登記為 `journal.search`、`journal.read_day`、`objects.search`、`objects.get`、`journal.activity`、`files.read`、`journal.propose_item`。`INPUTS` 與送給模型的 `JOURNAL_AI_TOOLS` 逐字不變（舊對話、快取都接得上）。
+- **runner／service**：runner 收 `tools`，經 `runToolFrom` 執行（`Promise.all`，結果依呼叫順序）；OpenAI 工具定義改由同一份產生；`executeTurn` 傳 `toolsForPreset(session.agent)`；`AI_AGENTS_LIVE` 由 `livePresetIds()` 產生。
+- Verification：`ops:journal-ai:check` **85/85**（新增 TL1–TL10：工具定義雜湊不變、id 與名字不重複、預設都有登記、只開放日誌、退回規則、沒有寫入工具、經工具庫與直接執行結果相同、預設以外的工具當不存在、先驗參數、分組）；新增 `ops:tool-library:check`（本機假 Claude 串流端點：送出的工具定義與原本相同、兩個 tool_use 依序回 tool_result、預設以外的工具回錯誤、狀態 done）；`tsc --noEmit` 0；eslint（tool-library、tools、runner、AI service）0。真 Claude（身份聯合）只在正式站，部署後要問一題確認。
+- Manifest：`journal-assistant.agentfacts-lite.json` 0.7.0（skills 加 `libraryId`、`toolset`、registry 來源）；仍 `externalRegisterable: false`。
+- 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-tool-library-tl1.md`。
 ### JAI-S6b — 刪除的 AI 對話改為永久保存（RES-037 D6 附註）
 
 - 2026-12-04 Owner：「我不太想要永久清掉，想要保存起來」→ D6 改為**刪除＝從清單隱藏，內容永久保存，不自動清除**。拿掉 Vercel 排程（`vercel.json` crons）、`/api/cron/journal-ai-purge` 路由、`pnpm ops:ai:purge` 與 `purgeDeletedSessions`；刪除確認改成「刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉」。資料表與 `deletedAt` 不變，沒有 migration；已刪除的對話目前沒有畫面可以看或還原（要的話另做「已刪除」清單）。`CRON_SECRET` 不再使用。

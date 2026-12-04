@@ -1,5 +1,13 @@
 # Current Sprint
 
+## Owner-directed 公司 AI 工具庫（TL-1）— 2026-12-04
+
+Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、專案助理只是工具組預設；之後指示「開始 TL-1」。
+
+完成（分支 `claude/tool-library-tl1`，未部署）：新增 `src/lib/ai/tool-library/`（`ToolDef` 共用形狀、`TOOL_LIBRARY`、`AI_PRESETS`、`toolsForPreset`）；日誌 7 支工具改登記進工具庫（id `journal.*`／`objects.*`／`files.read`，模型看到的名字與定義逐字不變）；runner 經工具庫執行；`AI_AGENTS_LIVE` 由開放的預設產生。行為不變，沒有 migration、沒有畫面變動。
+
+下一步：`TL-2` 專案工具（`RES-042` §7）。`RES-042` Q2～Q6 仍待 Owner。
+
 ## Owner-directed 直接接 Claude（阿麒的接法與預算，JAI-S6）— 2026-12-04
 
 Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和阿麒的結構與預算設計」。設計 `RES-040`。

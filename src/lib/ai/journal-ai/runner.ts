@@ -9,7 +9,10 @@ import { claudeAuthMode, claudeClient, describeClaudeAuthError } from "./claude-
 import { fromOpenAIOutput, hasCompaction, toAnthropicMessages, toOpenAIInput, toOpenAITools, type StoredMessage } from "./convert"
 import { queryTerms, type JournalCorpus } from "./corpus"
 import { availableModels, costMicroUsd, defaultModelFor, resolveRunProvider, type ProviderId } from "./models"
-import { JOURNAL_AI_TOOLS, runTool, type ProposalDraft, type SentRef, type ToolOutcome, type ToolStep } from "./tools"
+import { toolDefinitions, toolsForPreset } from "@/lib/ai/tool-library/registry"
+import { runToolFrom, type ToolDef } from "@/lib/ai/tool-library/types"
+
+import { runTool, type ProposalDraft, type SentRef, type ToolOutcome, type ToolStep } from "./tools"
 
 /**
  * 一輪對話：使用者送出一則 → 模型查工具、回答 → 結束（RES-037 §6.2）。
@@ -98,6 +101,8 @@ const MAX_ITERATIONS = 8
 
 type RunParams = {
   corpus: JournalCorpus
+  /** 這一輪給模型的工具（工具庫的預設，RES-042）。沒給就是日誌助理那一組。 */
+  tools?: readonly ToolDef[]
   history: MessageParam[]
   user: MessageParam
   model: string
@@ -118,12 +123,22 @@ export async function runJournalAiTurn(params: RunParams & { provider?: Provider
   return provider === "openai" ? runOpenAI(params) : runAnthropic(params)
 }
 
+function toolsOf(p: RunParams): readonly ToolDef[] {
+  return p.tools ?? toolsForPreset("journal")
+}
+
 /** 一次跑完這一輪要求的工具，回 Claude 形狀的 tool_result（兩家共用；OpenAI 送出前由 convert 轉）。 */
-function runTools(p: RunParams, calls: Array<{ id: string; name: string; input: unknown; badJson?: boolean }>, steps: ToolStep[], sentRefs: SentRef[], proposals: ProposalDraft[]): ToolResult[] {
-  return calls.map((use) => {
-    const outcome: ToolOutcome = use.badJson
-      ? { content: "參數不是合法的 JSON，請重送。", isError: true, refs: [], step: { tool: use.name, label: "參數錯誤", hits: 0 } }
-      : runTool(p.corpus, use.name, use.input)
+async function runTools(p: RunParams, calls: Array<{ id: string; name: string; input: unknown; badJson?: boolean }>, steps: ToolStep[], sentRefs: SentRef[], proposals: ProposalDraft[]): Promise<ToolResult[]> {
+  // 外部服務工具是非同步的：一起跑，結果依呼叫順序排回去
+  const outcomes = await Promise.all(
+    calls.map((use): ToolOutcome | Promise<ToolOutcome> =>
+      use.badJson
+        ? { content: "參數不是合法的 JSON，請重送。", isError: true, refs: [], step: { tool: use.name, label: "參數錯誤", hits: 0 } }
+        : runToolFrom(toolsOf(p), { corpus: p.corpus }, use.name, use.input),
+    ),
+  )
+  return calls.map((use, i) => {
+    const outcome = outcomes[i]
     steps.push(outcome.step)
     sentRefs.push(...outcome.refs)
     if (outcome.proposal) proposals.push(outcome.proposal)
@@ -170,7 +185,7 @@ async function runAnthropic(p: RunParams): Promise<RunResult> {
         model: p.model,
         max_tokens: 16000,
         system: [{ type: "text", text: JOURNAL_AI_SYSTEM }],
-        tools: JOURNAL_AI_TOOLS as unknown as Anthropic.Beta.Messages.BetaToolUnion[],
+        tools: toolDefinitions(toolsOf(p)) as unknown as Anthropic.Beta.Messages.BetaToolUnion[],
         messages,
         output_config: { effort: "medium" },
         // 自動快取最後一個可快取的區塊：同一對話的下一輪，整段歷史都從快取讀
@@ -232,7 +247,7 @@ async function runAnthropic(p: RunParams): Promise<RunResult> {
     if (message.stop_reason === "refusal") return done("refused")
     if (!toolUses.length) return done("done")
 
-    const results = runTools(p, toolUses.map((u) => ({ id: u.id, name: u.name, input: u.input })), steps, sentRefs, proposals)
+    const results = await runTools(p, toolUses.map((u) => ({ id: u.id, name: u.name, input: u.input })), steps, sentRefs, proposals)
     // 一次回傳全部結果、放在同一則訊息裡（分開送會讓模型不再平行呼叫工具）
     turn.push({ role: "user", content: results })
     await p.onCheckpoint?.({ turn, steps, sentRefs })
@@ -245,7 +260,7 @@ async function runAnthropic(p: RunParams): Promise<RunResult> {
 
 /* ---------- OpenAI（Responses API，RES-039）---------- */
 
-const OPENAI_TOOLS = toOpenAITools(JOURNAL_AI_TOOLS as unknown as Array<{ name: string; description: string; input_schema: unknown }>)
+const openAITools = (p: RunParams) => toOpenAITools(toolDefinitions(toolsOf(p)) as unknown as Array<{ name: string; description: string; input_schema: unknown }>)
 const replayItem = (item: Record<string, unknown>) => toResponseInputItem(item as unknown as Parameters<typeof toResponseInputItem>[0]) as unknown as Record<string, unknown> | null
 
 async function runOpenAI(p: RunParams): Promise<RunResult> {
@@ -271,7 +286,7 @@ async function runOpenAI(p: RunParams): Promise<RunResult> {
       {
         model: p.model,
         input: input as unknown as OpenAI.Responses.ResponseInput,
-        tools: OPENAI_TOOLS,
+        tools: openAITools(p),
         reasoning: { effort: "medium" },
         max_output_tokens: 16000,
         // 不在 OpenAI 留存對話：每一輪自己送完整歷史，推理項目以加密內容帶回（D3 對話只存在我們的資料庫）
@@ -332,7 +347,7 @@ async function runOpenAI(p: RunParams): Promise<RunResult> {
     if (parsed.refused) return done("refused")
     if (!parsed.calls.length) return done("done")
 
-    const results = runTools(p, parsed.calls, steps, sentRefs, proposals)
+    const results = await runTools(p, parsed.calls, steps, sentRefs, proposals)
     turn.push({ role: "user", content: results })
     await p.onCheckpoint?.({ turn, steps, sentRefs })
     if (texts.length) p.onEvent({ type: "reset" })

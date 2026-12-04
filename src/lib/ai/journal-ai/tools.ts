@@ -1,5 +1,6 @@
 /**
- * 日誌 AI 的工具（RES-037 §4.1）。全部只讀，全部只在 viewer 的語料上跑。
+ * 日誌 AI 的工具（RES-037 §4.1），現在是公司 AI 工具庫的 objects 與 journal 兩組（RES-042 §3.2）。
+ * 全部只讀（propose_item 只出草稿），全部只在 viewer 的語料上跑。
  *
  * 每個工具回三樣東西：
  *   content  給模型看的 JSON 字串
@@ -21,23 +22,17 @@ import {
   searchObjects,
   type JournalCorpus,
 } from "./corpus"
+import {
+  toolError,
+  type AssetRefBlock,
+  type ProposalDraft,
+  type SentRef,
+  type ToolContext,
+  type ToolDef,
+  type ToolOutcome,
+} from "@/lib/ai/tool-library/types"
 
-export type SentRef = { cite: string; label: string; chars: number }
-export type ToolStep = { tool: string; label: string; hits: number }
-/** 檔案記號：資料庫裡只存這個，送出前才由 attachments.ts 換成真的檔案區塊。 */
-export type AssetRefBlock = { type: "asset_ref"; ref: string; title: string }
-/** AI 草擬、等人確認的議題或任務（RES-038 §5）。工具本身不寫任何東西。 */
-export type ProposalDraft = {
-  id: string
-  kind: "agenda" | "task"
-  title: string
-  detail: string
-  owner: string
-  due: string
-  sources: string[]
-  status: "pending"
-}
-export type ToolOutcome = { content: string; isError: boolean; refs: SentRef[]; step: ToolStep; blocks?: AssetRefBlock[]; proposal?: ProposalDraft }
+export type { AssetRefBlock, ProposalDraft, SentRef, ToolOutcome, ToolStep } from "@/lib/ai/tool-library/types"
 
 /** 送得出內容的檔案種類（影音不讀）。 */
 const READABLE_FILE = /\.(png|jpe?g|webp|gif|heic|pdf|txt|md|csv|json|docx|xlsx|pptx)$/i
@@ -197,9 +192,7 @@ function capped(content: string): string {
   return content.length > RESULT_CAP ? content.slice(0, RESULT_CAP) + "\n…（結果太長已截斷，請收窄條件再查）" : content
 }
 
-function error(tool: string, message: string): ToolOutcome {
-  return { content: json({ error: message }), isError: true, refs: [], step: { tool, label: message, hits: 0 } }
-}
+const error = toolError
 
 function objectLabel(corpus: JournalCorpus, cite: string): string {
   const o = corpus.objects.find((x) => `${x.ty}:${x.rid}` === cite)
@@ -210,101 +203,127 @@ function lineLabel(day: string, line: number): string {
   return `${Number(day.slice(5, 7))}/${day.slice(8, 10)} 日誌 · 第 ${line} 行`
 }
 
-export function runTool(corpus: JournalCorpus, name: string, rawInput: unknown): ToolOutcome {
-  if (!(name in INPUTS)) return error(name, `沒有這個工具：${name}`)
-  const parsed = INPUTS[name as ToolName].safeParse(rawInput)
-  if (!parsed.success) return error(name, "參數不合格式：" + parsed.error.issues.map((i) => i.path.join(".") + " " + i.message).join("；"))
+type Runs = { [K in ToolName]: (corpus: JournalCorpus, input: z.infer<(typeof INPUTS)[K]>) => ToolOutcome }
 
-  switch (name as ToolName) {
-    case "search_journal": {
-      const input = parsed.data as z.infer<typeof INPUTS.search_journal>
-      const { hits, total } = searchJournal(corpus, input)
-      const content = capped(json({ total, shown: hits.length, lines: hits }))
-      return {
-        content,
-        isError: false,
-        refs: hits.map((h) => ({ cite: h.cite, label: lineLabel(h.day, h.line), chars: h.text.length })),
-        step: { tool: name, label: `搜尋日誌「${input.query}」`, hits: total },
-      }
+/** 每支工具的執行。參數已經過 zod 驗證。 */
+const RUNS: Runs = {
+  search_journal(corpus, input) {
+    const { hits, total } = searchJournal(corpus, input)
+    const content = capped(json({ total, shown: hits.length, lines: hits }))
+    return {
+      content,
+      isError: false,
+      refs: hits.map((h) => ({ cite: h.cite, label: lineLabel(h.day, h.line), chars: h.text.length })),
+      step: { tool: "search_journal", label: `搜尋日誌「${input.query}」`, hits: total },
     }
-    case "read_journal_day": {
-      const input = parsed.data as z.infer<typeof INPUTS.read_journal_day>
-      const books = readJournalDay(corpus, input)
-      const refs: SentRef[] = []
-      for (const book of books) for (const l of book.lines) refs.push({ cite: l.cite, label: lineLabel(input.day, l.line), chars: l.text.length })
-      return {
-        content: capped(json({ day: input.day, books })),
-        isError: false,
-        refs,
-        step: { tool: name, label: `讀 ${Number(input.day.slice(5, 7))}/${input.day.slice(8, 10)} 的日誌`, hits: refs.length },
-      }
+  },
+  read_journal_day(corpus, input) {
+    const books = readJournalDay(corpus, input)
+    const refs: SentRef[] = []
+    for (const book of books) for (const l of book.lines) refs.push({ cite: l.cite, label: lineLabel(input.day, l.line), chars: l.text.length })
+    return {
+      content: capped(json({ day: input.day, books })),
+      isError: false,
+      refs,
+      step: { tool: "read_journal_day", label: `讀 ${Number(input.day.slice(5, 7))}/${input.day.slice(8, 10)} 的日誌`, hits: refs.length },
     }
-    case "search_objects": {
-      const input = parsed.data as z.infer<typeof INPUTS.search_objects>
-      const { hits, total } = searchObjects(corpus, input)
-      const types = input.types?.length ? "（" + input.types.map((t) => OBJECT_TYPE_LABEL[t]).join("、") + "）" : ""
-      return {
-        content: capped(json({ total, shown: hits.length, objects: hits })),
-        isError: false,
-        refs: hits.map((h) => ({ cite: h.cite, label: `${h.type} · ${h.name}`, chars: h.snippet.length + h.name.length })),
-        step: { tool: name, label: `搜尋物件「${input.query}」${types}`, hits: total },
-      }
+  },
+  search_objects(corpus, input) {
+    const { hits, total } = searchObjects(corpus, input)
+    const types = input.types?.length ? "（" + input.types.map((t) => OBJECT_TYPE_LABEL[t]).join("、") + "）" : ""
+    return {
+      content: capped(json({ total, shown: hits.length, objects: hits })),
+      isError: false,
+      refs: hits.map((h) => ({ cite: h.cite, label: `${h.type} · ${h.name}`, chars: h.snippet.length + h.name.length })),
+      step: { tool: "search_objects", label: `搜尋物件「${input.query}」${types}`, hits: total },
     }
-    case "get_object": {
-      const input = parsed.data as z.infer<typeof INPUTS.get_object>
-      const o = getObject(corpus, input.cite)
-      if (!o) return error(name, `找不到這個物件（或你沒有權限）：${input.cite}`)
-      const content = capped(json(o))
-      const refs: SentRef[] = [{ cite: o.cite, label: objectLabel(corpus, o.cite), chars: content.length }]
-      for (const m of o.mentionedIn) refs.push({ cite: m.cite, label: lineLabel(m.day, m.line), chars: m.text.length })
-      return { content, isError: false, refs, step: { tool: name, label: `讀物件「${o.name}」`, hits: 1 } }
+  },
+  get_object(corpus, input) {
+    const o = getObject(corpus, input.cite)
+    if (!o) return error("get_object", `找不到這個物件（或你沒有權限）：${input.cite}`)
+    const content = capped(json(o))
+    const refs: SentRef[] = [{ cite: o.cite, label: objectLabel(corpus, o.cite), chars: content.length }]
+    for (const m of o.mentionedIn) refs.push({ cite: m.cite, label: lineLabel(m.day, m.line), chars: m.text.length })
+    return { content, isError: false, refs, step: { tool: "get_object", label: `讀物件「${o.name}」`, hits: 1 } }
+  },
+  read_file(corpus, input) {
+    const o = input.cite.startsWith("asset:") ? corpus.objects.find((x) => `${x.ty}:${x.rid}` === input.cite) : null
+    if (!o) return error("read_file", `找不到這個檔案（或你沒有權限）：${input.cite}`)
+    if (!READABLE_FILE.test(o.name)) return error("read_file", `「${o.name}」這種檔案還讀不了內容。`)
+    return {
+      content: json({ cite: input.cite, name: o.name, note: "檔案內容附在這則結果裡。引用時用這個 cite。" }),
+      isError: false,
+      refs: [{ cite: input.cite, label: `檔案 · ${o.name}`, chars: 0 }],
+      step: { tool: "read_file", label: `讀檔案「${o.name}」`, hits: 1 },
+      blocks: [{ type: "asset_ref", ref: o.rid, title: o.name }],
     }
-    case "read_file": {
-      const input = parsed.data as z.infer<typeof INPUTS.read_file>
-      const o = input.cite.startsWith("asset:") ? corpus.objects.find((x) => `${x.ty}:${x.rid}` === input.cite) : null
-      if (!o) return error(name, `找不到這個檔案（或你沒有權限）：${input.cite}`)
-      if (!READABLE_FILE.test(o.name)) return error(name, `「${o.name}」這種檔案還讀不了內容。`)
-      return {
-        content: json({ cite: input.cite, name: o.name, note: "檔案內容附在這則結果裡。引用時用這個 cite。" }),
-        isError: false,
-        refs: [{ cite: input.cite, label: `檔案 · ${o.name}`, chars: 0 }],
-        step: { tool: name, label: `讀檔案「${o.name}」`, hits: 1 },
-        blocks: [{ type: "asset_ref", ref: o.rid, title: o.name }],
-      }
+  },
+  propose_item(corpus, input) {
+    const owner = input.owner && corpus.seats.includes(input.owner) ? input.owner : input.kind === "task" ? corpus.viewer : ""
+    const proposal: ProposalDraft = {
+      id: "prop_" + Math.random().toString(36).slice(2, 10),
+      kind: input.kind,
+      title: input.title.trim(),
+      detail: (input.detail ?? "").trim(),
+      owner,
+      due: input.due ?? "",
+      sources: input.sources.filter((c) => /^[a-z_]+:/.test(c)).slice(0, 10),
+      status: "pending",
     }
-    case "propose_item": {
-      const input = parsed.data as z.infer<typeof INPUTS.propose_item>
-      const owner = input.owner && corpus.seats.includes(input.owner) ? input.owner : input.kind === "task" ? corpus.viewer : ""
-      const proposal: ProposalDraft = {
-        id: "prop_" + Math.random().toString(36).slice(2, 10),
-        kind: input.kind,
-        title: input.title.trim(),
-        detail: (input.detail ?? "").trim(),
-        owner,
-        due: input.due ?? "",
-        sources: input.sources.filter((c) => /^[a-z_]+:/.test(c)).slice(0, 10),
-        status: "pending",
-      }
-      const what = input.kind === "task" ? "任務" : "議題"
-      return {
-        content: json({ ok: true, id: proposal.id, note: `已草擬${what}，放在回答下方等使用者確認；還沒有建立。回答時告訴使用者可以修改後按「建立」。` }),
-        isError: false,
-        refs: [],
-        step: { tool: name, label: `草擬${what}「${proposal.title}」`, hits: 1 },
-        proposal,
-      }
+    const what = input.kind === "task" ? "任務" : "議題"
+    return {
+      content: json({ ok: true, id: proposal.id, note: `已草擬${what}，放在回答下方等使用者確認；還沒有建立。回答時告訴使用者可以修改後按「建立」。` }),
+      isError: false,
+      refs: [],
+      step: { tool: "propose_item", label: `草擬${what}「${proposal.title}」`, hits: 1 },
+      proposal,
     }
-    case "list_activity": {
-      const input = parsed.data as z.infer<typeof INPUTS.list_activity>
-      const out = listActivity(corpus, input)
-      return {
-        content: capped(json(out)),
-        isError: false,
-        refs: [],
-        step: { tool: name, label: `看 ${input.from.slice(5)}～${input.to.slice(5)} 的脈絡`, hits: out.days.length + out.events.length },
-      }
+  },
+  list_activity(corpus, input) {
+    const out = listActivity(corpus, input)
+    return {
+      content: capped(json(out)),
+      isError: false,
+      refs: [],
+      step: { tool: "list_activity", label: `看 ${input.from.slice(5)}～${input.to.slice(5)} 的脈絡`, hits: out.days.length + out.events.length },
     }
+  },
+}
+
+/** 工具庫的登記資料。順序跟著 JOURNAL_AI_TOOLS（日誌助理的預設也是這個順序，快取靠它）。 */
+const META: Record<ToolName, Pick<ToolDef, "id" | "toolset" | "label" | "kind" | "risk" | "dataClass">> = {
+  search_journal: { id: "journal.search", toolset: "journal", label: "搜尋日誌", kind: "read", risk: "low", dataClass: "company" },
+  read_journal_day: { id: "journal.read_day", toolset: "journal", label: "讀某一天的日誌", kind: "read", risk: "low", dataClass: "company" },
+  search_objects: { id: "objects.search", toolset: "objects", label: "搜尋物件", kind: "read", risk: "low", dataClass: "company" },
+  get_object: { id: "objects.get", toolset: "objects", label: "讀物件", kind: "read", risk: "low", dataClass: "company" },
+  list_activity: { id: "journal.activity", toolset: "journal", label: "看一段期間的脈絡", kind: "read", risk: "low", dataClass: "company" },
+  read_file: { id: "files.read", toolset: "objects", label: "讀檔案內容", kind: "read", risk: "low", dataClass: "company" },
+  propose_item: { id: "journal.propose_item", toolset: "journal", label: "草擬議題或任務", kind: "propose", risk: "low", dataClass: "company" },
+}
+
+/** 這幾支工具都是同步的純函式（mock 模式與驗收腳本直接呼叫）。 */
+export type SyncToolDef = Omit<ToolDef, "run"> & { run: (ctx: ToolContext, input: unknown) => ToolOutcome }
+
+function defFor<K extends ToolName>(definition: (typeof JOURNAL_AI_TOOLS)[number] & { name: K }): SyncToolDef {
+  const name = definition.name
+  return {
+    ...META[name],
+    definition,
+    input: INPUTS[name],
+    run: (ctx, input) => RUNS[name](ctx.corpus, input as z.infer<(typeof INPUTS)[K]>),
   }
+}
+
+/** objects 與 journal 兩組工具，交給 tool-library/registry.ts 登記。 */
+export const JOURNAL_TOOL_DEFS: SyncToolDef[] = JOURNAL_AI_TOOLS.map((d) => defFor(d))
+
+/** 日誌助理那一組工具的同步執行（驗收腳本與 mock 模式用；runner 走工具庫的 runToolFrom）。 */
+export function runTool(corpus: JournalCorpus, name: string, rawInput: unknown): ToolOutcome {
+  const tool = JOURNAL_TOOL_DEFS.find((t) => t.definition.name === name)
+  if (!tool) return error(name, `沒有這個工具：${name}`)
+  const parsed = tool.input.safeParse(rawInput)
+  if (!parsed.success) return error(name, "參數不合格式：" + parsed.error.issues.map((i) => i.path.join(".") + " " + i.message).join("；"))
+  return tool.run({ corpus }, parsed.data)
 }
 
 /** 使用者釘選的物件與行，事先解析成一段文字放進那一則訊息（不等模型去搜）。 */

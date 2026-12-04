@@ -15,6 +15,9 @@ import { fromOpenAIOutput, hasCompaction, toAnthropicMessages, toOpenAIInput, to
 import { availableModels, costMicroUsd, defaultModelFor, providerOfModel, resolveRunProvider } from '../src/lib/ai/journal-ai/models'
 import { addSpend, budgetBlock, budgetConfig, emptySpend, nearCapTwoMonths, poolOfSeat, taipeiMonthKey, taipeiMonthStart, teamCapMicro } from '../src/lib/ai/journal-ai/budget'
 import { toResponseInputItem } from 'openai/lib/responses/ResponseInputItems'
+import { createHash } from 'node:crypto'
+import { AI_PRESETS, livePresetIds, TOOL_LIBRARY, toolDefinitions, toolsForPreset } from '../src/lib/ai/tool-library/registry'
+import { runToolFrom } from '../src/lib/ai/tool-library/types'
 
 const results: [string, string, string][] = []
 const ok = (name: string, cond: boolean, extra?: string) => results.push([cond ? 'PASS' : 'FAIL', name, cond ? '' : extra ?? ''])
@@ -245,6 +248,23 @@ ok('B7 月份用台灣時間：UTC 11/30 16:00 已是台灣 12 月',
   && taipeiMonthStart(new Date('2026-12-04T06:00:00Z')).toISOString() === '2026-11-30T16:00:00.000Z'
   && taipeiMonthStart(new Date('2026-01-10T00:00:00Z'), -1).toISOString() === '2025-11-30T16:00:00.000Z')
 ok('B8 這個月與上個月都到 80% 才提示', nearCapTwoMonths(sp(0, 120_000_000), sp(0, 120_000_000), bc) && !nearCapTwoMonths(sp(0, 120_000_000), sp(0, 119_000_000), bc))
+
+/* 工具庫（RES-042 TL-1）：日誌工具改由工具庫登記，模型看到的東西一個字都不變 */
+const journalDefs = toolDefinitions(toolsForPreset('journal'))
+// 送給模型的工具定義的雜湊。改了它，舊對話的快取全部失效、舊 tool_use 的名字也可能接不上 —— 要改請確定是故意的再更新這個值。
+const TOOLS_SHA = '5ac788dedee78e25122e3e0368473464db9f15e849e0327b8365e80619d70537'
+ok('TL1 日誌助理預設送給模型的工具定義與原本逐字相同（快取、舊對話都接得上）', createHash('sha256').update(JSON.stringify(journalDefs)).digest('hex') === TOOLS_SHA && JSON.stringify(journalDefs) === JSON.stringify(JOURNAL_AI_TOOLS))
+ok('TL2 工具 id 與模型看到的名字都不重複', new Set(TOOL_LIBRARY.map((t) => t.id)).size === TOOL_LIBRARY.length && new Set(TOOL_LIBRARY.map((t) => t.definition.name)).size === TOOL_LIBRARY.length)
+ok('TL3 每個預設列的工具都有登記', Object.values(AI_PRESETS).every((p) => p.tools.every((id) => TOOL_LIBRARY.some((t) => t.id === id))))
+ok('TL4 只有日誌助理開放', JSON.stringify(livePresetIds()) === JSON.stringify(['journal']))
+ok('TL5 沒開放、沒工具或不認得的預設一律退回日誌那一組', ['project', 'cashflow', 'nope', ''].every((id) => JSON.stringify(toolDefinitions(toolsForPreset(id))) === JSON.stringify(journalDefs)))
+ok('TL6 公司 AI 沒有直接寫入的工具', TOOL_LIBRARY.every((t) => ['read', 'propose', 'external_read', 'external_propose'].includes(t.kind)) && TOOL_LIBRARY.filter((t) => t.kind === 'propose').every((t) => t.id === 'journal.propose_item'))
+const viaLib = await runToolFrom(toolsForPreset('journal'), { corpus }, 'search_journal', { query: '報價', from: null, to: null, author: null })
+ok('TL7 經工具庫執行與直接執行結果相同', JSON.stringify(viaLib) === JSON.stringify(runTool(corpus, 'search_journal', { query: '報價', from: null, to: null, author: null })))
+ok('TL8 不在這一組的工具名當作不存在', (await runToolFrom([], { corpus }, 'search_journal', { query: '報價', from: null, to: null, author: null })).isError)
+const libBad = await runToolFrom(toolsForPreset('journal'), { corpus }, 'list_activity', { from: '10/20', to: '10/21' })
+ok('TL9 工具庫一樣先驗參數', libBad.isError && libBad.content === runTool(corpus, 'list_activity', { from: '10/20', to: '10/21' }).content)
+ok('TL10 工具分到 objects 與 journal 兩組', TOOL_LIBRARY.filter((t) => t.toolset === 'objects').length === 3 && TOOL_LIBRARY.filter((t) => t.toolset === 'journal').length === 4)
 
 const failed = results.filter((r) => r[0] === 'FAIL')
 for (const [s, n, e] of results) console.log(`${s}  ${n}${e ? '  → ' + e : ''}`)

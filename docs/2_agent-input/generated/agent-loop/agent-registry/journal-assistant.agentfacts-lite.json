@@ -8,7 +8,7 @@
     "agent_name": "urn:agent:personal-os:JournalAssistant",
     "label": "JournalAssistant",
     "description": "Answers a seat's questions about the company journal, objects and files, using read-only search tools scoped to what that seat can already see. Every factual sentence carries a server-verified citation.",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "provider": {
       "name": "Anthropic (Claude API); OpenAI (Responses API) only if OPENAI_API_KEY is set",
       "url": "https://platform.claude.com ; https://developers.openai.com",
@@ -29,7 +29,8 @@
       "status": "prototype",
       "ownerModule": "company/operating · journal",
       "sourceOfTruth": "docs/07_research-and-design/RES-039_ai-model-provider-switching-claude-openai.md",
-      "team": "Yuanzhan AI team (journal live; cashflow, project planned)"
+      "team": "One company AI + tool library (RES-042 Q1, 2026-12-04); journal preset live; cashflow, project presets planned",
+      "toolLibrary": "docs/07_research-and-design/RES-042_company-ai-tool-library-interview-ai-journal-project-tools-research.md"
     },
     "endpoints": {
       "internal": [
@@ -71,31 +72,52 @@
     "skills": [
       {
         "id": "search_journal",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "journal.search",
+        "toolset": "journal",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       },
       {
         "id": "read_journal_day",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "journal.read_day",
+        "toolset": "journal",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       },
       {
         "id": "search_objects",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "objects.search",
+        "toolset": "objects",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       },
       {
         "id": "get_object",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "objects.get",
+        "toolset": "objects",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       },
       {
         "id": "list_activity",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "journal.activity",
+        "toolset": "journal",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       },
       {
         "id": "read_file",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "files.read",
+        "toolset": "objects",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       },
       {
         "id": "propose_item",
-        "source": "src/lib/ai/journal-ai/tools.ts"
+        "libraryId": "journal.propose_item",
+        "toolset": "journal",
+        "source": "src/lib/ai/journal-ai/tools.ts",
+        "registry": "src/lib/ai/tool-library/registry.ts"
       }
     ],
     "auth": {
@@ -130,7 +152,8 @@
         "local federation-mode proof (missing OIDC token -> readable error, no model request) 2026-12-04",
         "disposable-DB budget proof: cap block + one audit notice per month, owner allowed when team share is used up 2026-12-04",
         "production federation proof: Claude Console verification event succeeded for self-ssot-production -> self-ssot-journal-ai; real Sonnet 5.5 answer with verified citations 2026-12-04",
-        "2026-12-04 deleted conversations kept permanently (soft delete only; purge cron, route and script removed)"
+        "2026-12-04 deleted conversations kept permanently (soft delete only; purge cron, route and script removed)",
+        "scripts/check-journal-ai.mts (85/85, TL1-TL10 tool library) + scripts/check-tool-library-runner.mts (fake Claude endpoint: tools via library, unchanged definitions) 2026-12-04"
       ]
     },
     "observability": {

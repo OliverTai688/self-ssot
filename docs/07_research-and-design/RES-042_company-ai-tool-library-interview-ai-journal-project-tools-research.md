@@ -1,6 +1,6 @@
 # RES-042 公司 AI 工具庫：訪談 AI、日誌、專案作為可被識別的工具
 
-- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1 可以開始；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
+- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1 已完成（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
 - 編號說明：`main` 已有 RES-037～040（日誌 AI 系列），`claude/external-login` 另有一份未提交的 RES-040（公司 AI／個人分身），`codex/gate-loop-release-baseline-20260831` 有另一份 RES-041。本文取 RES-042 避開兩邊。external-login 合併時要在 MAN-001 一併整理 RES-040 撞號。
 - 上游文件：RES-037（日誌 AI）、RES-038（AI 團隊分享與提案）、RES-039（Claude／OpenAI 切換）、RES-040 federation（阿麒式預算）、RES-040 company-ai（公司 AI 與個人分身，外部 worktree）、ARC-028（AgentFacts-lite）
 - 外部 repo：`interview-ai`（FastAPI，HEAD `c6618c4`，2026-12-01）
@@ -102,6 +102,13 @@ type ToolDef<I, Ctx> = {
 
 一頁列出所有工具：名稱、屬於哪組、讀什麼／能做什麼、風險、狀態（上線／示範／不可用＋原因）、哪些主體與座位能用；owner 可以逐組開關。這是目前 `JA_TEAM` 那張表的延伸。**注意**：依 AGENTS.md §15，任何產品畫面要 Product Owner 先指定 REF-003 的 UI ID 並核准提案才能動，所以這頁排在最後一期。
 
+### 3.5 工具 id 與模型看到的名字（TL-1 定案）
+
+- 工具庫裡的 id 有命名空間（`journal.search`、`objects.get`、`files.read`…），給人看、給稽核與工具庫頁用。
+- 送給模型的名字（`definition.name`）**上線後不改**：日誌工具仍是 `search_journal`、`get_object` 等。理由有三：Anthropic 的工具名不允許 `.`；舊對話裡存的 `tool_use` 用的是舊名字；工具定義在快取前綴最前面，改一個字整段快取就失效。
+- `ops:journal-ai:check` 的 TL1 用雜湊鎖住日誌助理送出的工具定義；要改得先確定是故意的再更新雜湊。
+- 實作上 `selectToolset` 叫 `toolsForPreset(presetId)`：未知或還沒有工具的預設一律退回日誌那一組（最保守、早已上線）；`AI_AGENTS_LIVE` 改由 `livePresetIds()` 產生。
+
 ## 4. 訪談 AI 作為工具
 
 ### 4.1 工具清單
@@ -163,7 +170,7 @@ type ToolDef<I, Ctx> = {
 | 期 | ID | repo | 範圍 | 驗收 | 依賴 |
 |---|---|---|---|---|---|
 | 0 | IA-PRIV-1 | interview-ai | 修 IA-3：撤回／刪除一併刪 `engine_state` | **完成 2026-12-04**（`20fcbee`、`tests/test_withdraw_engine_state.py`，已部署 Cloud Run `00008-6l8`） | 無 |
-| 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | 既有日誌 AI 測試全過；工具名改 `journal.*` 後舊對話仍能重播 | 無 |
+| 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成 2026-12-04**：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
 | 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法加 `task:`、`milestone:`、`phase:` | 情境 3 跑通；提案在瀏覽器經 `pmStatusApply` 落地 | TL-1 |
 | 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | 無 key 401、錯 scope 403、`ai_share=none` 的類型完全看不到 | IA-PRIV-1 |
 | 3 | TL-3 | self-stucture | `interview.*` 工具＋ server-only client；無 env 時 mock 模式 | mock 下情境 1、2 跑通；真環境下撤回情境 5 通過 | TL-1、IA-M2M-1（真環境） |
