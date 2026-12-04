@@ -3,6 +3,7 @@ import "server-only"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { projectDataFromStore } from "@/lib/ai/tool-library/project-data"
+import { financeDataFromStore } from "@/lib/ai/tool-library/toolsets/finance"
 import { loadOperatingStore } from "@/lib/services/operating-store.service"
 
 import {
@@ -126,6 +127,9 @@ export async function loadJournalCorpus(params: {
 
   // 專案、期、階段、里程碑、工作都是公司資料（store 已照 viewer 載入），共享對話也一樣用（RES-042 TL-2）
   const projects = projectDataFromStore(store as unknown as Record<string, unknown>)
+  // 月結快照只給負責人；共享對話（companyOnly）一律不帶，免得同事接著問時看到（RES-044 FIN-7）
+  const isOwner = seats.some((s) => s.actor === viewerKey && s.role === "owner")
+  const finance = isOwner && !companyOnly ? financeDataFromStore(store as unknown as Record<string, unknown>) : undefined
 
-  return { viewer: viewerKey, seats: seats.map((s) => s.actor), lines, dayTitles, objects, activity, today, projects }
+  return { viewer: viewerKey, seats: seats.map((s) => s.actor), lines, dayTitles, objects, activity, today, projects, ...(finance ? { finance } : {}) }
 }

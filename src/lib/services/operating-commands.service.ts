@@ -454,6 +454,7 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
     bonusRatePct: Number.isFinite(Number(row.rate)) ? Math.trunc(Number(row.rate)) : 0,
     bonusCapPct: Number.isFinite(Number(row.cap)) ? Math.trunc(Number(row.cap)) : 0,
     budgetAmount: Number.isFinite(Number(row.budget)) ? Math.trunc(Number(row.budget)) : 0,
+    ...("line" in row ? { productLine: str(row.line) } : {}),
     evidenceRepoTag: str(row.repo),
     startedOn: toDateOnly(row.start),
   }
@@ -944,6 +945,8 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
     vouchers: Array.isArray(row.v) ? row.v.filter((x): x is string => typeof x === "string") : [],
     attachments: toAttachments(row.files),
     note: str(row.note),
+    // RES-044 FIN-2：沒帶 tax 的舊客戶端不動這一欄，免得一次編輯就把稅額清掉。
+    ...("tax" in row ? { taxAmount: row.tax == null || row.tax === "" ? null : Math.abs(toAmount(row.tax)) } : {}),
   }
 
   // 已結帳月份：只允許加註與補憑證。比對的是資料庫裡的現值，不是客戶端說的「之前」。
@@ -1014,6 +1017,43 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
     matchedRef: str(row.m),
   }
   await db.operatingBankEntry.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+}
+
+/** RES-044 FIN-2：發票。來源是記帳士的匯出檔，只有負責人能匯入、勾稽與填用途。 */
+async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void> {
+  if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("發票由負責人匯入與勾稽。")
+  const id = rowUuid("invoices", change.id)
+  if (change.op === "delete") {
+    await db.operatingInvoice.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    return
+  }
+  const row = (change.after ?? {}) as Record<string, unknown>
+  const issuedOn = toDateOnly(row.d)
+  const invoiceNo = str(row.no)
+  const direction = row.dir === "sales" ? "sales" : row.dir === "purchase" ? "purchase" : null
+  if (!issuedOn || !invoiceNo || !direction) throw new Error(`invoice ${change.id} is missing date, number or direction`)
+  const status = row.st === "void" || row.st === "allowance" ? row.st : "valid"
+  const data = {
+    workspaceId: ctx.workspaceId,
+    direction,
+    invoiceNo,
+    issuedOn,
+    counterpartyTaxId: str(row.taxId),
+    counterpartyName: str(row.party),
+    detail: str(row.detail),
+    netAmount: toAmount(row.net),
+    taxAmount: toAmount(row.tax),
+    totalAmount: toAmount(row.total),
+    taxType: str(row.taxType),
+    status,
+    usage: str(row.usage),
+    matchedRef: str(row.m),
+  }
+  await db.operatingInvoice.upsert({
+    where: { id },
+    create: { id, ...data, workbenchRef: change.id },
+    update: { ...data, workbenchRef: change.id },
+  })
 }
 
 async function applyPayrollDraft(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -1445,12 +1485,29 @@ async function applyPeriod(change: RowChange, ctx: ApplyContext): Promise<void> 
       throw new ForbiddenChangeError("解鎖需要填寫原因。")
     }
   }
+  // RES-044 FIN-3：封帳快照只新增不改寫。新的陣列必須以資料庫現有的快照開頭、一字不差。
+  const existing = await db.operatingPeriod.findUnique({ where: key })
+  const prevSnaps = Array.isArray(existing?.snapshots) ? (existing!.snapshots as unknown[]) : []
+  const nextSnaps = Array.isArray(row.snapshots) ? (row.snapshots as unknown[]) : prevSnaps
+  if (
+    nextSnaps.length < prevSnaps.length ||
+    prevSnaps.some((snap, i) => JSON.stringify(snap) !== JSON.stringify(nextSnaps[i]))
+  ) {
+    throw new ForbiddenChangeError("封帳快照只能新增，不能修改或刪除。")
+  }
+  const obj = (value: unknown): Prisma.InputJsonValue =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as Prisma.InputJsonValue) : {}
   const data = {
     status,
     closedBy: status === "closed" ? str(row.by) ?? ctx.actorKey : null,
     closedAt: status === "closed" ? toInstant(row.at) ?? new Date() : null,
     checklist: Array.isArray(row.checklist) ? (row.checklist as Prisma.InputJsonValue) : [],
     log: log as Prisma.InputJsonValue,
+    findings: Array.isArray(row.findings) ? (row.findings as Prisma.InputJsonValue) : [],
+    snapshots: nextSnaps as Prisma.InputJsonValue,
+    mailing: obj(row.mailing),
+    vat: obj(row.vat),
+    reports: Array.isArray(row.reports) ? (row.reports as Prisma.InputJsonValue) : [],
   }
   await db.operatingPeriod.upsert({ where: key, create: { workspaceId: ctx.workspaceId, period, ...data }, update: data })
   if (status === "closed") closed.add(period)
@@ -1970,6 +2027,7 @@ const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: App
   payroll: applyPayrollDraft,
   intake: applyIntakeItem,
   periods: applyPeriod,
+  invoices: applyInvoice,
   contracts: applyContract,
   terms: applyContractTerm,
   accounts: applyCashAccount,

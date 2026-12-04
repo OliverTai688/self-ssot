@@ -10,12 +10,13 @@
 import { JOURNAL_AI_SYSTEM } from "@/lib/ai/journal-ai/system-prompt"
 import { JOURNAL_TOOL_DEFS } from "@/lib/ai/journal-ai/tools"
 
+import { FINANCE_AI_SYSTEM, FINANCE_TOOL_DEFS } from "./toolsets/finance"
 import { INTERVIEW_PROMPT_ADDENDUM, INTERVIEW_TOOL_DEFS } from "./toolsets/interview"
 import { PROJECT_AI_SYSTEM, PROJECT_TOOL_DEFS } from "./toolsets/project"
 import type { ToolDef, ToolDefinition, ToolsetId } from "./types"
 
 /** 所有登記的工具。新的工具組（interview…）在這裡加。 */
-export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS, ...INTERVIEW_TOOL_DEFS]
+export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS, ...INTERVIEW_TOOL_DEFS, ...FINANCE_TOOL_DEFS]
 
 const JOURNAL_TOOL_IDS = ["journal.search", "journal.read_day", "objects.search", "objects.get", "journal.activity", "files.read", "journal.propose_item"] as const
 
@@ -36,7 +37,8 @@ export type AiPreset = {
 
 export const AI_PRESETS: Record<AiPresetId, AiPreset> = {
   journal: { id: "journal", label: "日誌助理", live: true, tools: JOURNAL_TOOL_IDS, system: JOURNAL_AI_SYSTEM },
-  cashflow: { id: "cashflow", label: "金流助理", live: false, tools: [], system: JOURNAL_AI_SYSTEM },
+  // RES-044 FIN-7：只讀封帳快照，只有負責人能開（operating-ai.service.ts 擋成員）
+  cashflow: { id: "cashflow", label: "金流助理", live: true, tools: ["finance.months", "finance.period", "finance.projects", ...JOURNAL_TOOL_IDS], system: FINANCE_AI_SYSTEM },
   // 專案工具在前（入口的重點），日誌與物件工具照樣帶著：專案的脈絡常在日誌裡（RES-042 §3.3）。
   project: {
     id: "project",

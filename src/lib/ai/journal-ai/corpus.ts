@@ -10,6 +10,7 @@
  * 模型在答案裡寫 ⟦cite⟧；伺服器只承認這個對話裡工具真的回傳過的 cite（citations.ts）。
  */
 
+import type { FinanceData } from "@/lib/ai/tool-library/toolsets/finance"
 import type { ProjectData } from "@/lib/ai/tool-library/project-data"
 
 export type ObjRef = { ty: string; rid: string }
@@ -53,6 +54,8 @@ export type JournalCorpus = {
   today?: string
   /** 專案、期、階段、里程碑、工作（RES-042 TL-2）。只有專案助理用得到。 */
   projects?: ProjectData
+  /** 月結快照（RES-044 FIN-7）。只有負責人、而且不是共享對話時才有。 */
+  finance?: FinanceData
 }
 
 /* ---------- cite ---------- */

@@ -18,7 +18,7 @@ if (!Array.isArray(DB.periods)) DB.periods = [];
 const CF_TABS = [
   ['inbox', '收件匣'], ['mine', '我的報帳'], ['vault', '憑證庫'],
   ['ledger', '帳本'], ['recon', '對帳'], ['close', '月結'],
-  ['company', '公司'], ['project', '專案'], ['people', '人事'], ['contract', '合約金流']
+  ['company', '公司'], ['project', '專案'], ['people', '人事'], ['contract', '合約金流'], ['report', '報告']
 ];
 /**
  * 每一面用顯式的 { from, len }，不要再用「每面剛好三格」的算術。
@@ -31,7 +31,7 @@ const CF_TABS = [
 const CF_FACES = [
   { id: 'intake', nm: '收單', sub: '每天 · 全員', from: 0, len: 3 },
   { id: 'books', nm: '帳務', sub: '每週 · 記帳', from: 3, len: 3 },
-  { id: 'insight', nm: '洞察', sub: '每月 · 決策', from: 6, len: 4 }
+  { id: 'insight', nm: '洞察', sub: '每月 · 決策', from: 6, len: 5 }
 ];
 /** 舊的六分頁索引 → 新索引。訊號、指令面板、其他模組的連結都還在用舊索引。 */
 const CF_LEGACY = { 1: 6, 2: 4, 3: 1, 4: 8, 5: 7 };
@@ -1250,8 +1250,10 @@ function cfChecks(m) {
     { l: '所有交易已歸屬（專案或公司層級）', n: txns.filter(t => t.p).length, of: txns.length, go: 'ledger' },
     { l: '所有交易附原始憑證', n: txns.filter(t => t.v.length).length, of: txns.length, go: 'vault' },
     { l: '銀行明細已匯入且全數勾稽', n: bank.filter(b => b.m).length, of: bank.length, go: 'recon', empty: '尚未匯入銀行明細' },
-    { l: '收件與代墊都已處理', n: 0, of: intake.length + pending.length, go: 'ledger', inverse: true }
-  ].map(c => ({ ...c, ok: c.inverse ? c.of === 0 : (c.of > 0 && c.n >= c.of) }));
+    { l: '收件與代墊都已處理', n: 0, of: intake.length + pending.length, go: 'ledger', inverse: true },
+    // RES-044：發票、異常說明、里程碑、紙本寄件（finance-close.source.js）
+    ...(typeof finExtraChecks === 'function' ? finExtraChecks(m) : [])
+  ].map(c => ({ ...c, ok: c.ok !== undefined ? c.ok : c.inverse ? c.of === 0 : (c.of > 0 && c.n >= c.of) }));
 }
 function cfLockAsk(on) { S.cfLockAsk = on; render(); }
 function cfLock() {
@@ -1262,7 +1264,11 @@ function cfLock() {
   const prev = cfPeriod(m);
   const before = prev ? JSON.parse(JSON.stringify(prev)) : null;
   const log = [...(prev?.log || []), { at: Date.now(), by: DB.me, action: 'close' }];
-  const rec = { id: m, st: 'closed', by: DB.me, at: Date.now(), checklist: checks.map(c => ({ l: c.l, n: c.n, of: c.of })), log };
+  // RES-044 FIN-1／FIN-3：異常說明與報告快照一起定版。快照只新增，伺服器也會擋改寫。
+  const findings = typeof finFindings === 'function' ? finFindings(m).filter(f => f.answer).map(({ go, ...f }) => f) : (prev?.findings || []);
+  const snaps = Array.isArray(prev?.snapshots) ? prev.snapshots : [];
+  const snapshot = typeof finSnapshot === 'function' ? { v: snaps.length + 1, at: Date.now(), by: DB.me, data: finSnapshot(m, checks) } : null;
+  const rec = { id: m, st: 'closed', by: DB.me, at: Date.now(), checklist: checks.map(c => ({ l: c.l, n: c.n, of: c.of })), log, findings, snapshots: snapshot ? [...snaps, snapshot] : snaps };
   S.cfLockAsk = false;
   commit('update', '月結', cfMonthLabel(m) + ' 結帳', () => {
     if (prev) Object.assign(prev, rec); else DB.periods.push(rec);
@@ -1294,6 +1300,7 @@ function cfCloseView() {
   else if (S.cfLockAsk) foot = `<div class="cf-close-foot"><div class="cf-confirm">${svg('warn', 13)}<span>鎖定後 ${cfMonthLabel(m)} 的交易改為唯讀，解鎖需要填原因並留下紀錄。</span><button class="btn pri" onclick="cfLock()">確認鎖定</button><button class="btn" onclick="cfLockAsk(false)">取消</button></div></div>`;
   else foot = `<div class="cf-close-foot"><button class="btn pri" ${left ? 'disabled' : ''} onclick="cfLockAsk(true)">${svg('lock', 12)} 鎖定 ${Number(m.slice(5))} 月</button><p>${left ? `先完成上面 ${left} 項才能鎖定。` : '鎖定後可以加註與補憑證，金額、日期、歸屬唯讀。'}</p></div>`;
   let h = bar + panel(cfMonthLabel(m) + ' 結帳', locked ? '已鎖定' : (left ? `還有 ${left} 項` : '可以鎖定'), `<div class="cf-checks">${rows}</div>${foot}`, '', true);
+  if (typeof finClosePanels === 'function') h += finClosePanels(m);
   const history = [...DB.periods].sort((a, b) => a.id < b.id ? 1 : -1).flatMap(p => (p.log || []).map(l => ({ ...l, id: p.id }))).sort((a, b) => b.at - a.at).slice(0, 12);
   if (history.length) h += '<div style="height:12px"></div>' + panel('月結紀錄', '', `<div class="rows">${history.map(l => `<div class="row cf-li"><span class="m">${new Date(l.at).toISOString().slice(0, 10)}</span><span class="t">${cfMonthLabel(l.id)} ${l.action === 'close' ? '結帳' : '解鎖'}${l.reason ? `<small>原因：${esc(l.reason)}</small>` : ''}</span><span class="chip ${l.action === 'close' ? 'c-n' : 'c-w'}">${person(l.by)}</span><span></span></div>`).join('')}</div>`, '', true);
   return h;
@@ -1352,6 +1359,7 @@ VIEWS.money = tab => {
       case 'close': return cfCloseView();
       case 'company': return cfCompanyView();
       case 'project': return cfProjectView();
+      case 'report': return typeof finReportView === 'function' ? finReportView() : cfEmpty('報告', '尚未載入', '');
       default: return cfPrev(4);
     }
   };

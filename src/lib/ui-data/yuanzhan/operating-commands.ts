@@ -67,6 +67,8 @@ export const PERSISTED_COLLECTIONS = [
   'chatMessages',
   // 連結物件：日誌裡貼上的網址。與文件物件同一張表（kind = 'link'），不另開表。
   'links',
+  // RES-044 FIN-2：從記帳士（Simpany）匯出檔匯入的發票
+  'invoices',
 ] as const
 
 export type PersistedCollection = (typeof PERSISTED_COLLECTIONS)[number]
@@ -150,6 +152,8 @@ export const WRITE_ENABLED_COLLECTIONS: readonly PersistedCollection[] = [
   'chatMessages',
   // 連結物件
   'links',
+  // RES-044 FIN-2：發票（只有負責人能寫）
+  'invoices',
 ]
 
 /**
@@ -175,6 +179,7 @@ export const HIGH_RISK_COLLECTIONS: readonly PersistedCollection[] = [
   'terms',
   'accounts',
   'cashConfig',
+  'invoices',
 ]
 
 export function isPersistedCollection(value: unknown): value is PersistedCollection {

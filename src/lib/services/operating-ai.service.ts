@@ -1,3 +1,4 @@
+import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import "server-only"
 
 import { createHash, randomUUID } from "node:crypto"
@@ -188,6 +189,10 @@ function assertModelUsable(model: string): void {
 
 export async function createSession(actor: AiActor, agent = "journal", model?: string): Promise<AiSessionView> {
   if (!AI_AGENTS_LIVE.has(agent)) throw new AiStateError("這位助理還沒開放。")
+  // 金流助理讀的是公司整體金流，只有負責人能開（RES-044 FIN-7、契約 §18）
+  if (agent === "cashflow" && !getYuanzhanSeats().some((s) => s.actor === actor.seatKey && s.role === "owner")) {
+    throw new AiStateError("金流助理只有負責人能用。")
+  }
   if (model) assertModelUsable(model)
   const row = await db.operatingAiSession.create({
     data: { workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, model: model || journalAiModel(), agent },

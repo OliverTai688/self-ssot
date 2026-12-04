@@ -256,8 +256,21 @@ const TOOLS_SHA = '5ac788dedee78e25122e3e0368473464db9f15e849e0327b8365e80619d70
 ok('TL1 日誌助理預設送給模型的工具定義與原本逐字相同（快取、舊對話都接得上）', createHash('sha256').update(JSON.stringify(journalDefs)).digest('hex') === TOOLS_SHA && JSON.stringify(journalDefs) === JSON.stringify(JOURNAL_AI_TOOLS))
 ok('TL2 工具 id 與模型看到的名字都不重複', new Set(TOOL_LIBRARY.map((t) => t.id)).size === TOOL_LIBRARY.length && new Set(TOOL_LIBRARY.map((t) => t.definition.name)).size === TOOL_LIBRARY.length)
 ok('TL3 每個預設列的工具都有登記', Object.values(AI_PRESETS).every((p) => p.tools.every((id) => TOOL_LIBRARY.some((t) => t.id === id))))
-ok('TL4 開放的是日誌與專案助理（TL-2）', JSON.stringify(livePresetIds()) === JSON.stringify(['journal', 'project']))
-ok('TL5 沒開放、沒工具或不認得的預設一律退回日誌那一組', ['cashflow', 'nope', ''].every((id) => JSON.stringify(toolDefinitions(toolsForPreset(id))) === JSON.stringify(journalDefs)))
+ok('TL4 開放的是日誌、金流（RES-044 FIN-7）與專案助理', JSON.stringify(livePresetIds()) === JSON.stringify(['journal', 'cashflow', 'project']))
+ok('TL5 不認得的預設一律退回日誌那一組', ['nope', ''].every((id) => JSON.stringify(toolDefinitions(toolsForPreset(id))) === JSON.stringify(journalDefs)))
+// RES-044 FIN-7：金流工具只讀封帳快照；語料沒有金流資料（成員、共享對話）就說只有負責人看得到
+{
+  const noFin = await runToolFrom(toolsForPreset('cashflow'), { corpus }, 'finance_months', {})
+  ok('FIN1 沒有金流資料的語料：金流工具回「只有負責人」', noFin.isError && noFin.content.includes('只有負責人'))
+  const finCorpus = { ...corpus, finance: { periods: [{ month: '2026-11', status: 'closed', versions: 1, latest: { v: 1, at: Date.UTC(2026, 11, 3), data: { kpi: { income: 120000, expense: -40000, net: 80000 }, projects: [{ id: 'PRJ-1', t: '測試專案', margin: 30000 }], findings: [] } } }] } }
+  const months = await runToolFrom(toolsForPreset('cashflow'), { corpus: finCorpus }, 'finance_months', {})
+  const period = await runToolFrom(toolsForPreset('cashflow'), { corpus: finCorpus }, 'finance_period', { month: '2026-11' })
+  const projects = await runToolFrom(toolsForPreset('cashflow'), { corpus: finCorpus }, 'finance_projects', { month: null })
+  ok('FIN2 月結清單帶 period cite 與快照數字', !months.isError && months.refs.some((r) => r.cite === 'period:2026-11') && months.content.includes('80000'))
+  ok('FIN3 某月快照照原樣回傳', !period.isError && period.content.includes('"version":1') && period.content.includes('120000'))
+  ok('FIN4 專案毛利帶 project cite', !projects.isError && projects.refs.some((r) => r.cite === 'project:PRJ-1'))
+  ok('FIN5 金流工具都是唯讀', TOOL_LIBRARY.filter((t) => t.toolset === 'cashflow').every((t) => t.kind === 'read'))
+}
 ok('TL6 公司 AI 沒有直接寫入的工具', TOOL_LIBRARY.every((t) => ['read', 'propose', 'external_read', 'external_propose'].includes(t.kind)) && TOOL_LIBRARY.filter((t) => t.kind === 'propose').every((t) => /\.propose(_|$)/.test(t.id)))
 const viaLib = await runToolFrom(toolsForPreset('journal'), { corpus }, 'search_journal', { query: '報價', from: null, to: null, author: null })
 ok('TL7 經工具庫執行與直接執行結果相同', JSON.stringify(viaLib) === JSON.stringify(runTool(corpus, 'search_journal', { query: '報價', from: null, to: null, author: null })))

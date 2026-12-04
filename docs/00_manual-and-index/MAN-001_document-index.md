@@ -130,6 +130,7 @@
 
 | File | Purpose |
 |---|---|
+| [PBK-003_monthly-close-guide.md](../04_playbook/PBK-003_monthly-close-guide.md) | 每月封帳操作說明：匯入銀行與 Simpany 發票、異常問答、紙本寄件、401 勾稽、發票用途、信用檔案室、銀行版／政府版報告、金流助理（RES-044） |
 | [PBK-002_attendance-record-guide.md](../04_playbook/PBK-002_attendance-record-guide.md) | 出勤紀錄說明：勞基法 §30／勞動事件法 §38、本人填寫與確認、專案分配、負責人的工時設定與發布（RES-044 FIN-9） |
 | [PBK-001_launch-env-unblock-handoff.md](../04_playbook/PBK-001_launch-env-unblock-handoff.md) | No-secret operator handoff for Supabase env, auth status evidence, Work proof target, deployment marker, and launch task routing |
 

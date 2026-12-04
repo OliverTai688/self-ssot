@@ -1807,6 +1807,8 @@ model OperatingProjectProfile {
   bonusRatePct    Int            @default(0) @map("bonus_rate_pct")
   bonusCapPct     Int            @default(0) @map("bonus_cap_pct")
   budgetAmount    Int            @default(0) @map("budget_amount")
+  /// RES-044 FIN-6：產品線（AI SSOT 導入／行銷服務／課程／顧問…）；空值＝未分類
+  productLine     String?        @map("product_line")
   evidenceRepoTag String?        @map("evidence_repo_tag")
   startedOn       DateTime?      @map("started_on") @db.Date
   updatedAt       DateTime       @updatedAt @map("updated_at")
@@ -2042,6 +2044,8 @@ model OperatingTransaction {
   category    String?
   /// 未稅金額，支出為負。整數避免浮點誤差累積在對帳上。
   amount      Int      @default(0)
+  /// RES-044 FIN-2：勾稽到發票時帶入的稅額（正數）；空值＝沒有對到發票
+  taxAmount   Int?     @map("tax_amount")
   /// 使用者輸入的算式（=SUM(D1:D3) 之類），保留原文才能重新檢查怎麼算出來的
   formula     String?
   /// 代收代付：不計入可分配毛利
@@ -2087,6 +2091,39 @@ model OperatingReimbursement {
 
 /// 銀行明細。matchedRef 指向交易，是對帳的結果而不是外鍵：
 /// 對不上的那幾筆正是對帳要看的東西，不能因為外鍵約束而存不進來。
+/// RES-044 FIN-2：從記帳士（Simpany）匯出檔匯入的發票。和銀行明細一樣，matchedRef 刻意不做外鍵：
+/// 對不上的那幾筆正是對帳要看的東西。
+model OperatingInvoice {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String   @map("workspace_id") @db.Uuid
+  workbenchRef      String?  @map("workbench_ref")
+  /// sales（銷項）／purchase（進項）
+  direction         String
+  invoiceNo         String   @map("invoice_no")
+  issuedOn          DateTime @map("issued_on") @db.Date
+  counterpartyTaxId String?  @map("counterparty_tax_id")
+  counterpartyName  String?  @map("counterparty_name")
+  detail            String?
+  netAmount         Int      @default(0) @map("net_amount")
+  taxAmount         Int      @default(0) @map("tax_amount")
+  totalAmount       Int      @default(0) @map("total_amount")
+  /// 應稅／零稅率／免稅／混合（照匯出檔原文）
+  taxType           String?  @map("tax_type")
+  /// valid／void（作廢）／allowance（折讓）
+  status            String   @default("valid")
+  /// 發票用途：建議或負責人填寫，再抄回 Simpany 電子進項管家
+  usage             String?
+  matchedRef        String?  @map("matched_ref")
+  source            String   @default("simpany")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, direction, invoiceNo], map: "operating_invoices_workspace_dir_no_key")
+  @@index([workspaceId, issuedOn], map: "operating_invoices_workspace_issued_idx")
+  @@index([workspaceId, workbenchRef], map: "operating_invoices_ref_idx")
+  @@map("operating_invoices")
+}
+
 model OperatingBankEntry {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId String   @map("workspace_id") @db.Uuid
@@ -2145,6 +2182,16 @@ model OperatingPeriod {
   checklist   Json      @default("[]")
   /// [{ at, by, action: 'close'|'reopen', reason }]
   log         Json      @default("[]")
+  /// RES-044 FIN-1：異常與負責人的說明 [{ id, rule, ref, title, amount, sev, answer, by, at }]
+  findings    Json      @default("[]")
+  /// RES-044 FIN-3：每次鎖帳的報告快照，只新增不改寫 [{ v, at, by, data }]
+  snapshots   Json      @default("[]")
+  /// 紙本憑證寄給記帳士（Simpany）的紀錄 { txns: [ref], sentOn, by, at, note }
+  mailing     Json      @default("{}")
+  /// RES-044 FIN-4：雙數月填入 Simpany 401 表的數字與差異說明 { sales, salesTax, purchase, purchaseTax, payable, notes, by, at }
+  vat         Json      @default("{}")
+  /// RES-044 FIN-7：對外報告（銀行版／政府版）的草稿與核准 [{ id, kind, range, at, by, approvedAt, approvedBy, text }]
+  reports     Json      @default("[]")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   @@unique([workspaceId, period], map: "operating_periods_workspace_period_key")
@@ -2324,6 +2371,8 @@ model OperatingLibraryFile {
 model OperatingAsset {
   id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId  String    @map("workspace_id") @db.Uuid
+  /// RES-044 FIN-8：信用檔案室分類（company／tax／bank／contract／report）；空值＝不是信用檔案
+  creditCategory String? @map("credit_category")
   workbenchRef String?   @map("workbench_ref")
   /// AST-JRNL-000124-20260928（RES-018）。由伺服器指派一次，永不重生成。
   /// 前端計數器撞號曾讓寫入佇列卡死並撞出渲染無限遞迴（YZUI-020），所以不放前端。

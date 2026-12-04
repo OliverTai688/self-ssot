@@ -138,6 +138,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
     cycleRows,
     channelRows,
     messageRows,
+    invoiceRows,
   ] = await Promise.all([
     db.operatingGoal.findMany({ where: { workspaceId } }),
     // 只讀這個工作區的專案（工作、階段、里程碑本來就這樣篩；RES-042 §11）。
@@ -223,6 +224,8 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       orderBy: { sentAt: "desc" },
       take: CHAT_MESSAGE_WINDOW,
     }),
+    // RES-044 FIN-2：從記帳士匯出檔匯入的發票
+    db.operatingInvoice.findMany({ where: { workspaceId }, orderBy: { issuedOn: "desc" } }),
   ])
 
   /** 主鍵 → 工作台 id，讓子列的關聯接得回父列。 */
@@ -337,6 +340,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       rate: row.bonusRatePct,
       cap: row.bonusCapPct,
       budget: row.budgetAmount,
+      line: row.productLine ?? "",
       repo: row.evidenceRepoTag ?? "—",
       start: iso(row.startedOn) || "—",
       delivery: [],
@@ -507,6 +511,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       v: row.vouchers,
       files: Array.isArray(row.attachments) ? row.attachments : [],
       note: row.note ?? "",
+      ...(row.taxAmount == null ? {} : { tax: row.taxAmount }),
     })),
 
     intake: withRef(intakeRows).map((row) => ({
@@ -581,6 +586,28 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       at: row.closedAt ? row.closedAt.getTime() : 0,
       checklist: row.checklist,
       log: row.log,
+      findings: row.findings,
+      snapshots: row.snapshots,
+      mailing: row.mailing,
+      vat: row.vat,
+      reports: row.reports,
+    })),
+
+    invoices: withRef(invoiceRows).map((row) => ({
+      id: row.workbenchRef,
+      dir: row.direction,
+      no: row.invoiceNo,
+      d: iso(row.issuedOn),
+      taxId: row.counterpartyTaxId ?? "",
+      party: row.counterpartyName ?? "",
+      detail: row.detail ?? "",
+      net: row.netAmount,
+      tax: row.taxAmount,
+      total: row.totalAmount,
+      taxType: row.taxType ?? "",
+      st: row.status,
+      usage: row.usage ?? "",
+      m: row.matchedRef ?? "",
     })),
 
     reimb: withRef(reimbRows).map((row) => ({
@@ -667,6 +694,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       projectId: row.projectId ? (projectRefById.get(row.projectId) ?? "") : "",
       folderId: folderRef(row.folderId),
       filedAt: row.filedAt ? row.filedAt.getTime() : 0,
+      credit: row.creditCategory ?? "",
     })),
 
     folders: folderRows

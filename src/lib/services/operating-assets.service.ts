@@ -267,6 +267,30 @@ export async function shareAssetToTeam(params: { workspaceId: string; assetId: s
   return db.operatingAsset.update({ where: { id: asset.id }, data: { space: "team" } })
 }
 
+/** RES-044 FIN-8：信用檔案室的分類。負責人整理對外信用文件用；空字串＝移出信用檔案室。 */
+export const CREDIT_CATEGORIES = ["company", "tax", "bank", "contract", "report"] as const
+export async function setAssetCreditCategory(params: {
+  workspaceId: string
+  assetId: string
+  category: string
+  isOwnerSeat: boolean
+}) {
+  if (!params.isOwnerSeat) throw new AssetForbiddenError()
+  const category = params.category.trim()
+  if (category && !(CREDIT_CATEGORIES as readonly string[]).includes(category)) {
+    return { ok: false as const, code: "bad_category", error: "不認得的信用檔案分類。" }
+  }
+  const asset = await db.operatingAsset.findFirst({
+    where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null },
+  })
+  if (!asset) throw new AssetNotFoundError()
+  const updated = await db.operatingAsset.update({
+    where: { id: asset.id },
+    data: { creditCategory: category || null },
+  })
+  return { ok: true as const, asset: updated }
+}
+
 export async function failAsset(params: { workspaceId: string; assetId: string }) {
   await db.operatingAsset.updateMany({
     where: { id: params.assetId, workspaceId: params.workspaceId, status: "uploading" },

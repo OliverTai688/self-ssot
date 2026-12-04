@@ -161,7 +161,8 @@ async function main() {
     check('洞察面的第 4 個分頁仍然落在「洞察」', m.face() === '洞察' && m.tab() === '合約金流', `${m.face()} · ${m.tab()}`)
     await m.go(6)
     check('洞察面第 1 個分頁不受影響', m.face() === '洞察' && m.tab() === '公司', `${m.face()} · ${m.tab()}`)
-    check('洞察面渲染四個次分頁', m.all('.cf-subtabs .tab').length === 4, String(m.all('.cf-subtabs .tab').length))
+    // RES-044 FIN-7 加了第 5 個分頁「報告」
+    check('洞察面渲染五個次分頁（含報告）', m.all('.cf-subtabs .tab').length === 5, String(m.all('.cf-subtabs .tab').length))
     // navigate() 會過 opRedirect 的舊索引映射（CF_LEGACY），所以這裡用點的。
     await m.click(m.button('帳務', '.cf-faces'))
     await m.click(m.button('月結', '.cf-subtabs'))

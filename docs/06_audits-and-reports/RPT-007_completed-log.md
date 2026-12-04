@@ -4679,3 +4679,25 @@ FIN-9 已實作：
 - `v5-state.ts` 補上每個人的空 capacity／timesheet，修好資料庫模式下週配置報錯的問題。
 
 沒有 migration。驗證：tsc、ui:yuanzhan:check、runtime 全分頁檢查（錯誤 0）都通過；拋棄式本機 Postgres 上以負責人和成員跑完「設定 → 發布 → 填寫 → 分配 → 確認」，兩種越權寫入都被伺服器擋下。2026-12-05 推上 main（`7de9d61f24`），Vercel 部署成功，無 migration；正式站未登入探測頁面 307、commands API 401。下一步在 Owner：工時設定 → 發布給成員。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-fin9-timesheet-publish.md`。
+
+## 2026-12-05 — RES-044 FIN-1～FIN-8 全部實作（每月封帳、發票、401 勾稽、專案與產品毛利、信用檔案室、對外報告、金流助理）
+
+Owner 指示「做全部實作部署上」，並回覆紙本憑證是寄給 Simpany。
+
+- **月結**：異常問答，規則 A1～A11，高嚴重度沒說明就不能鎖帳；紙本寄件紀錄；雙數月的 401 勾稽；鎖帳時存快照，只新增不改寫；月結報告可以列印成 PDF。
+- **對帳**：可以切換到「發票」，匯入 Simpany 的 CSV 或 XLSX 匯出檔，建議配對並帶入稅額，產出建議用途並匯出。
+- **洞察 · 專案**：完成度、成本、收款三條進度條與人力成本；可以切換到產品線彙總。
+- **洞察 · 報告**：銀行版、政府版，核准後才能匯出；信用檔案室。
+- **金流助理**：只有負責人能用，只讀封帳快照。
+
+Migration `20261205090000_fin_credibility` 只有新增。
+
+驗證：
+- tsc PASS。
+- check-fin 43/43、cashflow-faces 72/72、contract-cashflow 48/48、journal-ai 90/90。
+- runtime 兩種資料模式錯誤 0；commands、fields、persistence、migration coverage 都 PASS。
+- 拋棄式 Postgres 套用 migration，負責人與成員的流程走完，伺服器擋下改寫快照、成員寫發票、成員改月結、成員開金流助理。
+
+原本就失敗、和這次無關：journal-space-switch、reply-jump、operating-canvas。
+
+證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-fin-all.md`；操作說明：PBK-003。

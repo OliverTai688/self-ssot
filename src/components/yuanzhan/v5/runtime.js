@@ -15717,7 +15717,7 @@ buildCmdk = (base => () => [...base(), {
 
 if (!Array.isArray(DB.intake)) DB.intake = [];
 if (!Array.isArray(DB.periods)) DB.periods = [];
-const CF_TABS = [['inbox', '收件匣'], ['mine', '我的報帳'], ['vault', '憑證庫'], ['ledger', '帳本'], ['recon', '對帳'], ['close', '月結'], ['company', '公司'], ['project', '專案'], ['people', '人事'], ['contract', '合約金流']];
+const CF_TABS = [['inbox', '收件匣'], ['mine', '我的報帳'], ['vault', '憑證庫'], ['ledger', '帳本'], ['recon', '對帳'], ['close', '月結'], ['company', '公司'], ['project', '專案'], ['people', '人事'], ['contract', '合約金流'], ['report', '報告']];
 /**
  * 每一面用顯式的 { from, len }，不要再用「每面剛好三格」的算術。
  *
@@ -15743,7 +15743,7 @@ const CF_FACES = [{
   nm: '洞察',
   sub: '每月 · 決策',
   from: 6,
-  len: 4
+  len: 5
 }];
 /** 舊的六分頁索引 → 新索引。訊號、指令面板、其他模組的連結都還在用舊索引。 */
 const CF_LEGACY = {
@@ -17585,9 +17585,11 @@ function cfChecks(m) {
     of: intake.length + pending.length,
     go: 'ledger',
     inverse: true
-  }].map(c => ({
+  },
+  // RES-044：發票、異常說明、里程碑、紙本寄件（finance-close.source.js）
+  ...(typeof finExtraChecks === 'function' ? finExtraChecks(m) : [])].map(c => ({
     ...c,
-    ok: c.inverse ? c.of === 0 : c.of > 0 && c.n >= c.of
+    ok: c.ok !== undefined ? c.ok : c.inverse ? c.of === 0 : c.of > 0 && c.n >= c.of
   }));
 }
 function cfLockAsk(on) {
@@ -17606,6 +17608,18 @@ function cfLock() {
     by: DB.me,
     action: 'close'
   }];
+  // RES-044 FIN-1／FIN-3：異常說明與報告快照一起定版。快照只新增，伺服器也會擋改寫。
+  const findings = typeof finFindings === 'function' ? finFindings(m).filter(f => f.answer).map(({
+    go,
+    ...f
+  }) => f) : prev?.findings || [];
+  const snaps = Array.isArray(prev?.snapshots) ? prev.snapshots : [];
+  const snapshot = typeof finSnapshot === 'function' ? {
+    v: snaps.length + 1,
+    at: Date.now(),
+    by: DB.me,
+    data: finSnapshot(m, checks)
+  } : null;
   const rec = {
     id: m,
     st: 'closed',
@@ -17616,7 +17630,9 @@ function cfLock() {
       n: c.n,
       of: c.of
     })),
-    log
+    log,
+    findings,
+    snapshots: snapshot ? [...snaps, snapshot] : snaps
   };
   S.cfLockAsk = false;
   commit('update', '月結', cfMonthLabel(m) + ' 結帳', () => {
@@ -17670,6 +17686,7 @@ function cfCloseView() {
     cfLockAsk(true);
   })}>${svg('lock', 12)} 鎖定 ${Number(m.slice(5))} 月</button><p>${left ? `先完成上面 ${left} 項才能鎖定。` : '鎖定後可以加註與補憑證，金額、日期、歸屬唯讀。'}</p></div>`;
   let h = bar + panel(cfMonthLabel(m) + ' 結帳', locked ? '已鎖定' : left ? `還有 ${left} 項` : '可以鎖定', `<div class="cf-checks">${rows}</div>${foot}`, '', true);
+  if (typeof finClosePanels === 'function') h += finClosePanels(m);
   const history = [...DB.periods].sort((a, b) => a.id < b.id ? 1 : -1).flatMap(p => (p.log || []).map(l => ({
     ...l,
     id: p.id
@@ -17757,6 +17774,8 @@ VIEWS.money = tab => {
         return cfCompanyView();
       case 'project':
         return cfProjectView();
+      case 'report':
+        return typeof finReportView === 'function' ? finReportView() : cfEmpty('報告', '尚未載入', '');
       default:
         return cfPrev(4);
     }
@@ -29566,9 +29585,10 @@ const JA_TEAM = [{
 }, {
   id: 'cashflow',
   nm: '金流助理',
-  reads: '帳本、合約與期款、現金推演',
-  does: '對帳與異常提醒、預算比對',
-  live: false
+  reads: '月結快照、異常說明、專案毛利與 401 勾稽（只有負責人）',
+  does: '解釋月結數字、整理異常、草擬銀行版與政府版報告的說明文字',
+  live: true,
+  ownerOnly: true
 }, {
   id: 'project',
   nm: '專案助理',
@@ -29594,9 +29614,9 @@ function jaTeamView() {
       <td class="ja-team-t">${esc(a.reads)}</td>
       <td class="ja-team-t">${esc(a.does)}</td>
       <td>${a.live ? `${count(a.id)} 個對話` : '—'}</td>
-      <td>${a.live ? `<button class="btn sm pri" ${bind("click", (event, element) => {
+      <td>${a.live && (!a.ownerOnly || isOwner()) ? `<button class="btn sm pri" ${bind("click", (event, element) => {
     jaNewWith(a.id);
-  })}>${svg('plus', 12)} 新對話</button>` : ''}</td></tr>`).join('');
+  })}>${svg('plus', 12)} 新對話</button>` : a.ownerOnly && a.live ? '<span class="cf-muted">只有負責人</span>' : ''}</td></tr>`).join('');
   return panel('AI 團隊', '每位助理只讀得到你看得到的資料，只能提案、不能自己寫入', `<div class="sg-scroll"><table class="tbl ja-team"><thead><tr><th>助理</th><th>狀態</th><th>讀得到</th><th>會做的事</th><th>對話</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, '', true) + (JA.usage ? panel('本月用量', JA.usage.month, jaUsageHtml()) : '');
 }
 function jaNewWith(agent) {
@@ -30233,6 +30253,1516 @@ VIEWS.desk = tab => {
     `;
   return out.slice(0, start) + kpi + out.slice(end);
 };
+
+/* ==================================================================
+   RES-044：月結擴充（帳務 · 月結）
+   - FIN-1 異常問答：固定規則挑出異常，負責人逐題說明；高嚴重度沒說明就不能鎖帳
+   - FIN-3 封帳快照：每次鎖帳存一份報告快照（只新增不改寫），可開成可列印的月結報告
+   - 紙本憑證寄件：紙本收據要寄給記帳士（Simpany），月結時記下寄出了哪些
+   - FIN-4 401 勾稽：雙數月填入 Simpany 401 表的數字，和帳本、發票做差異表
+   規則只用看得懂的條件；數字由程式算，AI 不碰。
+   ================================================================== */
+if (!Array.isArray(DB.invoices)) DB.invoices = [];
+const FIN_SEV_RANK = {
+  high: 3,
+  mid: 2,
+  low: 1
+};
+const FIN_SEV_LB = {
+  high: '高',
+  mid: '中',
+  low: '低'
+};
+const FIN_SEV_CHIP = {
+  high: 'c-d',
+  mid: 'c-w',
+  low: 'c-n'
+};
+const FIN_MAX_Q = 10;
+/** 紙本憑證的種類。電子發票由 Simpany 自動同步，不必寄。 */
+const FIN_PAPER = ['收據', '紙本發票', '紙本'];
+const FIN_CLOSE_DAY = 10; // Owner 2026-12-04：每月 10 日前封上個月的帳
+
+function finMonthOf(d) {
+  return String(d || '').slice(0, 7);
+}
+function finPrevMonths(m, n) {
+  const [y, mo] = m.split('-').map(Number),
+    out = [];
+  for (let i = 1; i <= n; i++) {
+    const t = new Date(Date.UTC(y, mo - 1 - i, 1));
+    out.push(t.toISOString().slice(0, 7));
+  }
+  return out;
+}
+function finNextMonth(m) {
+  const [y, mo] = m.split('-').map(Number);
+  return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7);
+}
+function finTx(m) {
+  return DB.txns.filter(t => finMonthOf(t.d) === m);
+}
+function finInv(m, dir) {
+  return DB.invoices.filter(i => finMonthOf(i.d) === m && i.st !== 'void' && (!dir || i.dir === dir));
+}
+function finIsPaper(t) {
+  return (t.v || []).some(v => FIN_PAPER.includes(v));
+}
+function finPeriodRec(m) {
+  return DB.periods.find(p => p.id === m);
+}
+function finEnsurePeriod(m) {
+  let rec = finPeriodRec(m);
+  if (!rec) {
+    rec = {
+      id: m,
+      st: 'open',
+      by: '',
+      at: 0,
+      checklist: [],
+      log: [],
+      findings: [],
+      snapshots: [],
+      mailing: {},
+      vat: {},
+      reports: []
+    };
+    DB.periods.push(rec);
+  }
+  if (!Array.isArray(rec.findings)) rec.findings = [];
+  if (!Array.isArray(rec.snapshots)) rec.snapshots = [];
+  if (!rec.mailing || typeof rec.mailing !== 'object') rec.mailing = {};
+  if (!rec.vat || typeof rec.vat !== 'object') rec.vat = {};
+  if (!Array.isArray(rec.reports)) rec.reports = [];
+  return rec;
+}
+/** 改月結紀錄的共用入口：沒有紀錄就建一筆 open 的，撤銷時整筆還原。 */
+function finEditPeriod(m, label, mutate, effects) {
+  if (!isOwner()) return deny();
+  const existed = !!finPeriodRec(m);
+  const before = existed ? JSON.parse(JSON.stringify(finPeriodRec(m))) : null;
+  commit('update', '月結', label, () => {
+    mutate(finEnsurePeriod(m));
+    return effects;
+  }, () => {
+    if (before) Object.assign(finPeriodRec(m), before);else DB.periods = DB.periods.filter(p => p.id !== m);
+  });
+}
+
+/* ---------- FIN-1：異常規則 A1～A10 ---------- */
+function finFindings(m) {
+  const out = [],
+    push = f => out.push({
+      ...f,
+      id: f.rule + ':' + f.ref
+    });
+  const tx = finTx(m),
+    bank = DB.bank.filter(b => finMonthOf(b.d) === m);
+  const amber = typeof ccCfg === 'function' ? ccCfg('overdueAmberDays') : 14,
+    red = typeof ccCfg === 'function' ? ccCfg('overdueRedDays') : 30;
+  // A1：銀行與內帳對不上（有匯入銀行明細的月份才問）
+  if (bank.length) {
+    bank.filter(b => !b.m).forEach(b => push({
+      rule: 'A1',
+      ref: b.id,
+      sev: 'high',
+      title: `銀行有、內帳無：${b.t}`,
+      amount: b.amt,
+      go: 'recon'
+    }));
+    const matched = new Set(DB.bank.filter(b => b.m).map(b => b.m));
+    tx.filter(t => !t.pass && t.amt && !matched.has(t.id)).forEach(t => push({
+      rule: 'A1',
+      ref: t.id,
+      sev: 'mid',
+      title: `內帳有、銀行無：${t.t}`,
+      amount: t.amt,
+      go: 'recon'
+    }));
+  }
+  // A2：發票與內帳對不上（有匯入發票的月份才問）
+  const inv = finInv(m);
+  if (inv.length) {
+    inv.filter(i => !i.m).forEach(i => push({
+      rule: 'A2',
+      ref: i.id,
+      sev: 'high',
+      title: `發票有、內帳無：${i.party || i.no}`,
+      amount: i.dir === 'sales' ? i.total : -i.total,
+      go: 'recon'
+    }));
+    const hit = new Set(DB.invoices.filter(i => i.m).map(i => i.m));
+    tx.filter(t => (t.v || []).includes('發票') && !hit.has(t.id)).forEach(t => push({
+      rule: 'A2',
+      ref: t.id,
+      sev: 'mid',
+      title: `標了發票但沒對到發票：${t.t}`,
+      amount: t.amt,
+      go: 'recon'
+    }));
+  }
+  // A3：單筆支出超過同類別前 3 個月平均的 2 倍，而且至少 1 萬元
+  const prev = finPrevMonths(m, 3);
+  tx.filter(t => t.amt < 0 && !t.pass).forEach(t => {
+    const hist = DB.txns.filter(x => x.amt < 0 && !x.pass && x.cat === t.cat && prev.includes(finMonthOf(x.d)));
+    if (!hist.length) return;
+    const avg = hist.reduce((a, x) => a - x.amt, 0) / hist.length;
+    if (-t.amt >= Math.max(2 * avg, 10000)) push({
+      rule: 'A3',
+      ref: t.id,
+      sev: 'mid',
+      title: `${t.cat || '未分類'}支出偏高：${t.t}（前 3 月平均 ${nt(Math.round(avg))}）`,
+      amount: t.amt,
+      go: 'ledger'
+    });
+  });
+  // A4：同一摘要、同一金額，7 天內出現兩次
+  const exp = tx.filter(t => t.amt < 0);
+  exp.forEach((t, i) => exp.slice(i + 1).forEach(u => {
+    const same = u.amt === t.amt && String(u.t).trim() === String(t.t).trim();
+    if (same && Math.abs(new Date(u.d) - new Date(t.d)) <= 7 * 864e5) push({
+      rule: 'A4',
+      ref: t.id + '+' + u.id,
+      sev: 'high',
+      title: `可能重複付款：${t.t}（${t.d.slice(5)}、${u.d.slice(5)}）`,
+      amount: t.amt,
+      go: 'ledger'
+    });
+  }));
+  // A5：支出沒有憑證
+  tx.filter(t => t.amt < 0 && !(t.v || []).length && !(t.files || []).length).forEach(t => push({
+    rule: 'A5',
+    ref: t.id,
+    sev: 'mid',
+    title: `支出沒有憑證：${t.t}`,
+    amount: t.amt,
+    go: 'vault'
+  }));
+  // A6：應收款逾期（看今天的狀態）
+  if (typeof ccOverdue === 'function') DB.terms.forEach(t => {
+    const days = ccOverdue(t);
+    if (days >= amber) push({
+      rule: 'A6',
+      ref: t.id,
+      sev: days >= red ? 'high' : 'mid',
+      title: `期款逾期 ${days} 天：${CT(t.c) && P(CT(t.c).p)?.t || ''} ${t.label}`,
+      amount: t.amount,
+      go: 'contract'
+    });
+  });
+  // A7：現金能撐的月數低於門檻
+  if (typeof ccHasAccount === 'function' && ccHasAccount()) {
+    const runway = ccCashNow() / ccBurn();
+    if (runway < ccCfg('runwayGreenMonths')) push({
+      rule: 'A7',
+      ref: 'runway',
+      sev: runway < ccCfg('runwayAmberMonths') ? 'high' : 'mid',
+      title: `現金只夠撐 ${runway.toFixed(1)} 個月`,
+      amount: ccCashNow(),
+      go: 'contract'
+    });
+  }
+  // A8／A9：專案成本超過預算、成本跑得比完成度快
+  if (typeof finProjectBars === 'function') DB.projects.forEach(p => {
+    const b = finProjectBars(p.id);
+    if (b.budget > 0 && b.cost > b.budget) push({
+      rule: 'A8',
+      ref: p.id,
+      sev: 'mid',
+      title: `專案成本超過預算：${p.t}`,
+      amount: -(b.cost - b.budget),
+      go: 'project'
+    });
+    if (b.costPct != null && b.completion != null && b.costPct - b.completion > 15) push({
+      rule: 'A9',
+      ref: p.id,
+      sev: 'mid',
+      title: `成本 ${b.costPct}% 跑在完成度 ${b.completion}% 前面：${p.t}`,
+      amount: -b.cost,
+      go: 'project'
+    });
+  });
+  // A10：本月收入或支出和前 3 個月平均相差超過 40%
+  const sum = (mm, sign) => DB.txns.filter(t => finMonthOf(t.d) === mm && !t.pass && Math.sign(t.amt) === sign).reduce((a, t) => a + Math.abs(t.amt), 0);
+  [[1, '收入'], [-1, '支出']].forEach(([sign, lb]) => {
+    const hist = prev.map(x => sum(x, sign)).filter(v => v > 0);
+    if (hist.length < 3) return;
+    const avg = hist.reduce((a, v) => a + v, 0) / hist.length,
+      cur = sum(m, sign);
+    if (avg && Math.abs(cur - avg) / avg > 0.4) push({
+      rule: 'A10',
+      ref: lb,
+      sev: 'low',
+      title: `本月${lb}和前 3 個月平均相差 ${Math.round((cur - avg) / avg * 100)}%`,
+      amount: sign * cur,
+      go: 'company'
+    });
+  });
+  // A11：信用檔案室的稅務、銀行文件太久沒更新（只在目前月份問）
+  if (typeof finCreditStale === 'function' && m === TODAY.slice(0, 7)) finCreditStale().forEach(c => push({
+    rule: 'A11',
+    ref: c.id,
+    sev: 'low',
+    title: `信用檔案「${c.nm}」${c.last ? `已 ${c.age} 天沒更新` : '還沒有文件'}`,
+    amount: 0,
+    go: 'report'
+  }));
+  const answers = Object.fromEntries((finPeriodRec(m)?.findings || []).map(f => [f.id, f]));
+  return out.map(f => ({
+    ...f,
+    answer: answers[f.id]?.answer || '',
+    by: answers[f.id]?.by || '',
+    at: answers[f.id]?.at || 0
+  })).sort((a, b) => !!a.answer - !!b.answer || FIN_SEV_RANK[b.sev] - FIN_SEV_RANK[a.sev]);
+}
+function finAnswer(m, id) {
+  const el = getById('finAns_' + id.replace(/[^\w-]/g, '_'));
+  const text = (el?.value || '').trim();
+  const f = finFindings(m).find(x => x.id === id);
+  if (!f) return;
+  finEditPeriod(m, '說明異常 · ' + f.rule, rec => {
+    rec.findings = rec.findings.filter(x => x.id !== id);
+    if (text) rec.findings.push({
+      id,
+      rule: f.rule,
+      ref: f.ref,
+      title: f.title,
+      amount: f.amount,
+      sev: f.sev,
+      answer: text.slice(0, 300),
+      by: DB.me,
+      at: Date.now()
+    });
+  }, [text ? '說明已記下，封帳時一起定版' : '說明已清除']);
+}
+
+/* ---------- 紙本憑證寄給 Simpany ---------- */
+function finMailed(m) {
+  return new Set((finPeriodRec(m)?.mailing?.batches || []).flatMap(b => b.txns || []));
+}
+function finPaperTx(m) {
+  return finTx(m).filter(finIsPaper);
+}
+function finMarkMailed(m) {
+  const picked = [...root.querySelectorAll('input[data-fin-mail]:checked')].map(x => x.dataset.finMail);
+  if (!picked.length) return toast('請勾選要標記的憑證');
+  const sentOn = getById('finMailDate')?.value || TODAY;
+  finEditPeriod(m, `紙本憑證寄出 ${picked.length} 張`, rec => {
+    const batches = Array.isArray(rec.mailing.batches) ? rec.mailing.batches : [];
+    rec.mailing = {
+      ...rec.mailing,
+      batches: [...batches, {
+        sentOn,
+        txns: picked,
+        by: DB.me,
+        at: Date.now()
+      }]
+    };
+  }, [`${picked.length} 張紙本憑證標記為 ${sentOn} 寄出`, '月結檢查會讀這份紀錄']);
+}
+
+/* ---------- 月結檢查第 5～8 項 ---------- */
+function finExtraChecks(m) {
+  const inv = finInv(m);
+  const high = finFindings(m).filter(f => f.sev === 'high');
+  const lateMs = (Array.isArray(DB.milestones) ? DB.milestones : []).filter(x => finMonthOf(x.dueOn) === m && x.dueOn < TODAY && x.state !== 'done');
+  const paper = finPaperTx(m),
+    mailed = finMailed(m);
+  return [inv.length ? {
+    l: '發票已匯入且全數勾稽',
+    n: inv.filter(i => i.m).length,
+    of: inv.length,
+    go: 'recon'
+  } : {
+    l: '發票已匯入且全數勾稽',
+    n: 0,
+    of: 0,
+    go: 'recon',
+    empty: '本月未匯入（選填）',
+    ok: true
+  }, {
+    l: '高嚴重度異常都已說明',
+    n: high.filter(f => f.answer).length,
+    of: high.length,
+    go: 'close',
+    empty: '沒有高嚴重度異常',
+    ok: high.every(f => f.answer)
+  }, {
+    l: '本月到期的里程碑已完成或改期',
+    n: 0,
+    of: lateMs.length,
+    go: 'close',
+    inverse: true
+  }, {
+    l: '紙本憑證已寄給 Simpany',
+    n: paper.filter(t => mailed.has(t.id)).length,
+    of: paper.length,
+    go: 'close',
+    empty: '本月沒有紙本憑證',
+    ok: paper.every(t => mailed.has(t.id))
+  }];
+}
+
+/* ---------- FIN-3：封帳快照 ---------- */
+function finDiscipline(m) {
+  const closed = DB.periods.filter(p => (p.log || []).some(l => l.action === 'close'));
+  const onTime = closed.filter(p => {
+    const first = (p.log || []).find(l => l.action === 'close');
+    const due = finNextMonth(p.id) + '-' + String(FIN_CLOSE_DAY).padStart(2, '0');
+    return first && new Date(first.at).toISOString().slice(0, 10) <= due;
+  }).length;
+  const exp = finTx(m).filter(t => t.amt < 0);
+  const bank = DB.bank.filter(b => finMonthOf(b.d) === m);
+  const bankAbs = bank.reduce((a, b) => a + Math.abs(b.amt), 0),
+    unrec = bank.filter(b => !b.m).reduce((a, b) => a + Math.abs(b.amt), 0);
+  const collected = DB.terms.filter(t => t.invoicedOn && t.settledOn);
+  const vat = finVatRows(m);
+  const vatDiff = vat ? vat.filter(r => r.diff) : [];
+  return {
+    onTimeRate: closed.length ? Math.round(onTime / closed.length * 100) : null,
+    voucherRate: exp.length ? Math.round(exp.filter(t => (t.v || []).length || (t.files || []).length).length / exp.length * 100) : null,
+    reconDiffRate: bankAbs ? Math.round(unrec / bankAbs * 1000) / 10 : null,
+    vatExplainedRate: vatDiff.length ? Math.round(vatDiff.filter(r => r.note).length / vatDiff.length * 100) : null,
+    collectDays: collected.length ? Math.round(collected.reduce((a, t) => a + ccDays(t.invoicedOn, t.settledOn), 0) / collected.length) : null,
+    reopenCount: DB.periods.reduce((a, p) => a + (p.log || []).filter(l => l.action === 'reopen').length, 0)
+  };
+}
+function finSnapshot(m, checks) {
+  const rows = finTx(m);
+  const inc = rows.filter(t => t.amt > 0 && !t.pass).reduce((a, t) => a + t.amt, 0);
+  const exp = rows.filter(t => t.amt < 0 && !t.pass).reduce((a, t) => a + t.amt, 0);
+  const pass = rows.filter(t => t.pass).reduce((a, t) => a + t.amt, 0);
+  const cash = typeof ccHasAccount === 'function' && ccHasAccount() ? {
+    cash: ccCashNow(),
+    burn: ccBurn(),
+    runway: Math.round(ccCashNow() / ccBurn() * 10) / 10
+  } : null;
+  const open = DB.terms.filter(t => !t.settledOn);
+  return {
+    month: m,
+    kpi: {
+      income: inc,
+      expense: exp,
+      net: inc + exp,
+      passThrough: pass,
+      txCount: rows.length
+    },
+    cash,
+    receivables: {
+      open: open.reduce((a, t) => a + (t.amount || 0), 0),
+      overdue: open.filter(t => typeof ccOverdue === 'function' && ccOverdue(t) > 0).reduce((a, t) => a + (t.amount || 0), 0)
+    },
+    projects: DB.projects.map(p => ({
+      id: p.id,
+      t: p.t,
+      line: p.line || '',
+      ...(typeof finProjectBars === 'function' ? finProjectBars(p.id) : {})
+    })),
+    findings: finFindings(m).map(f => ({
+      id: f.id,
+      rule: f.rule,
+      sev: f.sev,
+      title: f.title,
+      amount: f.amount,
+      answer: f.answer
+    })),
+    checks: (checks || []).map(c => ({
+      l: c.l,
+      n: c.n,
+      of: c.of,
+      ok: c.ok
+    })),
+    discipline: finDiscipline(m),
+    vat: finVatRows(m)
+  };
+}
+function finSnapshots(m) {
+  return (finPeriodRec(m)?.snapshots || []).slice().sort((a, b) => a.v - b.v);
+}
+
+/* 月結報告：可列印的獨立頁面（瀏覽器「列印 → 存成 PDF」）。數字全部來自快照。 */
+function finReportHtml(snap, meta) {
+  const d = snap.data,
+    money = v => v == null ? '—' : nt(v),
+    pct = v => v == null ? '—' : v + '%';
+  const rows = (list, cols) => list.map(r => `<tr>${cols.map(c => `<td${c[2] ? ' class="n"' : ''}>${c[1](r)}</td>`).join('')}</tr>`).join('');
+  const css = 'body{font:14px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:CanvasText;background:Canvas;max-width:860px;margin:32px auto;padding:0 24px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:28px 0 8px;border-bottom:1px solid GrayText;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{padding:5px 6px;border-bottom:1px solid color-mix(in srgb,GrayText 30%,transparent);text-align:left;vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}.meta{color:GrayText;font-size:12px}.k{display:inline-block;margin:0 24px 8px 0}.k b{display:block;font-size:18px}@media print{body{margin:0}}';
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(meta.title)}</title><style>${css}</style></head><body>
+<h1>${esc(meta.title)}</h1><div class="meta">第 ${snap.v} 版 · ${new Date(snap.at).toISOString().slice(0, 10)} 由 ${esc(person(snap.by).replace(/<[^>]+>/g, ''))} 封帳${snap.v > 1 ? ' · 已更正（重新封帳）' : ''} · 管理報表，非經會計師查核</div>
+<h2>本月數字</h2><div><span class="k">收入<b>${money(d.kpi.income)}</b></span><span class="k">支出<b>${money(d.kpi.expense)}</b></span><span class="k">淨額<b>${money(d.kpi.net)}</b></span><span class="k">代收代付<b>${money(d.kpi.passThrough)}</b></span></div>
+<div>${d.cash ? `<span class="k">現金<b>${money(d.cash.cash)}</b></span><span class="k">每月支出<b>${money(d.cash.burn)}</b></span><span class="k">可撐月數<b>${d.cash.runway}</b></span>` : '<span class="meta">現金帳戶尚未設定，不推算可撐月數</span>'}
+<span class="k">未收期款<b>${money(d.receivables.open)}</b></span><span class="k">其中逾期<b>${money(d.receivables.overdue)}</b></span></div>
+<h2>專案</h2>${d.projects.length ? `<table><tr><th>專案</th><th>產品線</th><th class="n">收入</th><th class="n">成本</th><th class="n">毛利</th><th class="n">完成度</th><th class="n">成本消耗</th><th class="n">收款</th></tr>${rows(d.projects, [['', r => esc(r.t)], ['', r => esc(r.line || '未分類')], ['', r => money(r.rev), 1], ['', r => money(r.cost), 1], ['', r => money(r.margin), 1], ['', r => pct(r.completion), 1], ['', r => pct(r.costPct), 1], ['', r => pct(r.collectPct), 1]])}</table>` : '<div class="meta">沒有專案</div>'}
+<h2>異常與說明</h2>${d.findings.length ? `<table><tr><th>嚴重度</th><th>項目</th><th class="n">金額</th><th>說明</th></tr>${rows(d.findings, [['', r => FIN_SEV_LB[r.sev]], ['', r => esc(r.title)], ['', r => money(r.amount), 1], ['', r => esc(r.answer || '（未說明）')]])}</table>` : '<div class="meta">本月沒有異常</div>'}
+${d.vat ? `<h2>401 勾稽</h2><table><tr><th>項目</th><th class="n">401 表</th><th class="n">我們的帳</th><th class="n">差異</th><th>原因</th></tr>${rows(d.vat, [['', r => esc(r.l)], ['', r => money(r.filed), 1], ['', r => money(r.ours), 1], ['', r => money(r.diff), 1], ['', r => esc(r.note || (r.diff ? '（未說明）' : ''))]])}</table>` : ''}
+<h2>紀律指標</h2><table>
+<tr><td>封帳準時率（每月 ${FIN_CLOSE_DAY} 日前）</td><td class="n">${pct(d.discipline.onTimeRate)}</td></tr>
+<tr><td>憑證完整率</td><td class="n">${pct(d.discipline.voucherRate)}</td></tr>
+<tr><td>銀行對帳差異率</td><td class="n">${pct(d.discipline.reconDiffRate)}</td></tr>
+<tr><td>401 差異說明率</td><td class="n">${pct(d.discipline.vatExplainedRate)}</td></tr>
+<tr><td>平均收款天數</td><td class="n">${d.discipline.collectDays == null ? '—' : d.discipline.collectDays + ' 天'}</td></tr>
+<tr><td>重新封帳次數（累計）</td><td class="n">${d.discipline.reopenCount}</td></tr></table>
+</body></html>`;
+}
+function finOpenHtml(html) {
+  const url = URL.createObjectURL(new Blob([html], {
+    type: 'text/html'
+  }));
+  const w = window.open(url, '_blank');
+  if (!w) toast('瀏覽器擋下了新分頁；請允許彈出視窗後再試');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function finOpenReport(m, v) {
+  const snap = finSnapshots(m).find(s => s.v === v);
+  if (!snap) return;
+  finOpenHtml(finReportHtml(snap, {
+    title: `${cfMonthLabel(m)} 月結報告`
+  }));
+}
+
+/* ---------- FIN-4：401 勾稽（雙數月） ---------- */
+function finIsVatMonth(m) {
+  return Number(m.slice(5)) % 2 === 0;
+}
+function finVatMonths(m) {
+  return [finPrevMonths(m, 1)[0], m];
+}
+function finVatRows(m) {
+  if (!finIsVatMonth(m)) return null;
+  const vat = finPeriodRec(m)?.vat || {};
+  if (vat.sales == null && vat.purchase == null) return null;
+  const ms = finVatMonths(m),
+    inMs = d => ms.includes(finMonthOf(d));
+  const income = DB.txns.filter(t => inMs(t.d) && t.amt > 0 && !t.pass).reduce((a, t) => a + t.amt, 0);
+  const salesInv = DB.invoices.filter(i => inMs(i.d) && i.dir === 'sales' && i.st !== 'void');
+  const purInv = DB.invoices.filter(i => inMs(i.d) && i.dir === 'purchase' && i.st !== 'void');
+  const sum = (list, k) => list.reduce((a, i) => a + (Number(i[k]) || 0), 0);
+  const notes = vat.notes || {};
+  const row = (key, l, filed, ours) => {
+    const f = filed == null || filed === '' ? null : Number(filed);
+    const diff = f == null || ours == null ? 0 : f - ours;
+    return {
+      key,
+      l,
+      filed: f,
+      ours,
+      diff,
+      note: notes[key] || ''
+    };
+  };
+  return [row('sales-ledger', '銷售額 ↔ 帳本收入（不含代收代付）', vat.sales, income), row('sales-inv', '銷售額 ↔ 銷項發票', vat.sales, salesInv.length ? sum(salesInv, 'net') : null), row('salesTax-inv', '銷項稅額 ↔ 銷項發票稅額', vat.salesTax, salesInv.length ? sum(salesInv, 'tax') : null), row('purchase-inv', '進項金額 ↔ 進項發票', vat.purchase, purInv.length ? sum(purInv, 'net') : null), row('purchaseTax-inv', '進項稅額 ↔ 進項發票稅額', vat.purchaseTax, purInv.length ? sum(purInv, 'tax') : null)];
+}
+function finVatForm(m) {
+  if (!isOwner()) return deny();
+  const vat = finPeriodRec(m)?.vat || {};
+  const ms = finVatMonths(m);
+  openForm({
+    crumb: '月結',
+    title: `401 表數字 · ${Number(ms[0].slice(5))}–${Number(ms[1].slice(5))} 月`,
+    sub: '照 Simpany 檔案管理裡這一期的 401 表填；空白的欄位不比對',
+    fields: [{
+      k: 'sales',
+      label: '銷售額（未稅）',
+      type: 'number',
+      half: true
+    }, {
+      k: 'salesTax',
+      label: '銷項稅額',
+      type: 'number',
+      half: true
+    }, {
+      k: 'purchase',
+      label: '進項金額（未稅）',
+      type: 'number',
+      half: true
+    }, {
+      k: 'purchaseTax',
+      label: '進項稅額',
+      type: 'number',
+      half: true
+    }, {
+      k: 'payable',
+      label: '本期應納（退）稅額',
+      type: 'number'
+    }],
+    values: {
+      sales: vat.sales ?? '',
+      salesTax: vat.salesTax ?? '',
+      purchase: vat.purchase ?? '',
+      purchaseTax: vat.purchaseTax ?? '',
+      payable: vat.payable ?? ''
+    },
+    effects: ['和帳本、匯入的發票做差異表', '每一筆差異都要寫原因，封帳時一起定版'],
+    onSave: v => {
+      const num = x => String(x ?? '').trim() === '' ? null : Math.round(Number(x));
+      const next = {
+        sales: num(v.sales),
+        salesTax: num(v.salesTax),
+        purchase: num(v.purchase),
+        purchaseTax: num(v.purchaseTax),
+        payable: num(v.payable)
+      };
+      if (Object.values(next).some(x => x != null && !Number.isFinite(x))) throw Error('請填數字');
+      finEditPeriod(m, '401 表數字', rec => {
+        rec.vat = {
+          ...rec.vat,
+          ...next,
+          by: DB.me,
+          at: Date.now()
+        };
+      }, ['401 勾稽差異表已更新']);
+    }
+  });
+}
+function finVatNote(m, key) {
+  const el = getById('finVat_' + key);
+  const text = (el?.value || '').trim().slice(0, 200);
+  finEditPeriod(m, '401 差異原因', rec => {
+    rec.vat = {
+      ...rec.vat,
+      notes: {
+        ...(rec.vat.notes || {}),
+        [key]: text
+      }
+    };
+  }, ['差異原因已記下']);
+}
+
+/* ---------- 月結頁的四個面板 ---------- */
+function finClosePanels(m) {
+  const locked = cfLocked(m);
+  let h = '';
+  // 異常問答
+  const all = finFindings(m),
+    shown = all.slice(0, FIN_MAX_Q),
+    hidden = all.length - shown.length;
+  const fid = id => id.replace(/[^\w-]/g, '_');
+  const body = all.length ? `<div class="rows">${shown.map(f => `<div class="row cf-li" style="align-items:flex-start;flex-wrap:wrap;gap:6px">
+      <span class="chip ${FIN_SEV_CHIP[f.sev]}">${FIN_SEV_LB[f.sev]}</span>
+      <span class="t" style="min-width:220px;flex:1">${esc(f.title)}<small class="cf-why">${f.rule}${f.answer ? ` · ${person(f.by)} 已說明` : ''}</small></span>
+      <span class="n">${nt(f.amount)}</span>
+      <span style="display:flex;gap:6px;flex:1 1 100%"><input id="finAns_${fid(f.id)}" value="${esc(f.answer)}" placeholder="一句話說明，例如：客戶預付、已和銀行確認" aria-label="說明 ${esc(f.title)}" style="flex:1">
+      <button class="btn sm" ${bind("click", (event, element) => {
+    finAnswer(m, esc(f.id));
+  })}>${f.answer ? '更新' : '記下'}</button><button class="btn sm" ${bind("click", (event, element) => {
+    cfGo(f.go);
+  })}>前往</button></span></div>`).join('')}</div>${hidden > 0 ? `<div class="empty">另有 ${hidden} 項，先處理上面這些</div>` : ''}` : '<div class="empty">本月沒有挑到異常</div>';
+  h += '<div style="height:12px"></div>' + panel('異常問答', `${all.filter(f => !f.answer).length} 項待說明 · 高嚴重度要說明才能鎖帳`, body, '', true);
+  // 紙本寄件
+  const paper = finPaperTx(m),
+    mailed = finMailed(m),
+    todo = paper.filter(t => !mailed.has(t.id));
+  const batches = finPeriodRec(m)?.mailing?.batches || [];
+  h += '<div style="height:12px"></div>' + panel('紙本憑證寄給 Simpany', paper.length ? `${paper.length - todo.length}/${paper.length} 已寄出` : '本月沒有紙本憑證', (todo.length ? `<div class="rows">${todo.map(t => `<label class="row cf-li"><input type="checkbox" checked data-fin-mail="${t.id}" aria-label="${esc(t.t)}"><span class="m">${t.d.slice(5)}</span><span class="t">${esc(t.t)}<small class="cf-why">${(t.v || []).join('、')}</small></span><span class="n">${nt(t.amt)}</span></label>`).join('')}</div>
+      <div class="cf-close-foot" style="display:flex;gap:8px;align-items:center"><input type="date" id="finMailDate" value="${TODAY}" aria-label="寄出日期"><button class="btn pri" ${bind("click", (event, element) => {
+    finMarkMailed(m);
+  })}>標記已寄出</button></div>` : '') + (batches.length ? `<div class="rows">${batches.map(b => `<div class="row cf-li"><span class="m">${esc(b.sentOn)}</span><span class="t">寄出 ${b.txns.length} 張</span><span class="chip c-n">${person(b.by)}</span><span></span></div>`).join('')}</div>` : todo.length ? '' : '<div class="empty">沒有要寄的紙本憑證</div>'), '', true);
+  // 401 勾稽
+  if (finIsVatMonth(m)) {
+    const rows = finVatRows(m),
+      ms = finVatMonths(m);
+    const vb = rows ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>項目</th><th class="num">401 表</th><th class="num">我們的帳</th><th class="num">差異</th><th>原因</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.l)}</td><td class="num">${r.filed == null ? '—' : nt(r.filed)}</td><td class="num">${r.ours == null ? '未匯入' : nt(r.ours)}</td><td class="num" style="${r.diff ? 'color:var(--warn)' : ''}">${r.filed == null || r.ours == null ? '—' : nt(r.diff)}</td>
+        <td>${r.diff ? `<span style="display:flex;gap:6px"><input id="finVat_${r.key}" value="${esc(r.note)}" placeholder="代收代付／預收／開票時間差／不需開票…" aria-label="差異原因 ${esc(r.l)}" style="flex:1"><button class="btn sm" ${bind("click", (event, element) => {
+      finVatNote(m, r.key);
+    })}>記下</button></span>` : '<span class="cf-muted">一致</span>'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">還沒有填這一期 401 表的數字。401 由 Simpany 申報，申報後的 401 表在 Simpany「稅務申報 → 檔案管理」。</div>`;
+    h += '<div style="height:12px"></div>' + panel(`401 勾稽 · ${Number(ms[0].slice(5))}–${Number(ms[1].slice(5))} 月`, 'Simpany 申報、我們對帳', vb, `<button class="btn sm" ${bind("click", (event, element) => {
+      finVatForm(m);
+    })}>${svg('pen', 12)} 填 401 表數字</button>`, true);
+  }
+  // 月結報告
+  const snaps = finSnapshots(m);
+  h += '<div style="height:12px"></div>' + panel('月結報告', snaps.length ? `${snaps.length} 個版本 · 只新增不改寫` : '鎖帳時自動產出', snaps.length ? `<div class="rows">${snaps.slice().reverse().map(s => `<div class="row cf-li"><span class="m">v${s.v}</span><span class="t">${new Date(s.at).toISOString().slice(0, 10)} 封帳${s.v > 1 ? '<small class="cf-why">已更正（重新封帳）</small>' : ''}</span><span class="chip c-n">${person(s.by)}</span><button class="btn sm" ${bind("click", (event, element) => {
+    finOpenReport(m, s.v);
+  })}>開啟報告</button></div>`).join('')}</div>` : `<div class="empty">${locked ? '這個月是在報告功能上線前封帳的；解鎖再鎖一次就會產出。' : '鎖定這個月時，會把當下的數字、異常說明與紀律指標存成第 1 版報告。'}</div>`, '', true);
+  return h;
+}
+
+/* ==================================================================
+   RES-044 FIN-2：發票（帳務 · 對帳 → 發票）
+   來源是 Simpany 的匯出檔：稅務申報 → 電子進項管家（進項）、電子發票 → 發票列表（銷項）。
+   - 匯入：CSV 或 XLSX；用欄名辨認（發票號碼、發票日期、賣方／買受人、未稅、稅額、含稅…）
+   - 勾稽：金額（未稅或含稅）相同、日期差 7 日內的交易當建議配對，人按確認
+   - 用途：從帳本的類別與專案產出建議用途，匯出成 CSV 給負責人抄回 Simpany
+   ================================================================== */
+if (!Array.isArray(DB.invoices)) DB.invoices = [];
+const FIN_INV_COLS = {
+  no: ['發票號碼', '號碼'],
+  d: ['發票日期', '開立日期', '日期'],
+  st: ['發票狀態', '狀態'],
+  taxId: ['賣方統編', '買受人統編', '買方統編', '統一編號', '統編'],
+  party: ['賣方名稱', '買受人名稱', '買方名稱', '公司名稱', '名稱'],
+  detail: ['明細', '品名', '品項'],
+  net: ['未稅金額', '銷售額', '未稅'],
+  tax: ['稅額', '營業稅'],
+  total: ['含稅金額', '總金額', '發票金額', '含稅', '總計', '金額'],
+  taxType: ['課稅別', '稅別'],
+  usage: ['發票用途', '用途']
+};
+const finInvLabel = i => `${i.d.slice(5)} ${i.no} ${i.party || ''}`.trim();
+
+/* ---------- XLSX：zip 解壓用瀏覽器內建的 DecompressionStream，不另外裝套件 ---------- */
+async function finUnzip(buf) {
+  const dv = new DataView(buf);
+  let e = buf.byteLength - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw Error('讀不懂這個 XLSX 檔，請改存成 CSV 再匯入');
+  const n = dv.getUint16(e + 10, true),
+    files = {};
+  let p = dv.getUint32(e + 16, true);
+  const dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true),
+      csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true),
+      xlen = dv.getUint16(p + 30, true),
+      clen = dv.getUint16(p + 32, true),
+      off = dv.getUint32(p + 42, true);
+    files[dec.decode(new Uint8Array(buf, p + 46, nlen))] = {
+      method,
+      csize,
+      off
+    };
+    p += 46 + nlen + xlen + clen;
+  }
+  return async name => {
+    const f = files[name];
+    if (!f) return null;
+    const lnl = dv.getUint16(f.off + 26, true),
+      lxl = dv.getUint16(f.off + 28, true);
+    const data = new Uint8Array(buf.slice(f.off + 30 + lnl + lxl, f.off + 30 + lnl + lxl + f.csize));
+    if (f.method === 0) return dec.decode(data);
+    if (typeof DecompressionStream !== 'function') throw Error('這個瀏覽器不支援解壓 XLSX，請改存成 CSV 再匯入');
+    const out = await new Response(new Response(data).body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return dec.decode(out);
+  };
+}
+async function finXlsxRows(buf) {
+  const read = await finUnzip(buf);
+  const parse = xml => new DOMParser().parseFromString(xml, 'application/xml');
+  const strings = [];
+  const ss = await read('xl/sharedStrings.xml');
+  if (ss) [...parse(ss).getElementsByTagName('si')].forEach(si => strings.push([...si.getElementsByTagName('t')].map(t => t.textContent).join('')));
+  const sheet = await read('xl/worksheets/sheet1.xml');
+  if (!sheet) throw Error('XLSX 裡找不到第一個工作表');
+  const colIdx = ref => {
+    let n = 0;
+    for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64;
+    return n - 1;
+  };
+  return [...parse(sheet).getElementsByTagName('row')].map(row => {
+    const out = [];
+    [...row.getElementsByTagName('c')].forEach(c => {
+      const t = c.getAttribute('t'),
+        v = c.getElementsByTagName('v')[0]?.textContent ?? '';
+      const val = t === 's' ? strings[Number(v)] ?? '' : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : v;
+      out[colIdx(c.getAttribute('r') || 'A1')] = String(val).trim();
+    });
+    return Array.from(out, x => x ?? '');
+  });
+}
+/** Excel 存的日期可能是序號（45000 之類）。 */
+function finCellDate(s) {
+  const t = String(s || '').trim();
+  if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Number(t) * 864e5).toISOString().slice(0, 10);
+  return cfCsvDate(t);
+}
+function finParseInvoices(rows, dirHint) {
+  const hi = rows.findIndex(r => r.some(c => /發票號碼/.test(c)));
+  if (hi < 0) throw Error('找不到「發票號碼」欄。請匯入 Simpany 電子進項管家或發票列表的匯出檔');
+  const head = rows[hi];
+  const col = k => FIN_INV_COLS[k].map(name => head.findIndex(h => h.replace(/\s/g, '') === name)).find(i => i >= 0) ?? FIN_INV_COLS[k].map(name => head.findIndex(h => h.includes(name))).find(i => i >= 0) ?? -1;
+  const ix = Object.fromEntries(Object.keys(FIN_INV_COLS).map(k => [k, col(k)]));
+  const joined = head.join(' ');
+  const dir = /賣方/.test(joined) ? 'purchase' : /買受人|買方/.test(joined) ? 'sales' : dirHint;
+  if (!dir) throw Error('看不出是進項還是銷項（欄名沒有「賣方」或「買受人」）');
+  const out = [];
+  for (const r of rows.slice(hi + 1)) {
+    const no = String(r[ix.no] || '').replace(/[\s-]/g, '').toUpperCase();
+    const d = finCellDate(r[ix.d]);
+    if (!/^[A-Z]{2}\d{8}$/.test(no) || !d) continue;
+    const st = /作廢/.test(r[ix.st] || '') ? 'void' : /折讓/.test(r[ix.st] || '') ? 'allowance' : 'valid';
+    const taxType = ix.taxType >= 0 ? r[ix.taxType] : '';
+    let net = ix.net >= 0 ? cfCsvNum(r[ix.net]) : NaN,
+      tax = ix.tax >= 0 ? cfCsvNum(r[ix.tax]) : NaN,
+      total = ix.total >= 0 ? cfCsvNum(r[ix.total]) : NaN;
+    if (!Number.isFinite(total) && Number.isFinite(net)) total = net + (Number.isFinite(tax) ? tax : 0);
+    if (!Number.isFinite(net) && Number.isFinite(total)) {
+      // 只有含稅金額：應稅照 5% 拆，其他（零稅率、免稅）不拆
+      if (/零稅|免稅/.test(taxType)) {
+        net = total;
+        tax = 0;
+      } else {
+        net = Math.round(total / 1.05);
+        tax = total - net;
+      }
+    }
+    if (!Number.isFinite(tax)) tax = Number.isFinite(total) && Number.isFinite(net) ? total - net : 0;
+    if (!Number.isFinite(net) || !Number.isFinite(total)) continue;
+    out.push({
+      dir,
+      no,
+      d,
+      st,
+      taxType,
+      taxId: ix.taxId >= 0 ? r[ix.taxId] : '',
+      party: ix.party >= 0 ? r[ix.party] : '',
+      detail: ix.detail >= 0 ? String(r[ix.detail] || '').slice(0, 200) : '',
+      net: Math.round(net),
+      tax: Math.round(tax),
+      total: Math.round(total),
+      usage: ix.usage >= 0 && !/非必填/.test(r[ix.usage]) ? r[ix.usage] : ''
+    });
+  }
+  return out;
+}
+async function finReadInvoiceFile(file) {
+  if (/\.xlsx$/i.test(file.name)) return finXlsxRows(await file.arrayBuffer());
+  const text = (await file.text()).replace(/^﻿/, '');
+  return text.split(/\r?\n/).filter(l => l.trim()).map(cfCsvCells);
+}
+let finPendingInv = [];
+function finImportInvoices() {
+  if (!isOwner()) return deny();
+  const input = doc.createElement('input');
+  input.type = 'file';
+  input.accept = '.csv,.xlsx,.txt';
+  input.style.display = 'none';
+  root.append(input);
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    input.remove();
+    if (!file) return;
+    try {
+      if (file.size > 5 * 1024 * 1024) throw Error('檔案上限 5 MB');
+      const parsed = finParseInvoices(await finReadInvoiceFile(file));
+      if (!parsed.length) throw Error('沒有讀到任何含發票號碼與日期的列');
+      const key = i => i.dir + '|' + i.no;
+      const existing = new Map(DB.invoices.map(i => [key(i), i]));
+      const fresh = parsed.filter(i => !existing.has(key(i)));
+      const changed = parsed.filter(i => existing.has(key(i)) && ['st', 'net', 'tax', 'total'].some(k => existing.get(key(i))[k] !== i[k]));
+      finPendingInv = parsed.filter(i => fresh.includes(i) || changed.includes(i));
+      const dirLb = parsed[0].dir === 'sales' ? '銷項' : '進項';
+      openModal(`匯入${dirLb}發票`, `讀到 ${parsed.length} 張 · 新的 ${fresh.length} 張${changed.length ? ` · 狀態或金額有變 ${changed.length} 張` : ''}${parsed.length - finPendingInv.length ? ` · 已存在 ${parsed.length - finPendingInv.length} 張略過` : ''}`, `<div class="rows">${finPendingInv.slice(0, 8).map(i => `<div class="row"><span class="m">${i.d}</span><span class="t">${esc(i.no)} ${esc(i.party)}${i.st !== 'valid' ? ` <span class="chip c-w">${i.st === 'void' ? '作廢' : '折讓'}</span>` : ''}</span><span class="n">${nt(i.total)}</span></div>`).join('')}${finPendingInv.length > 8 ? `<div class="empty">⋯ 另 ${finPendingInv.length - 8} 張</div>` : ''}</div>`, `<button class="btn" ${bind("click", (event, element) => {
+        closeModal();
+      })}>取消</button>${finPendingInv.length ? `<button class="btn pri" ${bind("click", (event, element) => {
+        finCommitInvoices();
+      })}>匯入 ${finPendingInv.length} 張</button>` : ''}`);
+    } catch (e) {
+      toast(esc(e.message));
+    }
+  };
+  input.click();
+}
+function finCommitInvoices() {
+  const rows = finPendingInv;
+  finPendingInv = [];
+  closeModal();
+  if (!rows.length) return;
+  const key = i => i.dir + '|' + i.no;
+  const byKey = new Map(DB.invoices.map(i => [key(i), i]));
+  const before = JSON.parse(JSON.stringify(DB.invoices));
+  // 寫入管線一個指令最多 200 列；分批送
+  for (let i = 0; i < rows.length; i += 150) {
+    const chunk = rows.slice(i, i + 150);
+    commit('create', '發票', `匯入 ${chunk.length} 張`, () => {
+      chunk.forEach(r => {
+        const old = byKey.get(key(r));
+        // 既有的發票保留勾稽與用途，只更新狀態與金額
+        if (old) Object.assign(old, {
+          st: r.st,
+          net: r.net,
+          tax: r.tax,
+          total: r.total,
+          taxType: r.taxType,
+          detail: r.detail || old.detail
+        });else {
+          const row = {
+            id: nid('INV'),
+            ...r,
+            m: ''
+          };
+          DB.invoices.push(row);
+          byKey.set(key(r), row);
+        }
+      });
+      return [`${chunk.length} 張發票`, '系統會找金額相同、日期差 7 日內的交易當作建議配對'];
+    }, i === 0 ? () => {
+      DB.invoices = before;
+    } : undefined);
+  }
+  const months = [...new Set(rows.map(r => r.d.slice(0, 7)))].sort();
+  if (!months.includes(cfMonth())) S.cfMonth = months[months.length - 1];
+  render();
+}
+
+/* ---------- 勾稽 ---------- */
+function finInvSuggest(m) {
+  const used = new Set(DB.invoices.filter(i => i.m).map(i => i.m));
+  const out = [];
+  DB.invoices.filter(i => !i.m && i.st !== 'void' && i.d.slice(0, 7) === m).forEach(i => {
+    const sign = i.dir === 'sales' ? 1 : -1,
+      id = new Date(i.d).getTime();
+    const cands = DB.txns.filter(t => !used.has(t.id) && Math.sign(t.amt) === sign && [i.net, i.total].includes(Math.abs(t.amt)) && Math.abs(new Date(t.d).getTime() - id) <= 7 * 864e5).sort((x, y) => Math.abs(new Date(x.d).getTime() - id) - Math.abs(new Date(y.d).getTime() - id));
+    if (cands[0]) {
+      used.add(cands[0].id);
+      out.push({
+        i,
+        t: cands[0],
+        why: (Math.abs(cands[0].amt) === i.net ? '未稅金額相同' : '含稅金額相同') + ' · ' + (cands[0].d === i.d ? '同日' : '差 ' + Math.round(Math.abs(new Date(cands[0].d) - id) / 864e5) + ' 日')
+      });
+    }
+  });
+  return out;
+}
+function finInvAccept(iid, tid) {
+  const i = DB.invoices.find(x => x.id === iid),
+    t = TX(tid);
+  if (!isOwner() || !i || !t) return deny();
+  const wasTax = t.tax;
+  commit('update', '發票勾稽', `${i.no} ↔ ${t.t}`, () => {
+    i.m = tid;
+    t.tax = i.tax;
+    return ['發票與內帳勾稽', `稅額 ${nt(i.tax)} 記到這筆交易`];
+  }, () => {
+    i.m = '';
+    t.tax = wasTax;
+  });
+}
+function finInvAcceptAll() {
+  const list = finInvSuggest(cfMonth());
+  if (!isOwner() || !list.length) return;
+  const was = list.map(s => s.t.tax);
+  commit('update', '發票勾稽', `確認 ${list.length} 筆建議配對`, () => {
+    list.forEach(s => {
+      s.i.m = s.t.id;
+      s.t.tax = s.i.tax;
+    });
+    return [`${list.length} 張發票勾稽`];
+  }, () => list.forEach((s, k) => {
+    s.i.m = '';
+    s.t.tax = was[k];
+  }));
+}
+function finInvUnmatch(iid) {
+  const i = DB.invoices.find(x => x.id === iid);
+  if (!isOwner() || !i) return deny();
+  const t = TX(i.m),
+    was = i.m,
+    wasTax = t?.tax;
+  commit('update', '發票勾稽', '解除 ' + i.no, () => {
+    i.m = '';
+    if (t) delete t.tax;
+    return ['回到未勾稽'];
+  }, () => {
+    i.m = was;
+    if (t) t.tax = wasTax;
+  });
+}
+function finInvMatchForm(iid) {
+  const i = DB.invoices.find(x => x.id === iid);
+  const used = new Set(DB.invoices.filter(x => x.m).map(x => x.m));
+  const sign = i.dir === 'sales' ? 1 : -1;
+  const cands = DB.txns.filter(t => !used.has(t.id) && Math.sign(t.amt) === sign).sort((x, y) => Math.abs(Math.abs(x.amt) - i.net) - Math.abs(Math.abs(y.amt) - i.net)).slice(0, 30);
+  if (!cands.length) return toast('帳本裡沒有可配對的交易');
+  openForm({
+    crumb: '發票',
+    title: '找內帳配對',
+    sub: `${i.d} · ${esc(i.no)} · ${esc(i.party)} · 未稅 ${nt(i.net)}／含稅 ${nt(i.total)}`,
+    fields: [{
+      k: 't',
+      label: '內帳交易',
+      type: 'select',
+      opts: cands.map(t => [t.id, `${t.d.slice(5)} ${t.t} ${nt(t.amt)}`]),
+      req: true
+    }],
+    values: {
+      t: cands[0].id
+    },
+    onSave: v => finInvAccept(iid, v.t)
+  });
+}
+
+/* ---------- 用途 ---------- */
+function finSuggestUsage(i) {
+  const t = TX(i.m);
+  if (!t) return '';
+  return [t.cat, t.p && t.p !== '公司層級' ? cfProjLabel(t.p) : '公司營運'].filter(Boolean).join('・');
+}
+function finSetUsage(iid) {
+  const i = DB.invoices.find(x => x.id === iid);
+  const v = (getById('finUse_' + iid)?.value || '').trim().slice(0, 60);
+  if (!isOwner() || !i) return deny();
+  const was = i.usage;
+  commit('update', '發票用途', i.no, () => {
+    i.usage = v;
+    return ['記下用途，可以匯出後抄回 Simpany'];
+  }, () => {
+    i.usage = was;
+  });
+}
+function finExportUsage() {
+  const m = cfMonth();
+  const list = DB.invoices.filter(i => i.dir === 'purchase' && i.d.slice(0, 7) === m && i.st !== 'void');
+  if (!list.length) return toast('這個月沒有進項發票');
+  const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const csv = '﻿' + [['發票日期', '發票號碼', '賣方名稱', '含稅金額', '發票用途'], ...list.map(i => [i.d, i.no, i.party, i.total, i.usage || finSuggestUsage(i) || (i.m ? '' : '（尚未入帳）')])].map(r => r.map(q).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], {
+    type: 'text/csv'
+  }));
+  const a = doc.createElement('a');
+  a.href = url;
+  a.download = `發票用途_${m}.csv`;
+  root.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/* ---------- 畫面：對帳分頁上方加一個「銀行／發票」切換 ---------- */
+function finReconSeg() {
+  return `<div class="seg" style="margin-bottom:12px" role="tablist" aria-label="對帳對象"><button class="${S.finRecon === 'inv' ? '' : 'on'}" ${bind("click", (event, element) => {
+    finSetRecon('bank');
+  })}>銀行</button><button class="${S.finRecon === 'inv' ? 'on' : ''}" ${bind("click", (event, element) => {
+    finSetRecon('inv');
+  })}>發票</button></div>`;
+}
+function finSetRecon(k) {
+  S.finRecon = k;
+  render();
+}
+function finInvoiceView() {
+  if (!isOwner()) return cfBoundary('發票由負責人匯入與勾稽', '同事拍的收據會從收件匣進帳本。');
+  const m = cfMonth();
+  const list = DB.invoices.filter(i => i.d.slice(0, 7) === m).sort((a, b) => a.d < b.d ? -1 : 1);
+  const bar = `<div class="cf-bar">${cfPeriodBar()}<span class="cf-bar-act" style="display:flex;gap:6px;margin-left:auto"><button class="btn sm" ${bind("click", (event, element) => {
+    finImportInvoices();
+  })}>${svg('download', 12)} 匯入 Simpany 匯出檔</button>${list.some(i => i.dir === 'purchase') ? `<button class="btn sm" ${bind("click", (event, element) => {
+    finExportUsage();
+  })}>匯出發票用途</button>` : ''}</span></div>`;
+  if (!list.length) return bar + cfEmpty(`${cfMonthLabel(m)} 還沒有發票`, '在 Simpany「稅務申報 → 電子進項管家」或「電子發票 → 發票列表」按匯出，把檔案（CSV 或 XLSX）匯進來。紙本發票、收據不在 Simpany 的清單裡，照樣從收件匣入帳。', `<button class="btn pri" ${bind("click", (event, element) => {
+    finImportInvoices();
+  })}>匯入匯出檔</button>`);
+  const sug = finInvSuggest(m);
+  let h = bar + `<div class="cf-progress"><b>${list.filter(i => i.m).length} / ${list.filter(i => i.st !== 'void').length}</b> 張發票已勾稽</div>`;
+  if (sug.length) h += panel('建議配對', '金額相同（未稅或含稅）、日期差 7 日內', `<div class="rows">${sug.map(s => `<div class="row cf-li"><span class="m">${s.i.d.slice(5)}</span><span class="t">${esc(s.i.no)} ${esc(s.i.party)}<small class="cf-why">↔ ${esc(s.t.t)}（${s.t.d.slice(5)}） · ${s.why}</small></span><span class="n">${nt(s.i.total)}</span><button class="btn sm" ${bind("click", (event, element) => {
+    finInvAccept(s.i.id, s.t.id);
+  })}>確認</button></div>`).join('')}</div>`, sug.length > 1 ? `<button class="btn sm pri" ${bind("click", (event, element) => {
+    finInvAcceptAll();
+  })}>${svg('check', 12)} 確認全部 ${sug.length} 筆</button>` : '', true) + '<div style="height:12px"></div>';
+  const row = i => `<tr${i.st === 'void' ? ' style="opacity:.55"' : ''}><td class="m">${i.d.slice(5)}</td><td>${i.dir === 'sales' ? '<span class="chip c-o">銷項</span>' : '<span class="chip c-n">進項</span>'}</td><td class="k">${esc(i.no)}${i.st !== 'valid' ? ` <span class="chip c-w">${i.st === 'void' ? '作廢' : '折讓'}</span>` : ''}</td><td>${esc(i.party)}</td>
+    <td class="num">${nt(i.net)}</td><td class="num">${nt(i.tax)}</td><td class="num">${nt(i.total)}</td>
+    <td>${i.m ? `<span class="cf-muted">${esc(TX(i.m)?.t || i.m)}</span> <button class="btn sm" ${bind("click", (event, element) => {
+    finInvUnmatch(i.id);
+  })}>解除</button>` : i.st === 'void' ? '—' : `<button class="btn sm" ${bind("click", (event, element) => {
+    finInvMatchForm(i.id);
+  })}>找配對</button>`}</td>
+    <td>${i.dir === 'purchase' && i.st !== 'void' ? `<span style="display:flex;gap:4px"><input id="finUse_${i.id}" value="${esc(i.usage)}" placeholder="${esc(finSuggestUsage(i) || '用途')}" aria-label="用途 ${esc(i.no)}" style="min-width:120px"><button class="btn sm" ${bind("click", (event, element) => {
+    finSetUsage(i.id);
+  })}>記下</button></span>` : ''}</td></tr>`;
+  h += panel('發票', `進項 ${list.filter(i => i.dir === 'purchase').length} 張 · 銷項 ${list.filter(i => i.dir === 'sales').length} 張`, `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>日期</th><th>方向</th><th>號碼</th><th>對象</th><th class="num">未稅</th><th class="num">稅額</th><th class="num">含稅</th><th>內帳</th><th>用途</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`, '', true);
+  return h;
+}
+const finPrevRecon = cfReconView;
+cfReconView = function () {
+  return finReconSeg() + (S.finRecon === 'inv' ? finInvoiceView() : finPrevRecon());
+};
+
+/* ==================================================================
+   RES-044：洞察面擴充
+   - FIN-5 專案：三條進度條（完成度、成本、收款）與人力成本
+   - FIN-6 產品線：專案分類、按產品線彙總（少於 3 個已結案專案不顯示平均）
+   - FIN-8 信用檔案室：公司、稅務、銀行、合約、報告五類文件與更新提醒
+   - FIN-7 對外報告：銀行版（資金面，每季）、政府版（非資金資產，每半年）；核准後才能匯出
+   ================================================================== */
+const FIN_LINES = ['AI SSOT 導入', '行銷服務', '課程', '顧問'];
+const FIN_CREDIT = [{
+  id: 'company',
+  nm: '公司',
+  hint: '登記表、章程、股東名冊',
+  staleDays: 0
+}, {
+  id: 'tax',
+  nm: '稅務',
+  hint: '401 表、繳款書、營所稅（Simpany 檔案管理）',
+  staleDays: 75
+}, {
+  id: 'bank',
+  nm: '銀行',
+  hint: '每月銀行對帳單',
+  staleDays: 40
+}, {
+  id: 'contract',
+  nm: '合約',
+  hint: '重要合約、驗收證明',
+  staleDays: 0
+}, {
+  id: 'report',
+  nm: '報告',
+  hint: '核准過的對外報告',
+  staleDays: 0
+}];
+
+/* ---------- FIN-5：專案三條進度條與人力成本 ---------- */
+/** 每個人每小時的人力成本：薪資試算的月薪 ÷ 約定月工時。缺一個就是「尚未設定」，不推測。 */
+function finHourlyRate(who) {
+  const pay = (DB.payroll || []).find(p => p.who === who);
+  const normal = typeof tsNormal === 'function' ? tsNormal(who) : 0;
+  return pay && pay.base > 0 && normal > 0 ? pay.base / (normal / 60) : null;
+}
+function finProjectMinutes(pid) {
+  const out = {};
+  Object.keys(DB.timesheet || {}).filter(k => !k.startsWith('__') && Array.isArray(DB.timesheet[k])).forEach(who => {
+    DB.timesheet[who].forEach(w => {
+      const m = Number((w.alloc || {})[pid]) || 0;
+      if (m) out[who] = (out[who] || 0) + m;
+    });
+  });
+  return out;
+}
+function finProjectBars(pid) {
+  const p = P(pid) || {};
+  const tx = (typeof projTxns === 'function' ? projTxns(pid) : DB.txns.filter(t => t.p === pid)).filter(t => !t.pass);
+  const rev = tx.filter(t => t.amt > 0).reduce((a, t) => a + t.amt, 0);
+  const direct = -tx.filter(t => t.amt < 0).reduce((a, t) => a + t.amt, 0);
+  let labor = 0,
+    laborMin = 0,
+    unsetMin = 0;
+  Object.entries(finProjectMinutes(pid)).forEach(([who, min]) => {
+    laborMin += min;
+    const rate = finHourlyRate(who);
+    if (rate == null) unsetMin += min;else labor += Math.round(min / 60 * rate);
+  });
+  const cost = direct + labor,
+    budget = Number(p.budget) || 0;
+  const contract = (DB.contracts || []).find(c => c.p === pid);
+  const terms = contract ? (DB.terms || []).filter(t => t.c === contract.id) : [];
+  const ms = (Array.isArray(DB.milestones) ? DB.milestones : []).filter(m => m.projectId === pid);
+  let completion = null;
+  const linked = terms.filter(t => t.ms);
+  if (linked.length) {
+    const all = linked.reduce((a, t) => a + (t.amount || 0), 0);
+    const done = linked.filter(t => ms.find(m => m.id === t.ms)?.state === 'done').reduce((a, t) => a + (t.amount || 0), 0);
+    completion = all ? Math.round(done / all * 100) : null;
+  } else if (ms.length) completion = Math.round(ms.filter(m => m.state === 'done').length / ms.length * 100);
+  const total = contract ? Number(contract.total) || terms.reduce((a, t) => a + (t.amount || 0), 0) : 0;
+  const settled = terms.filter(t => t.settledOn).reduce((a, t) => a + (t.amount || 0), 0);
+  return {
+    rev,
+    direct,
+    labor,
+    laborHours: Math.round(laborMin / 6) / 10,
+    laborUnsetHours: Math.round(unsetMin / 6) / 10,
+    cost,
+    margin: rev - cost,
+    marginPct: rev ? Math.round((rev - cost) / rev * 100) : null,
+    budget,
+    completion,
+    costPct: budget > 0 ? Math.round(cost / budget * 100) : null,
+    collectPct: total > 0 ? Math.round(settled / total * 100) : null
+  };
+}
+function finBar(lb, pct, sub, tone) {
+  const w = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  return `<div class="cf-bar-r" style="grid-template-columns:72px 1fr 64px"><span>${lb}</span><span class="tr"><i style="width:${w}%;background:var(${tone || '--info'})"></i></span><span class="num">${pct == null ? '—' : pct + '%'}</span></div><div class="cf-muted" style="font-size:11px;margin:-2px 0 8px 80px">${sub}</div>`;
+}
+function finBarsPanel(pid) {
+  const b = finProjectBars(pid);
+  const warn = b.costPct != null && b.completion != null && b.costPct - b.completion > 15;
+  const flags = [];
+  if (warn) flags.push(`<span class="chip c-w">成本跑在完成度前面 ${b.costPct - b.completion} 個百分點</span>`);
+  if (b.collectPct != null && b.completion != null && b.collectPct > b.completion) flags.push('<span class="chip c-n">收款多於完成度：多出來的是預收，帳上是負債</span>');
+  if (b.collectPct != null && b.completion != null && b.completion - b.collectPct >= 20) flags.push('<span class="chip c-w">做得多收得少：該催款了</span>');
+  const bars = finBar('完成度', b.completion, b.completion == null ? '沒有里程碑' : '已完成的里程碑（有對應期款時依期款金額加權）', '--ok') + finBar('成本', b.costPct, b.budget ? `${nt(b.cost)} ÷ 預算 ${nt(b.budget)}` : '專案沒有設定預算', warn ? '--warn' : '--info') + finBar('收款', b.collectPct, b.collectPct == null ? '沒有合約或期款' : '已收期款 ÷ 合約總額', '--info');
+  const nums = `<div class="kpis" style="margin-top:8px">
+    <div class="kpi"><div class="lb">收入（不含代收代付）</div><div class="v">${nt(b.rev)}</div></div>
+    <div class="kpi"><div class="lb">直接成本</div><div class="v">${nt(b.direct)}</div><div class="s">外包、材料、專案歸屬的支出</div></div>
+    <div class="kpi"><div class="lb">人力成本</div><div class="v">${b.laborHours ? nt(b.labor) : '—'}</div><div class="s">${b.laborHours ? `${b.laborHours} 小時${b.laborUnsetHours ? `，其中 ${b.laborUnsetHours} 小時尚未設定費率` : ''}` : '出勤還沒有分配到這個專案'}</div></div>
+    <div class="kpi"><div class="lb">毛利</div><div class="v" style="color:${b.margin < 0 ? 'var(--danger)' : 'var(--ok)'}">${nt(b.margin)}</div><div class="s">${b.marginPct == null ? '尚無收入' : '毛利率 ' + b.marginPct + '%'}</div></div></div>`;
+  return panel('錢跟實際做的事', flags.join(' ') || '三條進度條', `<div style="padding:12px 16px">${bars}${nums}</div>`, '', true);
+}
+
+/* ---------- FIN-6：產品線 ---------- */
+function finLines() {
+  return [...new Set([...FIN_LINES, ...DB.projects.map(p => p.line).filter(Boolean)])];
+}
+function finSetLine(pid) {
+  const p = P(pid),
+    v = getById('finLine_' + pid)?.value ?? '';
+  if (!isOwner() || !p) return deny();
+  const was = p.line || '';
+  if (v === '__new') {
+    openForm({
+      crumb: '產品線',
+      title: '新增產品線',
+      fields: [{
+        k: 'nm',
+        label: '名稱',
+        req: true
+      }],
+      values: {
+        nm: ''
+      },
+      onSave: x => {
+        const nm = x.nm.trim().slice(0, 30);
+        if (!nm) throw Error('請填名稱');
+        commit('update', '產品線', `${p.t} → ${nm}`, () => {
+          p.line = nm;
+          return ['產品線彙總重算'];
+        }, () => {
+          p.line = was;
+        });
+      }
+    });
+    return;
+  }
+  commit('update', '產品線', `${p.t} → ${v || '未分類'}`, () => {
+    p.line = v;
+    return ['產品線彙總重算'];
+  }, () => {
+    p.line = was;
+  });
+}
+function finIsClosedProject(p) {
+  return (typeof ccStageOf === 'function' ? ccStageOf(p) === 'CLOSED' : false) || p.status === '已結案';
+}
+function finLineRollup() {
+  return finLines().map(line => {
+    const ps = DB.projects.filter(p => (p.line || '') === line);
+    const closed = ps.filter(finIsClosedProject);
+    const bars = closed.map(p => ({
+      p,
+      b: finProjectBars(p.id)
+    }));
+    const rates = bars.map(x => x.b.marginPct).filter(v => v != null);
+    const dev = bars.filter(x => x.b.budget > 0).map(x => Math.round((x.b.cost - x.b.budget) / x.b.budget * 100));
+    const hours = bars.reduce((a, x) => a + x.b.laborHours, 0),
+      margin = bars.reduce((a, x) => a + x.b.margin, 0);
+    const clients = ps.map(p => p.client).filter(Boolean),
+      repeat = new Set(clients.filter((c, i) => clients.indexOf(c) !== i));
+    const enough = closed.length >= 3;
+    return {
+      line,
+      n: ps.length,
+      closed: closed.length,
+      enough,
+      avg: enough && rates.length ? Math.round(rates.reduce((a, v) => a + v, 0) / rates.length) : null,
+      min: rates.length ? Math.min(...rates) : null,
+      max: rates.length ? Math.max(...rates) : null,
+      dev: enough && dev.length ? Math.round(dev.reduce((a, v) => a + v, 0) / dev.length) : null,
+      perHour: hours ? Math.round(margin / hours) : null,
+      repeat: new Set(clients).size ? Math.round(repeat.size / new Set(clients).size * 100) : null,
+      cases: bars
+    };
+  });
+}
+function finProductView() {
+  const opts = p => `<select id="finLine_${p.id}" aria-label="產品線 ${esc(p.t)}" ${bind("change", (event, element) => {
+    finSetLine(p.id);
+  })}><option value="">未分類</option>${finLines().map(l => `<option ${p.line === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="__new">＋ 新增產品線…</option></select>`;
+  const roll = finLineRollup();
+  const pct = v => v == null ? '—' : v + '%';
+  const table = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>產品線</th><th class="num">專案</th><th class="num">已結案</th><th class="num">平均毛利率</th><th class="num">最低／最高</th><th class="num">成本對預算</th><th class="num">每小時毛利</th><th class="num">回購客戶</th></tr></thead><tbody>${roll.map(r => `<tr><td class="k">${esc(r.line)}</td><td class="num">${r.n}</td><td class="num">${r.closed}</td>
+    <td class="num">${r.enough ? pct(r.avg) : `<span class="cf-muted">${r.closed < 3 ? '少於 3 案' : '—'}</span>`}</td><td class="num">${r.min == null ? '—' : r.min + '%／' + r.max + '%'}</td><td class="num">${r.dev == null ? '—' : (r.dev > 0 ? '+' : '') + r.dev + '%'}</td><td class="num">${r.perHour == null ? '—' : nt(r.perHour)}</td><td class="num">${pct(r.repeat)}</td></tr>`).join('')}</tbody></table></div>`;
+  const assign = DB.projects.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>專案</th><th>客戶</th><th>產品線</th><th class="num">毛利率</th></tr></thead><tbody>${DB.projects.map(p => {
+    const b = finProjectBars(p.id);
+    return `<tr><td class="k">${esc(p.t)}${finIsClosedProject(p) ? ' <span class="chip c-n">已結案</span>' : ''}</td><td>${esc(p.client || '—')}</td><td>${opts(p)}</td><td class="num">${pct(b.marginPct)}</td></tr>`;
+  }).join('')}</tbody></table></div>` : '<div class="empty">還沒有專案</div>';
+  return panel('產品線彙總', '同一產品線少於 3 個已結案專案時只列個案、不算平均', table, '', true) + '<div style="height:12px"></div>' + panel('專案分類', '報價時參考同產品線的實際成本', assign, '', true);
+}
+function finSetProjMode(k) {
+  S.finProjMode = k;
+  render();
+}
+cfProjectView = function () {
+  const seg = isOwner() ? `<div class="seg" style="margin-bottom:12px"><button class="${S.finProjMode === 'line' ? '' : 'on'}" ${bind("click", (event, element) => {
+    finSetProjMode('proj');
+  })}>專案</button><button class="${S.finProjMode === 'line' ? 'on' : ''}" ${bind("click", (event, element) => {
+    finSetProjMode('line');
+  })}>產品線</button></div>` : '';
+  if (isOwner() && S.finProjMode === 'line') return seg + finProductView();
+  const ids = (isOwner() ? DB.projects.map(p => p.id) : myProjects()).filter(id => P(id));
+  if (!ids.length) return seg + cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
+  if (!ids.includes(S.proj)) S.proj = ids[0];
+  const bar = `<div class="cf-bar"><div class="seg">${ids.map(id => `<button class="${S.proj === id ? 'on' : ''}" ${bind("click", (event, element) => {
+    cfSetProj(id);
+  })}>${esc(P(id).t)}</button>`).join('')}</div>${isOwner() ? '' : '<span class="cf-muted">只顯示你參與的專案</span>'}</div>`;
+  return seg + bar + finBarsPanel(S.proj) + '<div style="height:12px"></div>' + vWaterfall(S.proj) + '<div style="height:12px"></div>' + cfPrev(5);
+};
+
+/* ---------- FIN-8：信用檔案室 ---------- */
+function finCreditDocs(cat) {
+  return (DB.assets || []).filter(a => a.credit === cat && a.status !== 'failed').sort((a, b) => (b.bornAt || 0) - (a.bornAt || 0));
+}
+function finCreditStale() {
+  return FIN_CREDIT.filter(c => c.staleDays).map(c => {
+    const last = finCreditDocs(c.id)[0];
+    const age = last ? Math.floor((new Date(TODAY) - new Date(last.day || new Date(last.bornAt).toISOString().slice(0, 10))) / 864e5) : null;
+    return {
+      ...c,
+      last,
+      age,
+      stale: !last || age > c.staleDays
+    };
+  }).filter(c => c.stale);
+}
+async function finTagCredit(assetRef, cat) {
+  const a = (DB.assets || []).find(x => x.id === assetRef || x.assetId === assetRef);
+  if (!isOwner() || !a) return deny();
+  try {
+    if (typeof OP_LIVE !== 'undefined' && OP_LIVE && a.assetId) {
+      const res = await fetch('/api/company/operating/uploads', {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          assetId: a.assetId,
+          creditCategory: cat
+        })
+      });
+      if (!res.ok) throw Error((await res.json().catch(() => ({}))).error || '沒有存成功');
+    }
+    a.credit = cat;
+    audit('信用檔案', a.name, 'category', '', cat || '移出');
+    toast(cat ? `已放進信用檔案室 · ${FIN_CREDIT.find(c => c.id === cat)?.nm}` : '已移出信用檔案室');
+    render();
+  } catch (e) {
+    toast(esc(e.message));
+  }
+}
+function finCreditForm() {
+  if (!isOwner()) return deny();
+  const cands = (DB.assets || []).filter(a => a.status === 'ready' && !a.credit).sort((a, b) => (b.bornAt || 0) - (a.bornAt || 0)).slice(0, 80);
+  if (!cands.length) return toast('沒有可以加入的檔案；先到「文件」上傳，或用「上傳新檔」');
+  openForm({
+    crumb: '信用檔案室',
+    title: '加入信用檔案',
+    fields: [{
+      k: 'a',
+      label: '檔案',
+      type: 'select',
+      opts: cands.map(a => [a.id, `${a.day || ''} ${a.name}`]),
+      req: true
+    }, {
+      k: 'c',
+      label: '分類',
+      type: 'select',
+      opts: FIN_CREDIT.map(c => [c.id, `${c.nm} · ${c.hint}`]),
+      req: true
+    }],
+    values: {
+      a: cands[0].id,
+      c: 'tax'
+    },
+    onSave: v => {
+      finTagCredit(v.a, v.c);
+    }
+  });
+}
+function finCreditUpload(cat) {
+  if (!isOwner()) return deny();
+  if (typeof uploadFile !== 'function') return toast('這個環境不能上傳');
+  uploadFile(null, rec => {
+    const v = rec.versions[rec.versions.length - 1];
+    if (v?.assetId) {
+      if (!(DB.assets || []).some(a => a.assetId === v.assetId)) (DB.assets ||= []).push({
+        id: v.refCode || v.assetId,
+        assetId: v.assetId,
+        name: v.name,
+        status: 'ready',
+        day: TODAY,
+        bornAt: Date.now(),
+        credit: ''
+      });
+      finTagCredit(v.assetId, cat);
+    } else toast('檔案存在本頁記憶體，沒有上傳到 R2，所以不能放進信用檔案室');
+  });
+}
+function finCreditView() {
+  const stale = new Set(finCreditStale().map(c => c.id));
+  return panel('信用檔案室', '盡職調查時要拿得出來的文件', `<div class="rows">${FIN_CREDIT.map(c => {
+    const docs = finCreditDocs(c.id);
+    return `<div class="row cf-li" style="align-items:flex-start;flex-wrap:wrap"><span class="t" style="flex:1;min-width:220px"><b>${c.nm}</b>${stale.has(c.id) ? ` <span class="chip c-w">${docs.length ? '該更新了' : '還沒有文件'}</span>` : ''}<small class="cf-why">${c.hint}${c.staleDays ? ` · 超過 ${c.staleDays} 天沒更新會提醒` : ''}</small>
+      ${docs.length ? `<span style="display:block;margin-top:4px">${docs.slice(0, 6).map(a => `<span class="chip c-n" style="margin:2px 4px 2px 0">${esc(a.name)} · ${esc(a.day || '')} <button class="link" aria-label="移出 ${esc(a.name)}" ${bind("click", (event, element) => {
+      finTagCredit(a.id, '');
+    })}>${svg('x', 10)}</button></span>`).join('')}${docs.length > 6 ? `<span class="cf-muted">⋯ 另 ${docs.length - 6} 份</span>` : ''}</span>` : ''}</span>
+      <button class="btn sm" ${bind("click", (event, element) => {
+      finCreditUpload(c.id);
+    })}>上傳新檔</button></div>`;
+  }).join('')}</div>`, `<button class="btn sm" ${bind("click", (event, element) => {
+    finCreditForm();
+  })}>${svg('plus', 12)} 從既有檔案加入</button>`, true);
+}
+
+/* ---------- FIN-7：對外報告（銀行版、政府版） ---------- */
+function finRanges(kind) {
+  const months = DB.periods.filter(p => (p.snapshots || []).length).map(p => p.id).sort();
+  const key = m => kind === 'bank' ? `${m.slice(0, 4)} Q${Math.ceil(Number(m.slice(5)) / 3)}` : `${m.slice(0, 4)} ${Number(m.slice(5)) <= 6 ? '上半年' : '下半年'}`;
+  const out = {};
+  months.forEach(m => {
+    (out[key(m)] ||= []).push(m);
+  });
+  return Object.entries(out).map(([range, ms]) => ({
+    range,
+    months: ms
+  })).reverse();
+}
+function finRangeMonths(kind, range) {
+  const [y, part] = range.split(' ');
+  const q = kind === 'bank' ? Number(part.slice(1)) : null;
+  const start = kind === 'bank' ? (q - 1) * 3 + 1 : part === '上半年' ? 1 : 7,
+    len = kind === 'bank' ? 3 : 6;
+  return Array.from({
+    length: len
+  }, (_, i) => `${y}-${String(start + i).padStart(2, '0')}`);
+}
+function finLatestSnap(m) {
+  const s = finSnapshots(m);
+  return s[s.length - 1] || null;
+}
+function finAllReports() {
+  return DB.periods.flatMap(p => (p.reports || []).map(r => ({
+    ...r,
+    host: p.id
+  }))).sort((a, b) => b.at - a.at);
+}
+function finNewReport(kind) {
+  if (!isOwner()) return deny();
+  const ranges = finRanges(kind);
+  if (!ranges.length) return toast('還沒有封帳過的月份；報告只用封帳快照的數字');
+  openForm({
+    crumb: '報告',
+    title: kind === 'bank' ? '新增銀行版報告（資金面）' : '新增政府版報告（非資金資產）',
+    fields: [{
+      k: 'r',
+      label: '期間',
+      type: 'select',
+      opts: ranges.map(r => [r.range, `${r.range}（已封帳 ${r.months.length} 個月）`]),
+      req: true
+    }, {
+      k: 'text',
+      label: '負責人說明',
+      type: 'textarea',
+      rows: 5,
+      ph: kind === 'bank' ? '例如：本季營收成長的來源、應收款的催收狀況、資金規劃' : '例如：本期產品進度、交付成果、團隊投入與下一階段計畫'
+    }],
+    values: {
+      r: ranges[0].range,
+      text: ''
+    },
+    effects: ['數字全部取自封帳快照，不會因為之後改帳而變', '核准前只能預覽，不能匯出'],
+    onSave: v => {
+      const months = finRangeMonths(kind, v.r),
+        host = months[months.length - 1];
+      finEditPeriod(host, `${kind === 'bank' ? '銀行版' : '政府版'}報告 ${v.r}`, rec => {
+        rec.reports.push({
+          id: nid('RPT'),
+          kind,
+          range: v.r,
+          at: Date.now(),
+          by: DB.me,
+          text: String(v.text || '').slice(0, 4000),
+          approvedAt: 0,
+          approvedBy: ''
+        });
+      }, ['報告草稿已建立，核准後才能匯出']);
+    }
+  });
+}
+function finApproveReport(host, id) {
+  if (!isOwner()) return deny();
+  finEditPeriod(host, '核准對外報告', rec => {
+    const r = rec.reports.find(x => x.id === id);
+    if (r) {
+      r.approvedAt = Date.now();
+      r.approvedBy = DB.me;
+    }
+  }, ['報告已核准，可以匯出 PDF']);
+}
+function finReportData(r) {
+  const months = finRangeMonths(r.kind, r.range);
+  const snaps = months.map(m => ({
+    m,
+    s: finLatestSnap(m)
+  }));
+  const last = [...snaps].reverse().find(x => x.s)?.s?.data || null;
+  return {
+    months,
+    snaps,
+    last
+  };
+}
+function finExternalHtml(r) {
+  const {
+    snaps,
+    last
+  } = finReportData(r);
+  const money = v => v == null ? '—' : nt(v);
+  const draft = !r.approvedAt;
+  const css = 'body{font:14px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:CanvasText;background:Canvas;max-width:860px;margin:32px auto;padding:0 24px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:28px 0 8px;border-bottom:1px solid GrayText;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{padding:5px 6px;border-bottom:1px solid color-mix(in srgb,GrayText 30%,transparent);text-align:left;vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}.meta{color:GrayText;font-size:12px}.draft{border:2px dashed GrayText;padding:8px 12px;margin:12px 0;font-weight:600}p{white-space:pre-wrap}';
+  const head = `<h1>${r.kind === 'bank' ? '資金與營運報告' : '營運成果與資產報告'} · ${esc(r.range)}</h1><div class="meta">${new Date(r.at).toISOString().slice(0, 10)} 產出${r.approvedAt ? ` · ${new Date(r.approvedAt).toISOString().slice(0, 10)} 由負責人核准` : ''} · 管理報表，非經會計師查核</div>${draft ? '<div class="draft">草稿 · 尚未核准，請勿對外提供</div>' : ''}${r.text ? `<h2>負責人說明</h2><p>${esc(r.text)}</p>` : ''}`;
+  let body = '';
+  if (r.kind === 'bank') {
+    body += `<h2>每月收支（不含代收代付）</h2><table><tr><th>月份</th><th class="n">收入</th><th class="n">支出</th><th class="n">淨額</th><th>狀態</th></tr>${snaps.map(({
+      m,
+      s
+    }) => `<tr><td>${cfMonthLabel(m)}</td><td class="n">${s ? money(s.data.kpi.income) : '—'}</td><td class="n">${s ? money(s.data.kpi.expense) : '—'}</td><td class="n">${s ? money(s.data.kpi.net) : '—'}</td><td>${s ? `已封帳（v${s.v}）` : '未封帳'}</td></tr>`).join('')}</table>`;
+    body += `<h2>資金狀況（${last ? cfMonthLabel(last.month) : '—'} 封帳時）</h2><table>${last?.cash ? `<tr><td>現金</td><td class="n">${money(last.cash.cash)}</td></tr><tr><td>每月支出</td><td class="n">${money(last.cash.burn)}</td></tr><tr><td>可撐月數</td><td class="n">${last.cash.runway}</td></tr>` : '<tr><td colspan="2">現金帳戶尚未設定</td></tr>'}<tr><td>未收期款</td><td class="n">${money(last?.receivables?.open)}</td></tr><tr><td>其中逾期</td><td class="n">${money(last?.receivables?.overdue)}</td></tr></table>`;
+    const vat = snaps.filter(x => x.s?.data?.vat);
+    body += `<h2>401 申報勾稽</h2>${vat.length ? `<table><tr><th>期別</th><th>項目</th><th class="n">401 表</th><th class="n">我們的帳</th><th class="n">差異</th><th>原因</th></tr>${vat.flatMap(({
+      m,
+      s
+    }) => s.data.vat.filter(v => v.filed != null).map(v => `<tr><td>${cfMonthLabel(m)}</td><td>${esc(v.l)}</td><td class="n">${money(v.filed)}</td><td class="n">${money(v.ours)}</td><td class="n">${money(v.diff)}</td><td>${esc(v.note || '')}</td></tr>`)).join('')}</table>` : '<div class="meta">本期沒有填入 401 表數字</div>'}`;
+    const d = last?.discipline || {};
+    body += `<h2>財務紀律</h2><table><tr><td>封帳準時率</td><td class="n">${d.onTimeRate == null ? '—' : d.onTimeRate + '%'}</td></tr><tr><td>憑證完整率</td><td class="n">${d.voucherRate == null ? '—' : d.voucherRate + '%'}</td></tr><tr><td>銀行對帳差異率</td><td class="n">${d.reconDiffRate == null ? '—' : d.reconDiffRate + '%'}</td></tr><tr><td>401 差異說明率</td><td class="n">${d.vatExplainedRate == null ? '—' : d.vatExplainedRate + '%'}</td></tr><tr><td>平均收款天數</td><td class="n">${d.collectDays == null ? '—' : d.collectDays + ' 天'}</td></tr></table>`;
+    body += `<h2>可提供的文件</h2><table>${['tax', 'bank'].flatMap(c => finCreditDocs(c).slice(0, 8).map(a => `<tr><td>${esc(FIN_CREDIT.find(x => x.id === c).nm)}</td><td>${esc(a.name)}</td><td>${esc(a.day || '')}</td></tr>`)).join('') || '<tr><td>信用檔案室還沒有稅務或銀行文件</td></tr>'}</table>`;
+  } else {
+    const roll = finLineRollup().filter(x => x.n);
+    body += `<h2>產品線</h2>${roll.length ? `<table><tr><th>產品線</th><th class="n">專案</th><th class="n">已結案</th><th class="n">平均毛利率</th></tr>${roll.map(x => `<tr><td>${esc(x.line)}</td><td class="n">${x.n}</td><td class="n">${x.closed}</td><td class="n">${x.avg == null ? '少於 3 案' : x.avg + '%'}</td></tr>`).join('')}</table>` : '<div class="meta">專案還沒有分產品線</div>'}`;
+    const months = finRangeMonths(r.kind, r.range);
+    const inRange = d => months.includes(String(d || '').slice(0, 7));
+    body += `<h2>專案實績</h2><table><tr><th>專案</th><th>客戶</th><th class="n">完成度</th><th class="n">期內完成的里程碑</th><th class="n">投入工時</th></tr>${DB.projects.map(p => {
+      const b = finProjectBars(p.id);
+      const ms = (DB.milestones || []).filter(m => m.projectId === p.id && m.state === 'done' && inRange(m.dueOn));
+      return `<tr><td>${esc(p.t)}</td><td>${esc(p.client || '')}</td><td class="n">${b.completion == null ? '—' : b.completion + '%'}</td><td class="n">${ms.length}</td><td class="n">${b.laborHours} 小時</td></tr>`;
+    }).join('')}</table>`;
+    const hours = {};
+    Object.keys(DB.timesheet || {}).filter(k => !k.startsWith('__') && Array.isArray(DB.timesheet[k])).forEach(who => months.forEach(m => {
+      const v = typeof tsProjectMinutes === 'function' ? tsProjectMinutes(who, m) : {};
+      Object.entries(v).forEach(([pid, min]) => {
+        hours[pid] = (hours[pid] || 0) + min;
+      });
+    }));
+    body += `<h2>期內人力投入（本人確認的出勤，按專案）</h2><table>${Object.entries(hours).map(([pid, min]) => `<tr><td>${esc(pid === '公司層級' ? '公司層級' : P(pid)?.t || pid)}</td><td class="n">${Math.round(min / 6) / 10} 小時</td></tr>`).join('') || '<tr><td>期內沒有出勤紀錄</td></tr>'}</table>`;
+    body += `<h2>團隊與合約</h2><table><tr><td>成員</td><td class="n">${Object.keys(DB.people).length} 人</td></tr><tr><td>進行中與已簽的合約</td><td class="n">${(DB.contracts || []).length} 份</td></tr></table>`;
+    body += `<h2>可提供的文件</h2><table>${['company', 'contract', 'report'].flatMap(c => finCreditDocs(c).slice(0, 8).map(a => `<tr><td>${esc(FIN_CREDIT.find(x => x.id === c).nm)}</td><td>${esc(a.name)}</td><td>${esc(a.day || '')}</td></tr>`)).join('') || '<tr><td>信用檔案室還沒有公司或合約文件</td></tr>'}</table>`;
+  }
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(r.range)} ${r.kind === 'bank' ? '銀行版' : '政府版'}</title><style>${css}</style></head><body>${head}${body}</body></html>`;
+}
+function finOpenExternal(host, id) {
+  const r = finAllReports().find(x => x.id === id && x.host === host);
+  if (r) finOpenHtml(finExternalHtml(r));
+}
+function finReportView() {
+  if (!isOwner()) return cfBoundary('對外報告由負責人處理', '報告會給銀行與政府看，需要負責人核准。');
+  const reps = finAllReports();
+  const row = r => `<div class="row cf-li"><span class="chip ${r.kind === 'bank' ? 'c-o' : 'c-p'}">${r.kind === 'bank' ? '銀行版' : '政府版'}</span><span class="t">${esc(r.range)}<small class="cf-why">${new Date(r.at).toISOString().slice(0, 10)} 建立${r.approvedAt ? ` · ${new Date(r.approvedAt).toISOString().slice(0, 10)} 核准` : ' · 草稿'}</small></span>
+    ${r.approvedAt ? `<span class="chip c-o">${svg('check', 10)} 已核准</span>` : `<button class="btn sm pri" ${bind("click", (event, element) => {
+    finApproveReport(r.host, r.id);
+  })}>核准</button>`}<button class="btn sm" ${bind("click", (event, element) => {
+    finOpenExternal(r.host, r.id);
+  })}>${r.approvedAt ? '匯出 PDF' : '預覽'}</button></div>`;
+  const stale = finCreditStale();
+  return `<div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><div class="lb">銀行版 · 資金面</div><div class="v">${reps.filter(r => r.kind === 'bank').length}</div><div class="s">每季一份：營收、現金、應收、401、紀律</div></div>
+      <div class="kpi"><div class="lb">政府版 · 非資金資產</div><div class="v">${reps.filter(r => r.kind === 'gov').length}</div><div class="s">每半年一份：產品、專案實績、人力投入、文件</div></div>
+      <div class="kpi"><div class="lb">信用檔案</div><div class="v" style="${stale.length ? 'color:var(--warn)' : ''}">${stale.length ? stale.length + ' 類待更新' : '齊全'}</div><div class="s">${stale.map(c => c.nm).join('、') || '稅務與銀行文件都在期限內'}</div></div></div>` + panel('對外報告', '數字取自封帳快照 · 核准後才能匯出', reps.length ? `<div class="rows">${reps.map(row).join('')}</div>` : '<div class="empty">還沒有報告。先封帳，再從封帳的月份產出報告。</div>', `<span style="display:flex;gap:6px"><button class="btn sm" ${bind("click", (event, element) => {
+    finNewReport('bank');
+  })}>${svg('plus', 12)} 銀行版</button><button class="btn sm" ${bind("click", (event, element) => {
+    finNewReport('gov');
+  })}>${svg('plus', 12)} 政府版</button></span>`, true) + '<div style="height:12px"></div>' + finCreditView();
+}
 paintUser();
 renderRail();
 render();

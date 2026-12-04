@@ -815,7 +815,7 @@ async function jaPropSettle(i, pid, accept) {
 
 const JA_TEAM = [
   { id: 'journal', nm: '日誌助理', reads: '日誌、日誌誕生的物件（議題、任務、會議紀錄…）、專案、決策、交易、檔案與連結', does: '回答與引用、讀檔案、草擬議題與任務', live: true },
-  { id: 'cashflow', nm: '金流助理', reads: '帳本、合約與期款、現金推演', does: '對帳與異常提醒、預算比對', live: false },
+  { id: 'cashflow', nm: '金流助理', reads: '月結快照、異常說明、專案毛利與 401 勾稽（只有負責人）', does: '解釋月結數字、整理異常、草擬銀行版與政府版報告的說明文字', live: true, ownerOnly: true },
   { id: 'project', nm: '專案助理', reads: '專案、期、階段與里程碑、專案工作，以及日誌與物件', does: '進度整理、規則找出風險與延誤、草擬專案工作與狀態變更', live: true }
 ];
 /** 這個對話是哪位助理（同一個公司 AI 的不同入口，RES-042）。 */
@@ -836,7 +836,7 @@ function jaTeamView() {
       <td class="ja-team-t">${esc(a.reads)}</td>
       <td class="ja-team-t">${esc(a.does)}</td>
       <td>${a.live ? `${count(a.id)} 個對話` : '—'}</td>
-      <td>${a.live ? `<button class="btn sm pri" onclick="jaNewWith('${a.id}')">${svg('plus', 12)} 新對話</button>` : ''}</td></tr>`).join('');
+      <td>${a.live && (!a.ownerOnly || isOwner()) ? `<button class="btn sm pri" onclick="jaNewWith('${a.id}')">${svg('plus', 12)} 新對話</button>` : a.ownerOnly && a.live ? '<span class="cf-muted">只有負責人</span>' : ''}</td></tr>`).join('');
   return panel('AI 團隊', '每位助理只讀得到你看得到的資料，只能提案、不能自己寫入', `<div class="sg-scroll"><table class="tbl ja-team"><thead><tr><th>助理</th><th>狀態</th><th>讀得到</th><th>會做的事</th><th>對話</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`, '', true)
     + (JA.usage ? panel('本月用量', JA.usage.month, jaUsageHtml()) : '');
 }

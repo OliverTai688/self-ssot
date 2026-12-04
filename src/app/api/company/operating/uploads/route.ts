@@ -11,6 +11,7 @@ import {
   failAsset,
   finalizeAsset,
   renameAsset,
+  setAssetCreditCategory,
   shareAssetToTeam,
   reopenAssetUpload,
   resolveDownloadGrant,
@@ -207,6 +208,21 @@ export async function PATCH(request: NextRequest) {
       if (!renamed.ok) return errorResponse(422, renamed.code, renamed.error)
       return NextResponse.json(
         { assetId: renamed.asset.id, name: renamed.asset.displayName },
+        { headers: noStoreHeaders }
+      )
+    }
+
+    // RES-044 FIN-8：標成信用檔案（或移出）。只有負責人能做。
+    if (typeof body?.creditCategory === "string") {
+      const tagged = await setAssetCreditCategory({
+        workspaceId: actor.workspaceId,
+        assetId,
+        category: body.creditCategory,
+        isOwnerSeat: actor.isOwnerSeat,
+      })
+      if (!tagged.ok) return errorResponse(422, tagged.code, tagged.error)
+      return NextResponse.json(
+        { assetId: tagged.asset.id, creditCategory: tagged.asset.creditCategory ?? "" },
         { headers: noStoreHeaders }
       )
     }
