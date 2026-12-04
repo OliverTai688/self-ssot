@@ -50,7 +50,9 @@ Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、�
 
 正式站驗證（2026-12-04，`ed1adb4dbb`，Vercel Production success）：問專案助理「哪些里程碑逾期了？」→ Claude Sonnet 5.5 回答出現階段「接案」「執行」與里程碑「M01 需求書確認」「M09 一年維護起算」膠囊；點里程碑彈出所屬專案、到期「日期待補」、狀態「未達成」；結尾改成「要我看其中一個專案的細節嗎？」，不再提工具名稱。正式站沒有設定訪談 AI，回答沒有用到訪談工具。
 
-下一步：`IA-M2M-1`（interview-ai repo）；`RES-042` Q2～Q6 仍待 Owner（Q2 決定訪談能給到什麼程度、Q3 決定能不能草擬邀請連結）。
+**IA-M2M-1 完成（2026-12-05，interview-ai 分支 `claude/ia-m2m-1`，未部署）**：金鑰、類型分享（研究類固定不給）、三個 `/api/m2m/*`；本機對接 Personal OS 正式 client 8/8。
+
+下一步：部署 interview-ai 到 Cloud Run；Owner 在 interview-ai 把要給的類型設成「全部」或「只給清單」、產生金鑰，再把 `INTERVIEW_AI_BASE_URL`、`INTERVIEW_AI_API_KEY` 貼到 Vercel；`RES-042` Q2～Q6 仍待 Owner（Q2 決定訪談能給到什麼程度、Q3 決定能不能草擬邀請連結）。
 
 ## Owner-directed 直接接 Claude（阿麒的接法與預算，JAI-S6）— 2026-12-04
 

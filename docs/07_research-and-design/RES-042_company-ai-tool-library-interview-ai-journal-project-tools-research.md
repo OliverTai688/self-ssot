@@ -196,7 +196,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 | 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成並部署 2026-12-04**（`8810cc850e`，正式站真 Claude 經工具庫回答附引用）：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
 | 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法見 §3.6 | **完成並部署 2026-12-04**（`535ce206c6`，正式站真 Claude 經規則風險回答附引用）：`ops:project-tools:check` 40/40；本機拋棄式 DB＋假 Claude 端點在畫面上建立專案工作、套用狀態變更，資料、專案頻道狀態紀錄、稽核都寫入 | TL-1 |
 | 2 | TL-2b | self-stucture | 里程碑、期、階段成為可引用、可點開的物件（`milestone:`／`cycle:`／`phase:` 膠囊） | **完成 2026-12-04**：`obj-names.source.js` 認得三種型別（名稱、圖示、彈出內容、開啟跳計劃頁）；專案工具與風險改引用它們自己；本機畫面實測 | TL-2 |
-| 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | 無 key 401、錯 scope 403、`ai_share=none` 的類型完全看不到 | IA-PRIV-1 |
+| 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | **完成 2026-12-05**（interview-ai 分支 `claude/ia-m2m-1` `08d8a91`，未部署）：`tests/test_m2m.py` 4 項全過；本機真的 interview-ai 對 Personal OS 正式 client 8/8；設定頁「公司 AI 連線」管理金鑰、類型頁設定分享與研究類 | IA-PRIV-1 |
 | 3 | TL-3 | self-stucture | `interview.*` 只讀三支（list、get、ask）＋ server-only client＋示範 client；開放條件見 §4.2 | **完成 2026-12-04**：`ops:interview-tools:check` 26/26（含對假 interview-ai 的正式 client）；本機示範模式畫面實測。正式站沒有設定，模型拿不到訪談工具。草擬題綱、邀請連結等 Q3 | TL-1；真環境要 IA-M2M-1 |
 | 4 | TL-4 | self-stucture | 訪談成為可 `@` 的物件 | 情境 4 | TL-3 |
 | 4 | TL-5 | self-stucture | 工具庫頁 | 要先有 REF-003 UI ID 與核准 | TL-1、Owner 指定畫面 |
