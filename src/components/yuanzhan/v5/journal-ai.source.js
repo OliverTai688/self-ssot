@@ -1024,6 +1024,8 @@ async function jaLoadUsage() {
   // 輸入框比用量先畫好時，模型選單是空的：用量到了再補上
   const slot = root.querySelector('#jaModelSlot');
   if (slot) slot.innerHTML = jaModelPicker();
+  // AI 團隊分頁的「運作中／示範模式」與本月用量都讀 JA.usage：先畫好的那一版是示範模式，用量到了要重畫
+  if (S.wb === 'ai' && S.tab === 1) render();
 }
 function jaUsageHtml() {
   const u = JA.usage;
