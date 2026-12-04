@@ -4731,3 +4731,18 @@ Owner 指示建立目標：刪掉多餘介面、以三提案方式優化到專�
 修正：日誌 J1～J6（第一段字只在草稿、關分頁沒送出、頁面資料與版本分兩次讀、版本檢查與推進非原子、失敗不重送、被拒的列不再送）；卡住 H1～H6（AI 無總時限、停止不放開面板、跨執行個體的 stopping、輪詢整頁重畫、請求無逾時、串流路由無 finally）。
 
 沒有 migration。驗證：tsc 0、`pnpm build` 通過、persistence／autosave-merge／journal-ai 等檢查通過；拋棄式 Postgres＋mock 登入實測重新整理與快速關頁都不掉字。分支 `claude/ssot-polish`，未推。既有失敗的檢查（未修改的 main 同樣失敗）列為 SSOT-7。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md`。
+
+## 2026-12-05 — FIN-10 第二輪：專案預算欄位的存檔
+
+專案原本是整列覆蓋寫入，表單上的空值可能把預算蓋成 0。現在 `applyProject` 的規則是：
+- 預算、獎金率、上限只有負責人寫得進去；
+- 列裡沒帶這個鍵就不動；
+- 成員送來的這三欄一律不理。
+
+讀取端：非參與的專案不再把這三欄給成員。
+
+驗證：
+- tsc PASS；check-store-scope 17/17；operating-commands 44、fields 364、fin 43、cashflow-faces 72、contract-cashflow 48 都通過。
+- 拋棄式 Postgres：負責人的存檔沒帶預算，預算不變；成員送 0 給負責人的專案，預算仍是 880,000；成員送 1 給自己的專案，預算仍是 10,000；改名照常生效。
+
+行為變更：成員不能再設定專案預算。

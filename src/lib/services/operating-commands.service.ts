@@ -473,14 +473,23 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
 
   await db.project.upsert({ where: { id }, create: { id, ...core, ...brief }, update: { ...core, ...brief } })
 
+  // 預算、獎金率與上限是負責人的設定（RES-044 FIN-10）：
+  //   - 只有負責人寫得進去；成員送來的這三個欄位一律不理，免得表單上的空值把預算蓋成 0；
+  //   - 列裡沒帶這個鍵就不動（成員拿到的非參與專案本來就沒有這三欄，見 operating-store-scope.ts）。
+  //   建立時沒寫到的欄位走 schema 預設 0。
+  const int = (value: unknown) => (Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : 0)
+  const money: { bonusRatePct?: number; bonusCapPct?: number; budgetAmount?: number } = {}
+  if (ctx.actorKey === OWNER_ACTOR) {
+    if ("rate" in row) money.bonusRatePct = int(row.rate)
+    if ("cap" in row) money.bonusCapPct = int(row.cap)
+    if ("budget" in row) money.budgetAmount = int(row.budget)
+  }
   const profile = {
     client: str(row.client),
     goalId: typeof row.goal === "string" && row.goal ? rowUuid("goals", row.goal) : null,
     engagementType: str(row.type),
     operatingStatus,
-    bonusRatePct: Number.isFinite(Number(row.rate)) ? Math.trunc(Number(row.rate)) : 0,
-    bonusCapPct: Number.isFinite(Number(row.cap)) ? Math.trunc(Number(row.cap)) : 0,
-    budgetAmount: Number.isFinite(Number(row.budget)) ? Math.trunc(Number(row.budget)) : 0,
+    ...money,
     ...("line" in row ? { productLine: str(row.line) } : {}),
     evidenceRepoTag: str(row.repo),
     startedOn: toDateOnly(row.start),

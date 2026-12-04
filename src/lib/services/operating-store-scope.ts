@@ -6,6 +6,7 @@
  * 這一層在伺服器把成員不該拿到的列拿掉，畫面、重新整理（/store）、AI 語料走的都是同一份。
  *
  * 規則跟畫面的判斷一致（runtime 的 myProjects()、canSeeTxn()、can()）：
+ *   - 專案：清單照給，但非參與專案的預算、獎金率、上限拿掉（寫入端只讓負責人改這三欄）。
  *   - 交易：只有「參與的專案」的交易（專案負責人，或專案裡有自己負責的工作）。公司層級的交易不給。
  *   - 薪資試算、出勤：只有自己的。出勤設定只留「有沒有發布」與自己的約定工時。
  *   - 報帳、收件匣：只有自己送的。
@@ -46,6 +47,17 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
   const projects = memberProjectIds(store, scope.seatKeys)
   const out: Record<string, unknown> = { ...store }
 
+  // 專案清單成員都看得到（專案頁、指派），但預算、獎金率與上限只留參與的專案
+  if ("projects" in store) {
+    out.projects = arr(store.projects).map((p) => {
+      if (projects.has(str(p.id))) return p
+      const rest: Row = { ...p }
+      delete rest.budget
+      delete rest.rate
+      delete rest.cap
+      return rest
+    })
+  }
   if ("txns" in store) out.txns = arr(store.txns).filter((t) => projects.has(str(t.p)))
   if ("payroll" in store) out.payroll = arr(store.payroll).filter((p) => mine.has(str(p.who)))
   if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))

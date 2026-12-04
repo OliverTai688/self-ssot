@@ -148,7 +148,7 @@ import { scopeOperatingStore } from '../src/lib/services/operating-store-scope'
 
 type Row = Record<string, unknown>
 const FULL: Record<string, unknown> = {
-  projects: [{ id: 'PRJ-L', t: 'Lily 的專案', owner: 'lily' }, { id: 'PRJ-Y', t: '負責人的專案', owner: 'yz' }, { id: 'PRJ-I', t: '有 Lily 工作的專案', owner: 'yz' }],
+  projects: [{ id: 'PRJ-L', t: 'Lily 的專案', owner: 'lily', budget: 10000, rate: 10, cap: 20, status: '進行中' }, { id: 'PRJ-Y', t: '負責人的專案', owner: 'yz', budget: 880000, rate: 15, cap: 30, status: '進行中' }, { id: 'PRJ-I', t: '有 Lily 工作的專案', owner: 'yz', budget: 50000, rate: 5, cap: 10, status: '進行中' }],
   issues: [{ id: 'ISS-1', t: 'Lily 的工作', p: 'PRJ-I', owner: 'lily', st: 'Doing' }],
   txns: [txn('T1', 1, 'Lily 專案收入', 50000, { p: 'PRJ-L' }), txn('T2', 1, '負責人專案收入', 90000, { p: 'PRJ-Y' }), txn('T3', 2, '公司房租', -30000), txn('T4', 2, '工作專案支出', -1000, { p: 'PRJ-I' })],
   payroll: [{ who: 'lily', base: 52000, overtime: 0, milestone: 0, separate: false }, { who: 'yz', base: 90000, overtime: 0, milestone: 0, separate: false }],
@@ -171,6 +171,10 @@ async function main() {
   const ids = (k: string) => ((m[k] || []) as Row[]).map((r) => String(r.id ?? r.who))
   check('交易只有參與的專案（負責的專案＋有自己工作的專案）', JSON.stringify(ids('txns')) === JSON.stringify(['T1', 'T4']), ids('txns').join(','))
   check('公司層級交易不給成員', !ids('txns').includes('T3'))
+  const pj = (id: string) => (m.projects as Row[]).find((p) => p.id === id) as Row
+  check('專案清單照給', (m.projects as Row[]).length === 3)
+  check('非參與專案拿掉預算、獎金率、上限', !('budget' in pj('PRJ-Y')) && !('rate' in pj('PRJ-Y')) && !('cap' in pj('PRJ-Y')) && pj('PRJ-Y').t === '負責人的專案')
+  check('參與的專案保留預算', pj('PRJ-L').budget === 10000 && pj('PRJ-I').budget === 50000)
   check('薪資試算只有自己的', JSON.stringify(ids('payroll')) === JSON.stringify(['lily']))
   check('報帳、收件只有自己的', JSON.stringify(ids('reimb')) === JSON.stringify(['R1']) && JSON.stringify(ids('intake')) === JSON.stringify(['I1']))
   check('合約與期款只有參與的專案', JSON.stringify(ids('contracts')) === JSON.stringify(['C-L']) && JSON.stringify(ids('terms')) === JSON.stringify(['TM-L']))
