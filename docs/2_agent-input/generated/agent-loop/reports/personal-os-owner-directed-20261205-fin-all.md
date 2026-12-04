@@ -127,6 +127,14 @@ RES-044 的 FIN-1 到 FIN-8 全部實作。Owner 在 2026-12-05 指示「做全�
 - 銀行明細的寫入（`applyBankEntry`）原本就沒有檢查負責人身分；這次沒改。
 - 第一次用金流助理時，要先有封帳快照；過去已經封帳的月份沒有快照，要解鎖再鎖一次才會產生。
 
+## Deployment
+
+2026-12-05 推上 main（`2b853ae607`），Vercel Production 部署成功。
+
+- 正式 DB 的 `migrate status` 回報 26 個 migration、schema up to date。
+- 正式站未登入探測：頁面 307，commands API 與 AI sessions API 都是 401。
+- 正式站登入後的畫面還沒有人實際看過。
+
 ## Next Decision
 
 推上 main。Vercel 的 build 會跑 `prisma migrate deploy`，套用這次的 migration。部署後，由 Owner 照 PBK-003 走一次 11 月的封帳，並匯入 Simpany 的真實匯出檔。

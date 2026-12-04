@@ -4702,3 +4702,5 @@ Migration `20261205090000_fin_credibility` 只有新增。
 原本就失敗、和這次無關：journal-space-switch、reply-jump、operating-canvas。
 
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-fin-all.md`；操作說明：PBK-003。
+
+2026-12-05 推上 main（`2b853ae607`），Vercel 部署成功；正式 DB 的 `prisma migrate status` 回報 26 個 migration、schema up to date。正式站未登入探測：頁面 307，commands API 與 AI sessions API 都是 401。下一步在 Owner：照 PBK-003 走一次 11 月封帳，並匯入 Simpany 的真實匯出檔。
