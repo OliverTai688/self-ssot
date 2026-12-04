@@ -10,6 +10,7 @@
 - **模型**：預設 Sonnet 5.5，加 Haiku 5.5；OpenAI 程式保留、沒設金鑰不會出現。
 - **順手修**：模型選單在用量比輸入框晚載入時不會出現（S5 起的時序問題），改成用量到了再補上。
 - Verification：`pnpm ops:journal-ai:check` **75/75**（新增 M19、B1–B8，M3 改預設）；`tsc` 0、eslint（AI 目錄）0；generate PASS（786）。本機身份聯合：模式認得、拿不到 OIDC token 時錯誤寫明且沒有送出模型請求、金鑰優先。拋棄式 DB＋假 Claude 端點：預設 Sonnet 回答完成、US$0.05 記在負責人那一份；總額到上限 → 429「這個月的 AI 額度用完了」、兩次嘗試只記一筆稽核；同事那一份用完時負責人照樣能問。手機寬度選單不溢出。
+- **CRON_SECRET**：`CRON_SECRET` 已設定（2026-12-04，Vercel Production、Secret；Owner 自己產生並貼上，值不在任何文件或對話裡）。重新部署（`dee578c4c5` 的 redeploy）後，`/api/cron/journal-ai-purge` 不帶或帶錯的 Bearer 都回 401（之前 503 `not_configured`）；Vercel Cron Jobs 頁顯示這條排程 Active、每天 19:00 UTC（台灣 03:00），首次執行在 2026-12-05 03:00（台灣）。Vercel 已把這種 Cron Jobs 標為 Legacy、建議改用 Schedules；目前照常運作。
 - **部署與正式驗證**：正式站驗證（2026-12-04）：Claude Console 規則 `self-ssot-production`（`fdrl_01Bcuv1GA1wwzFw9ufXgxDCd`）＋服務帳號 `self-ssot-journal-ai`（Default 工作區、`workspace:developer`、600 秒）；Vercel Production 設四個 `ANTHROPIC_*`（Config），刪除 `OPENAI_API_KEY`；重新部署 `dpl_5zR57BNyZX8BRZE9mmghcV6xHxjf`（`845f5f03ed`）。用量回傳登入方式「身份聯合（Vercel OIDC）」、只有三個 Claude 模型、預設 Sonnet、上限 150／同事 105／保留 45；問「最近報價怎麼付款？」→ Claude Sonnet 5.5 26 秒完成、兩次搜尋日誌、3 個驗證過的引用（2 個標 ⟦?⟧ 未驗證）、US$0.02 記在負責人那一份；Claude Console 驗證事件 15:17:43（台灣）成功，規則 self-ssot-production → self-ssot-journal-ai。 [報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md)
 
 ## 2026-11-24

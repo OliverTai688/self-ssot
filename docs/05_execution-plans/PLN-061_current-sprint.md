@@ -8,7 +8,9 @@ Owner：「幫我換成直接接 Claude API」「用跟阿麒一樣的接法和�
 
 正式站驗證（2026-12-04）：Claude Console 規則 `self-ssot-production`（`fdrl_01Bcuv1GA1wwzFw9ufXgxDCd`）＋服務帳號 `self-ssot-journal-ai`（Default 工作區、`workspace:developer`、600 秒）；Vercel Production 設四個 `ANTHROPIC_*`（Config），刪除 `OPENAI_API_KEY`；重新部署 `dpl_5zR57BNyZX8BRZE9mmghcV6xHxjf`（`845f5f03ed`）。用量回傳登入方式「身份聯合（Vercel OIDC）」、只有三個 Claude 模型、預設 Sonnet、上限 150／同事 105／保留 45；問「最近報價怎麼付款？」→ Claude Sonnet 5.5 26 秒完成、兩次搜尋日誌、3 個驗證過的引用（2 個標 ⟦?⟧ 未驗證）、US$0.02 記在負責人那一份；Claude Console 驗證事件 15:17:43（台灣）成功，規則 self-ssot-production → self-ssot-journal-ai。
 
-待 Owner：`CRON_SECRET`；OpenAI 帳戶裡的那把金鑰若不再用，到 OpenAI 停用。
+`CRON_SECRET` 已設定（2026-12-04，Vercel Production、Secret；Owner 自己產生並貼上，值不在任何文件或對話裡）。重新部署（`dee578c4c5` 的 redeploy）後，`/api/cron/journal-ai-purge` 不帶或帶錯的 Bearer 都回 401（之前 503 `not_configured`）；Vercel Cron Jobs 頁顯示這條排程 Active、每天 19:00 UTC（台灣 03:00），首次執行在 2026-12-05 03:00（台灣）。Vercel 已把這種 Cron Jobs 標為 Legacy、建議改用 Schedules；目前照常運作。
+
+待 Owner：隔天在 Vercel Cron Jobs 看到第一次執行（200）；OpenAI 帳戶裡的那把金鑰若不再用，到 OpenAI 停用。
 
 ## Owner-directed 模型供應者切換（JAI-S5）— 2026-11-24
 

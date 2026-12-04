@@ -2490,7 +2490,7 @@ Verification:
 - [x] 每一則回答在稽核軌跡留一列，只有數量與花費，沒有問題與答案。
 - [x] 刪除超過 30 天的對話會被清除；沒有設定密鑰時清除路由拒絕任何請求。
 - [x] 推上正式站（Owner 2026-11-18 指示，`23f1945cee`）；無 migration；未登入打新路由 401；清除路由在未設定密鑰時回 503。
-- [ ] Vercel 設定 `CRON_SECRET` 後，隔天在 Vercel Cron 紀錄看到一次 200。
+- [ ] Vercel 設定 `CRON_SECRET` 後，隔天在 Vercel Cron 紀錄看到一次 200。（2026-12-04 已設定並部署，未帶密鑰回 401；首次執行 2026-12-05 03:00 台灣時間，待確認）
 - [ ] 以真模型跑一段超過 12 萬 token 的長對話，compaction 之後答案仍引用得到前面讀過的資料。
 
 證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261118-journal-ai-s3.md`

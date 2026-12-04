@@ -98,3 +98,4 @@ Claude 改用跟阿麒一樣的方式登入：伺服器不放 Claude 金鑰，�
 
 - Vercel 的「Redeploy」要輸入驗證器 App 的 6 位數碼；11/24 那次重新部署沒有完成，所以 `OPENAI_API_KEY` 一直沒有生效。
 - GitHub 的 deployments API 沒有記錄 12/04 的部署；要看部署狀態請看 Vercel 的 Deployments 頁。
+- 30 天清除排程：`CRON_SECRET` 已設定（2026-12-04，Vercel Production、Secret；Owner 自己產生並貼上，值不在任何文件或對話裡）。重新部署（`dee578c4c5` 的 redeploy）後，`/api/cron/journal-ai-purge` 不帶或帶錯的 Bearer 都回 401（之前 503 `not_configured`）；Vercel Cron Jobs 頁顯示這條排程 Active、每天 19:00 UTC（台灣 03:00），首次執行在 2026-12-05 03:00（台灣）。Vercel 已把這種 Cron Jobs 標為 Legacy、建議改用 Schedules；目前照常運作。
