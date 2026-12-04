@@ -4721,3 +4721,5 @@ Migration `20261205090000_fin_credibility` 只有新增。
 - 拋棄式 Postgres 上對照負責人與成員的 /store：成員的回應與頁面 HTML 都不含公司層級交易、他人薪資、銀行、發票與月結說明。
 
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-member-store-scope.md`。
+
+2026-12-05 推上 main（`6a33890df8`），Vercel 部署成功，沒有 migration。正式站未登入探測：頁面 307、/store 401。正式站上以成員身分登入的實際畫面還沒有人看過。
