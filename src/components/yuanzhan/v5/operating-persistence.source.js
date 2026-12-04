@@ -561,6 +561,30 @@ async function opCheckRemoteVersion() {
   }
 }
 
+/**
+ * 同一天兩份日誌的聯集（就地改本地那一份，編輯器手上的參照不變）。
+ *
+ * - 本地有的區塊：保留本地版本（同一個區塊兩邊都改了，以正在打字的這一邊為準）
+ * - 只在伺服器有的區塊：插在它在伺服器上的前一個區塊之後；前面沒有共同的區塊就放最前面
+ * - 伺服器刪掉、本地還在的區塊：留著 —— 多一行可以再刪，少一段字找不回來
+ */
+function opUnionJournalDay(local, remote) {
+  if (!local || !remote || !Array.isArray(local.blocks) || !Array.isArray(remote.blocks)) return local;
+  const have = new Set(local.blocks.map(b => b && b.id).filter(Boolean));
+  let prevId = null;
+  for (const block of remote.blocks) {
+    const id = block && block.id;
+    if (!id) continue;
+    if (!have.has(id)) {
+      const at = prevId ? local.blocks.findIndex(b => b && b.id === prevId) + 1 : 0;
+      local.blocks.splice(at, 0, block);
+      have.add(id);
+    }
+    prevId = id;
+  }
+  return local;
+}
+
 /** 佇列裡還沒被接受的列：合併時這些一律以本地為準。 */
 function opPendingKeys() {
   const pending = new Set();
@@ -618,6 +642,8 @@ async function opMergeRemoteOnce(options) {
 
   let merged = 0;
   let kept = 0;
+  /** 合併時補進了別處段落的日誌天：佇列裡那一天的待送內容要換成合併後的，否則重送會把它們蓋掉。 */
+  const unioned = [];
 
   for (const [collection, incoming] of Object.entries(payload.store)) {
     if (!OP_WRITE_ENABLED.includes(collection)) continue;
@@ -653,7 +679,16 @@ async function opMergeRemoteOnce(options) {
       const next = {};
       for (const [key, row] of Object.entries(incoming)) {
         const pendingKey = collection + '\u0000' + key;
-        if (pending.has(pendingKey) && local[key] !== undefined) { next[key] = local[key]; kept += 1; }
+        if (pending.has(pendingKey) && local[key] !== undefined) {
+          // 日誌是一整天一列：本地還沒送出時，整列以本地為準會把另一個分頁／裝置同一天寫的段落蓋掉。
+          // 改成把伺服器上本地沒有的區塊補進來（依 id），本地的編輯仍然優先。
+          if (collection === 'journal' || collection === 'privateJournal') {
+            const before = JSON.stringify(local[key].blocks || []);
+            opUnionJournalDay(local[key], row);
+            if (JSON.stringify(local[key].blocks || []) !== before) unioned.push([collection, key]);
+          }
+          next[key] = local[key]; kept += 1;
+        }
         else { next[key] = row; merged += 1; }
       }
       for (const [key, row] of Object.entries(local)) {
@@ -668,6 +703,16 @@ async function opMergeRemoteOnce(options) {
   // 剛換進來的列是伺服器的原樣，沒有衍生欄位；先補齊再當基準線（見 opSettle）。
   opSettle();
   OP_BASELINE = opSnap();
+  for (const [collection, key] of unioned) {
+    // 快照的值是 stableStringify 過的字串
+    const fresh = OP_BASELINE[collection] && OP_BASELINE[collection][key];
+    if (typeof fresh !== 'string') continue;
+    for (const command of OP_QUEUE) {
+      for (const change of command.changes) {
+        if (change.collection === collection && change.id === key && change.op !== 'delete') change.after = JSON.parse(fresh);
+      }
+    }
+  }
   if (opComposing()) OP_RENDER_DEFERRED = true;
   else opRenderKeepingFocus();
 

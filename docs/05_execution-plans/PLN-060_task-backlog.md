@@ -12,7 +12,7 @@ Owner 指示刪掉多餘介面、三提案優化到專業 AI SSOT SaaS，並修�
 | SSOT-4 | 承諾併入專案總表、容量併入營運；AI 團隊改為新對話選助理 | DONE（2026-12-05 推上 main） | SSOT-1 | RES-045 §7.4 |
 | SSOT-8 | 個人空間私人日誌保存（`privateJournal`，唯一鍵加 visibility）＋共用元件規則（一層框、統計列、說明框） | DONE（2026-12-05 推上 main，含 migration） | SSOT-1 | RES-045 §7.3、§7.4 |
 | SSOT-5 | 上傳停住 45 秒自動中止並說明、上傳完成確認與專案 API 加逾時、`wire()` 沒有待綁定處理器時不掃全頁；表單拿掉重複麵包屑、規則副標與「存檔後會連動到」 | DONE（2026-12-05 推上 main）；剩「編輯時少序列化」與上傳取消按鈕 | SSOT-1 | RES-045 §3.2 |
-| SSOT-6 | 同一天逐區塊合併（兩個分頁同寫不互蓋）＋命令交易化 | TODO | SSOT-1 | 需要伺服器端合併規則 |
+| SSOT-6 | 同一天逐區塊合併（兩個分頁／裝置同寫不互蓋） | DONE（2026-12-05 推上 main）；剩命令交易化 | SSOT-1 | `ops:journal-union:check`；拋棄式 DB 以另一裝置寫入＋本頁續打實測兩邊都在 |
 | SSOT-7 | 修好既有失敗的檢查（tsx 頂層 await、依日期的斷言、journal-ai 用量 `toFixed`），並更新 signal-inbox 的分頁預期 | TODO | — | `pnpm ops:check` 全綠 |
 
 ## Owner-directed 金流三面 — 2026-09-25
