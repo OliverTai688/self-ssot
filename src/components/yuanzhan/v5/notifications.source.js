@@ -123,7 +123,7 @@ DRAWERS.notice=()=>{
   title:'通知',
   sub:items.length?`${items.length} 則${fresh?' · '+fresh+' 則新的':' · 都讀過了'}`:'目前沒有通知',
   body:items.length?`<div class="nt-list">${items.map(row).join('')}</div>`
-   :`<div class="empty">還沒有通知。<br><br>在日誌行尾打 <b>@人名</b> 只通知對方（不用回覆）；打 <b>?@人名</b> 才會要求 24 小時內回覆。</div>`,
+   :`<div class="empty">還沒有通知</div>`,
   foot:`<button class="btn" onclick="closeDrawer()">關閉</button>`
  };
 };

@@ -224,8 +224,8 @@ function stkSecHtml(id, title, rows, empty) {
   return `<div class="jc-sec" id="${id}"><div class="jc-sec-t stk-sec-t"><span>${title}</span>${rows.length ? `<b>${rows.length}</b>` : ''}</div>${rows.map(stkRowHtml).join('') || `<div class="rq-empty">${empty}</div>`}</div>`;
 }
 function stkCockpitHtml() {
-  return stkSecHtml('stkDoing', '正在做的事', stkDoingLines(), '正在做的事，在那一行打 /doing')
-    + stkSecHtml('stkDone', '完成的小事', stkDayLines(), '做完一件小事，就在那一行打 /done 蓋個章');
+  return stkSecHtml('stkDoing', '正在做的事', stkDoingLines(), '沒有')
+    + stkSecHtml('stkDone', '完成的小事', stkDayLines(), '沒有');
 }
 /* 那一行可能在別天的日誌上（從前幾天帶過來的進行中），也可能在收合的物件卡裡：
    先翻到那一天，找不到再把包著它的卡片展開找一次。 */

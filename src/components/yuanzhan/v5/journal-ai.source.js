@@ -12,9 +12,13 @@
 
 const JA_API = '/api/company/operating/ai/sessions';
 const JA_KEY = 'ja';
+/** 輪詢一則還在跑的回答最多多久（伺服器端 6 分鐘會收掉卡住的那一則）。 */
+const JA_POLL_MAX_MS = 7 * 60 * 1000;
+/** 串流多久沒有任何位元組就放棄這條連線、改用輪詢接回來。 */
+const JA_IDLE_MS = 45 * 1000;
 const JA = {
   sessions: null, loading: false, err: '', active: null, msgs: Object.create(null), loadingMsgs: '',
-  draft: '', live: null, q: '', showArchived: false, renaming: '', drawer: false, sheet: false, poll: 0,
+  draft: '', live: null, q: '', showArchived: false, renaming: '', drawer: false, sheet: false, poll: 0, pollSince: 0,
   /** 輸入框上的附件：{ k, name, status: uploading|ready|failed, refCode, assetId, err } */
   files: [], saving: '', share: null,
   /** 從日誌選取帶進來、還沒送出的行：{ day, author, bid, text } */
@@ -53,7 +57,8 @@ async function jaLoadSessions() {
   JA.loading = false;
   if (jaOnPage()) render();
 }
-async function jaLoadMsgs(id) {
+async function jaLoadMsgs(id, fromPoll) {
+  if (!fromPoll) JA.pollSince = 0;
   JA.loadingMsgs = id;
   try {
     const data = await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/messages');
@@ -63,7 +68,19 @@ async function jaLoadMsgs(id) {
     if (last && (last.status === 'streaming' || last.status === 'stopping') && !(JA.live && JA.live.sessionId === id)) jaPollSoon(id);
   } catch (e) { toast(esc(e.message)); }
   if (JA.loadingMsgs === id) JA.loadingMsgs = '';
-  if (jaOnPage()) render();
+  if (!jaOnPage()) return;
+  // 輪詢中只換對話串：整頁重畫會把輸入框重建，游標與注音組字每 2 秒被打斷一次。
+  if (fromPoll && jaPaintThread()) return;
+  render();
+}
+/** 只重畫中間的對話串；畫不到（不在這個對話）回傳 false，交給整頁重畫。 */
+function jaPaintThread() {
+  const t = root.querySelector('#jaThread');
+  if (!t || !JA.active) return false;
+  const atEnd = jaNearEnd();
+  t.innerHTML = (JA.msgs[JA.active] || []).map(jaMsgHtml).join('');
+  if (atEnd) jaScrollEnd();
+  return true;
 }
 function jaPatchSession(s) {
   if (!s || !JA.sessions) return;
@@ -73,7 +90,11 @@ function jaPatchSession(s) {
 /** 回答還在伺服器上跑（例如剛從背景分頁回來）：每 2 秒讀一次，直到它結束。 */
 function jaPollSoon(id) {
   clearTimeout(JA.poll);
-  JA.poll = setTimeout(() => { if (JA.active === id && jaOnPage()) jaLoadMsgs(id); }, 2000);
+  if (!JA.pollSince) JA.pollSince = Date.now();
+  // 伺服器 6 分鐘後會把卡住的那一則標成失敗；超過就不再每 2 秒問，回來這個對話時再讀一次。
+  if (Date.now() - JA.pollSince > JA_POLL_MAX_MS) { JA.pollSince = 0; return false; }
+  JA.poll = setTimeout(() => { if (JA.active === id && jaOnPage()) jaLoadMsgs(id, true); else JA.pollSince = 0; }, 2000);
+  return true;
 }
 function jaOnPage() { return S.wb === 'ai' && S.tab === JA_TAB; }
 
@@ -153,35 +174,49 @@ async function jaSend(text) {
   const pins = [...lines.map(l => ({ ty: 'line', rid: l.day + ':' + l.author + ':' + l.bid })),
     ...files.map(f => ({ ty: 'asset', rid: f.refCode })), ...refs.filter(r => !files.some(f => r.ty === 'asset' && r.rid === f.refCode))];
   JA.draft = ''; orClear(JA_KEY); JA.files = []; JA.lines = []; JA.fresh = false;
-  JA.live = { sessionId: id, assistantId: '', text: '', steps: [], user: { role: 'user', text: q, pins, citations: [], steps: [], sentRefs: [], status: 'done' } };
+  const ctl = new AbortController();
+  const live0 = JA.live = { sessionId: id, assistantId: '', text: '', steps: [], ctl, user: { role: 'user', text: q, pins, citations: [], steps: [], sentRefs: [], status: 'done' } };
   jaFocusSoon(); render(); jaScrollEnd();
 
+  // 送出前與串流中都有閒置上限：伺服器 45 秒沒有回任何東西就放掉這條連線，
+  // 畫面不再被「上一則還在回答中」鎖住；伺服器那邊若還在跑，下面的輪詢會接回來。
+  let idle = setTimeout(() => ctl.abort(), JA_IDLE_MS);
+  const touch = () => { clearTimeout(idle); idle = setTimeout(() => ctl.abort(), JA_IDLE_MS); };
   let res;
   try {
-    res = await fetch(JA_API + '/' + encodeURIComponent(id) + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, pins }) });
+    res = await fetch(JA_API + '/' + encodeURIComponent(id) + '/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, pins }), signal: ctl.signal });
   } catch {
-    JA.live = null; JA.draft = q; JA.files = files; JA.lines = lines; render();
+    clearTimeout(idle);
+    if (JA.live !== live0) return; // 已經按了停止
+    JA.live = null; JA.draft = q; JA.files = files; JA.lines = lines;
+    // 逾時不代表伺服器沒收到：讀一次訊息，若那一則已經存在就會照常顯示。
+    if (ctl.signal.aborted) { jaLoadMsgs(id); return toast('伺服器沒有回應，問題已放回輸入框'); }
+    render();
     return toast('連不上伺服器，問題已放回輸入框');
   }
   if (!res.ok || !res.body) {
+    clearTimeout(idle);
     const data = await res.json().catch(() => ({}));
+    if (JA.live !== live0) return;
     JA.live = null; JA.draft = q; JA.files = files; JA.lines = lines; render();
     return toast(esc(data.error || '送不出去，問題已放回輸入框'));
   }
-  try { await jaReadStream(res.body, id); }
-  catch { /* 串流中斷：伺服器仍在跑，改用輪詢接回來 */ }
-  const live = JA.live;
+  try { await jaReadStream(res.body, id, touch); }
+  catch { /* 串流中斷或閒置逾時：伺服器仍在跑，改用輪詢接回來 */ }
+  clearTimeout(idle);
+  if (JA.live !== live0) return; // jaStop 已經收尾
   JA.live = null;
-  if (live && !live.done) jaLoadMsgs(id); else render();
+  if (!live0.done) jaLoadMsgs(id); else render();
   jaScrollEnd();
 }
 
-async function jaReadStream(body, id) {
+async function jaReadStream(body, id, touch) {
   const reader = body.getReader(), dec = new TextDecoder();
   let buf = '';
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
+    if (touch) touch();
     buf += dec.decode(value, { stream: true });
     let cut;
     while ((cut = buf.indexOf('\n\n')) >= 0) {
@@ -230,8 +265,12 @@ function jaScrollEnd() { requestAnimationFrame(() => { const t = root.querySelec
 
 async function jaStop() {
   if (!JA.active) return;
-  try { await jaFetch(JA_API + '/' + encodeURIComponent(JA.active) + '/stop', { method: 'POST' }); toast('已停止'); }
+  const id = JA.active, live = JA.live;
+  // 先放掉畫面這一端：不等伺服器，輸入框馬上可以用。
+  if (live && live.sessionId === id) { JA.live = null; try { live.ctl && live.ctl.abort(); } catch {} render(); }
+  try { await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/stop', { method: 'POST' }); toast('已停止'); }
   catch (e) { toast(esc(e.message)); }
+  jaLoadMsgs(id);
 }
 
 function jaInputKey(e) {

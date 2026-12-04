@@ -85,10 +85,10 @@ export async function POST(request: NextRequest, ctx: Ctx) {
       if (event.type === "delta") send("delta", { text: event.text })
       else if (event.type === "step") send("step", event.step)
       else send("reset", {})
-    }).then((message) => {
-      send("done", { message })
-      close()
     })
+      .then((message) => send("done", { message }))
+      .catch((error) => console.error("[journal-ai] turn crashed", error))
+      .finally(() => close())
     after(() => work)
 
     return new Response(stream, {

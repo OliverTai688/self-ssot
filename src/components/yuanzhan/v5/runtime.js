@@ -3335,7 +3335,7 @@ function syncAll() {
 
 /* ---- 區塊 HTML ---- */
 const PH = {
-  p: '寫點什麼：# 召喚 component、@ 引用物件或通知對方、?@ 請對方回覆、/ 貼紙',
+  p: '寫點什麼…　# 物件　@ 提及　/ 貼紙',
   h1: '大標題',
   h2: '中標題',
   h3: '小標題',
@@ -6466,7 +6466,7 @@ const originalRenderRail = renderRail;
 renderRail = function () {
   if (space === 'team') originalRenderRail();else $('#rail').innerHTML = `<button class="rail-i on" ${bind("click", (event, element) => {
     nav('journal', 0);
-  })}>${svg('journal')}<em>私人日誌</em></button><a class="rail-i" href="/research">${svg('file')}<em>研究</em></a><a class="rail-i" href="/self">${svg('desk')}<em>生活</em></a><a class="rail-i" href="/finance">${svg('money')}<em>個人財務</em></a><div class="rail-sp"></div>`;
+  })}>${svg('journal')}<em>私人日誌</em></button><div class="rail-sp"></div>`;
   $('#rail').insertAdjacentHTML('beforeend', `<div class="rail-sp"></div><button class="rail-i" ${bind("click", (event, element) => {
     openSpaces();
   })} title="切換個人／圓展空間">${svg('copy')}<em>${space === 'team' ? '圓展' : '個人'}</em></button><button class="rail-i" ${bind("click", (event, element) => {
@@ -8739,7 +8739,7 @@ function stkSecHtml(id, title, rows, empty) {
   return `<div class="jc-sec" id="${id}"><div class="jc-sec-t stk-sec-t"><span>${title}</span>${rows.length ? `<b>${rows.length}</b>` : ''}</div>${rows.map(stkRowHtml).join('') || `<div class="rq-empty">${empty}</div>`}</div>`;
 }
 function stkCockpitHtml() {
-  return stkSecHtml('stkDoing', '正在做的事', stkDoingLines(), '正在做的事，在那一行打 /doing') + stkSecHtml('stkDone', '完成的小事', stkDayLines(), '做完一件小事，就在那一行打 /done 蓋個章');
+  return stkSecHtml('stkDoing', '正在做的事', stkDoingLines(), '沒有') + stkSecHtml('stkDone', '完成的小事', stkDayLines(), '沒有');
 }
 /* 那一行可能在別天的日誌上（從前幾天帶過來的進行中），也可能在收合的物件卡裡：
    先翻到那一天，找不到再把包著它的卡片展開找一次。 */
@@ -9740,7 +9740,7 @@ function rqSideBody() {
     agendas = agOpenToday();
   const peers = [...new Set(wait.map(r => person(r.to)))].join('、') || '對方';
   const sec = (title, cls, n, body) => `<div class="rq-side-sec"><div class="rq-side-t ${cls}"><span>${title}</span><span>${n}</span></div>${body}</div>`;
-  const body = (late.length ? sec(svg('warn', 12) + ' 逾期', 'late', late.length, late.map(rqSideCard).join('')) : '') + (mine.length ? sec('? 待我回覆', 'ask', mine.length, mine.map(rqSideCard).join('')) : '') + sec(`等 ${esc(peers)} 回覆`, '', wait.length, wait.map(rqSideCard).join('') || '<div class="rq-empty">行尾打 ?@人名 請對方回覆；單純 @人名 只是通知</div>')
+  const body = (late.length ? sec(svg('warn', 12) + ' 逾期', 'late', late.length, late.map(rqSideCard).join('')) : '') + (mine.length ? sec('? 待我回覆', 'ask', mine.length, mine.map(rqSideCard).join('')) : '') + sec(`等 ${esc(peers)} 回覆`, '', wait.length, wait.map(rqSideCard).join('') || '<div class="rq-empty">沒有</div>')
   // 兩層一起列：議題物件（L2）排前面，輕量標記（L1）排後面，見 agenda-object.source.js。
   + sec('今日議題', 'today', today.length + agendas.length, agTodayBody(today, agendas)) + `<button class="rq-more" ${bind("click", (event, element) => {
     nav('signal', 0);
@@ -10347,7 +10347,7 @@ function jcPeerColumn(peer) {
   return `<section class="jc-col" id="jcPeer" data-author="${peer}">
   <div class="jc-col-h">${rqAv(peer, 'md')}<b>${esc(jcShort(peer))}</b><span class="jc-col-m">· 唯讀 · ${jcAgo(jcTouched(peer))}</span><span class="sp"></span></div>
   <div class="jc-col-b"><div class="doc jc-doc">${blocks}${rqDecidedHtml(peer, S.jday)}</div>
-  <div class="jc-hint">${blocks ? `${esc(person(peer))} 今天還在寫…<br>選取任一行或右鍵選單可展開對話串留言` : `${esc(person(peer))} 今天還沒開始寫<br>寫了之後會即時出現在這裡`}</div></div></section>`;
+  ${blocks ? '' : `<div class="jc-hint">還沒開始寫</div>`}</div></section>`;
 }
 function jcFocusPage() {
   const el = root.querySelector('#journalReply');
@@ -10375,7 +10375,7 @@ function jcMyColumn() {
   })} title="點一下標記完成">${svg('rotate', 11)} 從昨天帶來 · ${esc(t.text)}</button>`).join('')}</div>` : '';
   return `<section class="jc-col" id="jcMine" data-author="${DB.me}">
   <div class="jc-col-h doc-bar">${rqAv(DB.me, 'md')}<b>${esc(jcShort(DB.me))}</b><span class="jc-col-m">· 你 · 編輯中</span><span class="sp"></span>
-   <button class="btn sm" aria-label="召喚" title="# 召喚 component" ${bind("click", (event, element) => {
+   <button class="btn sm" aria-label="召喚" title="# 召喚物件" ${bind("click", (event, element) => {
     insertAt('#');
   })}>${svg('hash', 13)} 召喚</button><button class="btn sm" aria-label="引用" title="@ 引用既有物件或通知對方" ${bind("click", (event, element) => {
     insertAt('@');
@@ -10457,7 +10457,7 @@ function jcTimeline() {
   const rows = jcDayRows(S.jday);
   const live = rows.filter(r => !jcLate(r)).sort((a, b) => (a.t || '').localeCompare(b.t || '')).slice(-14);
   const late = rows.filter(r => jcLate(r)).sort((a, b) => a.at - b.at).slice(-8);
-  if (!live.length && !late.length) return '<div class="rq-empty">今天還沒有動靜</div>';
+  if (!live.length && !late.length) return '<div class="rq-empty">沒有</div>';
   const body = live.length ? `<div class="jc-tl">${live.map(e => jcTlRow(e, e.t)).join('')}</div>` : '<div class="rq-empty">這一天當下沒有動靜</div>';
   if (!late.length) return body;
   return body + `<div class="jc-tl-late"><div class="jc-tl-late-t">事後補記 · ${late.length} 筆</div><div class="jc-tl">${late.map(e => jcTlRow(e, jcStamp(e.at))).join('')}</div></div>`;
@@ -10502,7 +10502,7 @@ function jcCockpit() {
   return `<aside class="jc-side">
   <div class="jc-side-b">${jcStats(objs)}
    <div class="jc-sec"><div class="jc-sec-t">回覆追蹤</div>${rqSideBody()}</div>
-   <div class="jc-sec"><div class="jc-sec-t">今天誕生的物件</div>${objRows || '<div class="rq-empty">在日誌打 # 召喚物件</div>'}</div>
+   <div class="jc-sec"><div class="jc-sec-t">今天誕生的物件</div>${objRows || '<div class="rq-empty">沒有</div>'}</div>
    ${stkCockpitHtml()}
    <div class="jc-sec"><div class="jc-sec-t">今日脈絡</div>${jcTimeline()}</div>
    ${S.jday === TODAY ? '' : '<div class="rq-empty">回覆追蹤與今日議題依今天計算</div>'}
@@ -11289,7 +11289,7 @@ function renderDocSectionBodyInner(doc, sec, idx, meta) {
   if (!docWritable(doc)) return renderDocSectionReadonly(doc, sec, idx, blocks);
   let html = blocks.map(ebHtml).join('');
   if (blocks.length === 1 && !blocks[0].text) {
-    const ph = meta.placeholders[idx] || '寫點什麼：# 召喚 component、@ 引用物件或通知對方、?@ 請對方回覆、/ 貼紙';
+    const ph = meta.placeholders[idx] || '寫點什麼…　# 物件　@ 提及　/ 貼紙';
     html = html.replace(/data-ph="[^"]*"/, `data-ph="${esc(ph)}"`);
   }
   return `<div class="eb-doc-inline-sec">
@@ -12716,7 +12716,7 @@ function agL2Card(d) {
 function agTodayBody(l1, l2) {
   const objs = l2.slice().sort((a, b) => (agState(a).due || '9999').localeCompare(agState(b).due || '9999'));
   const body = objs.map(agL2Card).join('') + l1.map(agL1Card).join('');
-  return body || '<div class="rq-empty">行尾打 !今天 加入；!議題 建立議題；!任務 @某人 ~週五 直接指派</div>';
+  return body || '<div class="rq-empty">沒有</div>';
 }
 
 /* ---------- 指派通知（資料形狀；呈現在 notifications.source.js）---------- */
@@ -12881,8 +12881,7 @@ function agReviewStats() {
 function agReviewHtml() {
   const groups = agReviewGroups();
   if (!agTasks().length) {
-    return panel('任務', '0 項', `<div class="rq-empty">回顧讀不出結論，通常是因為沒有人被指名。<br>
-      在日誌行尾打 <b>!任務 @某人 ~週五</b>，這裡就會長出可以追的清單。</div>`);
+    return panel('任務', '0 項', `<div class="rq-empty">沒有任務</div>`);
   }
   const body = agReviewStats() + groups.map(g => `<div class="ag-rv-g"><span class="ag-pill ${g.k}">${g.nm}</span><span class="ag-rv-n">${g.ds.length} 項</span></div>
      ${g.ds.map(agReviewRow).join('')}`).join('');
@@ -14498,7 +14497,7 @@ const opPrevCapacity = VIEWS.capacity;
 VIEWS.capacity = tab => {
   const base = opPrevCapacity(tab);
   if (!opConverged() || tab !== 1) return base;
-  return base + `<div style="height:14px"></div>` + `<div class="op-moved">${svg('arrowin', 13)}<div>以下三張圖原本在<b>工作台 · 流程健康</b>；它們問的問題與這一頁相同（吃得下嗎、何時做完），合併後不再重複維護。</div></div>` + opLegacyDesk(1);
+  return base + `<div style="height:14px"></div>` + opLegacyDesk(1);
 };
 
 /* ---------- OPS-T18 · 目標對齊 → 專案 · 總覽 ---------- */
@@ -14736,6 +14735,29 @@ let OP_READY = null;
 /** 連續撞版本幾次了。成功送出一次才歸零；用來決定下一次重試要等多久。 */
 let OP_CONFLICT_RETRY = 0;
 let OP_RESYNC_PENDING = false;
+/** 連線或伺服器錯誤之後自動重送的次數與計時器（退避到最多 30 秒）。 */
+let OP_ERROR_RETRY = 0;
+let OP_RETRY_TIMER = null;
+/** 每個請求最多等多久：沒有上限的話，一個卡住的連線會讓「保存中…」永遠停在那裡。 */
+const OP_REQUEST_TIMEOUT_MS = 20000;
+function opSignal(ms) {
+  const t = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms || OP_REQUEST_TIMEOUT_MS) : undefined;
+  const life = controller && controller.signal;
+  if (t && life && AbortSignal.any) return AbortSignal.any([t, life]);
+  return t || life || undefined;
+}
+/** 錯誤後排一次重送；有新的編輯或恢復連線時會提早送。 */
+function opScheduleRetry() {
+  if (!OP_LIVE || OP_RETRY_TIMER || !OP_QUEUE.length) return;
+  OP_ERROR_RETRY += 1;
+  const wait = Math.min(30000, 1000 * 2 ** Math.min(OP_ERROR_RETRY, 5));
+  OP_RETRY_TIMER = setTimeout(() => {
+    OP_RETRY_TIMER = null;
+    if (controller.signal && controller.signal.aborted) return;
+    if (OP_STATUS === 'error') OP_STATUS = 'sending';
+    opFlush();
+  }, wait);
+}
 /** 正在把伺服器現況併回來（取 store 是一次較慢的請求，這段時間內可能還有送出與打字）。 */
 let OP_MERGING = false;
 /** 合併的 store 請求還在路上時，送出成功的那些列。store 的快照比它們舊，不能拿來蓋掉它們。 */
@@ -14851,6 +14873,14 @@ function opTouch() {
       opSettle();
       OP_BASELINE = opSnapshot();
       return;
+    }
+    // 新的一天第一段字還在草稿（journalDrafts）裡，不在 DB.journal；不先收進來，
+    // 比對永遠看不到它，畫面顯示已保存、重新整理卻不見。
+    try {
+      if (!opComposing() && typeof syncAll === 'function') syncAll();
+      saveJournalDraft();
+    } catch (err) {
+      console.warn('[operating] capture before autosave failed', err);
     }
     opEnqueue('update', '日誌', '自動保存', OP_BASELINE);
     if (OP_RENDER_DEFERRED && !opComposing()) {
@@ -15010,7 +15040,9 @@ function opEnqueue(op, ent, label, before, detail, options) {
  * 否則第一批送出時帶著 0 過去，使用者看到的是衝突而不是「還沒連上」。
  */
 function opSyncVersion() {
-  OP_READY = fetch(OPERATING_COMMANDS_ENDPOINT).then(res => res.ok ? res.json() : null).then(payload => {
+  OP_READY = fetch(OPERATING_COMMANDS_ENDPOINT, {
+    signal: opSignal()
+  }).then(res => res.ok ? res.json() : null).then(payload => {
     if (payload && typeof payload.version === 'number') {
       OP_VERSION = payload.version;
       return true;
@@ -15022,12 +15054,15 @@ function opSyncVersion() {
 async function opFlush() {
   if (!OP_LIVE || OP_SENDING || !OP_QUEUE.length) return;
   OP_SENDING = true;
+  if (OP_RETRY_TIMER) {
+    clearTimeout(OP_RETRY_TIMER);
+    OP_RETRY_TIMER = null;
+  }
   opSetStatus('sending');
-
-  // 版本沒對齊就送出必定撞 409。等啟動那次，失敗就在這裡再取一次。
-  if (OP_READY && (await OP_READY) === false) await opSyncVersion();
   const batch = OP_QUEUE.slice(0, OP_MAX_COMMANDS);
   try {
+    // 版本沒對齊就送出必定撞 409。等啟動那次，失敗就在這裡再取一次。
+    if (OP_READY && (await OP_READY) === false) await opSyncVersion();
     const res = await fetch(OPERATING_COMMANDS_ENDPOINT, {
       method: 'POST',
       headers: {
@@ -15036,7 +15071,8 @@ async function opFlush() {
       body: JSON.stringify({
         baseVersion: OP_VERSION,
         commands: batch
-      })
+      }),
+      signal: opSignal()
     });
     if (res.status === 409) {
       await res.json().catch(() => ({}));
@@ -15061,12 +15097,15 @@ async function opFlush() {
     if (!res.ok) {
       const payload = await res.json().catch(() => ({}));
       opSetStatus('error', payload.error || '保存失敗（HTTP ' + res.status + '）');
+      // 5xx 是暫時的：佇列留著、自動重送。4xx 是請求本身的問題，重送也一樣，等下一次編輯。
+      if (res.status >= 500 || res.status === 408 || res.status === 429) opScheduleRetry();
       return;
     }
     const payload = await res.json();
     OP_VERSION = payload.version;
     OP_QUEUE = OP_QUEUE.slice(batch.length);
     OP_CONFLICT_RETRY = 0;
+    OP_ERROR_RETRY = 0;
     if (OP_SENT_DURING_MERGE) {
       for (const command of batch) {
         for (const change of command.changes) OP_SENT_DURING_MERGE.add(change.collection + '\u0000' + change.id);
@@ -15074,14 +15113,28 @@ async function opFlush() {
     }
     if (payload.rejected && payload.rejected.length) {
       const first = payload.rejected[0];
+      // 被拒的列已經算進基準線，不拿出來就再也比不出差異、永遠不會重送。
+      // 暫時性的失敗（apply_failed）把那些列從基準線拿掉，下一次自動保存會連同其他編輯一起重送；
+      // 月結、權限這類重送也不會過的，維持原樣，只顯示原因。
+      const retryable = new Set(payload.rejected.filter(r => r.code === 'apply_failed').map(r => r.clientRef));
+      if (retryable.size && OP_BASELINE) {
+        for (const command of batch) {
+          if (!retryable.has(command.clientRef)) continue;
+          for (const change of command.changes) {
+            const col = OP_BASELINE[change.collection];
+            if (col && typeof col === 'object') delete col[change.id];
+          }
+        }
+      }
       opSetStatus('error', first.message || '部分變更未被接受');
       return;
     }
     opSetStatus(OP_QUEUE.length ? 'sending' : 'idle');
   } catch (err) {
-    // 斷線不丟掉佇列：clientRef 是冪等鍵，重送不會產生第二列。
-    opSetStatus('error', '連線中斷，稍後重試');
+    // 斷線或逾時不丟掉佇列：clientRef 是冪等鍵，重送不會產生第二列。
+    opSetStatus('error', '連線中斷，稍後自動重試');
     console.warn('[operating] command flush failed', err);
+    opScheduleRetry();
   } finally {
     OP_SENDING = false;
     if (OP_RESYNC_PENDING) {
@@ -15097,9 +15150,15 @@ async function opFlush() {
 /** 撞到版本衝突之後的復原：併回伺服器現況，再用修正後的版本重送佇列。 */
 async function opResyncAndFlush() {
   if (controller.signal && controller.signal.aborted) return;
-  await opMergeRemote({
+  const ok = await opMergeRemote({
     quiet: true
   });
+  if (ok === false) {
+    // 取不到伺服器現況就重送，只會再撞一次 409；顯示出來並稍後再試，不要安靜地無限循環。
+    opSetStatus('error', '暫時取不到最新資料，稍後自動重試');
+    opScheduleRetry();
+    return;
+  }
   if (OP_QUEUE.length) opFlush();
 }
 function opSetStatus(status, note) {
@@ -15157,7 +15216,9 @@ const OP_LIVE_POLL_MS = 15000;
 async function opCheckRemoteVersion() {
   if (!OP_LIVE || OP_SENDING) return;
   try {
-    const res = await fetch(OPERATING_COMMANDS_ENDPOINT);
+    const res = await fetch(OPERATING_COMMANDS_ENDPOINT, {
+      signal: opSignal()
+    });
     if (!res.ok) return;
     const payload = await res.json();
     if (typeof payload.version === 'number' && payload.version > OP_VERSION) {
@@ -15204,13 +15265,15 @@ async function opMergeRemoteOnce(options) {
   const quiet = !!(options && options.quiet);
   let payload;
   try {
-    const res = await fetch('/api/company/operating/store');
-    if (!res.ok) return;
+    const res = await fetch('/api/company/operating/store', {
+      signal: opSignal()
+    });
+    if (!res.ok) return false;
     payload = await res.json();
   } catch {
-    return;
+    return false;
   }
-  if (!payload || !payload.store) return;
+  if (!payload || !payload.store) return false;
   if (controller.signal && controller.signal.aborted) return;
 
   // 「哪些列以本地為準」要在 store 回來之後才算，不是發出請求之前：
@@ -15318,7 +15381,70 @@ if (OP_LIVE) {
   }, {
     signal: controller.signal
   });
-  opSyncVersion();
+  if (typeof initialState.storeVersion === 'number') {
+    // 這一頁的資料對應的是讀取前的那個版本；之後若伺服器更新了，立刻合併。
+    OP_VERSION = initialState.storeVersion;
+    OP_READY = Promise.resolve(true);
+    opCheckRemoteVersion();
+  } else opSyncVersion();
+  // 上一頁關掉時用 keepalive 送出的最後一段字，可能比這一頁的初始資料晚一步落地。
+  // 載入後再對一次版本，把它併進來，免得這一頁接著打字時整天的那一列蓋掉它。
+  if (controller.signal) {
+    const opLateCheck = setTimeout(() => {
+      if (!OP_SENDING && !OP_QUEUE.length) opCheckRemoteVersion();
+    }, 2500);
+    controller.signal.addEventListener('abort', () => clearTimeout(opLateCheck));
+  }
+  const opWin = doc.defaultView && typeof doc.defaultView.addEventListener === 'function' ? doc.defaultView : null;
+  if (opWin) {
+    // 關分頁、重新整理、手機把背景分頁收掉：一般的 fetch 會被取消，最後那一段字就沒了。
+    // 收一次畫面上的字，用 keepalive 送出（每次上限約 64 KB，所以一筆一筆送）。
+    // clientRef 是冪等鍵：正在路上的那一批再送一次也不會重複。
+    opWin.addEventListener('pagehide', () => {
+      if (!OP_BASELINE) return;
+      try {
+        if (typeof syncAll === 'function') syncAll();
+        saveJournalDraft();
+      } catch {}
+      opEnqueue('update', '日誌', '自動保存', OP_BASELINE, undefined, {
+        flush: false
+      });
+      let budget = 60000;
+      for (const command of OP_QUEUE) {
+        const body = JSON.stringify({
+          baseVersion: OP_VERSION,
+          commands: [command]
+        });
+        if (body.length > budget) break;
+        budget -= body.length;
+        try {
+          fetch(OPERATING_COMMANDS_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body,
+            keepalive: true
+          });
+        } catch {}
+      }
+    }, {
+      signal: controller.signal
+    });
+    // 一般情況交給上面的 keepalive；只有已經送不出去（離線、伺服器錯誤）時才問一聲，避免手滑關掉。
+    opWin.addEventListener('beforeunload', event => {
+      if (OP_STATUS !== 'error' || !OP_QUEUE.length) return;
+      event.preventDefault();
+      event.returnValue = '';
+    }, {
+      signal: controller.signal
+    });
+    opWin.addEventListener('online', () => {
+      if (OP_QUEUE.length) opFlush();
+    }, {
+      signal: controller.signal
+    });
+  }
 
   /* 即時：分頁開著的時候也要看得到另一個席位的變更（議題狀態、結論提案、通知徽章）。
    * 只比對版本號，落後才合併；合併本身是逐列、保留未送出的編輯（opMergeRemote）。
@@ -15651,7 +15777,7 @@ DRAWERS.notice = () => {
     crumb: '通知',
     title: '通知',
     sub: items.length ? `${items.length} 則${fresh ? ' · ' + fresh + ' 則新的' : ' · 都讀過了'}` : '目前沒有通知',
-    body: items.length ? `<div class="nt-list">${items.map(row).join('')}</div>` : `<div class="empty">還沒有通知。<br><br>在日誌行尾打 <b>@人名</b> 只通知對方（不用回覆）；打 <b>?@人名</b> 才會要求 24 小時內回覆。</div>`,
+    body: items.length ? `<div class="nt-list">${items.map(row).join('')}</div>` : `<div class="empty">還沒有通知</div>`,
     foot: `<button class="btn" ${bind("click", (event, element) => {
       closeDrawer();
     })}>關閉</button>`
@@ -26710,8 +26836,6 @@ function sgSourcePanel() {
       ${row('個人推播', line.quota ? `<span class="sg-meta">本月 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則</span>` : dash)}
     </div>
     <div class="sg-side-a"><button class="btn sm" ${bind("click", (event, element) => {
-    nav('signal', 1);
-  })}>${svg('message', 12)} 分析一段對話</button><button class="btn sm" ${bind("click", (event, element) => {
     nav('signal', 3);
   })}>來源與推播 ${svg('goto', 11)}</button></div>`);
 }
@@ -26943,10 +27067,6 @@ function sgSources() {
         ${step(true, '授權邊界、群組揭露文字與保留期限已核准', '2026-10-13')}
         ${step(line.configured, '官方帳號的密鑰已放進這個環境', line.configured ? '' : '等 Owner 本人操作：在 LINE Developers 建立 Messaging API channel，把 channel secret 與 access token 設成環境變數')}
         ${step(line.verified, 'webhook 驗證通過', line.verified ? '最近一次收到 ' + esc(sgDay(line.lastWebhookAt)) : hook ? '在 LINE 後台填入 webhook URL 並按 Verify：<span class="sg-code-s">' + esc(hook) + '</span>' : '密鑰設定後才會開始')}</div>`, `<span class="chip ${on ? 'c-o' : 'c-w'}">${on ? '已連線' : '尚未開通'}</span>`)}
-      ${panel('群組', '尚未開放', `<div class="note">之後把官方帳號邀進 LINE 群，新的群組會出現在這裡等你綁到專案。一個專案可以綁多個群，一個群只屬於一個專案。現在官方帳號被拉進群會自動離開，不保存任何群組訊息。</div>
-        <div class="sg-side-a"><button class="btn sm" ${bind("click", (event, element) => {
-    nav('signal', 1);
-  })}>${svg('message', 12)} 現在先用匯出檔分析一段對話</button></div>`)}
     </div><div class="g" style="align-content:start">
       ${panel('我的 LINE', '', myBody, myChip)}
       ${team}
@@ -28209,6 +28329,10 @@ objJump = function (ty, rid) {
 
 const JA_API = '/api/company/operating/ai/sessions';
 const JA_KEY = 'ja';
+/** 輪詢一則還在跑的回答最多多久（伺服器端 6 分鐘會收掉卡住的那一則）。 */
+const JA_POLL_MAX_MS = 7 * 60 * 1000;
+/** 串流多久沒有任何位元組就放棄這條連線、改用輪詢接回來。 */
+const JA_IDLE_MS = 45 * 1000;
 const JA = {
   sessions: null,
   loading: false,
@@ -28224,6 +28348,7 @@ const JA = {
   drawer: false,
   sheet: false,
   poll: 0,
+  pollSince: 0,
   /** 輸入框上的附件：{ k, name, status: uploading|ready|failed, refCode, assetId, err } */
   files: [],
   saving: '',
@@ -28282,7 +28407,8 @@ async function jaLoadSessions() {
   JA.loading = false;
   if (jaOnPage()) render();
 }
-async function jaLoadMsgs(id) {
+async function jaLoadMsgs(id, fromPoll) {
+  if (!fromPoll) JA.pollSince = 0;
   JA.loadingMsgs = id;
   try {
     const data = await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/messages');
@@ -28294,7 +28420,19 @@ async function jaLoadMsgs(id) {
     toast(esc(e.message));
   }
   if (JA.loadingMsgs === id) JA.loadingMsgs = '';
-  if (jaOnPage()) render();
+  if (!jaOnPage()) return;
+  // 輪詢中只換對話串：整頁重畫會把輸入框重建，游標與注音組字每 2 秒被打斷一次。
+  if (fromPoll && jaPaintThread()) return;
+  render();
+}
+/** 只重畫中間的對話串；畫不到（不在這個對話）回傳 false，交給整頁重畫。 */
+function jaPaintThread() {
+  const t = root.querySelector('#jaThread');
+  if (!t || !JA.active) return false;
+  const atEnd = jaNearEnd();
+  t.innerHTML = (JA.msgs[JA.active] || []).map(jaMsgHtml).join('');
+  if (atEnd) jaScrollEnd();
+  return true;
 }
 function jaPatchSession(s) {
   if (!s || !JA.sessions) return;
@@ -28304,9 +28442,16 @@ function jaPatchSession(s) {
 /** 回答還在伺服器上跑（例如剛從背景分頁回來）：每 2 秒讀一次，直到它結束。 */
 function jaPollSoon(id) {
   clearTimeout(JA.poll);
+  if (!JA.pollSince) JA.pollSince = Date.now();
+  // 伺服器 6 分鐘後會把卡住的那一則標成失敗；超過就不再每 2 秒問，回來這個對話時再讀一次。
+  if (Date.now() - JA.pollSince > JA_POLL_MAX_MS) {
+    JA.pollSince = 0;
+    return false;
+  }
   JA.poll = setTimeout(() => {
-    if (JA.active === id && jaOnPage()) jaLoadMsgs(id);
+    if (JA.active === id && jaOnPage()) jaLoadMsgs(id, true);else JA.pollSince = 0;
   }, 2000);
+  return true;
 }
 function jaOnPage() {
   return S.wb === 'ai' && S.tab === JA_TAB;
@@ -28494,11 +28639,13 @@ async function jaSend(text) {
   JA.files = [];
   JA.lines = [];
   JA.fresh = false;
-  JA.live = {
+  const ctl = new AbortController();
+  const live0 = JA.live = {
     sessionId: id,
     assistantId: '',
     text: '',
     steps: [],
+    ctl,
     user: {
       role: 'user',
       text: q,
@@ -28512,6 +28659,14 @@ async function jaSend(text) {
   jaFocusSoon();
   render();
   jaScrollEnd();
+
+  // 送出前與串流中都有閒置上限：伺服器 45 秒沒有回任何東西就放掉這條連線，
+  // 畫面不再被「上一則還在回答中」鎖住；伺服器那邊若還在跑，下面的輪詢會接回來。
+  let idle = setTimeout(() => ctl.abort(), JA_IDLE_MS);
+  const touch = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => ctl.abort(), JA_IDLE_MS);
+  };
   let res;
   try {
     res = await fetch(JA_API + '/' + encodeURIComponent(id) + '/messages', {
@@ -28522,18 +28677,28 @@ async function jaSend(text) {
       body: JSON.stringify({
         text: q,
         pins
-      })
+      }),
+      signal: ctl.signal
     });
   } catch {
+    clearTimeout(idle);
+    if (JA.live !== live0) return; // 已經按了停止
     JA.live = null;
     JA.draft = q;
     JA.files = files;
     JA.lines = lines;
+    // 逾時不代表伺服器沒收到：讀一次訊息，若那一則已經存在就會照常顯示。
+    if (ctl.signal.aborted) {
+      jaLoadMsgs(id);
+      return toast('伺服器沒有回應，問題已放回輸入框');
+    }
     render();
     return toast('連不上伺服器，問題已放回輸入框');
   }
   if (!res.ok || !res.body) {
+    clearTimeout(idle);
     const data = await res.json().catch(() => ({}));
+    if (JA.live !== live0) return;
     JA.live = null;
     JA.draft = q;
     JA.files = files;
@@ -28542,14 +28707,15 @@ async function jaSend(text) {
     return toast(esc(data.error || '送不出去，問題已放回輸入框'));
   }
   try {
-    await jaReadStream(res.body, id);
-  } catch {/* 串流中斷：伺服器仍在跑，改用輪詢接回來 */}
-  const live = JA.live;
+    await jaReadStream(res.body, id, touch);
+  } catch {/* 串流中斷或閒置逾時：伺服器仍在跑，改用輪詢接回來 */}
+  clearTimeout(idle);
+  if (JA.live !== live0) return; // jaStop 已經收尾
   JA.live = null;
-  if (live && !live.done) jaLoadMsgs(id);else render();
+  if (!live0.done) jaLoadMsgs(id);else render();
   jaScrollEnd();
 }
-async function jaReadStream(body, id) {
+async function jaReadStream(body, id, touch) {
   const reader = body.getReader(),
     dec = new TextDecoder();
   let buf = '';
@@ -28559,6 +28725,7 @@ async function jaReadStream(body, id) {
       done
     } = await reader.read();
     if (done) break;
+    if (touch) touch();
     buf += dec.decode(value, {
       stream: true
     });
@@ -28630,14 +28797,25 @@ function jaScrollEnd() {
 }
 async function jaStop() {
   if (!JA.active) return;
+  const id = JA.active,
+    live = JA.live;
+  // 先放掉畫面這一端：不等伺服器，輸入框馬上可以用。
+  if (live && live.sessionId === id) {
+    JA.live = null;
+    try {
+      live.ctl && live.ctl.abort();
+    } catch {}
+    render();
+  }
   try {
-    await jaFetch(JA_API + '/' + encodeURIComponent(JA.active) + '/stop', {
+    await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/stop', {
       method: 'POST'
     });
     toast('已停止');
   } catch (e) {
     toast(esc(e.message));
   }
+  jaLoadMsgs(id);
 }
 function jaInputKey(e) {
   if (orKey(e, JA_KEY)) return;
@@ -31762,6 +31940,90 @@ function finReportView() {
   })}>${svg('plus', 12)} 銀行版</button><button class="btn sm" ${bind("click", (event, element) => {
     finNewReport('gov');
   })}>${svg('plus', 12)} 政府版</button></span>`, true) + '<div style="height:12px"></div>' + finCreditView();
+}
+
+/* ==================================================================
+   SSOT 精簡層（PLN-077 · RES-045 提案 A）
+
+   最後載入，只做減法：
+   - 標題列只留「模組名＋分頁」：拿掉情境標語與「主操作面：…」設計說明。
+     日誌那一格改成只在開始一天之後顯示「08:50 開始」。
+   - 拿掉開發用的入口：資料流、設計說明、版本字樣、「介面示例」。
+   - 只有原型資料、不會保存的分頁先收起來（容量的流量指標／預測、訊號的對話分析），
+     資料與程式都還在，之後要開回來只要從 POLISH_HIDDEN_TABS 拿掉。
+   ================================================================== */
+
+/** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。 */
+const POLISH_HIDDEN_TABS = {
+  capacity: ['流量指標', '預測'],
+  signal: ['對話分析']
+};
+function polishHiddenTab(wb, i) {
+  const w = WB.find(x => x.id === wb);
+  const names = POLISH_HIDDEN_TABS[wb];
+  return !!(w && names && names.includes(w.tabs[i]));
+}
+const polishBaseSetTab = setTab;
+setTab = function (i) {
+  if (polishHiddenTab(S.wb, i)) i = 0;
+  return polishBaseSetTab(i);
+};
+const polishBaseEnhance = enhanceView;
+enhanceView = function () {
+  polishBaseEnhance();
+  // 跳轉進來落在收起來的分頁（例如舊連結）：回到第一個分頁。
+  if (polishHiddenTab(S.wb, S.tab)) {
+    setTab(0);
+    return;
+  }
+  const names = POLISH_HIDDEN_TABS[S.wb];
+  if (names) root.querySelectorAll('#tabs .tab').forEach(b => {
+    if (names.includes(b.textContent.trim())) b.remove();
+  });
+  polishLocalize();
+  const scn = $('#wbScn');
+  if (scn) scn.textContent = '';
+  const rule = $('#wbRule');
+  if (rule && !rule.querySelector('.header-extra')) {
+    const start = S.wb === 'journal' && typeof jcStartAt === 'function' && space === 'team' ? jcStartAt(DB.me, S.jday) : '';
+    rule.textContent = start ? start + ' 開始' : '';
+  }
+};
+const polishBaseRenderRail = renderRail;
+renderRail = function () {
+  polishBaseRenderRail();
+  // 正式資料下「介面示例」是錯的；示例模式由頁面上方的橫幅說明，不必在側欄再講一次。
+  root.querySelectorAll('#rail .mode-label').forEach(el => el.remove());
+};
+
+// 版本字樣、資料流、設計說明三個入口用 CSS 收起（ssot-polish.css）：其他程式還會寫它們，元素要留著。
+
+/** 原型留下的英文表頭與面板標題：畫面上一律中文，欄位資料不動。 */
+const POLISH_TH = {
+  Task: '工作',
+  Project: '專案',
+  Size: '大小',
+  Status: '狀態',
+  Started: '開始',
+  Done: '完成',
+  Age: '天數',
+  Owner: '負責人',
+  ID: '編號'
+};
+function polishLocalize() {
+  const inner = $('#inner');
+  if (!inner) return;
+  inner.querySelectorAll('th').forEach(th => {
+    const t = th.textContent.trim();
+    if (POLISH_TH[t] && th.children.length === 0) th.textContent = POLISH_TH[t];
+  });
+  if (S.wb !== 'capacity') return;
+  inner.querySelectorAll('.panel-h h3').forEach(h => {
+    if (h.textContent.indexOf('Weekly Capacity · ') === 0) h.textContent = h.textContent.slice('Weekly Capacity · '.length);else if (h.textContent === '工作項目只要六欄') {
+      h.textContent = '工作項目';
+      h.parentElement.querySelector('.sub')?.remove();
+    }
+  });
 }
 paintUser();
 renderRail();

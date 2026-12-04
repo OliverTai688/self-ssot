@@ -49,7 +49,6 @@ VIEWS.capacity = tab => {
   return (
     base +
     `<div style="height:14px"></div>` +
-    `<div class="op-moved">${svg('arrowin', 13)}<div>以下三張圖原本在<b>工作台 · 流程健康</b>；它們問的問題與這一頁相同（吃得下嗎、何時做完），合併後不再重複維護。</div></div>` +
     opLegacyDesk(1)
   );
 };

@@ -452,7 +452,7 @@ function rqSideBody(){
  const sec=(title,cls,n,body)=>`<div class="rq-side-sec"><div class="rq-side-t ${cls}"><span>${title}</span><span>${n}</span></div>${body}</div>`;
  const body=(late.length?sec(svg('warn',12)+' 逾期','late',late.length,late.map(rqSideCard).join('')):'')
   +(mine.length?sec('? 待我回覆','ask',mine.length,mine.map(rqSideCard).join('')):'')
-  +sec(`等 ${esc(peers)} 回覆`,'',wait.length,wait.map(rqSideCard).join('')||'<div class="rq-empty">行尾打 ?@人名 請對方回覆；單純 @人名 只是通知</div>')
+  +sec(`等 ${esc(peers)} 回覆`,'',wait.length,wait.map(rqSideCard).join('')||'<div class="rq-empty">沒有</div>')
   // 兩層一起列：議題物件（L2）排前面，輕量標記（L1）排後面，見 agenda-object.source.js。
   +sec('今日議題','today',today.length+agendas.length,agTodayBody(today,agendas))
   +`<button class="rq-more" onclick="nav('signal',0)">完整清單在訊號頁 ${svg('goto',11)}</button>`;

@@ -41,7 +41,8 @@ function instantiate({ serverVersion, versionGetOk = [] }) {
       .map((row) => ({ collection: 'requests', id: row.id, op: 'update', after: row }))
 
   const fetchStub = async (url, init) => {
-    if (init) {
+    // GET 也帶 init（逾時用的 signal），只有 POST 才是送出命令。
+    if (init && init.method === 'POST') {
       const body = JSON.parse(init.body)
       log.push(`POST base=${body.baseVersion}`)
       if (body.baseVersion === version) posted.push(...body.commands.flatMap((c) => c.changes.map((x) => x.id)))

@@ -76,6 +76,11 @@ export interface V5State {
   settings: V5Settings | null
   /** 三軌（phases/milestones/objectives/rhythms/sessions/occasions）由 operating-tracks-seed 掛上。 */
   data: V5Data
+  /**
+   * database 模式：讀取 store 之前的版本號。工作台以它為起點，之後伺服器上更新的版本一定會被併進來；
+   * 若改用載入後另外取的版本，兩次讀取之間落地的寫入（例如上一頁關掉時送出的最後一段字）會被當成已經看過。
+   */
+  storeVersion?: number
 }
 
 export function createV5State(
@@ -85,6 +90,7 @@ export function createV5State(
   dataSource: OperatingDataSource = DEFAULT_OPERATING_DATA_SOURCE,
   /** database 模式下由 operating-store.service 讀回來的實際資料。 */
   store?: Record<string, unknown> | null,
+  storeVersion?: number,
 ): V5State {
   parseUiDataMode(mode)
   // 三軌在清空迴圈之前掛上，empty 模式才會一併被清成空陣列（ARC-040）。
@@ -149,5 +155,6 @@ export function createV5State(
     viewer,
     settings: settings ?? null,
     data,
+    ...(dataSource === 'database' && typeof storeVersion === 'number' ? { storeVersion } : {}),
   }
 }

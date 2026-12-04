@@ -847,7 +847,7 @@ function agL2Card(d) {
 function agTodayBody(l1, l2) {
   const objs = l2.slice().sort((a, b) => (agState(a).due || '9999').localeCompare(agState(b).due || '9999'));
   const body = objs.map(agL2Card).join('') + l1.map(agL1Card).join('');
-  return body || '<div class="rq-empty">行尾打 !今天 加入；!議題 建立議題；!任務 @某人 ~週五 直接指派</div>';
+  return body || '<div class="rq-empty">沒有</div>';
 }
 
 /* ---------- 指派通知（資料形狀；呈現在 notifications.source.js）---------- */
@@ -972,8 +972,7 @@ function agReviewStats() {
 function agReviewHtml() {
   const groups = agReviewGroups();
   if (!agTasks().length) {
-    return panel('任務', '0 項', `<div class="rq-empty">回顧讀不出結論，通常是因為沒有人被指名。<br>
-      在日誌行尾打 <b>!任務 @某人 ~週五</b>，這裡就會長出可以追的清單。</div>`);
+    return panel('任務', '0 項', `<div class="rq-empty">沒有任務</div>`);
   }
   const body = agReviewStats() + groups.map(g =>
     `<div class="ag-rv-g"><span class="ag-pill ${g.k}">${g.nm}</span><span class="ag-rv-n">${g.ds.length} 項</span></div>

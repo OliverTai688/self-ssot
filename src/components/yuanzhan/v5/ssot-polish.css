@@ -1,0 +1,31 @@
+
+/* ==================================================================
+   SSOT 精簡層（PLN-077 · RES-045 提案 A）——最後載入，只做減法
+   ================================================================== */
+
+/* 開發用入口：版本字樣、資料流、設計說明 */
+.brand span,#flowBtn,#guideBtn{display:none!important}
+
+/* 標題列：只留模組名＋分頁；標語與設計說明由 ssot-polish.source.js 清空 */
+.wbtitle .scn:empty,.wbtitle .rule:empty{display:none}
+.wbtitle .rule{font-family:var(--sans);font-size:12px;color:var(--text-3)}
+
+/* 框裡不再有框：巢狀的面板、統計小卡只留一層邊框，內層改用細線分隔 */
+.panel .panel{border:0;border-radius:0;background:transparent;border-top:1px solid var(--border)}
+.panel .panel:first-child{border-top:0}
+.jc-stats{gap:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.jc-stats div{background:transparent;border:0;border-radius:0;padding:10px 2px}
+.jc-stats div+div{border-left:1px solid var(--border);padding-left:12px}
+
+/* 說明性小字：帳號選單每一項的副標、設定列的說明、金流三面的副標 */
+.acct-i em,.setrow-k em,.cf-face small{display:none}
+.cf-face{padding:5px 14px}
+
+/* 訊號 · 回覆追蹤：外框一層；三欄改用細線分隔，「沒有逾期」不再是一個綠色框 */
+.rq-board-wrap .rq-head .rq-meta{display:none}
+.rq-board-wrap .rq-zone.clear{border:0;background:transparent;margin:10px 16px 0;padding:0}
+.rq-board-wrap .rq-zone.clear h4{font-size:13px;font-weight:600}
+.rq-board-wrap .rq-cols{gap:0;padding:6px 0 0}
+.rq-board-wrap .rq-col{background:transparent;border:0;border-radius:0;border-left:1px solid var(--border);padding:10px 16px;min-height:120px}
+.rq-board-wrap .rq-col:first-child{border-left:0}
+.rq-board-wrap .rq-eod{background:transparent}

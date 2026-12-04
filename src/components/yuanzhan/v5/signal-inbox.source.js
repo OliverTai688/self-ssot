@@ -346,7 +346,7 @@ function sgSourcePanel() {
       ${row('已綁定群組', '<span class="sg-meta">尚未開放</span>')}
       ${row('個人推播', line.quota ? `<span class="sg-meta">本月 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則</span>` : dash)}
     </div>
-    <div class="sg-side-a"><button class="btn sm" onclick="nav('signal',1)">${svg('message', 12)} 分析一段對話</button><button class="btn sm" onclick="nav('signal',3)">來源與推播 ${svg('goto', 11)}</button></div>`);
+    <div class="sg-side-a"><button class="btn sm" onclick="nav('signal',3)">來源與推播 ${svg('goto', 11)}</button></div>`);
 }
 function sgInbox() {
   const all = buildSignals();
@@ -503,8 +503,6 @@ function sgSources() {
         ${step(true, '授權邊界、群組揭露文字與保留期限已核准', '2026-10-13')}
         ${step(line.configured, '官方帳號的密鑰已放進這個環境', line.configured ? '' : '等 Owner 本人操作：在 LINE Developers 建立 Messaging API channel，把 channel secret 與 access token 設成環境變數')}
         ${step(line.verified, 'webhook 驗證通過', line.verified ? '最近一次收到 ' + esc(sgDay(line.lastWebhookAt)) : hook ? '在 LINE 後台填入 webhook URL 並按 Verify：<span class="sg-code-s">' + esc(hook) + '</span>' : '密鑰設定後才會開始')}</div>`, `<span class="chip ${on ? 'c-o' : 'c-w'}">${on ? '已連線' : '尚未開通'}</span>`)}
-      ${panel('群組', '尚未開放', `<div class="note">之後把官方帳號邀進 LINE 群，新的群組會出現在這裡等你綁到專案。一個專案可以綁多個群，一個群只屬於一個專案。現在官方帳號被拉進群會自動離開，不保存任何群組訊息。</div>
-        <div class="sg-side-a"><button class="btn sm" onclick="nav('signal',1)">${svg('message', 12)} 現在先用匯出檔分析一段對話</button></div>`)}
     </div><div class="g" style="align-content:start">
       ${panel('我的 LINE', '', myBody, myChip)}
       ${team}

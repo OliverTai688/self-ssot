@@ -136,12 +136,39 @@ async function readVersion(): Promise<number> {
   return typeof row?.value === "number" ? row.value : 0
 }
 
-async function bumpVersion(profileId: string, next: number): Promise<void> {
-  await db.organizationSetting.upsert({
-    where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: VERSION_SETTING_KEY } },
-    create: { orgKey: DEFAULT_ORG_KEY, key: VERSION_SETTING_KEY, value: next, updatedById: profileId },
-    update: { value: next, updatedById: profileId },
+/**
+ * 把版本從 base 推進一號，回傳回給這個客戶端的版本。
+ *
+ * 版本檢查與推進原本是分開的兩步：兩批同時進來，都通過檢查、都寫成 N+1，
+ * 雙方都以為自己有最新的資料，之後輪詢版本相同，再也不會把對方寫的併進來（日誌看起來沒存）。
+ * 這裡用「值還是 base 才改」的條件更新；被別人搶先時照樣往前推（保證版本有變），
+ * 但回給這個客戶端的是 base —— 它的下一次輪詢會看到落後、把對方的變更併進來。
+ */
+async function bumpVersion(profileId: string, base: number): Promise<number> {
+  const where = { orgKey: DEFAULT_ORG_KEY, key: VERSION_SETTING_KEY }
+  const claimed = await db.organizationSetting.updateMany({
+    where: { ...where, value: { equals: base } },
+    data: { value: base + 1, updatedById: profileId },
   })
+  if (claimed.count === 1) return base + 1
+  if (base === 0 && (await readVersion()) === 0) {
+    // 第一次寫入：還沒有版本列
+    await db.organizationSetting.upsert({
+      where: { orgKey_key: where },
+      create: { ...where, value: 1, updatedById: profileId },
+      update: { value: 1, updatedById: profileId },
+    })
+    return 1
+  }
+  for (let i = 0; i < 5; i++) {
+    const now = await readVersion()
+    const moved = await db.organizationSetting.updateMany({
+      where: { ...where, value: { equals: now } },
+      data: { value: now + 1, updatedById: profileId },
+    })
+    if (moved.count === 1) break
+  }
+  return base
 }
 
 /* ------------------------------------------------------------------ */
@@ -2180,8 +2207,7 @@ export async function applyOperatingCommands(
     }
   }
 
-  const next = applied.length ? current + 1 : current
-  if (applied.length) await bumpVersion(user.id, next)
+  const next = applied.length ? await bumpVersion(user.id, current) : current
 
   return { version: next, applied, rejected }
 }

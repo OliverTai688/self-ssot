@@ -140,7 +140,7 @@ function jcPeerColumn(peer){
  return `<section class="jc-col" id="jcPeer" data-author="${peer}">
   <div class="jc-col-h">${rqAv(peer,'md')}<b>${esc(jcShort(peer))}</b><span class="jc-col-m">· 唯讀 · ${jcAgo(jcTouched(peer))}</span><span class="sp"></span></div>
   <div class="jc-col-b"><div class="doc jc-doc">${blocks}${rqDecidedHtml(peer,S.jday)}</div>
-  <div class="jc-hint">${blocks?`${esc(person(peer))} 今天還在寫…<br>選取任一行或右鍵選單可展開對話串留言`:`${esc(person(peer))} 今天還沒開始寫<br>寫了之後會即時出現在這裡`}</div></div></section>`;
+  ${blocks?'':`<div class="jc-hint">還沒開始寫</div>`}</div></section>`;
 }
 function jcFocusPage(){const el=root.querySelector('#journalReply');if(el){el.focus();el.scrollIntoView({block:'nearest'})}}
 
@@ -153,7 +153,7 @@ function jcMyColumn(){
  const carry=carried.length?`<div class="rq-carrybar">${carried.map(t=>`<button class="rq-pill today" onclick="rqCompleteToday('${t.id}')" title="點一下標記完成">${svg('rotate', 11)} 從昨天帶來 · ${esc(t.text)}</button>`).join('')}</div>`:'';
  return `<section class="jc-col" id="jcMine" data-author="${DB.me}">
   <div class="jc-col-h doc-bar">${rqAv(DB.me,'md')}<b>${esc(jcShort(DB.me))}</b><span class="jc-col-m">· 你 · 編輯中</span><span class="sp"></span>
-   <button class="btn sm" aria-label="召喚" title="# 召喚 component" onclick="insertAt('#')">${svg('hash', 13)} 召喚</button><button class="btn sm" aria-label="引用" title="@ 引用既有物件或通知對方" onclick="insertAt('@')">${svg('at', 13)} 引用</button><button class="btn sm" aria-label="附件" title="上傳圖片、文件、音訊或影片" onclick="astOpenPicker('')">${svg('paperclip', 13)} 附件</button></div>
+   <button class="btn sm" aria-label="召喚" title="# 召喚物件" onclick="insertAt('#')">${svg('hash', 13)} 召喚</button><button class="btn sm" aria-label="引用" title="@ 引用既有物件或通知對方" onclick="insertAt('@')">${svg('at', 13)} 引用</button><button class="btn sm" aria-label="附件" title="上傳圖片、文件、音訊或影片" onclick="astOpenPicker('')">${svg('paperclip', 13)} 附件</button></div>
   <div class="jc-col-b">${carry}<div class="doc" id="doc" onclick="docClick(event)" onkeydown="docKey(event)" oninput="docInput(event)" oncompositionstart="docComposeStart()" oncompositionend="docComposeEnd(event)">${blocks}${rqIncomingHtml()}</div></div></section>`;
 }
 
@@ -179,7 +179,7 @@ function jcTimeline(){
  const rows=jcDayRows(S.jday);
  const live=rows.filter(r=>!jcLate(r)).sort((a,b)=>(a.t||'').localeCompare(b.t||'')).slice(-14);
  const late=rows.filter(r=>jcLate(r)).sort((a,b)=>a.at-b.at).slice(-8);
- if(!live.length&&!late.length)return '<div class="rq-empty">今天還沒有動靜</div>';
+ if(!live.length&&!late.length)return '<div class="rq-empty">沒有</div>';
  const body=live.length?`<div class="jc-tl">${live.map(e=>jcTlRow(e,e.t)).join('')}</div>`:'<div class="rq-empty">這一天當下沒有動靜</div>';
  if(!late.length)return body;
  return body+`<div class="jc-tl-late"><div class="jc-tl-late-t">事後補記 · ${late.length} 筆</div><div class="jc-tl">${late.map(e=>jcTlRow(e,jcStamp(e.at))).join('')}</div></div>`;
@@ -200,7 +200,7 @@ function jcCockpit(){
  return `<aside class="jc-side">
   <div class="jc-side-b">${jcStats(objs)}
    <div class="jc-sec"><div class="jc-sec-t">回覆追蹤</div>${rqSideBody()}</div>
-   <div class="jc-sec"><div class="jc-sec-t">今天誕生的物件</div>${objRows||'<div class="rq-empty">在日誌打 # 召喚物件</div>'}</div>
+   <div class="jc-sec"><div class="jc-sec-t">今天誕生的物件</div>${objRows||'<div class="rq-empty">沒有</div>'}</div>
    ${stkCockpitHtml()}
    <div class="jc-sec"><div class="jc-sec-t">今日脈絡</div>${jcTimeline()}</div>
    ${S.jday===TODAY?'':'<div class="rq-empty">回覆追蹤與今日議題依今天計算</div>'}

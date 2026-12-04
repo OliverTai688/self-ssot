@@ -38,6 +38,29 @@ let OP_READY = null;
 /** 連續撞版本幾次了。成功送出一次才歸零；用來決定下一次重試要等多久。 */
 let OP_CONFLICT_RETRY = 0;
 let OP_RESYNC_PENDING = false;
+/** 連線或伺服器錯誤之後自動重送的次數與計時器（退避到最多 30 秒）。 */
+let OP_ERROR_RETRY = 0;
+let OP_RETRY_TIMER = null;
+/** 每個請求最多等多久：沒有上限的話，一個卡住的連線會讓「保存中…」永遠停在那裡。 */
+const OP_REQUEST_TIMEOUT_MS = 20000;
+function opSignal(ms) {
+  const t = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms || OP_REQUEST_TIMEOUT_MS) : undefined;
+  const life = controller && controller.signal;
+  if (t && life && AbortSignal.any) return AbortSignal.any([t, life]);
+  return t || life || undefined;
+}
+/** 錯誤後排一次重送；有新的編輯或恢復連線時會提早送。 */
+function opScheduleRetry() {
+  if (!OP_LIVE || OP_RETRY_TIMER || !OP_QUEUE.length) return;
+  OP_ERROR_RETRY += 1;
+  const wait = Math.min(30000, 1000 * 2 ** Math.min(OP_ERROR_RETRY, 5));
+  OP_RETRY_TIMER = setTimeout(() => {
+    OP_RETRY_TIMER = null;
+    if (controller.signal && controller.signal.aborted) return;
+    if (OP_STATUS === 'error') OP_STATUS = 'sending';
+    opFlush();
+  }, wait);
+}
 /** 正在把伺服器現況併回來（取 store 是一次較慢的請求，這段時間內可能還有送出與打字）。 */
 let OP_MERGING = false;
 /** 合併的 store 請求還在路上時，送出成功的那些列。store 的快照比它們舊，不能拿來蓋掉它們。 */
@@ -156,6 +179,14 @@ function opTouch() {
       opSettle();
       OP_BASELINE = opSnapshot();
       return;
+    }
+    // 新的一天第一段字還在草稿（journalDrafts）裡，不在 DB.journal；不先收進來，
+    // 比對永遠看不到它，畫面顯示已保存、重新整理卻不見。
+    try {
+      if (!opComposing() && typeof syncAll === 'function') syncAll();
+      saveJournalDraft();
+    } catch (err) {
+      console.warn('[operating] capture before autosave failed', err);
     }
     opEnqueue('update', '日誌', '自動保存', OP_BASELINE);
     if (OP_RENDER_DEFERRED && !opComposing()) {
@@ -310,7 +341,7 @@ function opEnqueue(op, ent, label, before, detail, options) {
  * 否則第一批送出時帶著 0 過去，使用者看到的是衝突而不是「還沒連上」。
  */
 function opSyncVersion() {
-  OP_READY = fetch(OPERATING_COMMANDS_ENDPOINT)
+  OP_READY = fetch(OPERATING_COMMANDS_ENDPOINT, { signal: opSignal() })
     .then(res => (res.ok ? res.json() : null))
     .then(payload => {
       if (payload && typeof payload.version === 'number') {
@@ -326,18 +357,19 @@ function opSyncVersion() {
 async function opFlush() {
   if (!OP_LIVE || OP_SENDING || !OP_QUEUE.length) return;
   OP_SENDING = true;
+  if (OP_RETRY_TIMER) { clearTimeout(OP_RETRY_TIMER); OP_RETRY_TIMER = null; }
   opSetStatus('sending');
-
-  // 版本沒對齊就送出必定撞 409。等啟動那次，失敗就在這裡再取一次。
-  if (OP_READY && (await OP_READY) === false) await opSyncVersion();
 
   const batch = OP_QUEUE.slice(0, OP_MAX_COMMANDS);
 
   try {
+    // 版本沒對齊就送出必定撞 409。等啟動那次，失敗就在這裡再取一次。
+    if (OP_READY && (await OP_READY) === false) await opSyncVersion();
     const res = await fetch(OPERATING_COMMANDS_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseVersion: OP_VERSION, commands: batch })
+      body: JSON.stringify({ baseVersion: OP_VERSION, commands: batch }),
+      signal: opSignal()
     });
 
     if (res.status === 409) {
@@ -364,6 +396,8 @@ async function opFlush() {
     if (!res.ok) {
       const payload = await res.json().catch(() => ({}));
       opSetStatus('error', payload.error || ('保存失敗（HTTP ' + res.status + '）'));
+      // 5xx 是暫時的：佇列留著、自動重送。4xx 是請求本身的問題，重送也一樣，等下一次編輯。
+      if (res.status >= 500 || res.status === 408 || res.status === 429) opScheduleRetry();
       return;
     }
 
@@ -371,6 +405,7 @@ async function opFlush() {
     OP_VERSION = payload.version;
     OP_QUEUE = OP_QUEUE.slice(batch.length);
     OP_CONFLICT_RETRY = 0;
+    OP_ERROR_RETRY = 0;
     if (OP_SENT_DURING_MERGE) {
       for (const command of batch) {
         for (const change of command.changes) OP_SENT_DURING_MERGE.add(change.collection + '\u0000' + change.id);
@@ -379,15 +414,29 @@ async function opFlush() {
 
     if (payload.rejected && payload.rejected.length) {
       const first = payload.rejected[0];
+      // 被拒的列已經算進基準線，不拿出來就再也比不出差異、永遠不會重送。
+      // 暫時性的失敗（apply_failed）把那些列從基準線拿掉，下一次自動保存會連同其他編輯一起重送；
+      // 月結、權限這類重送也不會過的，維持原樣，只顯示原因。
+      const retryable = new Set(payload.rejected.filter(r => r.code === 'apply_failed').map(r => r.clientRef));
+      if (retryable.size && OP_BASELINE) {
+        for (const command of batch) {
+          if (!retryable.has(command.clientRef)) continue;
+          for (const change of command.changes) {
+            const col = OP_BASELINE[change.collection];
+            if (col && typeof col === 'object') delete col[change.id];
+          }
+        }
+      }
       opSetStatus('error', first.message || '部分變更未被接受');
       return;
     }
 
     opSetStatus(OP_QUEUE.length ? 'sending' : 'idle');
   } catch (err) {
-    // 斷線不丟掉佇列：clientRef 是冪等鍵，重送不會產生第二列。
-    opSetStatus('error', '連線中斷，稍後重試');
+    // 斷線或逾時不丟掉佇列：clientRef 是冪等鍵，重送不會產生第二列。
+    opSetStatus('error', '連線中斷，稍後自動重試');
     console.warn('[operating] command flush failed', err);
+    opScheduleRetry();
   } finally {
     OP_SENDING = false;
     if (OP_RESYNC_PENDING) {
@@ -404,7 +453,13 @@ async function opFlush() {
 /** 撞到版本衝突之後的復原：併回伺服器現況，再用修正後的版本重送佇列。 */
 async function opResyncAndFlush() {
   if (controller.signal && controller.signal.aborted) return;
-  await opMergeRemote({ quiet: true });
+  const ok = await opMergeRemote({ quiet: true });
+  if (ok === false) {
+    // 取不到伺服器現況就重送，只會再撞一次 409；顯示出來並稍後再試，不要安靜地無限循環。
+    opSetStatus('error', '暫時取不到最新資料，稍後自動重試');
+    opScheduleRetry();
+    return;
+  }
   if (OP_QUEUE.length) opFlush();
 }
 
@@ -480,7 +535,7 @@ const OP_LIVE_POLL_MS = 15000;
 async function opCheckRemoteVersion() {
   if (!OP_LIVE || OP_SENDING) return;
   try {
-    const res = await fetch(OPERATING_COMMANDS_ENDPOINT);
+    const res = await fetch(OPERATING_COMMANDS_ENDPOINT, { signal: opSignal() });
     if (!res.ok) return;
     const payload = await res.json();
     if (typeof payload.version === 'number' && payload.version > OP_VERSION) {
@@ -528,13 +583,13 @@ async function opMergeRemoteOnce(options) {
   const quiet = !!(options && options.quiet);
   let payload;
   try {
-    const res = await fetch('/api/company/operating/store');
-    if (!res.ok) return;
+    const res = await fetch('/api/company/operating/store', { signal: opSignal() });
+    if (!res.ok) return false;
     payload = await res.json();
   } catch {
-    return;
+    return false;
   }
-  if (!payload || !payload.store) return;
+  if (!payload || !payload.store) return false;
   if (controller.signal && controller.signal.aborted) return;
 
   // 「哪些列以本地為準」要在 store 回來之後才算，不是發出請求之前：
@@ -628,7 +683,44 @@ if (OP_LIVE) {
       opFlush();
     }
   }, { signal: controller.signal });
-  opSyncVersion();
+  if (typeof initialState.storeVersion === 'number') {
+    // 這一頁的資料對應的是讀取前的那個版本；之後若伺服器更新了，立刻合併。
+    OP_VERSION = initialState.storeVersion;
+    OP_READY = Promise.resolve(true);
+    opCheckRemoteVersion();
+  } else opSyncVersion();
+  // 上一頁關掉時用 keepalive 送出的最後一段字，可能比這一頁的初始資料晚一步落地。
+  // 載入後再對一次版本，把它併進來，免得這一頁接著打字時整天的那一列蓋掉它。
+  if (controller.signal) {
+    const opLateCheck = setTimeout(() => { if (!OP_SENDING && !OP_QUEUE.length) opCheckRemoteVersion(); }, 2500);
+    controller.signal.addEventListener('abort', () => clearTimeout(opLateCheck));
+  }
+
+  const opWin = doc.defaultView && typeof doc.defaultView.addEventListener === 'function' ? doc.defaultView : null;
+  if (opWin) {
+  // 關分頁、重新整理、手機把背景分頁收掉：一般的 fetch 會被取消，最後那一段字就沒了。
+  // 收一次畫面上的字，用 keepalive 送出（每次上限約 64 KB，所以一筆一筆送）。
+  // clientRef 是冪等鍵：正在路上的那一批再送一次也不會重複。
+  opWin.addEventListener('pagehide', () => {
+    if (!OP_BASELINE) return;
+    try { if (typeof syncAll === 'function') syncAll(); saveJournalDraft(); } catch {}
+    opEnqueue('update', '日誌', '自動保存', OP_BASELINE, undefined, { flush: false });
+    let budget = 60000;
+    for (const command of OP_QUEUE) {
+      const body = JSON.stringify({ baseVersion: OP_VERSION, commands: [command] });
+      if (body.length > budget) break;
+      budget -= body.length;
+      try { fetch(OPERATING_COMMANDS_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }); } catch {}
+    }
+  }, { signal: controller.signal });
+  // 一般情況交給上面的 keepalive；只有已經送不出去（離線、伺服器錯誤）時才問一聲，避免手滑關掉。
+  opWin.addEventListener('beforeunload', event => {
+    if (OP_STATUS !== 'error' || !OP_QUEUE.length) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }, { signal: controller.signal });
+  opWin.addEventListener('online', () => { if (OP_QUEUE.length) opFlush(); }, { signal: controller.signal });
+  }
 
   /* 即時：分頁開著的時候也要看得到另一個席位的變更（議題狀態、結論提案、通知徽章）。
    * 只比對版本號，落後才合併；合併本身是逐列、保留未送出的編輯（opMergeRemote）。

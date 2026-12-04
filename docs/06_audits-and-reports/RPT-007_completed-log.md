@@ -4723,3 +4723,11 @@ Migration `20261205090000_fin_credibility` 只有新增。
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-member-store-scope.md`。
 
 2026-12-05 推上 main（`6a33890df8`），Vercel 部署成功，沒有 migration。正式站未登入探測：頁面 307、/store 401。正式站上以成員身分登入的實際畫面還沒有人看過。
+
+## 2026-12-05 — 營運工作台精簡化 第 1 輪（PLN-077 · RES-045 · SSOT-1）
+
+Owner 指示建立目標：刪掉多餘介面、以三提案方式優化到專業 AI SSOT SaaS，並修好日誌存不完整與操作卡住。新增 PLN-077（完成定義 G1～G6）與 RES-045（盤點、缺陷、三提案）。第 1 輪選 A 外殼減法：不動模組與資料，只刪標語、設計說明、開發入口、教學空狀態、巢狀框與只有原型資料的分頁。
+
+修正：日誌 J1～J6（第一段字只在草稿、關分頁沒送出、頁面資料與版本分兩次讀、版本檢查與推進非原子、失敗不重送、被拒的列不再送）；卡住 H1～H6（AI 無總時限、停止不放開面板、跨執行個體的 stopping、輪詢整頁重畫、請求無逾時、串流路由無 finally）。
+
+沒有 migration。驗證：tsc 0、`pnpm build` 通過、persistence／autosave-merge／journal-ai 等檢查通過；拋棄式 Postgres＋mock 登入實測重新整理與快速關頁都不掉字。分支 `claude/ssot-polish`，未推。既有失敗的檢查（未修改的 main 同樣失敗）列為 SSOT-7。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md`。

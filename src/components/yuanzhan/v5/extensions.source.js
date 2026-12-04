@@ -50,7 +50,7 @@ const PERSONAL_JOURNAL_UNSAVED=initialState.dataSource==='database';
 function switchSpace(next){saveJournalDraft();space=next;journalAuthor=DB.me;UNDO=[];REDO=[];closeModal();closeDrawer(true);closeCmdk();closeSummon();S.wb='journal';S.tab=0;render();if(next==='personal'&&PERSONAL_JOURNAL_UNSAVED)toast('個人空間的日誌文字目前只留在這個分頁，重新整理後不會保留；圓展空間的日誌不受影響')}
 const originalRenderRail=renderRail;
 renderRail=function(){
- if(space==='team')originalRenderRail();else $('#rail').innerHTML=`<button class="rail-i on" onclick="nav('journal',0)">${svg('journal')}<em>私人日誌</em></button><a class="rail-i" href="/research">${svg('file')}<em>研究</em></a><a class="rail-i" href="/self">${svg('desk')}<em>生活</em></a><a class="rail-i" href="/finance">${svg('money')}<em>個人財務</em></a><div class="rail-sp"></div>`;
+ if(space==='team')originalRenderRail();else $('#rail').innerHTML=`<button class="rail-i on" onclick="nav('journal',0)">${svg('journal')}<em>私人日誌</em></button><div class="rail-sp"></div>`;
  $('#rail').insertAdjacentHTML('beforeend',`<div class="rail-sp"></div><button class="rail-i" onclick="openSpaces()" title="切換個人／圓展空間">${svg('copy')}<em>${space==='team'?'圓展':'個人'}</em></button><button class="rail-i" onclick="openFiles()" title="公司文件庫">${svg('file')}<em>文件</em></button><span class="mode-label" title="僅儲存在此頁記憶體；重新整理會重置">介面示例</span>`);
  root.dataset.space=space;root.dataset.actor=DB.me;
 };

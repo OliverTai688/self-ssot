@@ -5,7 +5,7 @@ import { createLoginPath } from "@/lib/auth/redirect"
 import { resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { findOperatingWorkspaceId, loadOperatingStore } from "@/lib/services/operating-store.service"
-import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
+import { OPERATING_WORKSPACE_SLUG, readOperatingVersion } from "@/lib/services/operating-commands.service"
 import { readUiDataMode } from "@/lib/config/ui-data-mode"
 import { operatingSettingsCatalog, loadOperatingSettings } from "@/lib/services/operating-settings.service"
 import { parseUiDataMode } from "@/lib/ui-data/yuanzhan/mode"
@@ -62,8 +62,11 @@ export default async function OperatingPage() {
   // database 模式才讀資料庫。讀取不建立 workspace —— 打開頁面不該在資料庫留下東西；
   // 還沒有 workspace 就是第一次使用，那時的空白是真的空白。
   let store = null
+  let storeVersion: number | undefined
   if (dataSource === "database") {
     try {
+      // 版本先讀、資料後讀：之後的寫入一定比這個版本新，工作台會把它併進來。
+      storeVersion = await readOperatingVersion()
       const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
       store = workspaceId ? await loadOperatingStore(workspaceId, auth.user.id) : null
     } catch (error) {
@@ -82,6 +85,7 @@ export default async function OperatingPage() {
         { ...settings, catalog: operatingSettingsCatalog().all },
         dataSource,
         store,
+        storeVersion,
       )}
     />
   )

@@ -1,5 +1,9 @@
 # Current Sprint
 
+## Owner-directed 營運工作台精簡化 第 1 輪（PLN-077 · SSOT-1）— 2026-12-05
+
+分支 `claude/ssot-polish`，**尚未推上 main**。完成：日誌保存六項修正（新的一天第一段字、關分頁 keepalive、資料與版本同一時點、條件式推進版本、失敗自動重送、被拒的列重送）；AI 卡住修正（240 秒收尾、6 分鐘自動收掉卡住的那一則、停止立刻放開面板、輪詢不打斷注音）；所有保存請求 20 秒逾時；提案 A 外殼減法（標語、設計說明、開發入口、教學空狀態、巢狀框、展示用分頁）。驗證：tsc 0、build 通過、persistence 與日誌相關檢查通過、拋棄式 DB 瀏覽器實測。下一步：SSOT-2～4 需要 Owner 決定。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md)。
+
 ## Owner-directed 公司文件系統 GD-1（雲端連線＋文件登記簿＋R2 保險庫）— 2026-12-04
 
 Owner 對 `RES-043` §11「照建議採納」，接著指示「開始 GD-1」。分支 `claude/drive-vault`。**已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。下一步：Owner 用團隊帳號到 `/api/drive/oauth/start` 授權。

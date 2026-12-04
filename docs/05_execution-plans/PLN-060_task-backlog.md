@@ -1,5 +1,19 @@
 # Task Backlog
 
+## Owner-directed 營運工作台精簡化（PLN-077 · RES-045）— 2026-12-05
+
+Owner 指示刪掉多餘介面、三提案優化到專業 AI SSOT SaaS，並修好日誌存不完整與操作卡住。第 1 輪選 A（外殼減法）。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md)。
+
+| Task ID | 範圍 | Status | 依賴 | 驗收重點 |
+|---|---|---|---|---|
+| SSOT-1 | 日誌保存（J1～J6）＋AI／保存卡住（H1～H6）＋提案 A 外殼減法 | DONE（分支 `claude/ssot-polish`，未推） | — | RES-045 §3、§4.1；拋棄式 DB 實測重新整理不掉字 |
+| SSOT-2 | 登入落點改到工作台、Next 側欄只留真入口 | PROPOSED — Owner 決定 | SSOT-1 | RES-045 §5-1 |
+| SSOT-3 | 一個收件匣（通知鈴併入訊號）、一個檔案庫（文件併入專案檔案） | PROPOSED — Owner 決定 | SSOT-1 | §5-2、§5-3 |
+| SSOT-4 | 承諾併入專案；AI 團隊改為對話裡的工具組選擇 | PROPOSED — Owner 決定 | SSOT-1 | §5-4、§5-5；RES-042 |
+| SSOT-5 | Drive 上傳逾時與取消、`wire()` 只掃新增節點、編輯時少序列化 | TODO | SSOT-1 | RES-045 §3.2 未修項 |
+| SSOT-6 | 同一天逐區塊合併（兩個分頁同寫不互蓋）＋命令交易化 | TODO | SSOT-1 | 需要伺服器端合併規則 |
+| SSOT-7 | 修好既有失敗的檢查（tsx 頂層 await、依日期的斷言、journal-ai 用量 `toFixed`），並更新 signal-inbox 的分頁預期 | TODO | — | `pnpm ops:check` 全綠 |
+
 ## Owner-directed 金流三面 — 2026-09-25
 
 Owner 看過 `cashflow-three-faces-prototype.html`（八個情境的原型與評分卡）後指示完全採用 RES-032，照片存 Cloudflare R2。三題決策採原型建議：完整三面、先做上傳、鎖帳後可加註不可改金額。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20260925-cashflow-three-faces.md)

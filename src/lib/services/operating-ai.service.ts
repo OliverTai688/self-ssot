@@ -231,8 +231,22 @@ export async function deleteSession(actor: AiActor, sessionId: string): Promise<
   await db.operatingAiSession.update({ where: { id: sessionId }, data: { deletedAt: new Date() } })
 }
 
+/** 一則回答自己最多跑多久（路由 maxDuration 300 秒，留 60 秒存檔）。 */
+const TURN_BUDGET_MS = 240 * 1000
+/** 超過這個時間還在 streaming／stopping 的，是執行個體中途被停掉留下的。 */
+const STALE_TURN_MS = 6 * 60 * 1000
+
+/** 把卡住的那一則改成失敗，畫面的輪詢就會停，也不再擋新的提問。 */
+async function closeStaleTurns(sessionId: string) {
+  await db.operatingAiMessage.updateMany({
+    where: { sessionId, status: { in: ["streaming", "stopping"] }, updatedAt: { lt: new Date(Date.now() - STALE_TURN_MS) } },
+    data: { status: "error", error: "回答中途中斷了。" },
+  })
+}
+
 export async function listMessages(actor: AiActor, sessionId: string): Promise<{ session: AiSessionView; messages: AiMessageView[] }> {
   const session = await visibleSession(actor, sessionId)
+  await closeStaleTurns(sessionId)
   const rows = await db.operatingAiMessage.findMany({ where: { sessionId }, orderBy: { seq: "asc" } })
   return { session: toSessionView(session, actor), messages: rows.map(toMessageView) }
 }
@@ -414,8 +428,8 @@ export async function prepareTurn(actor: AiActor, sessionId: string, input: Turn
     throw new AiStateError(`${modelLabel(session.model)}${who ? `（${PROVIDER_LABEL[who]}）` : ""} 目前沒有接上，${session.ownerId === actor.profileId ? "請在上方換一個模型" : "請建立者換一個模型"}。`)
   }
   const busy = await db.operatingAiMessage.findFirst({ where: { sessionId, status: { in: ["streaming", "stopping"] } }, select: { id: true, updatedAt: true } })
-  // 超過 10 分鐘還在 streaming 的，是伺服器在中途被停掉留下的；當作已中斷，不再擋新的提問
-  if (busy && Date.now() - busy.updatedAt.getTime() < 10 * 60 * 1000) throw new AiStateError("上一則還在回答中。")
+  // 超過 6 分鐘還在 streaming 的，是伺服器在中途被停掉留下的；當作已中斷，不再擋新的提問
+  if (busy && Date.now() - busy.updatedAt.getTime() < STALE_TURN_MS) throw new AiStateError("上一則還在回答中。")
   if (busy) await db.operatingAiMessage.update({ where: { id: busy.id }, data: { status: "error", error: "回答中途中斷了。" } })
 
   await assertBudget(actor)
@@ -520,6 +534,9 @@ export async function executeTurn(
   const { session, assistantId } = prepared
   const controller = new AbortController()
   running.set(assistantId, controller)
+  // 路由的 maxDuration 是 300 秒；在那之前自己收尾，否則執行個體被砍掉，這一則會永遠停在「回答中」。
+  let overtime = false
+  const deadline = setTimeout(() => { overtime = true; controller.abort() }, TURN_BUDGET_MS)
   try {
     const [rows, corpus] = await Promise.all([
       db.operatingAiMessage.findMany({ where: { sessionId: session.id, seq: { lt: prepared.user.seq } }, orderBy: { seq: "asc" } }),
@@ -576,8 +593,8 @@ export async function executeTurn(
         sentRefs: result.sentRefs as Prisma.InputJsonValue,
         usage: result.usage as Prisma.InputJsonValue,
         proposals: result.proposals as unknown as Prisma.InputJsonValue,
-        status: result.status,
-        error: result.error ?? null,
+        status: overtime ? "error" : result.status,
+        error: overtime ? "回答超過 4 分鐘，先停在這裡；可以接著問。" : (result.error ?? null),
       },
     })
     await db.operatingAiSession.update({ where: { id: session.id }, data: { lastMessageAt: new Date() } })
@@ -592,6 +609,7 @@ export async function executeTurn(
     })
     return toMessageView(row)
   } finally {
+    clearTimeout(deadline)
     running.delete(assistantId)
   }
 }
@@ -602,10 +620,18 @@ export async function executeTurn(
  */
 export async function stopTurn(actor: AiActor, sessionId: string): Promise<void> {
   await visibleSession(actor, sessionId)
-  const row = await db.operatingAiMessage.findFirst({ where: { sessionId, status: "streaming" }, select: { id: true } })
+  const row = await db.operatingAiMessage.findFirst({ where: { sessionId, status: { in: ["streaming", "stopping"] } }, select: { id: true, createdAt: true } })
   if (!row) return
-  await db.operatingAiMessage.update({ where: { id: row.id }, data: { status: "stopping" } })
-  running.get(row.id)?.abort()
+  const local = running.get(row.id)
+  if (local) {
+    await db.operatingAiMessage.update({ where: { id: row.id }, data: { status: "stopping" } })
+    local.abort()
+    return
+  }
+  // 不在這台：跑它的執行個體若還活著，會在下一次呼叫模型前讀到 stopping；
+  // 已經開始超過一分鐘的，多半是執行個體已經不在了，直接收掉，不讓畫面再等。
+  const orphan = Date.now() - row.createdAt.getTime() > 60 * 1000
+  await db.operatingAiMessage.update({ where: { id: row.id }, data: orphan ? { status: "stopped" } : { status: "stopping" } })
 }
 
 /* ---------- 分享（RES-038 §4）---------- */
