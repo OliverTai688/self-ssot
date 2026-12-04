@@ -3,7 +3,10 @@
 - 日期：2026-12-04
 - 觸發：Owner 對 RES-043 §11「照建議採納」，接著指示「開始 GD-1」
 - 分支：`claude/drive-vault`（worktree `self-stucture-v1-drive-vault`，從 `origin/main` `0de9522138` 切出）
-- 狀態：**已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。下一步：Owner 用團隊帳號到 `/api/drive/oauth/start` 授權。
+- 狀態：**已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。
+- 授權：第一次誤選 Owner 個人帳號，改為只接受團隊帳號（`a8a887fe20`，login_hint＋回呼比對），Owner 以團隊帳號重新授權。
+- **第一次完整抓取（2026-12-05，團隊帳號 team.yzedtech@gmail.com）**：146 個資料夾、477 個檔；472 個存進 R2、3 個超過 Google 匯出 10 MB 上限（宣傳片分鏡初步規劃、未來履歷書文件專區、Sitemap）、2 個捷徑略過，0 錯誤，21.5 分鐘。對帳通過：雲端 475＝登記 475，有保險庫版本 472，抽驗 20 個 sha256 全部相符。01:10 起排程增量同步接手（0 錯誤）。
+- 還沒做：R2 保留鎖（待 Owner 確認）；三份大型 Google 文件的備份（改用 exportLinks 或 PDF，另立工作）；§4.3 第 1 項（正式版未驗證的 token 7 天後是否仍有效）要等到 12/11 之後才能確認。
 
 ## 1. 這一輪做了什麼
 

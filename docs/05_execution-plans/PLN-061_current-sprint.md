@@ -26,8 +26,10 @@ Vercel 是 Pro 方案，`vercel.json` 已加上每 10 分鐘的 `/api/cron/drive
 
 三個環境變數已由 Owner 用 `scripts/setup-drive-env.sh` 自己設到 Vercel Production 與兩份 `.env.local`（agent 只確認名稱與格式，沒看值）。
 
+授權改為只接受團隊帳號（`a8a887fe20`）。**第一次完整抓取（2026-12-05，團隊帳號 team.yzedtech@gmail.com）**：146 個資料夾、477 個檔；472 個存進 R2、3 個超過 Google 匯出 10 MB 上限（宣傳片分鏡初步規劃、未來履歷書文件專區、Sitemap）、2 個捷徑略過，0 錯誤，21.5 分鐘。對帳通過：雲端 475＝登記 475，有保險庫版本 472，抽驗 20 個 sha256 全部相符。01:10 起排程增量同步接手（0 錯誤）。
+
 待 Owner：
-- 用團隊帳號（edtech YZ）到 `/api/drive/oauth/start` 授權。
+- 確認是否設定 R2 保留鎖（`operating/{ws}/vault/`，365 天）。
 - `CRON_SECRET` 保留。
 
 之後：部署 → 用團隊帳號授權 → `--dry-run` → `--full --apply` → `--reconcile` → 設 R2 保留鎖。
