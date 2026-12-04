@@ -4667,4 +4667,4 @@ FIN-9 已實作：
 - 伺服器 `applyTimesheet` 加上檢查：成員只能寫自己的紀錄，`__settings` 只有負責人能寫。
 - `v5-state.ts` 補上每個人的空 capacity／timesheet，修好資料庫模式下週配置報錯的問題。
 
-沒有 migration。驗證：tsc、ui:yuanzhan:check、runtime 全分頁檢查（錯誤 0）都通過；拋棄式本機 Postgres 上以負責人和成員跑完「設定 → 發布 → 填寫 → 分配 → 確認」，兩種越權寫入都被伺服器擋下。尚未推 main、尚未部署。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-fin9-timesheet-publish.md`。
+沒有 migration。驗證：tsc、ui:yuanzhan:check、runtime 全分頁檢查（錯誤 0）都通過；拋棄式本機 Postgres 上以負責人和成員跑完「設定 → 發布 → 填寫 → 分配 → 確認」，兩種越權寫入都被伺服器擋下。2026-12-05 推上 main（`7de9d61f24`），Vercel 部署成功，無 migration；正式站未登入探測頁面 307、commands API 401。下一步在 Owner：工時設定 → 發布給成員。證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-fin9-timesheet-publish.md`。
