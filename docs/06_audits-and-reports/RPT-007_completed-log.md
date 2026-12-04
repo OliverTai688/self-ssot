@@ -2,6 +2,11 @@
 
 ## 2026-12-04
 
+### RES-042 Q2 採納 — 研究類（IRB）訪談一律不給公司 AI
+
+- Owner：「可以，研究類不給」。RES-042 §5、§9、§4.2b、§4.3 更新：研究類 `ai_share` 固定 `none`、不能改；m2m 合約每場帶 `research` 布林（必填）。
+- 公司 AI 這一端再擋一次：`research: true` 的訪談不收（清單、單場、問答都看不到）；合約少了 `research` 欄位就整筆當格式不對（寧可不給）。
+- Verification：`ops:interview-tools:check` **29/29**（新增 M9、H3b、H12）；`tsc` 0；eslint 0。正式站仍沒有設定訪談 AI。
 ### GD-1 — 公司雲端連線＋文件登記簿＋R2 保險庫（RES-043）
 
 - Owner 對 `RES-043` §11 照建議採納，指示「開始 GD-1」。分支 `claude/drive-vault`。

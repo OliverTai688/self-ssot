@@ -1,6 +1,6 @@
 # RES-042 公司 AI 工具庫：訪談 AI、日誌、專案作為可被識別的工具
 
-- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1、TL-2、TL-2b、TL-3（只讀、示範資料）已完成並部署（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
+- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。**Q2 已採納（2026-12-04）**：研究類（IRB）訪談一律不給公司 AI。TL-1、TL-2、TL-2b、TL-3（只讀、示範資料）已完成並部署（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
 - 編號說明：`main` 已有 RES-037～040（日誌 AI 系列），`claude/external-login` 另有一份未提交的 RES-040（公司 AI／個人分身），`codex/gate-loop-release-baseline-20260831` 有另一份 RES-041。本文取 RES-042 避開兩邊。external-login 合併時要在 MAN-001 一併整理 RES-040 撞號。
 - 上游文件：RES-037（日誌 AI）、RES-038（AI 團隊分享與提案）、RES-039（Claude／OpenAI 切換）、RES-040 federation（阿麒式預算）、RES-040 company-ai（公司 AI 與個人分身，外部 worktree）、ARC-028（AgentFacts-lite）
 - 外部 repo：`interview-ai`（FastAPI，HEAD `c6618c4`，2026-12-01）
@@ -152,13 +152,13 @@ type ToolDef<I, Ctx> = {
 - 開放：`INTERVIEW_AI_BASE_URL`＋`INTERVIEW_AI_API_KEY` 都有 → live；`INTERVIEW_AI_MODE=mock` → 示範資料（只給本機與驗收）；都沒有 → 模型拿不到訪談工具（正式站現況）。
 - 只加在專案助理，接在既有工具之後；沒接上時專案助理的工具與系統提示一字不變。接上時系統提示多一段「訪談」規則。
 - 引用：整場 `interview:<id>`、原話 `interview:<id>#m<訊息 id>`。工作台沒有訪談的副本，引用膠囊只顯示伺服器給的名稱，不可點開。
-- 這一端的防線（就算 interview-ai 漏了也擋）：只收合約欄位（zod 會丟掉其他欄位）、撤回的訪談不收、`delete_requested` 的段落與指向它的摘要引用都拿掉；401／402／格式錯誤／連不上都轉成講清楚但不洩漏的工具錯誤；逾時 15 秒。
+- 這一端的防線（就算 interview-ai 漏了也擋）：只收合約欄位（zod 會丟掉其他欄位）、**`research: true` 的訪談不收（Q2）**、撤回的訪談不收、`delete_requested` 的段落與指向它的摘要引用都拿掉；401／402／格式錯誤／連不上都轉成講清楚但不洩漏的工具錯誤；逾時 15 秒。
 
 IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 
 | 端點 | 回傳 |
 |---|---|
-| `GET /api/m2m/interviews?status=completed&q=&category=` | `{ interviews: [{ id, title, category, interviewee, status, date, one_liner, tags }] }`，只含 `ai_share` 允許的類型 |
+| `GET /api/m2m/interviews?status=completed&q=&category=` | `{ interviews: [{ id, title, category, interviewee, status, research, date, one_liner, tags }] }`，只含 `ai_share` 允許的類型；`research` 是布林，研究類一律不該出現（出現了這一端也會丟掉） |
 | `GET /api/m2m/interviews/{id}` | 上面欄位＋`summary: { points: [{ text, cites: [msgId] }], quotes: [{ text, msg_id }] }`＋`messages: [{ id, speaker, content, kind, topic, delete_requested }]`；不給、撤回或不存在回 404 |
 | `POST /api/m2m/ask` `{ question, ids, category }` | `{ answer, sources: [{ interview_id, msg_id, interviewee, text }] }` |
 
@@ -166,7 +166,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 
 1. **API key 認證**：參考 `gemini-lsi-interview` 的做法——key 只存 sha256、可撤銷、可輪替，帶 scope（`read`、`ask`、`guides:write`、`links:write`）。與研究者密碼脫鉤，改密碼不影響 key。
 2. **`/api/m2m/*` 薄層**：只開 §4.1 需要的幾支，回傳已過濾 `delete_requested`、排除 engine／錄音／撤回碼；只回「允許公司 AI 讀取」的類型。
-3. **類型新增旗標** `ai_share: none | metadata | full`，預設 `none`。
+3. **類型新增旗標** `ai_share: none | metadata | full`，預設 `none`。研究類（LSI 引擎題綱、IRB 同意書）**固定 `none`、不能改**（Q2），每場訪談在 m2m 回傳 `research: true|false`。
 4. ~~修 IA-3~~ 已完成（2026-12-04）：撤回與刪除時一併刪 `engine_state`；撤回後不能再寫回；`/engine` 對撤回的訪談回 `{}`；啟動時清掉修正前留下的殘留。
 5. 正式環境確認 D1／R2 已設（`/api/status` 不能是 `sqlite-ephemeral`），並定下正式網址。
 
@@ -174,7 +174,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 
 | 訪談類型 | 例子 | 建議 `ai_share` | 理由 |
 |---|---|---|---|
-| 研究（IRB） | 輔大 LSI 生命故事訪談 | `none`，至多 `metadata`（場數、完成狀態） | 同意書限「只用於本研究、只有研究團隊看原始資料」；要擴大就得改同意書並重送 IRB |
+| 研究（IRB） | 輔大 LSI 生命故事訪談 | **`none`（Q2 採納，2026-12-04）**：連場數也不給 | 同意書限「只用於本研究、只有研究團隊看得到原始資料」；要擴大就得改同意書並重送 IRB |
 | 商務需求訪談 | 客戶導入前的需求訪談（如鑫判、千向曜帆） | `full` | 本來就是為了公司專案；建議受訪者同意書加一條「會由公司內部 AI 協助整理」 |
 | 內部訪談 | 同仁回饋、面談 | `metadata` 起步 | 涉及個人評價，等個人分身邊界（RES-040 Q3）定了再說 |
 
@@ -214,7 +214,7 @@ TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以�
 | # | 問題 | 建議 |
 |---|---|---|
 | Q1 | 「AI 團隊」改成一個公司 AI＋工具庫、助理只是預設組合？ | **已採納（Owner 2026-12-04）**：一個公司 AI＋工具庫；日誌助理、專案助理等只是工具組預設與入口，共用同一個 runner、同一套預算與稽核 |
-| Q2 | 哪些訪談類型可給公司 AI？研究（IRB）類是否一律 `none`？ | 研究類 `none`；商務需求訪談 `full` |
+| Q2 | 哪些訪談類型可給公司 AI？研究（IRB）類是否一律 `none`？ | **已採納（Owner 2026-12-04）**：研究類一律不給。商務需求訪談 `full`、內部訪談 `metadata` 仍是建議，接真環境前再確認 |
 | Q3 | 公司 AI 可以「提案」產生受訪者邀請連結嗎（人按下才產生）？ | 可以，但只限 owner 座位 |
 | Q4 | interview-ai 正式環境用哪個（Cloud Run／Vercel），D1／R2 是否已開？ | 用 Cloud Run（語音 relay 完整） |
 | Q5 | 對話保存時，訪談內容存多少？ | 只存引用與 300 字內摘錄，不存整段逐字稿 |

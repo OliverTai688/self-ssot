@@ -44,28 +44,32 @@ ok('M5 撤回的訪談讀不到', (await run(mock, 'get_interview', { cite: 'int
 ok('M6 cite 格式不對被擋', (await run(mock, 'get_interview', { cite: 'project:PRJ-01' })).isError && (await run(mock, 'get_interview', { cite: 'interview:abc' })).isError)
 const ai = await run(mock, 'ask_interviews', { question: '共同痛點是什麼', interviews: ['interview:9002'], category: null })
 ok('M7 跨訪談問答只看指定的場次、來源附原話 cite', !ai.isError && ai.refs.length > 0 && ai.refs.every((r) => r.cite.startsWith('interview:9002#m')))
+ok('M9 研究類（Q2）不出現在清單、讀不到、問答也不會引用', !li.content.includes('9004') && (await run(mock, 'get_interview', { cite: 'interview:9004' })).isError && !(await run(mock, 'ask_interviews', { question: '大家說了什麼', interviews: null, category: null })).content.includes('RESEARCH-ONLY'))
 ok('M8 沒接上時工具回「還沒有接上」', (await run(undefined, 'list_interviews', { query: null, category: null })).content.includes('還沒有接上'))
 
 /* 正式 client：打本機假的 interview-ai */
 const seen: Array<{ path: string; auth: string; body: string }> = []
-let mode: 'ok' | '401' | '402' | 'bad' = 'ok'
+let mode: 'ok' | '401' | '402' | 'bad' | 'noresearch' = 'ok'
 const server = http.createServer((req, res) => {
   let body = ''
   req.on('data', (c) => (body += c))
   req.on('end', () => {
     seen.push({ path: req.url ?? '', auth: String(req.headers.authorization ?? ''), body })
+    if (mode === 'noresearch') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ interviews: [{ id: 5, title: '少了 research 欄位', category: null, interviewee: 'X', status: 'completed', date: '', one_liner: '', tags: [] }] })) }
     if (mode !== 'ok') { res.writeHead(mode === 'bad' ? 200 : Number(mode), { 'content-type': 'application/json' }); return res.end(mode === 'bad' ? '{"nope":1}' : '{}') }
     const send = (o: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
     if (req.url?.startsWith('/api/m2m/interviews?')) return send({ interviews: [
-      { id: 1, title: '需求訪談 A', category: '商務需求訪談', interviewee: 'A', status: 'completed', date: '2026-11-20', one_liner: 'x', tags: [], withdraw_code: 'WD-SECRET', transcript: 'SECRET-TRANSCRIPT' },
-      { id: 2, title: '撤回的', category: '商務需求訪談', interviewee: '已撤回', status: 'withdrawn', date: '', one_liner: '', tags: [] },
+      { id: 1, title: '需求訪談 A', category: '商務需求訪談', interviewee: 'A', status: 'completed', research: false, date: '2026-11-20', one_liner: 'x', tags: [], withdraw_code: 'WD-SECRET', transcript: 'SECRET-TRANSCRIPT' },
+      { id: 2, title: '撤回的', category: '商務需求訪談', interviewee: '已撤回', status: 'withdrawn', research: false, date: '', one_liner: '', tags: [] },
+      { id: 3, title: 'SECRET-RESEARCH', category: '研究', interviewee: '受試者', status: 'completed', research: true, date: '', one_liner: '', tags: [] },
     ] })
     if (req.url === '/api/m2m/interviews/1') return send({
-      id: 1, title: '需求訪談 A', category: '商務需求訪談', interviewee: 'A', status: 'completed', date: '2026-11-20', one_liner: 'x', tags: [],
+      id: 1, title: '需求訪談 A', category: '商務需求訪談', interviewee: 'A', status: 'completed', research: false, date: '2026-11-20', one_liner: 'x', tags: [],
       engine: { notes: { people: ['SECRET-ENGINE'] } }, transcript: 'SECRET-TRANSCRIPT',
       summary: { points: [{ text: '重點', cites: [2, 3] }], quotes: [{ text: '原話', msg_id: 3 }] },
       messages: [{ id: 2, speaker: 'interviewee', content: '可以說的話', delete_requested: false }, { id: 3, speaker: 'interviewee', content: 'SECRET-DELETED', delete_requested: true }],
     })
+    if (req.url === '/api/m2m/interviews/3') return send({ id: 3, title: 'SECRET-RESEARCH', category: '研究', interviewee: '受試者', status: 'completed', research: true, summary: { points: [], quotes: [] }, messages: [{ id: 1, speaker: 'interviewee', content: 'SECRET-RESEARCH-TALK' }] })
     if (req.url === '/api/m2m/ask') return send({ answer: '整理', sources: [{ interview_id: 1, msg_id: 2, interviewee: 'A', text: '可以說的話' }] })
     res.writeHead(404); res.end('{}')
   })
@@ -76,7 +80,8 @@ const live = httpInterviewClient(base, 'test-key-123')
 const hl = await run(live, 'list_interviews', { query: '需求', category: null })
 ok('H1 帶 Bearer 金鑰、只要已完成的', seen[0]?.auth === 'Bearer test-key-123' && seen[0].path.includes('status=completed') && seen[0].path.includes('q=%E9%9C%80%E6%B1%82'))
 ok('H2 合約外的欄位（撤回碼、逐字稿純文字）不會進給模型的內容', !hl.content.includes('WD-SECRET') && !hl.content.includes('SECRET-TRANSCRIPT'))
-ok('H3 對方漏給撤回的訪談，這一端再擋一次', JSON.parse(hl.content).total === 1)
+ok('H3 對方漏給撤回的、研究類的訪談，這一端再擋一次', JSON.parse(hl.content).total === 1 && !hl.content.includes('SECRET-RESEARCH'))
+ok('H3b 研究類就算直接讀也讀不到', (await run(live, 'get_interview', { cite: 'interview:3' })).isError)
 const hg = await run(live, 'get_interview', { cite: 'interview:1' })
 ok('H4 引擎筆記、逐字稿純文字、要求刪除的段落都不出現', !hg.isError && !hg.content.includes('SECRET'), hg.content)
 ok('H5 摘要裡指向被刪段落的引用也拿掉', !JSON.parse(hg.content).points[0].cites.includes('interview:1#m3') && JSON.parse(hg.content).quotes.length === 0)
@@ -87,6 +92,8 @@ mode = '401'
 ok('H8 401 說金鑰或權限有問題', (await run(live, 'list_interviews', { query: null, category: null })).content.includes('拒絕存取'))
 mode = '402'
 ok('H9 402 說預算用完', (await run(live, 'ask_interviews', { question: '問題', interviews: null, category: null })).content.includes('預算用完'))
+mode = 'noresearch'
+ok('H12 合約少了 research 欄位就當格式不對（寧可不給）', (await run(live, 'list_interviews', { query: null, category: null })).content.includes('格式不對'))
 mode = 'bad'
 ok('H10 格式不對不硬吃', (await run(live, 'list_interviews', { query: null, category: null })).content.includes('格式不對'))
 server.close()

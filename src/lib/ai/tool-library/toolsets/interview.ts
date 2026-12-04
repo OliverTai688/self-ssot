@@ -8,7 +8,8 @@
  * 草擬題綱、產生受訪者邀請連結要等 RES-042 Q3 決定，這一輪不做。
  *
  * 資料邊界（RES-042 §5）：哪些訪談類型給得出來由 interview-ai 的 ai_share 決定（IA-M2M-1）；
- * 這一端再擋一次：撤回的訪談、要求刪除的段落一律不收，也不存任何副本 —— 結果只活在那一輪的 tool_result 裡。
+ * 這一端再擋一次：研究類（IRB，Q2 採納：一律不給）、撤回的訪談、要求刪除的段落一律不收，
+ * 也不存任何副本 —— 結果只活在那一輪的 tool_result 裡。合約少了 research 欄位就整筆當格式不對（寧可不給）。
  *
  * 引用：訪談 interview:<id>、原話 interview:<id>#m<訊息 id>。
  *
@@ -37,6 +38,8 @@ const SummarySchema = z.object({
   category: z.string().nullable().default(null),
   interviewee: z.string().default(""),
   status: z.string(),
+  /** 研究類（LSI／IRB）。RES-042 Q2：一律不給公司 AI；對方漏給了這一端也丟掉。必填：少了就當格式不對。 */
+  research: z.boolean(),
   date: z.string().default(""),
   one_liner: z.string().default(""),
   tags: z.array(z.string()).default([]),
@@ -86,8 +89,11 @@ export function interviewClientFromEnv(env: Record<string, string | undefined> =
 const TIMEOUT_MS = 15_000
 
 /** 只留合約裡的欄位，並在這一端再擋一次撤回與刪除要求。 */
+/** 公司 AI 看得到的：不是研究類、沒有撤回。 */
+const shareable = (x: Pick<InterviewSummary, "status" | "research">) => x.status !== "withdrawn" && !x.research
+
 function cleanDetail(d: InterviewDetail): InterviewDetail | null {
-  if (d.status === "withdrawn") return null
+  if (!shareable(d)) return null
   const removed = new Set(d.messages.filter((m) => m.delete_requested).map((m) => m.id))
   return {
     ...d,
@@ -127,7 +133,7 @@ export function httpInterviewClient(baseUrl: string, apiKey: string, fetchImpl: 
     async list({ q, category }) {
       const qs = new URLSearchParams({ status: "completed", ...(q ? { q } : {}), ...(category ? { category } : {}) })
       const rows = (await call(`/api/m2m/interviews?${qs}`, z.object({ interviews: z.array(SummarySchema) }))) ?? { interviews: [] }
-      return rows.interviews.filter((x) => x.status !== "withdrawn")
+      return rows.interviews.filter(shareable)
     },
     async get(id) {
       const d = await call(`/api/m2m/interviews/${id}`, DetailSchema)
@@ -143,7 +149,7 @@ export function httpInterviewClient(baseUrl: string, apiKey: string, fetchImpl: 
 
 const MOCK: InterviewDetail[] = [
   {
-    id: 9001, title: "（示範）客戶需求訪談：會計師事務所", category: "商務需求訪談", interviewee: "（示範）A 所長", status: "completed", date: "2026-11-20",
+    id: 9001, title: "（示範）客戶需求訪談：會計師事務所", category: "商務需求訪談", interviewee: "（示範）A 所長", status: "completed", research: false, date: "2026-11-20",
     one_liner: "月底對帳靠人工，最怕客戶資料散在 LINE", tags: ["對帳", "LINE"],
     summary: { points: [{ text: "月底對帳全靠人工比對，最花時間", cites: [2] }, { text: "客戶資料散在 LINE 群組，事後找不到", cites: [4] }], quotes: [{ text: "每個月底大家都在翻 LINE", msg_id: 4 }] },
     messages: [
@@ -155,7 +161,7 @@ const MOCK: InterviewDetail[] = [
     ],
   },
   {
-    id: 9002, title: "（示範）客戶需求訪談：地政士事務所", category: "商務需求訪談", interviewee: "（示範）B 地政士", status: "completed", date: "2026-11-27",
+    id: 9002, title: "（示範）客戶需求訪談：地政士事務所", category: "商務需求訪談", interviewee: "（示範）B 地政士", status: "completed", research: false, date: "2026-11-27",
     one_liner: "案件進度要一直打電話問，想讓客戶自己看", tags: ["進度", "客戶溝通"],
     summary: { points: [{ text: "客戶常打電話問進度，打斷工作", cites: [2] }], quotes: [{ text: "一天接十幾通問進度的電話", msg_id: 2 }] },
     messages: [
@@ -163,18 +169,23 @@ const MOCK: InterviewDetail[] = [
       { id: 2, speaker: "interviewee", content: "客戶問進度。一天接十幾通問進度的電話，其實資料都在系統裡。", kind: "", topic: "Q1", delete_requested: false },
     ],
   },
-  { id: 9003, title: "（示範）已撤回的訪談", category: "商務需求訪談", interviewee: "已撤回", status: "withdrawn", date: "2026-11-28", one_liner: "", tags: [], summary: { points: [], quotes: [] }, messages: [] },
+  { id: 9003, title: "（示範）已撤回的訪談", category: "商務需求訪談", interviewee: "已撤回", status: "withdrawn", research: false, date: "2026-11-28", one_liner: "", tags: [], summary: { points: [], quotes: [] }, messages: [] },
+  {
+    id: 9004, title: "（示範）生命故事訪談（研究類）", category: "研究", interviewee: "（示範）受試者", status: "completed", research: true, date: "2026-11-29", one_liner: "研究類，不該給公司 AI", tags: [],
+    summary: { points: [{ text: "研究內容", cites: [1] }], quotes: [] },
+    messages: [{ id: 1, speaker: "interviewee", content: "RESEARCH-ONLY", kind: "", topic: "Q1", delete_requested: false }],
+  },
 ]
 
 export function mockInterviewClient(): InterviewClient {
-  const visible = () => MOCK.filter((x) => x.status !== "withdrawn")
+  const visible = () => MOCK.filter(shareable)
   return {
     mode: "mock",
     async list({ q, category }) {
       return visible()
         .filter((x) => !category || x.category === category)
         .filter((x) => !q || [x.title, x.one_liner, x.tags.join(" "), x.interviewee].join(" ").includes(q))
-        .map((x): InterviewSummary => ({ id: x.id, title: x.title, category: x.category, interviewee: x.interviewee, status: x.status, date: x.date, one_liner: x.one_liner, tags: x.tags }))
+        .map((x): InterviewSummary => ({ id: x.id, title: x.title, category: x.category, interviewee: x.interviewee, status: x.status, research: x.research, date: x.date, one_liner: x.one_liner, tags: x.tags }))
     },
     async get(id) {
       const d = MOCK.find((x) => x.id === id)
