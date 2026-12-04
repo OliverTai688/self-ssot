@@ -8,9 +8,12 @@ Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、�
 
 正式站驗證（2026-12-04，`8810cc850e`，Vercel Production success）：Owner 帳號在 AI 模組開新對話問「這週日誌裡有哪些跟官網有關的事？」→ Claude Sonnet 5.5（身份聯合）經工具庫連續呼叫 search_journal、search_objects、list_activity、read_journal_day，回答附已驗證的引用（讀了 30 行日誌），US$0.06；未登入探測 sessions、usage 皆 401。
 
-**TL-2 完成（2026-12-04，分支 `claude/tool-library-tl1`，未部署）**：專案助理開放。五支專案工具（清單、全貌、規則找風險、草擬專案工作、草擬狀態變更）；提案卡按「建立」「套用」才寫，走專案頁同一條路（理由規則、專案頻道狀態紀錄、稽核）。`loadOperatingStore` 的專案補上 workspace 過濾。本機拋棄式 DB＋假 Claude 在畫面上實測通過。
+**TL-2 完成並已部署（2026-12-04，`535ce206c6`）**：專案助理開放。五支專案工具（清單、全貌、規則找風險、草擬專案工作、草擬狀態變更）；提案卡按「建立」「套用」才寫，走專案頁同一條路（理由規則、專案頻道狀態紀錄、稽核）。`loadOperatingStore` 的專案補上 workspace 過濾。本機拋棄式 DB＋假 Claude 在畫面上實測通過。
 
-下一步：部署 TL-2 後在正式站問專案助理一題；`TL-2b`（里程碑膠囊）或 `TL-3`（訪談 AI，先 mock）。`RES-042` Q2～Q6 仍待 Owner。
+
+正式站驗證（2026-12-04，`535ce206c6`，Vercel Production success）：Owner 帳號在 AI 團隊頁從專案助理開新對話，問「現在哪些專案有逾期或卡住的工作？」→ Claude Sonnet 5.5（身份聯合）呼叫 project_risks（22 筆），回答附已驗證的專案引用：兩個進行中專案的階段過了結束日仍有里程碑未達成、九個里程碑沒有日期；約 US$0.02，沒有提案或寫入。回答曾提到工具名稱，系統提示補上「不要提工具名稱」。
+
+下一步：`TL-2b`（里程碑膠囊）或 `TL-3`（訪談 AI，先 mock）。`RES-042` Q2～Q6 仍待 Owner。
 
 ## Owner-directed 直接接 Claude（阿麒的接法與預算，JAI-S6）— 2026-12-04
 

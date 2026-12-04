@@ -179,7 +179,7 @@ type ToolDef<I, Ctx> = {
 |---|---|---|---|---|---|
 | 0 | IA-PRIV-1 | interview-ai | 修 IA-3：撤回／刪除一併刪 `engine_state` | **完成 2026-12-04**（`20fcbee`、`tests/test_withdraw_engine_state.py`，已部署 Cloud Run `00008-6l8`） | 無 |
 | 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成並部署 2026-12-04**（`8810cc850e`，正式站真 Claude 經工具庫回答附引用）：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
-| 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法見 §3.6 | **完成 2026-12-04**（未部署）：`ops:project-tools:check` 40/40；本機拋棄式 DB＋假 Claude 端點在畫面上建立專案工作、套用狀態變更，資料、專案頻道狀態紀錄、稽核都寫入 | TL-1 |
+| 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法見 §3.6 | **完成並部署 2026-12-04**（`535ce206c6`，正式站真 Claude 經規則風險回答附引用）：`ops:project-tools:check` 40/40；本機拋棄式 DB＋假 Claude 端點在畫面上建立專案工作、套用狀態變更，資料、專案頻道狀態紀錄、稽核都寫入 | TL-1 |
 | 2 | TL-2b | self-stucture | 里程碑、期、階段成為可引用、可點開的物件（`milestone:`／`cycle:`／`phase:` 膠囊，`obj-names.source.js` 的 `objFind` 等） | 回答可直接引用里程碑；點開跳到專案頁 | TL-2 |
 | 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | 無 key 401、錯 scope 403、`ai_share=none` 的類型完全看不到 | IA-PRIV-1 |
 | 3 | TL-3 | self-stucture | `interview.*` 工具＋ server-only client；無 env 時 mock 模式 | mock 下情境 1、2 跑通；真環境下撤回情境 5 通過 | TL-1、IA-M2M-1（真環境） |

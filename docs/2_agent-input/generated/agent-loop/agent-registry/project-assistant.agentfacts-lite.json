@@ -197,7 +197,8 @@
       ],
       "attestations": [
         "scripts/check-project-tools.mts (40/40) 2026-12-04",
-        "local disposable-DB + fake Claude endpoint UI proof: project assistant drafted a project task and a status change; both applied via the workbench (task row with milestone, status Doing with started date, SYSTEM status message in project channel, two audit rows) 2026-12-04"
+        "local disposable-DB + fake Claude endpoint UI proof: project assistant drafted a project task and a status change; both applied via the workbench (task row with milestone, status Doing with started date, SYSTEM status message in project channel, two audit rows) 2026-12-04",
+        "production proof 2026-12-04 (535ce206c6): real Sonnet 5.5 via federation called project_risks and answered with verified project citations; no proposal or write"
       ]
     },
     "observability": {

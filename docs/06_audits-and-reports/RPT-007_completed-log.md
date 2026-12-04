@@ -10,6 +10,7 @@
 - **畫面**：AI 團隊表專案助理「運作中」、對話數依助理分開；對話標頭顯示是哪位助理；提案卡「專案工作」（按「建立」＝專案頁行內新增同一種列，可掛里程碑）與「狀態變更」（按「套用」＝`pmStatusApply`；狀態已變或該寫理由沒寫就不套用）。
 - **順手修**：`loadOperatingStore` 讀專案沒有 workspace 過濾（RES-042 §11），補上；稽核標籤寫入口名稱；示範模式會跑專案風險。
 - Verification：`ops:project-tools:check` **40/40**（新）；`ops:journal-ai:check` 85/85（TL4／TL5／TL6／TL10 依 TL-2 更新，TL1 日誌助理工具雜湊不變）；`ops:tool-library:check` 7/7；`tsc` 0；eslint 0；`next build --webpack` PASS；`ops:check` 其餘項目 PASS，`check-operating-runtime`／`check-operating-canvas`（top-level await）、`check-journal-space-switch`、`check-reply-jump` 在 main 上一樣失敗，與本次無關。本機拋棄式 Postgres＋mock 登入＋假 Claude 串流端點：專案助理查清單、讀專案、草擬兩個提案；按「建立」後 `project_tasks` 多一列（掛 MS-1、到期 12/12），按「套用」後「設計稿第一版」→ Doing、開始日填今天、專案頻道多一則 SYSTEM 狀態訊息、稽核兩筆；提案記為 accepted。
+- **部署與正式驗證**：正式站驗證（2026-12-04，`535ce206c6`，Vercel Production success）：Owner 帳號在 AI 團隊頁從專案助理開新對話，問「現在哪些專案有逾期或卡住的工作？」→ Claude Sonnet 5.5（身份聯合）呼叫 project_risks（22 筆），回答附已驗證的專案引用：兩個進行中專案的階段過了結束日仍有里程碑未達成、九個里程碑沒有日期；約 US$0.02，沒有提案或寫入。回答曾提到工具名稱，系統提示補上「不要提工具名稱」。
 - 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-tool-library-tl2.md`。
 
 ### TL-1 — 公司 AI 工具庫骨架（RES-042 Q1）
