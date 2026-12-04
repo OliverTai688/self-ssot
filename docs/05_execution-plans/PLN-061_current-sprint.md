@@ -58,7 +58,7 @@ Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、�
 
 **IA-M2M-1 完成並已部署（2026-12-05，Cloud Run `interview-ai-00013-rg6`）**：金鑰、類型分享（研究類固定不給）、三個 `/api/m2m/*`；本機對接 Personal OS 正式 client 8/8。
 
-下一步：Owner 在 interview-ai 把要給的類型設成「全部」或「只給清單」、產生金鑰，再把 `INTERVIEW_AI_BASE_URL`、`INTERVIEW_AI_API_KEY` 貼到 Vercel；`RES-042` Q2～Q6 仍待 Owner（Q2 決定訪談能給到什麼程度、Q3 決定能不能草擬邀請連結）。
+**2026-12-05 已接上**：四類設為「全部」、Vercel 兩個變數已設、專案助理在正式站成功呼叫訪談 AI（目前 0 場）。修了 strict 工具可為 null 參數上限 16 的問題（`2ee74af83a`）。下一步：有商務訪談後實際問一次；修 AI 團隊頁用量載入後不重畫、interview-ai 類型頁窄寬度排版。
 
 ## Owner-directed 直接接 Claude（阿麒的接法與預算，JAI-S6）— 2026-12-04
 

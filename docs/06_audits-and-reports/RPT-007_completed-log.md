@@ -2,6 +2,14 @@
 
 ## 2026-12-05
 
+### 訪談 AI 正式接上公司 AI（RES-042 TL-3＋IA-M2M-1 上線）
+
+- Owner：「幫我設」。interview-ai 正式站：使用者研究、專家訪談、官網白名單搜集設成「全部」，新增「內部員工月訪談」也設「全部」（Owner 選的；研究類都不勾）。目前四類都 0 場，17 場未分類一律不給。
+- Vercel Production：`INTERVIEW_AI_BASE_URL`（Claude 設）、`INTERVIEW_AI_API_KEY`（Owner 在 interview-ai 產生、自己貼進 Terminal 的 `vercel env add --sensitive`，金鑰沒經過 Claude）；重新部署。第一次貼的值不是 interview-ai 產生的（interview-ai 沒有任何金鑰），回「拒絕存取」；Owner 產生後用 `--force` 覆蓋。
+- **踩到的上限**：接上後專案助理每一則都被 Claude 拒收——strict 工具全部加起來最多 16 個可為 null 的參數，專案助理原本就用滿 16 個，訪談工具再加 4 個。修正：訪談工具改用空字串、空陣列代表「不限」；`ops:interview-tools:check` 加 U1／U2 守住每個預設 ≤ 16（`2ee74af83a`）。
+- 正式站驗證：專案助理問「訪談 AI 裡有哪些客戶或員工訪談？」→ 呼叫「看訪談清單」，回答「目前沒有任何已完成、可供公司 AI 查看的訪談」；interview-ai 金鑰「yzedtech」最後使用 01:36。
+- 另記：AI 團隊頁剛打開時偶爾把「運作中」顯示成「示範模式」、用量面板不出現（用量載入後沒有重畫，切分頁即恢復；伺服器端一直是 Claude）；interview-ai 類型頁窄寬度時「研究類」欄被擠成一字一行。
+
 ### IA-M2M-1 — interview-ai 的公司 AI 連線（RES-042 §4.2b）
 
 - Owner：「開始 IA-M2M-1」。在 interview-ai 的獨立 worktree（分支 `claude/ia-m2m-1`）實作。
