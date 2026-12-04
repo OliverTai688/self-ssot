@@ -1,0 +1,136 @@
+# 資料庫每日備份到 R2（RES-043 GD-6a）。
+#
+# 流程：pg_dump（public schema）→ 還原到臨時的 PG17、逐表比對筆數 → age 公鑰加密 → 上傳 R2 → 讀回比對。
+# 解密的私鑰只在 Owner 手上；GitHub 只有公鑰（BACKUP_AGE_RECIPIENT），所以拿到這裡的東西也解不開備份。
+#
+# 這個 repo 是公開的：執行紀錄任何人都看得到。所以這裡**不印任何資料、表名或連線字串**，
+# 只印摘要（表數、筆數是否一致、檔案大小、雜湊）。
+#
+# 需要的 secrets：BACKUP_DATABASE_URL、R2_ACCOUNT_ID、R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY、R2_BUCKET_NAME
+# 需要的 variable：BACKUP_AGE_RECIPIENT（age 公鑰）
+# 由 Owner 執行 scripts/setup-db-backup.sh 設定。
+
+name: db-backup
+
+on:
+  schedule:
+    - cron: "30 18 * * *" # 每天台灣時間 02:30
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      verify:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGIMAGE: postgres:17
+      VERIFY_URL: postgresql://postgres:verify@127.0.0.1:5432/postgres
+    steps:
+      - name: Check configuration
+        env:
+          DB: ${{ secrets.BACKUP_DATABASE_URL }}
+          R2A: ${{ secrets.R2_ACCOUNT_ID }}
+          R2K: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2S: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2B: ${{ secrets.R2_BUCKET_NAME }}
+          AGE: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          missing=""
+          [ -n "$DB" ] || missing="$missing BACKUP_DATABASE_URL"
+          [ -n "$R2A" ] || missing="$missing R2_ACCOUNT_ID"
+          [ -n "$R2K" ] || missing="$missing R2_ACCESS_KEY_ID"
+          [ -n "$R2S" ] || missing="$missing R2_SECRET_ACCESS_KEY"
+          [ -n "$R2B" ] || missing="$missing R2_BUCKET_NAME"
+          case "$AGE" in age1*) ;; *) missing="$missing BACKUP_AGE_RECIPIENT" ;; esac
+          if [ -n "$missing" ]; then echo "missing:$missing"; exit 1; fi
+          echo "configuration ok"
+
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null && age --version
+
+      - name: Dump public schema
+        env:
+          DB: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          pg() { docker run --rm --network host -i -e PGURL="$1" "$PGIMAGE" sh -c 'psql "$PGURL" -v ON_ERROR_STOP=1 -Atq'; }
+          # 逐表筆數的 SQL：dump 前後各數一次正式庫，用來容許備份當下有人寫入。
+          q="select 'select t || '':'' || n from (' || string_agg(format('select %L as t, count(*) as n from public.%I', tablename, tablename), ' union all ' order by tablename) || ') x order by t;' from pg_tables where schemaname = 'public'"
+          echo "$q" | pg "$DB" > out/count.sql
+          pg "$DB" < out/count.sql > out/before.txt
+          docker run --rm --network host -e DB -v "$PWD/out:/out" "$PGIMAGE" \
+            sh -c 'pg_dump "$DB" --schema=public --format=custom --no-owner --no-privileges --file=/out/db.pgc'
+          pg "$DB" < out/count.sql > out/after.txt
+          echo "dump bytes: $(stat -c %s out/db.pgc)"
+
+      - name: Verify restore into a temporary PG17
+        run: |
+          set -euo pipefail
+          pg() { docker run --rm --network host -i -e PGURL="$1" "$PGIMAGE" sh -c 'psql "$PGURL" -v ON_ERROR_STOP=1 -Atq'; }
+          # --schema=public 不會匯出擴充：btree_gist 在 public（occasions 的排他索引要用），
+          # pgcrypto、uuid-ossp 在 extensions。先建好；dump 裡的 CREATE SCHEMA public 從清單略過。
+          echo 'create extension if not exists btree_gist schema public; create schema if not exists extensions; create extension if not exists pgcrypto schema extensions; create extension if not exists "uuid-ossp" schema extensions;' | pg "$VERIFY_URL"
+          docker run --rm --network host -v "$PWD/out:/out" "$PGIMAGE" \
+            sh -c 'pg_restore -l /out/db.pgc | grep -v " SCHEMA - public " > /out/restore.list && pg_restore --dbname="$0" --no-owner --no-privileges --exit-on-error -L /out/restore.list /out/db.pgc' "$VERIFY_URL"
+          pg "$VERIFY_URL" < out/count.sql > out/restored.txt
+          # 每張表的還原筆數要落在 dump 前後兩次計數之間。
+          bad=$(awk -F: 'FILENAME == ARGV[1] { b[$1] = $2; next } FILENAME == ARGV[2] { a[$1] = $2; next } { lo = b[$1]; hi = a[$1]; if (lo + 0 > hi + 0) { t = lo; lo = hi; hi = t } if (!($1 in b) || $2 + 0 < lo + 0 || $2 + 0 > hi + 0) c++ } END { print c + 0 }' out/before.txt out/after.txt out/restored.txt)
+          tables=$(wc -l < out/restored.txt)
+          src_tables=$(wc -l < out/before.txt)
+          rows=$(awk -F: '{s+=$2} END {print s}' out/restored.txt)
+          if [ "$tables" != "$src_tables" ] || [ "$bad" != "0" ]; then
+            echo "restore check failed: $tables/$src_tables tables restored, $bad table(s) with unexpected counts"
+            exit 1
+          fi
+          echo "restore verified: $tables tables, $rows rows"
+          echo "TABLES=$tables" >> "$GITHUB_ENV"
+          echo "ROWS=$rows" >> "$GITHUB_ENV"
+
+      - name: Encrypt and upload to R2
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET_NAME }}
+        run: |
+          set -euo pipefail
+          age -r "$AGE_RECIPIENT" -o out/db.pgc.age out/db.pgc
+          stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+          day=$(date -u +%Y/%m)
+          key="backup/db/$day/$stamp.pgc.age"
+          sha=$(sha256sum out/db.pgc.age | cut -d' ' -f1)
+          size=$(stat -c %s out/db.pgc.age)
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          aws s3 cp out/db.pgc.age "s3://$R2_BUCKET/$key" --endpoint-url "$endpoint" --only-show-errors
+          printf '{"key":"%s","sha256":"%s","bytes":%s,"tables":%s,"rows":%s,"pg":"17","schema":"public","encryption":"age","commit":"%s","createdAt":"%s"}\n' \
+            "$key" "$sha" "$size" "$TABLES" "$ROWS" "$GITHUB_SHA" "$stamp" > out/manifest.json
+          aws s3 cp out/manifest.json "s3://$R2_BUCKET/backup/db/manifest/$stamp.json" --endpoint-url "$endpoint" --only-show-errors
+          # 讀回來比對雜湊：上傳成功不等於存進去的是對的。
+          aws s3 cp "s3://$R2_BUCKET/$key" out/check.age --endpoint-url "$endpoint" --only-show-errors
+          [ "$(sha256sum out/check.age | cut -d' ' -f1)" = "$sha" ] || { echo "read-back sha mismatch"; exit 1; }
+          echo "uploaded $key ($size bytes, sha256 $sha), read-back verified"
+
+      - name: Clean up
+        if: always()
+        run: rm -rf out
