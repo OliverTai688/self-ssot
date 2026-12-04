@@ -2,7 +2,7 @@
 
 ## 2026-12-04
 
-### GD-1 — 公司雲端連線＋文件登記簿＋R2 保險庫（RES-043，未部署）
+### GD-1 — 公司雲端連線＋文件登記簿＋R2 保險庫（RES-043）
 
 - Owner 對 `RES-043` §11 照建議採納，指示「開始 GD-1」。分支 `claude/drive-vault`。
 - **Schema**：migration `20261204090000_drive_vault`（純新增）。`operating_assets` 加 10 欄（雲端 ID、parent、MIME、連結、擁有者、版本、修改時間、移除時間、`original_name`、`name_source`）；新表 `operating_asset_versions`（只新增，外鍵 Restrict）、`drive_connections`（token 只存密文）、`drive_folders`。
@@ -16,7 +16,8 @@
   - CLI `pnpm ops:drive-vault`
   - 參考碼新增 `AST-DRV`
 - Verification：`tsc` 0；`ops:drive-vault:check` 53/53；`ops:drive-vault:proof`（拋棄式 Postgres＋假雲端樹）63/63；migration coverage 87 表／68 enum；重播 migration 與 schema 相符（只剩 13 個既有的 `workbench_ref` 索引漂移，和本輪無關）；`pnpm build` 通過；`--status` 對正式庫唯讀，回報新表不存在，符合尚未部署。
-- 待 Owner：OAuth 用戶端與三個環境變數；`CRON_SECRET` 保留；Vercel 方案（排程頻率）。[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-drive-vault-gd1.md)
+- **已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。下一步：Owner 用團隊帳號到 `/api/drive/oauth/start` 授權。
+- 另有 `/privacy`（`d5511b31f3`）上線，Google 應用程式已發布成正式版（未驗證，上限 100 人）。[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-drive-vault-gd1.md)
 
 ### TL-2b ＋ TL-3 — 里程碑膠囊；訪談 AI 只讀工具（RES-042 §3.6、§4.2b）
 

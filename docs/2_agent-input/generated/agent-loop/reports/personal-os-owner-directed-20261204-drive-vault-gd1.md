@@ -3,7 +3,7 @@
 - 日期：2026-12-04
 - 觸發：Owner 對 RES-043 §11「照建議採納」，接著指示「開始 GD-1」
 - 分支：`claude/drive-vault`（worktree `self-stucture-v1-drive-vault`，從 `origin/main` `0de9522138` 切出）
-- 狀態：**程式與本機實證完成；尚未部署、尚未連正式雲端。** 要等 Owner 完成 GCP 的 OAuth 用戶端並設定三個環境變數（§6）
+- 狀態：**已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。下一步：Owner 用團隊帳號到 `/api/drive/oauth/start` 授權。
 
 ## 1. 這一輪做了什麼
 

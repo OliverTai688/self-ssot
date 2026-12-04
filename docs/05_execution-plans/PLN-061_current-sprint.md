@@ -2,7 +2,7 @@
 
 ## Owner-directed 公司文件系統 GD-1（雲端連線＋文件登記簿＋R2 保險庫）— 2026-12-04
 
-Owner 對 `RES-043` §11「照建議採納」，接著指示「開始 GD-1」。分支 `claude/drive-vault`，**尚未部署**。
+Owner 對 `RES-043` §11「照建議採納」，接著指示「開始 GD-1」。分支 `claude/drive-vault`。**已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。下一步：Owner 用團隊帳號到 `/api/drive/oauth/start` 授權。
 
 完成：
 - migration `20261204090000_drive_vault`（純新增）：`OperatingAsset` 加雲端欄位與原始檔名，新表為版本、連線、資料夾。
@@ -24,8 +24,10 @@ GCP（Owner 同意由 agent 代操作）：
 
 Vercel 是 Pro 方案，`vercel.json` 已加上每 10 分鐘的 `/api/cron/drive-sync`。
 
+三個環境變數已由 Owner 用 `scripts/setup-drive-env.sh` 自己設到 Vercel Production 與兩份 `.env.local`（agent 只確認名稱與格式，沒看值）。
+
 待 Owner：
-- 從建立對話框複製用戶端 ID 與密鑰，在 Vercel Production 與 `.env.local` 設定 `GOOGLE_DRIVE_CLIENT_ID`、`GOOGLE_DRIVE_CLIENT_SECRET`、`DRIVE_TOKEN_ENCRYPTION_KEY`（兩邊用同一把）。
+- 用團隊帳號（edtech YZ）到 `/api/drive/oauth/start` 授權。
 - `CRON_SECRET` 保留。
 
 之後：部署 → 用團隊帳號授權 → `--dry-run` → `--full --apply` → `--reconcile` → 設 R2 保留鎖。
