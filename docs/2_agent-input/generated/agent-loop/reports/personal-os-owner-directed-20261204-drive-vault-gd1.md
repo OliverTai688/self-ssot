@@ -6,7 +6,8 @@
 - 狀態：**已部署（2026-12-04，`c667d5809b`，Vercel Production success）**：正式庫 migration `20261204090000_drive_vault` 已套用，`migrate status` up to date；未登入打 `/api/drive/status`、`/api/drive/oauth/start` 都回 401；`/api/cron/drive-sync` 不帶或帶錯 Bearer 都回 401；`/privacy` 200；`pnpm ops:drive-vault -- --status` 回報尚未連線、0 筆。
 - 授權：第一次誤選 Owner 個人帳號，改為只接受團隊帳號（`a8a887fe20`，login_hint＋回呼比對），Owner 以團隊帳號重新授權。
 - **第一次完整抓取（2026-12-05，團隊帳號 team.yzedtech@gmail.com）**：146 個資料夾、477 個檔；472 個存進 R2、3 個超過 Google 匯出 10 MB 上限（宣傳片分鏡初步規劃、未來履歷書文件專區、Sitemap）、2 個捷徑略過，0 錯誤，21.5 分鐘。對帳通過：雲端 475＝登記 475，有保險庫版本 472，抽驗 20 個 sha256 全部相符。01:10 起排程增量同步接手（0 錯誤）。
-- 還沒做：R2 保留鎖（待 Owner 確認）；三份大型 Google 文件的備份（改用 exportLinks 或 PDF，另立工作）；§4.3 第 1 項（正式版未驗證的 token 7 天後是否仍有效）要等到 12/11 之後才能確認。
+- **R2 保留鎖（2026-12-05，Owner 確認）**：Cloudflare 主控台 bucket `self-ssot` 新增規則 `drive-vault-365d`，前綴 `operating/17b55404-f208-414b-bae5-598db92b0f05/vault/`，保留 365 天，已啟用。實測：保險庫內物件刪除、覆寫都被拒（`ObjectLockedByBucketPolicy`）；保險庫外照常可刪；設鎖後新增物件照常成功。測試物件 `vault/_lock-probe/2026-12-04T17-27-13-939Z`（10 bytes）會留 365 天。
+- 還沒做：三份大型 Google 文件的備份（改用 exportLinks 或 PDF，另立工作）；§4.3 第 1 項（正式版未驗證的 token 7 天後是否仍有效）要等到 12/11 之後才能確認。
 
 ## 1. 這一輪做了什麼
 

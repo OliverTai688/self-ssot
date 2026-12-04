@@ -28,8 +28,8 @@ Vercel 是 Pro 方案，`vercel.json` 已加上每 10 分鐘的 `/api/cron/drive
 
 授權改為只接受團隊帳號（`a8a887fe20`）。**第一次完整抓取（2026-12-05，團隊帳號 team.yzedtech@gmail.com）**：146 個資料夾、477 個檔；472 個存進 R2、3 個超過 Google 匯出 10 MB 上限（宣傳片分鏡初步規劃、未來履歷書文件專區、Sitemap）、2 個捷徑略過，0 錯誤，21.5 分鐘。對帳通過：雲端 475＝登記 475，有保險庫版本 472，抽驗 20 個 sha256 全部相符。01:10 起排程增量同步接手（0 錯誤）。
 
-待 Owner：
-- 確認是否設定 R2 保留鎖（`operating/{ws}/vault/`，365 天）。
+**R2 保留鎖（2026-12-05，Owner 確認）**：Cloudflare 主控台 bucket `self-ssot` 新增規則 `drive-vault-365d`，前綴 `operating/17b55404-f208-414b-bae5-598db92b0f05/vault/`，保留 365 天，已啟用。實測：保險庫內物件刪除、覆寫都被拒（`ObjectLockedByBucketPolicy`）；保險庫外照常可刪；設鎖後新增物件照常成功。測試物件 `vault/_lock-probe/2026-12-04T17-27-13-939Z`（10 bytes）會留 365 天。
+
 - `CRON_SECRET` 保留。
 
 之後：部署 → 用團隊帳號授權 → `--dry-run` → `--full --apply` → `--reconcile` → 設 R2 保留鎖。
