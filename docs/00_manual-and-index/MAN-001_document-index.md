@@ -277,6 +277,7 @@
 | [RES-039](../07_research-and-design/RES-039_ai-model-provider-switching-claude-openai.md) | AI 團隊的模型供應者：Claude 與 OpenAI 同時接上、每個對話自己選模型且可中途切換；單一存法＋送出時轉換（OpenAI Responses API、store:false、加密推理原樣送回）；Owner 2026-11-24 指示 |
 | [RES-040](../07_research-and-design/RES-040_claude-federation-and-a-qi-budget-design.md) | AI 團隊直接接 Claude：沿用 take-seat 阿麒的接法（Vercel OIDC 身份聯合，伺服器不放金鑰）與預算設計（台灣時間月份、負責人保留一份、預留 US$0.50、用完每月記一次）；預設 Sonnet 5.5、加 Haiku 5.5；Owner 2026-12-04 指示 |
 | [RES-042](../07_research-and-design/RES-042_company-ai-tool-library-interview-ai-journal-project-tools-research.md) | 公司 AI 工具庫（提案）：一個公司 AI＋工具庫取代每模組一個助理；日誌、專案為內建工具組，訪談 AI（interview-ai repo）為第一個外部服務工具；工具定義、選工具組、訪談資料邊界（研究／IRB 類不給）、分期任務 TL-1～5 與 IA-*；Owner 決策 Q1～Q6 待定 |
+| [RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md) | 公司財務信用與定期文件（提案）：一本帳＋差異表；每月封帳六步（收、匯入、對、問、封、產），負責人只丟銀行與發票檔、回答異常；發票為三方對帳第三方、401 對帳底稿；異常規則 A1～A10；月結報告、投資人月報、季報、信用檔案室與紀律指標；專案三條進度條（完成度、成本、收款）與人力成本、產品線彙總；分期 FIN-0～8；Owner 決策 Q1～Q6 待定 |
 
 ## 08 Acceptance And QA
 
