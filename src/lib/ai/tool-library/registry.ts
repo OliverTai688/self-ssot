@@ -10,11 +10,12 @@
 import { JOURNAL_AI_SYSTEM } from "@/lib/ai/journal-ai/system-prompt"
 import { JOURNAL_TOOL_DEFS } from "@/lib/ai/journal-ai/tools"
 
+import { INTERVIEW_PROMPT_ADDENDUM, INTERVIEW_TOOL_DEFS } from "./toolsets/interview"
 import { PROJECT_AI_SYSTEM, PROJECT_TOOL_DEFS } from "./toolsets/project"
 import type { ToolDef, ToolDefinition, ToolsetId } from "./types"
 
 /** 所有登記的工具。新的工具組（interview…）在這裡加。 */
-export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS]
+export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS, ...INTERVIEW_TOOL_DEFS]
 
 const JOURNAL_TOOL_IDS = ["journal.search", "journal.read_day", "objects.search", "objects.get", "journal.activity", "files.read", "journal.propose_item"] as const
 
@@ -29,6 +30,8 @@ export type AiPreset = {
   tools: readonly string[]
   /** 系統提示。一字不改才吃得到快取。 */
   system: string
+  /** 外部服務接上了才加的工具（加在最後；沒接上時工具清單與快取都不變）。 */
+  external?: { interview?: readonly string[] }
 }
 
 export const AI_PRESETS: Record<AiPresetId, AiPreset> = {
@@ -41,6 +44,8 @@ export const AI_PRESETS: Record<AiPresetId, AiPreset> = {
     live: true,
     tools: ["project.list", "project.get", "project.risks", "project.propose_task", "project.propose_status", ...JOURNAL_TOOL_IDS],
     system: PROJECT_AI_SYSTEM,
+    // 訪談 AI 先只給專案助理：商務需求訪談多半跟專案有關（RES-042 §5，Q2 未定前不擴大）
+    external: { interview: ["interview.list", "interview.get", "interview.ask"] },
   },
 }
 
@@ -61,12 +66,23 @@ export function presetFor(presetId: string): AiPreset {
   return isAiPresetId(presetId) && AI_PRESETS[presetId].tools.length ? AI_PRESETS[presetId] : AI_PRESETS.journal
 }
 
-export function toolsForPreset(presetId: string): ToolDef[] {
-  return presetFor(presetId).tools.map((id) => {
-    const tool = TOOL_LIBRARY.find((t) => t.id === id)
-    if (!tool) throw new Error(`工具庫沒有登記這支工具：${id}`)
-    return tool
-  })
+function lookup(id: string): ToolDef {
+  const tool = TOOL_LIBRARY.find((t) => t.id === id)
+  if (!tool) throw new Error(`工具庫沒有登記這支工具：${id}`)
+  return tool
+}
+
+export function toolsForPreset(presetId: string, external: { interview?: boolean } = {}): ToolDef[] {
+  const preset = presetFor(presetId)
+  const extra = external.interview ? (preset.external?.interview ?? []) : []
+  return [...preset.tools, ...extra].map(lookup)
+}
+
+/** 這一輪實際要用的工具與系統提示（外部服務接上了才加它們的工具與提示）。 */
+export function presetRuntime(presetId: string, external: { interview?: boolean } = {}): { tools: ToolDef[]; system: string } {
+  const preset = presetFor(presetId)
+  const interview = !!external.interview && !!preset.external?.interview?.length
+  return { tools: toolsForPreset(presetId, { interview }), system: preset.system + (interview ? INTERVIEW_PROMPT_ADDENDUM : "") }
 }
 
 /** 送給模型的工具定義（Anthropic 形狀）。 */

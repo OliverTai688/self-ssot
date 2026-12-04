@@ -2,6 +2,14 @@
 
 ## 2026-12-04
 
+### TL-2b ＋ TL-3 — 里程碑膠囊；訪談 AI 只讀工具（RES-042 §3.6、§4.2b）
+
+- Owner：「好都做，做好之後部署」。
+- **TL-2b**：`obj-names.source.js` 認得 `milestone:`／`cycle:`／`phase:`（名稱、圖示、彈出內容：所屬專案、日期、狀態；「開啟」＝跳到該專案計劃頁的「里程碑・目標」或「期・階段・里程碑」）。專案工具回傳這三種 cite，規則風險的逾期里程碑、階段逾期改引用它們自己；系統提示跟著改。
+- **TL-3**：`toolsets/interview.ts`：`list_interviews`、`get_interview`、`ask_interviews`；正式 client 打 interview-ai `/api/m2m/*`（Bearer、zod 合約只留合約欄位、再擋撤回與刪除要求、401／402／格式／連線錯誤轉成清楚的工具錯誤、15 秒逾時）、示範 client（標明示範）。開放條件：`INTERVIEW_AI_BASE_URL`＋`INTERVIEW_AI_API_KEY` → live；`INTERVIEW_AI_MODE=mock` → 示範；都沒有 → 不給（正式站現況）。只給專案助理、接在既有工具之後、系統提示多一段訪談規則。AI 對話裡的訪談引用顯示成不可點的名稱膠囊。草擬題綱與邀請連結等 Q3。
+- Verification：`ops:project-tools:check` **41/41**；`ops:interview-tools:check` **26/26**（新，含本機假 interview-ai：金鑰、合約外欄位不外流、撤回與刪除要求、404／401／402／格式／連不上）；`ops:journal-ai:check` 85/85；`ops:tool-library:check` 7/7；`tsc` 0；eslint 0；`next build --webpack` PASS。本機拋棄式 Postgres＋mock 登入＋假 Claude＋`INTERVIEW_AI_MODE=mock`：模型收到 15 支工具（訪談三支在最後）與訪談規則；回答出現里程碑、階段、訪談原話三種膠囊；點里程碑彈出專案、到期、逾期，「開啟」跳到「鑫判官網改版」計劃頁的里程碑。
+- 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-tool-library-tl2b-tl3.md`。
+
 ### TL-2 — 公司 AI 的專案工具與專案助理（RES-042 §3.6）
 
 - Owner 指示「開始 TL-2」。

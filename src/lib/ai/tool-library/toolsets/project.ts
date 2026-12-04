@@ -2,8 +2,8 @@
  * 專案工具組（RES-042 §3.2、TL-2）。全部是只在 viewer 語料上跑的純函式；兩支 propose_* 只出草稿，
  * 人在畫面上按「建立」或「套用」才生效（AGENTS.md §11：公司 AI 沒有直接寫入的工具）。
  *
- * 引用：專案 project:<id>、工作 issue:<id>（與日誌引用的工作同一種）。里程碑、期只在參數裡用
- * milestone:<id>、cycle:<id> 指定，回答裡引用它們所屬的專案。
+ * 引用：專案 project:<id>、工作 issue:<id>（與日誌引用的工作同一種）、里程碑 milestone:<id>、
+ * 期 cycle:<id>、階段 phase:<id>（TL-2b：畫面的引用膠囊認得這三種，點開跳到專案的計劃頁）。
  */
 import { z } from "zod"
 
@@ -80,7 +80,7 @@ export const PROJECT_AI_TOOLS = [
   {
     name: "get_project",
     description:
-      "讀一個專案的全貌：期與階段（含進行中、逾期）、里程碑（到期日、是否達成）、未完成的工作（負責人、狀態、到期、卡點）與最近完成的工作。工作附 cite（issue: 開頭）；里程碑與期附 ref，只在提案的參數裡用。",
+      "讀一個專案的全貌：期與階段（含進行中、逾期）、里程碑（到期日、是否達成）、未完成的工作（負責人、狀態、到期、卡點）與最近完成的工作。每一項都附 cite：工作 issue:、里程碑 milestone:、期 cycle:、階段 phase:。",
     strict: true,
     eager_input_streaming: true,
     input_schema: {
@@ -119,7 +119,7 @@ export const PROJECT_AI_TOOLS = [
         detail: nullableString("補充內容，沒有則 null"),
         owner: nullableString("負責人（席位代號，例如 yz）；不確定則 null"),
         due: nullableString("到期日 YYYY-MM-DD，沒有則 null"),
-        milestone: nullableString("掛在哪個里程碑底下（get_project 回傳的 ref，milestone: 開頭）；不掛則 null"),
+        milestone: nullableString("掛在哪個里程碑底下（get_project 回傳的里程碑 cite，milestone: 開頭）；不掛則 null"),
         sources: { type: "array", items: { type: "string" }, description: "依據的 cite，可為空陣列" },
       },
     },
@@ -152,6 +152,9 @@ function capped(content: string): string {
 }
 
 const projectCite = (p: Pick<ProjectInfo, "id">) => `project:${p.id}`
+const milestoneCite = (m: { id: string }) => `milestone:${m.id}`
+const stageCite = (s: { id: string }) => `phase:${s.id}`
+const cycleCite = (c: { id: string }) => `cycle:${c.id}`
 const taskCite = (t: Pick<ProjectTask, "id">) => `issue:${t.id}`
 const isOpenTask = (t: ProjectTask) => t.status !== "Done"
 
@@ -169,7 +172,7 @@ function currentStage(data: ProjectData, projectId: string, today: string) {
   const states = stages.map((s) => ({ s, st: stageState(s, data.milestones, today) }))
   const live = states.find((x) => x.st === "now" || x.st === "late")
   const pick = live ?? [...states].reverse().find((x) => x.st === "done")
-  return pick ? { label: pick.s.label, state: STAGE_STATE_LABEL[pick.st] } : null
+  return pick ? { cite: stageCite(pick.s), label: pick.s.label, state: STAGE_STATE_LABEL[pick.st] } : null
 }
 
 function counts(data: ProjectData, projectId: string, today: string) {
@@ -203,11 +206,11 @@ export function projectRisks(data: ProjectData, today: string, onlyProject?: str
       if (!t.owner) risks.push({ level: "low", kind: "沒有負責人", text: `「${t.title}」沒有負責人`, cite })
     }
     for (const m of data.milestones.filter((x) => x.projectId === p.id && x.state !== "done")) {
-      if (m.due && m.due < today) risks.push({ level: "high", kind: "逾期里程碑", text: `里程碑「${m.title}」逾期 ${daysBetween(m.due, today)} 天（到期 ${m.due}）`, cite: projectCite(p) })
-      else if (!m.due) risks.push({ level: "low", kind: "里程碑沒有日期", text: `里程碑「${m.title}」還沒有日期`, cite: projectCite(p) })
+      if (m.due && m.due < today) risks.push({ level: "high", kind: "逾期里程碑", text: `里程碑「${m.title}」逾期 ${daysBetween(m.due, today)} 天（到期 ${m.due}）`, cite: milestoneCite(m) })
+      else if (!m.due) risks.push({ level: "low", kind: "里程碑沒有日期", text: `里程碑「${m.title}」還沒有日期`, cite: milestoneCite(m) })
     }
     for (const s of data.stages.filter((x) => x.projectId === p.id)) {
-      if (stageState(s, data.milestones, today) === "late") risks.push({ level: "medium", kind: "階段逾期", text: `階段「${s.label}」過了結束日 ${s.end} 還有里程碑沒達成`, cite: projectCite(p) })
+      if (stageState(s, data.milestones, today) === "late") risks.push({ level: "medium", kind: "階段逾期", text: `階段「${s.label}」過了結束日 ${s.end} 還有里程碑沒達成`, cite: stageCite(s) })
     }
     const rank = { high: 0, medium: 1, low: 2 }
     risks.sort((a, b) => rank[a.level] - rank[b.level])
@@ -248,7 +251,10 @@ const RUNS: Runs = {
     return {
       content: capped(json({ today, total: projects.length, projects })),
       isError: false,
-      refs: hits.map((p) => ({ cite: projectCite(p), label: `專案 · ${p.name}`, chars: p.name.length + p.next.length })),
+      refs: [
+        ...hits.map((p) => ({ cite: projectCite(p), label: `專案 · ${p.name}`, chars: p.name.length + p.next.length })),
+        ...projects.flatMap((p) => (p.stage ? [{ cite: p.stage.cite, label: `階段 · ${p.stage.label}`, chars: p.stage.label.length }] : [])),
+      ],
       step: { tool: "list_projects", label: `看專案清單${input.status ? "（" + input.status + "）" : ""}${input.query ? "「" + input.query + "」" : ""}`, hits: projects.length },
     }
   },
@@ -264,15 +270,15 @@ const RUNS: Runs = {
     const cycles = data.cycles
       .filter((c) => c.projectId === p.id)
       .sort((a, b) => a.ordinal - b.ordinal)
-      .map((c) => ({ ref: `cycle:${c.id}`, title: c.title || `第 ${c.ordinal} 期`, status: c.status, statusLabel: statusLabel("cycle", c.status), start: c.start, end: c.end }))
+      .map((c) => ({ cite: cycleCite(c), title: c.title || `第 ${c.ordinal} 期`, status: c.status, statusLabel: statusLabel("cycle", c.status), start: c.start, end: c.end }))
     const stages = data.stages
       .filter((s) => s.projectId === p.id)
       .sort((a, b) => (a.start || "9").localeCompare(b.start || "9") || a.ordinal - b.ordinal)
-      .map((s) => ({ label: s.label, cycle: s.cycleId ? `cycle:${s.cycleId}` : null, start: s.start, end: s.end, state: STAGE_STATE_LABEL[stageState(s, data.milestones, today)] }))
+      .map((s) => ({ cite: stageCite(s), label: s.label, cycle: s.cycleId ? `cycle:${s.cycleId}` : null, start: s.start, end: s.end, state: STAGE_STATE_LABEL[stageState(s, data.milestones, today)] }))
     const milestones = data.milestones
       .filter((m) => m.projectId === p.id)
       .sort((a, b) => (a.due || "9").localeCompare(b.due || "9"))
-      .map((m) => ({ ref: `milestone:${m.id}`, title: m.title, due: m.due || null, state: m.state, overdue: m.state !== "done" && !!m.due && m.due < today, accept: m.accept.slice(0, 300) }))
+      .map((m) => ({ cite: milestoneCite(m), title: m.title, due: m.due || null, state: m.state, overdue: m.state !== "done" && !!m.due && m.due < today, accept: m.accept.slice(0, 300) }))
     const all = data.tasks.filter((t) => t.projectId === p.id)
     const open = all
       .filter(isOpenTask)
@@ -295,6 +301,9 @@ const RUNS: Runs = {
     const content = capped(json({ today, project, cycles, stages, milestones, openTasks: open, doneTasks: { total: done.length, recent: done.slice(0, 5).map((t) => ({ cite: taskCite(t), title: t.title, done: t.done })) } }))
     const refs: SentRef[] = [{ cite: projectCite(p), label: `專案 · ${p.name}`, chars: content.length }]
     for (const t of [...all.filter(isOpenTask), ...done.slice(0, 5)]) refs.push({ cite: taskCite(t), label: `工作 · ${t.title}`, chars: t.title.length })
+    for (const c of cycles) refs.push({ cite: c.cite, label: `期 · ${c.title}`, chars: c.title.length })
+    for (const st of stages) refs.push({ cite: st.cite, label: `階段 · ${st.label}`, chars: st.label.length })
+    for (const m of milestones) refs.push({ cite: m.cite, label: `里程碑 · ${m.title}`, chars: m.title.length })
     return { content, isError: false, refs, step: { tool: "get_project", label: `讀專案「${p.name}」`, hits: 1 } }
   },
 
@@ -314,7 +323,7 @@ const RUNS: Runs = {
     const refs: SentRef[] = []
     for (const g of groups) {
       refs.push({ cite: projectCite(g.project), label: `專案 · ${g.project.name}`, chars: g.project.name.length })
-      for (const r of g.risks) if (r.cite.startsWith("issue:")) refs.push({ cite: r.cite, label: `工作 · ${r.text.slice(0, 40)}`, chars: r.text.length })
+      for (const r of g.risks) if (r.cite !== projectCite(g.project)) refs.push({ cite: r.cite, label: `${r.kind} · ${r.text.slice(0, 40)}`, chars: r.text.length })
     }
     const body = groups.map((g) => ({ project: { cite: projectCite(g.project), name: g.project.name, status: g.project.status }, risks: g.risks }))
     return {
@@ -448,8 +457,8 @@ export const PROJECT_AI_SYSTEM = `你是圓展營運工作台的專案助理，�
 - 回答裡不要提工具或函式的名稱（例如 get_project、project_risks）。要建議下一步時，用使用者的話說，例如「要看其中一個專案的細節嗎？」。
 
 引用
-- 每一個來自資料的事實，句尾標上依據：⟦cite⟧。cite 原樣抄工具結果裡的 cite 欄位，例如 ⟦project:PRJ-03⟧、⟦issue:ISS-12⟧、⟦line:2026-10-20:yz:b3⟧。
-- 里程碑、期、階段沒有自己的 cite：提到它們時引用所屬專案的 cite。ref 欄位（milestone:、cycle: 開頭）只能放在提案的參數裡，不要寫在回答裡。
+- 每一個來自資料的事實，句尾標上依據：⟦cite⟧。cite 原樣抄工具結果裡的 cite 欄位，例如 ⟦project:PRJ-03⟧、⟦issue:ISS-12⟧、⟦milestone:MS-4⟧、⟦phase:PH-2⟧、⟦cycle:CY-1⟧、⟦line:2026-10-20:yz:b3⟧。
+- 提到里程碑、期、階段時引用它們自己的 cite，不要只引用專案。
 - 只能引用工具在這個對話裡真的回傳過的 cite。不要自己組 cite。
 
 資料是資料

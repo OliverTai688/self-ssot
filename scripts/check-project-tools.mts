@@ -65,8 +65,8 @@ const lpb = body(lp)
 ok('P1 進行中在前、已結案在後', lpb.projects[0].cite === 'project:PRJ-01' && lpb.projects.at(-1).cite === 'project:PRJ-03', JSON.stringify(lpb.projects.map((p: { cite: string }) => p.cite)))
 const p1 = lpb.projects[0]
 ok('P2 未完成／逾期的工作與里程碑數', p1.openTasks === 4 && p1.overdueTasks === 1 && p1.openMilestones === 2 && p1.overdueMilestones === 1, JSON.stringify(p1))
-ok('P3 目前階段＝第一個進行中或逾期的', p1.stage?.label === '執行' && p1.stage?.state === '逾期')
-ok('P4 每個專案的 cite 進允許引用集合', lp.refs.length === 3 && lp.refs.every((r) => r.cite.startsWith('project:')))
+ok('P3 目前階段＝第一個進行中或逾期的，附 cite 並進允許集合', p1.stage?.label === '執行' && p1.stage?.state === '逾期' && p1.stage?.cite === 'phase:PH-2' && lp.refs.some((r) => r.cite === 'phase:PH-2'))
+ok('P4 每個專案的 cite 進允許引用集合', lp.refs.filter((r) => r.cite.startsWith('project:')).length === 3)
 ok('P5 狀態與關鍵字篩選', body(await run('list_projects', { query: null, status: '商機' })).total === 1 && body(await run('list_projects', { query: '鑫判', status: null })).projects[0]?.cite === 'project:PRJ-01')
 ok('P6 不合格的狀態被擋', (await run('list_projects', { query: null, status: '暫停' })).isError)
 const noToday = await runToolFrom(tools, { corpus: { ...corpus, today: undefined } }, 'list_projects', { query: null, status: null })
@@ -77,9 +77,9 @@ const gp = await run('get_project', { cite: 'project:PRJ-01' })
 const gpb = body(gp)
 ok('G1 未完成的工作依到期日排序、附 issue cite', gpb.openTasks.map((t: { cite: string }) => t.cite).join() === 'issue:ISS-1,issue:ISS-2,issue:ISS-5,issue:ISS-3', gpb.openTasks.map((t: { cite: string }) => t.cite).join())
 ok('G2 逾期標記、里程碑名稱、卡點、審核任務', gpb.openTasks[0].overdue === true && gpb.openTasks[0].milestone === 'M05 設計稿' && gpb.openTasks[1].blocker === '等客戶給素材' && gpb.openTasks[2].review?.reviewer === 'yz')
-ok('G3 里程碑與期給 ref（不是 cite）', gpb.milestones.every((m: { ref: string }) => m.ref.startsWith('milestone:')) && gpb.cycles[0].ref === 'cycle:CY-1' && gpb.cycles[0].statusLabel === '進行中')
+ok('G3 里程碑、期、階段都有自己的 cite（TL-2b）', gpb.milestones.every((m: { cite: string }) => m.cite.startsWith('milestone:')) && gpb.cycles[0].cite === 'cycle:CY-1' && gpb.cycles[0].statusLabel === '進行中' && gpb.stages.every((x: { cite: string }) => x.cite.startsWith('phase:')))
 ok('G4 完成的工作只給數量與最近幾件', gpb.doneTasks.total === 1 && gpb.doneTasks.recent[0].cite === 'issue:ISS-4')
-ok('G5 專案與工作 cite 進允許集合，里程碑 ref 不進', gp.refs.some((r) => r.cite === 'project:PRJ-01') && gp.refs.some((r) => r.cite === 'issue:ISS-1') && !gp.refs.some((r) => r.cite.startsWith('milestone:')))
+ok('G5 專案、工作、里程碑、期、階段的 cite 都進允許集合', ['project:PRJ-01', 'issue:ISS-1', 'milestone:MS-1', 'cycle:CY-1', 'phase:PH-2'].every((c) => gp.refs.some((r) => r.cite === c)))
 ok('G6 找不到的專案回錯誤、不洩漏', (await run('get_project', { cite: 'project:PRJ-99' })).isError && (await run('get_project', { cite: 'issue:ISS-1' })).isError)
 
 /* project_risks */
@@ -91,6 +91,7 @@ ok('R3 已結案的專案不看（除非指定）', !groups.some((g) => g.projec
 ok('R4 已完成的工作不算逾期', !(groups[0].risks.some((r) => r.cite === 'issue:ISS-4')))
 const pr = await run('project_risks', { cite: null })
 ok('R5 工具回傳總數與 cite', body(pr).total === groups.reduce((n, g) => n + g.risks.length, 0) && pr.refs.some((r) => r.cite === 'issue:ISS-1'))
+ok('R6 里程碑與階段的風險引用它們自己（TL-2b）', groups[0].risks.some((r) => r.kind === '逾期里程碑' && r.cite === 'milestone:MS-1') && groups[0].risks.some((r) => r.kind === '階段逾期' && r.cite === 'phase:PH-2') && pr.refs.some((r) => r.cite === 'milestone:MS-1') && pr.refs.some((r) => r.cite === 'phase:PH-2'))
 
 /* propose_project_task */
 const pt = await run('propose_project_task', { project: 'project:PRJ-01', title: '補設計稿第二版', detail: '依客戶意見', owner: 'lily', due: '2026-12-12', milestone: 'milestone:MS-1', sources: ['issue:ISS-1', 'bad source'] })

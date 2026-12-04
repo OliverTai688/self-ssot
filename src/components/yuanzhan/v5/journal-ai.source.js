@@ -288,6 +288,8 @@ function jaLineLabel(c) {
   return Number(d.slice(5, 7)) + '/' + d.slice(8, 10) + ' 日誌';
 }
 function jaCiteChip(c) {
+  // 訪談 AI 的原話（RES-042 TL-3）：資料在 interview-ai，工作台沒有副本，只顯示伺服器給的名稱
+  if (c.kind === 'object' && c.ty === 'interview') return `<span class="ja-cite ja-cite-ext" title="${esc(c.label || '')}">${svg('message', 11)}<span>訪談</span><span class="ja-cite-l">${esc(String(c.label || '').replace(/^訪談 · /, ''))}</span></span>`;
   if (c.kind === 'object' && !objFind(c.ty, c.rid)) return `<span class="ja-noacc" title="${esc(c.label || '')}">${svg('lock', 10)} 無法存取</span>`;
   if (c.kind === 'object') return objRefChip({ ty: c.ty, rid: c.rid }) + (c.page ? `<span class="ja-page" title="模型引用的是第 ${c.page} 頁">p.${c.page}</span>` : '');
   return `<button type="button" class="ja-cite" title="${esc(c.label || '')} · 點一下回到那一行" onclick="jaJumpLine('${esc(c.day)}','${esc(c.author)}','${esc(c.blockId)}')">${svg('journal', 11)}<span>${esc(jaLineLabel(c))}</span><span class="ja-cite-l">${esc(String(c.label || '').replace(/^.*·\s*/, ''))}</span></button>`;

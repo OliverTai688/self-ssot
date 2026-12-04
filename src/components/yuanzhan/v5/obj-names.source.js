@@ -576,3 +576,60 @@ function orTray(key) {
 function orChips(refs) {
   return refs && refs.length ? `<div class="obj-refs">${refs.map(objRefChip).join('')}</div>` : '';
 }
+
+/* ---------- 專案底下的物件：里程碑、期、階段（RES-042 TL-2b）----------
+   專案助理的回答會引用它們（milestone:／cycle:／phase:）。這裡讓膠囊認得名稱、型別與圖示，
+   彈出來看得到所屬專案與日期，「開啟」跳到那個專案的計劃頁。
+   不進日誌的 @ 選單：選單有自己的清單，這裡只管「認得」。 */
+const OBJ_PM_TYPES = {
+  milestone: { label: '里程碑', icon: 'flag', list: () => DB.milestones || [], name: o => o.title || o.id, sub: 'milestone' },
+  cycle: { label: '期', icon: 'layers', list: () => DB.phaseCycles || [], name: o => pmCycleName(o) + (o.title ? '｜' + o.title : ''), sub: 'tree' },
+  phase: { label: '階段', icon: 'timeline', list: () => DB.phases || [], name: o => o.label || o.id, sub: 'tree' }
+};
+const objPmFind = (ty, rid) => (OBJ_PM_TYPES[ty] ? OBJ_PM_TYPES[ty].list().find(x => x.id === rid) || null : null);
+
+const objPmBaseFind = objFind;
+objFind = function (ty, rid) { return OBJ_PM_TYPES[ty] ? objPmFind(ty, rid) : objPmBaseFind(ty, rid); };
+const objPmBaseName = objRefName;
+objRefName = function (ty, rid) {
+  if (!OBJ_PM_TYPES[ty]) return objPmBaseName(ty, rid);
+  const o = objPmFind(ty, rid);
+  return o ? OBJ_PM_TYPES[ty].name(o) : '（物件已刪除）';
+};
+const objPmBaseLabel = objRefLabel;
+objRefLabel = function (ty, rid) { return OBJ_PM_TYPES[ty] ? OBJ_PM_TYPES[ty].label : objPmBaseLabel(ty, rid); };
+const objPmBaseIcon = objRefIcon;
+objRefIcon = function (ty, rid) { return OBJ_PM_TYPES[ty] ? OBJ_PM_TYPES[ty].icon : objPmBaseIcon(ty, rid); };
+
+/** 彈出視窗的內容：所屬專案、日期、狀態。 */
+function objPmPeek(ty, o) {
+  const p = P(o.projectId);
+  const rows = [['專案', p ? p.t : '—']];
+  if (ty === 'milestone') {
+    rows.push(['到期', o.dueOn || '日期待補'], ['狀態', o.state === 'done' ? '已達成' : (o.dueOn && o.dueOn < TODAY ? '逾期' : '未達成')]);
+    if (o.accept) rows.push(['驗收', o.accept]);
+  } else if (ty === 'phase') {
+    rows.push(['期間', (o.startOn || '?') + ' → ' + (o.endOn || '?')], ['狀態', PM_STATE_LABEL[pmStageState(o)] || '']);
+  } else {
+    rows.push(['期間', (o.startOn || '?') + ' → ' + (o.endOn || '?')], ['狀態', PM_ST.cycle.opts().find(x => x[0] === o.status)?.[1] || o.status || '']);
+  }
+  return rows.map(([k, v]) => `<div class="obj-peek-sec"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('');
+}
+const objPmBasePeekBody = objPeekBody;
+objPeekBody = function (ty, rid) {
+  if (!OBJ_PM_TYPES[ty]) return objPmBasePeekBody(ty, rid);
+  const o = objPmFind(ty, rid);
+  return o ? objPmPeek(ty, o) : '<div class="obj-peek-empty">這個物件已經不存在（被刪除了），引用只剩名稱。</div>';
+};
+
+/** 開啟：跳到所屬專案的計劃頁（里程碑開「里程碑 · 目標」，期與階段開「期 · 階段 · 里程碑」）。 */
+const objPmBaseJump = objJump;
+objJump = function (ty, rid) {
+  if (!OBJ_PM_TYPES[ty]) return objPmBaseJump(ty, rid);
+  const o = objPmFind(ty, rid);
+  if (!o || !P(o.projectId)) return toast('這個物件已經不存在');
+  S.proj = o.projectId;
+  S.pmList = false;
+  S.pmBack = [];
+  pmGo('plan', OBJ_PM_TYPES[ty].sub);
+};

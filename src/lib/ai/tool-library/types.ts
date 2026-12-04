@@ -10,6 +10,8 @@ import type { ZodType } from "zod"
 
 import type { JournalCorpus } from "@/lib/ai/journal-ai/corpus"
 
+import type { InterviewClient } from "./toolsets/interview"
+
 export type SentRef = { cite: string; label: string; chars: number }
 export type ToolStep = { tool: string; label: string; hits: number }
 /** 檔案記號：資料庫裡只存這個，送出前才由 attachments.ts 換成真的檔案區塊。 */
@@ -65,8 +67,8 @@ export type ToolDefinition = {
   readonly input_schema: { readonly type: "object"; readonly additionalProperties: false; readonly required: readonly string[]; readonly properties: Readonly<Record<string, unknown>> }
 }
 
-/** 工具執行時拿得到的東西。目前只有 viewer 權限的日誌語料；之後專案、外部服務的 client 也放這裡。 */
-export type ToolContext = { corpus: JournalCorpus }
+/** 工具執行時拿得到的東西：viewer 權限的語料（含專案），以及接上了的外部服務 client。 */
+export type ToolContext = { corpus: JournalCorpus; interview?: InterviewClient }
 
 export type ToolDef = {
   /** 工具庫裡的 id，命名空間＝工具組，例如 journal.search。給人看、給稽核用。 */

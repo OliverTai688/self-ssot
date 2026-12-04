@@ -170,6 +170,7 @@
     "ops:agenda-page:check": "tsx scripts/check-agenda-page.mts",
     "ops:engines:verify": "node scripts/verify-journal-engines.mjs",
     "ops:journal-ai:check": "tsx scripts/check-journal-ai.mts",
+    "ops:interview-tools:check": "tsx scripts/check-interview-tools.mts",
     "ops:project-tools:check": "tsx scripts/check-project-tools.mts",
     "ops:tool-library:check": "NODE_OPTIONS='--conditions react-server' tsx scripts/check-tool-library-runner.mts",
     "ops:signal:check": "tsx scripts/check-signal-inbox.mts && tsx scripts/check-conversation-signals.mts && node scripts/verify-conversation-deid.mjs",

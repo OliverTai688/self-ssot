@@ -12,7 +12,8 @@ import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
 import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
 import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
-import { livePresetIds, presetFor, toolsForPreset } from "@/lib/ai/tool-library/registry"
+import { livePresetIds, presetFor, presetRuntime } from "@/lib/ai/tool-library/registry"
+import { interviewClientFromEnv } from "@/lib/ai/tool-library/toolsets/interview"
 import {
   addSpend,
   BUDGET_TEXT,
@@ -499,6 +500,12 @@ export function historyFor(rows: MessageRow[], actor: AiActor, session: SessionR
  * 第二段：真的去跑。呼叫端（route）把它掛在 after() 上，所以畫面斷線、切到背景，這裡都會跑完並存檔。
  * 回傳的是最終的 assistant 訊息；過程中的字與步驟由 onEvent 送出。
  */
+/** 這一輪的工具、系統提示與外部服務（訪談 AI 只有伺服器設定了才接上，RES-042 TL-3）。 */
+function runtimeFor(agent: string) {
+  const interview = interviewClientFromEnv() ?? undefined
+  return { ...presetRuntime(agent, { interview: !!interview }), context: { interview } }
+}
+
 export async function executeTurn(
   actor: AiActor,
   prepared: PreparedTurn,
@@ -528,8 +535,7 @@ export async function executeTurn(
 
     const result = await runJournalAiTurn({
       corpus,
-      tools: toolsForPreset(session.agent),
-      system: presetFor(session.agent).system,
+      ...runtimeFor(session.agent),
       history: historyFor(rows, actor, session),
       user: { role: "user", content: userContent } as unknown as MessageParam,
       model: session.model,

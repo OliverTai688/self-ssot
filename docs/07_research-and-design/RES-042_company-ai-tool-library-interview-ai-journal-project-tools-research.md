@@ -1,6 +1,6 @@
 # RES-042 公司 AI 工具庫：訪談 AI、日誌、專案作為可被識別的工具
 
-- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1、TL-2 已完成（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
+- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1、TL-2、TL-2b、TL-3（只讀、示範資料）已完成並部署（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
 - 編號說明：`main` 已有 RES-037～040（日誌 AI 系列），`claude/external-login` 另有一份未提交的 RES-040（公司 AI／個人分身），`codex/gate-loop-release-baseline-20260831` 有另一份 RES-041。本文取 RES-042 避開兩邊。external-login 合併時要在 MAN-001 一併整理 RES-040 撞號。
 - 上游文件：RES-037（日誌 AI）、RES-038（AI 團隊分享與提案）、RES-039（Claude／OpenAI 切換）、RES-040 federation（阿麒式預算）、RES-040 company-ai（公司 AI 與個人分身，外部 worktree）、ARC-028（AgentFacts-lite）
 - 外部 repo：`interview-ai`（FastAPI，HEAD `c6618c4`，2026-12-01）
@@ -112,7 +112,7 @@ type ToolDef<I, Ctx> = {
 ### 3.6 專案助理（TL-2 定案）
 
 - 「專案助理」是工具庫預設 `project`：專案五支工具在前，日誌與物件七支工具照樣帶著（專案的脈絡常在日誌裡），系統提示 `PROJECT_AI_SYSTEM`。日誌助理那一組不變（既有對話的快取不變）。
-- 引用：專案 `project:<id>`、工作 `issue:<id>`（與日誌引用的工作同一種，畫面本來就認得）。里程碑、期、階段先不給 cite：回答引用所屬專案；`get_project` 另給 `milestone:`／`cycle:` 的 ref，只用在提案參數。可點開的里程碑膠囊是 TL-2b。
+- 引用：專案 `project:<id>`、工作 `issue:<id>`（與日誌引用的工作同一種，畫面本來就認得）。里程碑 `milestone:<id>`、期 `cycle:<id>`、階段 `phase:<id>`（TL-2b）：引用膠囊認得這三種，彈出來看得到所屬專案、日期、狀態，「開啟」跳到該專案的計劃頁。
 - 提案：`project_task`（掛專案、可掛里程碑）與 `status_change`（專案、期、里程碑、工作；階段要改日期、審核任務要審核人，不能提案）。按「建立」走專案頁行內新增同一種列，按「套用」走 `pmStatusApply`：理由規則、專案頻道的狀態紀錄、稽核都一樣；套用前若狀態已經變了就不套用。
 - 示範模式（沒接模型）會用規則跑一次專案風險。
 - 稽核分類維持「日誌 AI」（預算提示也照這個查），標籤前加入口名稱，例如「專案助理 · 對話 ab12cd34」。
@@ -147,6 +147,21 @@ type ToolDef<I, Ctx> = {
 - **不存副本**：結果只活在那一輪對話的 tool_result 裡。對話保存時，`interview.get` 的原文要截短或只存引用（決策 Q5）。
 - 引用：新增 `interview:<iid>`、`interview:<iid>#m<msgId>` 進 `citations.ts` 的允許集合；UI 上點了開 interview-ai 的研究者頁（新分頁）。
 
+### 4.2b 開放條件與合約（TL-3 定案）
+
+- 開放：`INTERVIEW_AI_BASE_URL`＋`INTERVIEW_AI_API_KEY` 都有 → live；`INTERVIEW_AI_MODE=mock` → 示範資料（只給本機與驗收）；都沒有 → 模型拿不到訪談工具（正式站現況）。
+- 只加在專案助理，接在既有工具之後；沒接上時專案助理的工具與系統提示一字不變。接上時系統提示多一段「訪談」規則。
+- 引用：整場 `interview:<id>`、原話 `interview:<id>#m<訊息 id>`。工作台沒有訪談的副本，引用膠囊只顯示伺服器給的名稱，不可點開。
+- 這一端的防線（就算 interview-ai 漏了也擋）：只收合約欄位（zod 會丟掉其他欄位）、撤回的訪談不收、`delete_requested` 的段落與指向它的摘要引用都拿掉；401／402／格式錯誤／連不上都轉成講清楚但不洩漏的工具錯誤；逾時 15 秒。
+
+IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
+
+| 端點 | 回傳 |
+|---|---|
+| `GET /api/m2m/interviews?status=completed&q=&category=` | `{ interviews: [{ id, title, category, interviewee, status, date, one_liner, tags }] }`，只含 `ai_share` 允許的類型 |
+| `GET /api/m2m/interviews/{id}` | 上面欄位＋`summary: { points: [{ text, cites: [msgId] }], quotes: [{ text, msg_id }] }`＋`messages: [{ id, speaker, content, kind, topic, delete_requested }]`；不給、撤回或不存在回 404 |
+| `POST /api/m2m/ask` `{ question, ids, category }` | `{ answer, sources: [{ interview_id, msg_id, interviewee, text }] }` |
+
 ### 4.3 interview-ai 要補的（在那個 repo 做）
 
 1. **API key 認證**：參考 `gemini-lsi-interview` 的做法——key 只存 sha256、可撤銷、可輪替，帶 scope（`read`、`ask`、`guides:write`、`links:write`）。與研究者密碼脫鉤，改密碼不影響 key。
@@ -180,9 +195,9 @@ type ToolDef<I, Ctx> = {
 | 0 | IA-PRIV-1 | interview-ai | 修 IA-3：撤回／刪除一併刪 `engine_state` | **完成 2026-12-04**（`20fcbee`、`tests/test_withdraw_engine_state.py`，已部署 Cloud Run `00008-6l8`） | 無 |
 | 1 | TL-1 | self-stucture | 工具庫骨架：`ToolDef`、registry、`selectToolset`；日誌 7 支工具改註冊進去，**行為不變** | **完成並部署 2026-12-04**（`8810cc850e`，正式站真 Claude 經工具庫回答附引用）：`src/lib/ai/tool-library/`（`types.ts`、`registry.ts`）；`ops:journal-ai:check` 85/85（TL1～TL10）、`ops:tool-library:check`（假 Claude 端點跑完整一輪）、tsc 0。工具 id 用 `journal.*`，但模型看到的名字不改（見 §3.5） | 無 |
 | 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法見 §3.6 | **完成並部署 2026-12-04**（`535ce206c6`，正式站真 Claude 經規則風險回答附引用）：`ops:project-tools:check` 40/40；本機拋棄式 DB＋假 Claude 端點在畫面上建立專案工作、套用狀態變更，資料、專案頻道狀態紀錄、稽核都寫入 | TL-1 |
-| 2 | TL-2b | self-stucture | 里程碑、期、階段成為可引用、可點開的物件（`milestone:`／`cycle:`／`phase:` 膠囊，`obj-names.source.js` 的 `objFind` 等） | 回答可直接引用里程碑；點開跳到專案頁 | TL-2 |
+| 2 | TL-2b | self-stucture | 里程碑、期、階段成為可引用、可點開的物件（`milestone:`／`cycle:`／`phase:` 膠囊） | **完成 2026-12-04**：`obj-names.source.js` 認得三種型別（名稱、圖示、彈出內容、開啟跳計劃頁）；專案工具與風險改引用它們自己；本機畫面實測 | TL-2 |
 | 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | 無 key 401、錯 scope 403、`ai_share=none` 的類型完全看不到 | IA-PRIV-1 |
-| 3 | TL-3 | self-stucture | `interview.*` 工具＋ server-only client；無 env 時 mock 模式 | mock 下情境 1、2 跑通；真環境下撤回情境 5 通過 | TL-1、IA-M2M-1（真環境） |
+| 3 | TL-3 | self-stucture | `interview.*` 只讀三支（list、get、ask）＋ server-only client＋示範 client；開放條件見 §4.2 | **完成 2026-12-04**：`ops:interview-tools:check` 26/26（含對假 interview-ai 的正式 client）；本機示範模式畫面實測。正式站沒有設定，模型拿不到訪談工具。草擬題綱、邀請連結等 Q3 | TL-1；真環境要 IA-M2M-1 |
 | 4 | TL-4 | self-stucture | 訪談成為可 `@` 的物件 | 情境 4 | TL-3 |
 | 4 | TL-5 | self-stucture | 工具庫頁 | 要先有 REF-003 UI ID 與核准 | TL-1、Owner 指定畫面 |
 

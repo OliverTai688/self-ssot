@@ -10,7 +10,7 @@ import { fromOpenAIOutput, hasCompaction, toAnthropicMessages, toOpenAIInput, to
 import { queryTerms, type JournalCorpus } from "./corpus"
 import { availableModels, costMicroUsd, defaultModelFor, resolveRunProvider, type ProviderId } from "./models"
 import { toolDefinitions, toolsForPreset } from "@/lib/ai/tool-library/registry"
-import { runToolFrom, type ToolDef } from "@/lib/ai/tool-library/types"
+import { runToolFrom, type ToolContext, type ToolDef } from "@/lib/ai/tool-library/types"
 
 import { JOURNAL_AI_SYSTEM } from "./system-prompt"
 import { runTool, type ProposalDraft, type SentRef, type ToolOutcome, type ToolStep } from "./tools"
@@ -86,6 +86,8 @@ type RunParams = {
   tools?: readonly ToolDef[]
   /** 系統提示（預設的入口各自一份）。沒給就是日誌助理的。 */
   system?: string
+  /** 工具拿得到的外部服務 client（例如訪談 AI）。 */
+  context?: Omit<ToolContext, "corpus">
   history: MessageParam[]
   user: MessageParam
   model: string
@@ -117,7 +119,7 @@ async function runTools(p: RunParams, calls: Array<{ id: string; name: string; i
     calls.map((use): ToolOutcome | Promise<ToolOutcome> =>
       use.badJson
         ? { content: "參數不是合法的 JSON，請重送。", isError: true, refs: [], step: { tool: use.name, label: "參數錯誤", hits: 0 } }
-        : runToolFrom(toolsOf(p), { corpus: p.corpus }, use.name, use.input),
+        : runToolFrom(toolsOf(p), { ...p.context, corpus: p.corpus }, use.name, use.input),
     ),
   )
   return calls.map((use, i) => {
@@ -383,7 +385,7 @@ async function runMock(p: RunParams): Promise<RunResult> {
   }
   // 專案助理：再用規則看一次專案風險（不需要模型）
   const hasRisks = toolsOf(p).some((t) => t.definition.name === "project_risks")
-  const risks = hasRisks ? await runToolFrom(toolsOf(p), { corpus: p.corpus }, "project_risks", { cite: null }) : null
+  const risks = hasRisks ? await runToolFrom(toolsOf(p), { ...p.context, corpus: p.corpus }, "project_risks", { cite: null }) : null
   if (risks) {
     steps.push(risks.step)
     sentRefs.push(...risks.refs)
