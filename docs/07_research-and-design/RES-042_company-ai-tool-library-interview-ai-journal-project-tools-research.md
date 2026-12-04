@@ -1,6 +1,6 @@
 # RES-042 公司 AI 工具庫：訪談 AI、日誌、專案作為可被識別的工具
 
-- 狀態：提案（2026-12-04 起草），§9 的決策未定前不實作
+- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。TL-1 可以開始；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
 - 編號說明：`main` 已有 RES-037～040（日誌 AI 系列），`claude/external-login` 另有一份未提交的 RES-040（公司 AI／個人分身），`codex/gate-loop-release-baseline-20260831` 有另一份 RES-041。本文取 RES-042 避開兩邊。external-login 合併時要在 MAN-001 一併整理 RES-040 撞號。
 - 上游文件：RES-037（日誌 AI）、RES-038（AI 團隊分享與提案）、RES-039（Claude／OpenAI 切換）、RES-040 federation（阿麒式預算）、RES-040 company-ai（公司 AI 與個人分身，外部 worktree）、ARC-028（AgentFacts-lite）
 - 外部 repo：`interview-ai`（FastAPI，HEAD `c6618c4`，2026-12-01）
@@ -182,7 +182,7 @@ TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以�
 
 | # | 問題 | 建議 |
 |---|---|---|
-| Q1 | 「AI 團隊」改成一個公司 AI＋工具庫、助理只是預設組合？ | 是。少寫兩個 agent，預算與稽核只有一套 |
+| Q1 | 「AI 團隊」改成一個公司 AI＋工具庫、助理只是預設組合？ | **已採納（Owner 2026-12-04）**：一個公司 AI＋工具庫；日誌助理、專案助理等只是工具組預設與入口，共用同一個 runner、同一套預算與稽核 |
 | Q2 | 哪些訪談類型可給公司 AI？研究（IRB）類是否一律 `none`？ | 研究類 `none`；商務需求訪談 `full` |
 | Q3 | 公司 AI 可以「提案」產生受訪者邀請連結嗎（人按下才產生）？ | 可以，但只限 owner 座位 |
 | Q4 | interview-ai 正式環境用哪個（Cloud Run／Vercel），D1／R2 是否已開？ | 用 Cloud Run（語音 relay 完整） |
