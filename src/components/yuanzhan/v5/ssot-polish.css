@@ -93,3 +93,9 @@
 
 /* 表單底部的「存檔後會連動到」：系統自己會連動，不需要在填表時讀一張清單 */
 .effects{display:none}
+
+/* 營運 · 今天：欄裡的工作是列，不是一張張底色卡；日誌回顧的每一天同樣只用細線分開 */
+.panel .op-card{background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--border);margin:0;padding-left:2px;padding-right:2px}
+.panel .op-card:last-child{border-bottom:0}
+.panel .op-card:hover{background:var(--surface-2)}
+.panel .jr-entry{background:transparent}
