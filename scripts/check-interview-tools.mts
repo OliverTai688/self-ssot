@@ -9,7 +9,7 @@ import http from 'node:http'
 
 import type { JournalCorpus } from '../src/lib/ai/journal-ai/corpus'
 import { JOURNAL_AI_SYSTEM } from '../src/lib/ai/journal-ai/system-prompt'
-import { presetFor, presetRuntime, toolDefinitions, toolsForPreset } from '../src/lib/ai/tool-library/registry'
+import { AI_PRESETS, presetFor, presetRuntime, toolDefinitions, toolsForPreset } from '../src/lib/ai/tool-library/registry'
 import { httpInterviewClient, interviewAvailability, interviewClientFromEnv, mockInterviewClient, type InterviewClient } from '../src/lib/ai/tool-library/toolsets/interview'
 import { runToolFrom } from '../src/lib/ai/tool-library/types'
 
@@ -30,10 +30,17 @@ ok('P2 接上時訪談工具加在最後（前面的順序不變）', JSON.strin
 ok('P3 接上時系統提示多一段訪談規則', presetRuntime('project', { interview: true }).system.startsWith(presetFor('project').system) && presetRuntime('project', { interview: true }).system.includes('⟦interview:12#m34⟧'))
 ok('P4 日誌助理就算接上也不給訪談工具（RES-042 Q2 未定）', !names('journal', true).some((n) => n.includes('interview')) && presetRuntime('journal', { interview: true }).system === JOURNAL_AI_SYSTEM)
 
+/* Claude strict 工具的上限：全部工具加起來最多 16 個可為 null／union 的參數（2026-12-05 正式站實測，超過整個請求被拒） */
+const unions = (tools: ReturnType<typeof toolDefinitions>) =>
+  tools.reduce((n, t) => n + Object.values(t.input_schema.properties as Record<string, { type?: unknown; anyOf?: unknown }>).filter((v) => Array.isArray(v.type) || Array.isArray(v.anyOf)).length, 0)
+const counts = Object.keys(AI_PRESETS).flatMap((id) => [false, true].map((iv) => [`${id}${iv ? '+訪談' : ''}`, unions(toolDefinitions(presetRuntime(id, { interview: iv }).tools))] as const))
+ok('U1 每個預設（含接上訪談時）可為 null 的參數都不超過 16 個', counts.every(([, n]) => n <= 16), JSON.stringify(counts))
+ok('U2 訪談工具本身不用 null 參數', unions(toolDefinitions(presetRuntime('project', { interview: true }).tools)) === unions(toolDefinitions(presetRuntime('project').tools)))
+
 /* 示範 client */
 const mock = mockInterviewClient()
 const run = (client: InterviewClient | undefined, name: string, input: unknown) => runToolFrom(presetRuntime('project', { interview: true }).tools, { corpus, interview: client }, name, input)
-const li = await run(mock, 'list_interviews', { query: null, category: null })
+const li = await run(mock, 'list_interviews', { query: '', category: '' })
 const lib = JSON.parse(li.content)
 ok('M1 清單不含撤回的訪談、附 interview cite', lib.total === 2 && lib.interviews.every((x: { cite: string }) => /^interview:\d+$/.test(x.cite)) && !li.content.includes('9003'))
 ok('M2 步驟列標明是示範資料', li.step.label.includes('示範'))
@@ -42,10 +49,10 @@ ok('M3 要求刪除的段落不出現、摘要的引用也拿掉', !gi.content.i
 ok('M4 原話 cite 進允許集合（只收受訪者的話）', gi.refs.some((r) => r.cite === 'interview:9001#m2') && !gi.refs.some((r) => r.cite === 'interview:9001#m1'))
 ok('M5 撤回的訪談讀不到', (await run(mock, 'get_interview', { cite: 'interview:9003' })).isError)
 ok('M6 cite 格式不對被擋', (await run(mock, 'get_interview', { cite: 'project:PRJ-01' })).isError && (await run(mock, 'get_interview', { cite: 'interview:abc' })).isError)
-const ai = await run(mock, 'ask_interviews', { question: '共同痛點是什麼', interviews: ['interview:9002'], category: null })
+const ai = await run(mock, 'ask_interviews', { question: '共同痛點是什麼', interviews: ['interview:9002'], category: '' })
 ok('M7 跨訪談問答只看指定的場次、來源附原話 cite', !ai.isError && ai.refs.length > 0 && ai.refs.every((r) => r.cite.startsWith('interview:9002#m')))
-ok('M9 研究類（Q2）不出現在清單、讀不到、問答也不會引用', !li.content.includes('9004') && (await run(mock, 'get_interview', { cite: 'interview:9004' })).isError && !(await run(mock, 'ask_interviews', { question: '大家說了什麼', interviews: null, category: null })).content.includes('RESEARCH-ONLY'))
-ok('M8 沒接上時工具回「還沒有接上」', (await run(undefined, 'list_interviews', { query: null, category: null })).content.includes('還沒有接上'))
+ok('M9 研究類（Q2）不出現在清單、讀不到、問答也不會引用', !li.content.includes('9004') && (await run(mock, 'get_interview', { cite: 'interview:9004' })).isError && !(await run(mock, 'ask_interviews', { question: '大家說了什麼', interviews: [], category: '' })).content.includes('RESEARCH-ONLY'))
+ok('M8 沒接上時工具回「還沒有接上」', (await run(undefined, 'list_interviews', { query: '', category: '' })).content.includes('還沒有接上'))
 
 /* 正式 client：打本機假的 interview-ai */
 const seen: Array<{ path: string; auth: string; body: string }> = []
@@ -77,7 +84,7 @@ const server = http.createServer((req, res) => {
 await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/`
 const live = httpInterviewClient(base, 'test-key-123')
-const hl = await run(live, 'list_interviews', { query: '需求', category: null })
+const hl = await run(live, 'list_interviews', { query: '需求', category: '' })
 ok('H1 帶 Bearer 金鑰、只要已完成的', seen[0]?.auth === 'Bearer test-key-123' && seen[0].path.includes('status=completed') && seen[0].path.includes('q=%E9%9C%80%E6%B1%82'))
 ok('H2 合約外的欄位（撤回碼、逐字稿純文字）不會進給模型的內容', !hl.content.includes('WD-SECRET') && !hl.content.includes('SECRET-TRANSCRIPT'))
 ok('H3 對方漏給撤回的、研究類的訪談，這一端再擋一次', JSON.parse(hl.content).total === 1 && !hl.content.includes('SECRET-RESEARCH'))
@@ -86,19 +93,19 @@ const hg = await run(live, 'get_interview', { cite: 'interview:1' })
 ok('H4 引擎筆記、逐字稿純文字、要求刪除的段落都不出現', !hg.isError && !hg.content.includes('SECRET'), hg.content)
 ok('H5 摘要裡指向被刪段落的引用也拿掉', !JSON.parse(hg.content).points[0].cites.includes('interview:1#m3') && JSON.parse(hg.content).quotes.length === 0)
 ok('H6 找不到（404）回錯誤', (await run(live, 'get_interview', { cite: 'interview:77' })).isError)
-const ha = await run(live, 'ask_interviews', { question: '共同痛點', interviews: null, category: '商務需求訪談' })
+const ha = await run(live, 'ask_interviews', { question: '共同痛點', interviews: [], category: '商務需求訪談' })
 ok('H7 問答走 POST、帶問題與類型', !ha.isError && JSON.parse(seen.at(-1)!.body).category === '商務需求訪談' && ha.refs[0]?.cite === 'interview:1#m2')
 mode = '401'
-ok('H8 401 說金鑰或權限有問題', (await run(live, 'list_interviews', { query: null, category: null })).content.includes('拒絕存取'))
+ok('H8 401 說金鑰或權限有問題', (await run(live, 'list_interviews', { query: '', category: '' })).content.includes('拒絕存取'))
 mode = '402'
-ok('H9 402 說預算用完', (await run(live, 'ask_interviews', { question: '問題', interviews: null, category: null })).content.includes('預算用完'))
+ok('H9 402 說預算用完', (await run(live, 'ask_interviews', { question: '問題', interviews: [], category: '' })).content.includes('預算用完'))
 mode = 'noresearch'
-ok('H12 合約少了 research 欄位就當格式不對（寧可不給）', (await run(live, 'list_interviews', { query: null, category: null })).content.includes('格式不對'))
+ok('H12 合約少了 research 欄位就當格式不對（寧可不給）', (await run(live, 'list_interviews', { query: '', category: '' })).content.includes('格式不對'))
 mode = 'bad'
-ok('H10 格式不對不硬吃', (await run(live, 'list_interviews', { query: null, category: null })).content.includes('格式不對'))
+ok('H10 格式不對不硬吃', (await run(live, 'list_interviews', { query: '', category: '' })).content.includes('格式不對'))
 server.close()
 const down = httpInterviewClient('http://127.0.0.1:1/', 'k')
-ok('H11 連不上時說連不上', (await run(down, 'list_interviews', { query: null, category: null })).content.includes('連不上'))
+ok('H11 連不上時說連不上', (await run(down, 'list_interviews', { query: '', category: '' })).content.includes('連不上'))
 
 const failed = results.filter((r) => r[0] === 'FAIL')
 for (const [s, n, e] of results) console.log(`${s}  ${n}${e ? '  → ' + e.slice(0, 300) : ''}`)

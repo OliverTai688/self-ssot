@@ -202,13 +202,16 @@ export function mockInterviewClient(): InterviewClient {
 /* ---------- 工具 ---------- */
 
 const RESULT_CAP = 24000
+/**
+ * 參數不用 null（「不限」用空字串、空陣列）：Claude 的 strict 工具全部加起來最多 16 個可為 null 的參數，
+ * 專案助理的日誌與專案工具已經用滿 16 個（2026-12-05 正式站實測，超過就整個請求被拒）。
+ */
 const INPUTS = {
-  list_interviews: z.object({ query: z.string().max(200).nullable(), category: z.string().max(80).nullable() }).strict(),
+  list_interviews: z.object({ query: z.string().max(200), category: z.string().max(80) }).strict(),
   get_interview: z.object({ cite: z.string().min(11).max(200) }).strict(),
-  ask_interviews: z.object({ question: z.string().min(2).max(500), interviews: z.array(z.string().max(200)).max(20).nullable(), category: z.string().max(80).nullable() }).strict(),
+  ask_interviews: z.object({ question: z.string().min(2).max(500), interviews: z.array(z.string().max(200)).max(20), category: z.string().max(80) }).strict(),
 }
 type Name = keyof typeof INPUTS
-const nullableString = (description: string) => ({ type: ["string", "null"], description })
 
 export const INTERVIEW_AI_TOOLS = [
   {
@@ -220,7 +223,7 @@ export const INTERVIEW_AI_TOOLS = [
       type: "object",
       additionalProperties: false,
       required: ["query", "category"],
-      properties: { query: nullableString("關鍵字，不限則 null"), category: nullableString("訪談類型，例如 商務需求訪談；不限則 null") },
+      properties: { query: { type: "string", description: "關鍵字；不限則空字串" }, category: { type: "string", description: "訪談類型，例如 商務需求訪談；不限則空字串" } },
     },
   },
   {
@@ -246,8 +249,8 @@ export const INTERVIEW_AI_TOOLS = [
       required: ["question", "interviews", "category"],
       properties: {
         question: { type: "string", description: "要問的問題" },
-        interviews: { type: ["array", "null"], items: { type: "string" }, description: "只看這幾場（interview: 開頭的 cite）；不限則 null" },
-        category: nullableString("只看某個類型；不限則 null"),
+        interviews: { type: "array", items: { type: "string" }, description: "只看這幾場（interview: 開頭的 cite）；不限則空陣列" },
+        category: { type: "string", description: "只看某個類型；不限則空字串" },
       },
     },
   },
@@ -280,13 +283,13 @@ type Runs = { [K in Name]: (ctx: ToolContext, input: z.infer<(typeof INPUTS)[K]>
 const RUNS: Runs = {
   list_interviews: (ctx, input) =>
     guarded("list_interviews", ctx, async (client) => {
-      const rows = await client.list({ q: input.query, category: input.category })
+      const rows = await client.list({ q: input.query.trim() || null, category: input.category.trim() || null })
       const interviews = rows.map((x) => ({ cite: interviewCite(x.id), title: x.title, category: x.category, interviewee: x.interviewee, date: x.date, one_liner: x.one_liner, tags: x.tags }))
       return {
         content: capped(JSON.stringify({ total: interviews.length, interviews })),
         isError: false,
         refs: rows.map((x) => ({ cite: interviewCite(x.id), label: `訪談 · ${x.title}`, chars: x.title.length + x.one_liner.length })),
-        step: { tool: "list_interviews", label: `看訪談清單${demoNote(ctx)}${input.query ? "「" + input.query + "」" : ""}`, hits: interviews.length },
+        step: { tool: "list_interviews", label: `看訪談清單${demoNote(ctx)}${input.query.trim() ? "「" + input.query.trim() + "」" : ""}`, hits: interviews.length },
       }
     }),
   get_interview: (ctx, input) =>
@@ -309,11 +312,11 @@ const RUNS: Runs = {
   ask_interviews: (ctx, input) =>
     guarded("ask_interviews", ctx, async (client) => {
       let ids: number[] | null = null
-      if (input.interviews?.length) {
+      if (input.interviews.length) {
         ids = input.interviews.map(idOf).filter((x): x is number => x != null)
         if (!ids.length) return toolError("ask_interviews", "interviews 要是 interview: 開頭的 cite。")
       }
-      const out = await client.ask({ question: input.question, ids, category: input.category })
+      const out = await client.ask({ question: input.question, ids, category: input.category.trim() || null })
       const sources = out.sources.map((s) => ({ cite: s.msg_id != null ? quoteCite(s.interview_id, s.msg_id) : interviewCite(s.interview_id), interviewee: s.interviewee, text: s.text }))
       return {
         content: capped(JSON.stringify({ answer: out.answer, sources, note: "answer 是訪談 AI 的整理；引用時用 sources 的 cite。" })),
