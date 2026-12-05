@@ -430,6 +430,31 @@ async function main() {
     check("autosave is still counted", hidden.autosaveTotal >= 1 && hidden.total === audit.total)
     check("autosave shows up when asked for", shown.rows.some((row) => row.label === "自動保存") && shown.total === hidden.total + hidden.autosaveTotal)
 
+    // 一筆命令是一個交易：第二個變更被拒時，第一個變更也不能留下（RES-045 SSOT-5）。
+    const ATOM_GOAL = `G-RT-ATOM-${ts}`
+    const atomRef = `rt-atomic-${ts}`
+    const atomic = await applyOperatingCommands(user, seat, autosaved.version, [
+      {
+        clientRef: atomRef,
+        op: "create",
+        ent: "目標",
+        label: ATOM_GOAL,
+        changes: [
+          { collection: "goals", id: ATOM_GOAL, op: "create", after: { id: ATOM_GOAL, t: "不該留下的目標", period: "2026 Q4", pct: 0 } },
+          { collection: "timesheet", id: "yz", op: "update", after: "不是陣列" as unknown as Record<string, unknown> },
+        ],
+      },
+    ])
+    check("a command whose second change fails is rejected", atomic.applied.length === 0 && atomic.rejected[0]?.clientRef === atomRef, JSON.stringify(atomic))
+    const leftover = await db.operatingGoal.findFirst({ where: { workbenchRef: ATOM_GOAL }, select: { id: true } })
+    check("the first change of a rejected command is rolled back", !leftover)
+    const atomLog = await db.operatingCommandLog.findFirst({
+      where: { clientRefHash: createHash("sha256").update(atomRef).digest("hex") },
+      select: { id: true },
+    })
+    check("a rejected command leaves no audit row, so a retry is not swallowed by idempotency", !atomLog)
+    check("a fully rejected batch does not bump the version", atomic.version === autosaved.version, `${autosaved.version} → ${atomic.version}`)
+
     // 分頁：游標往更舊的方向走，不重複、不漏。
     const first = await listOperatingAuditLog({ limit: 2 })
     check("a short page reports that older rows exist", first.rows.length === 2 && Boolean(first.nextBefore))

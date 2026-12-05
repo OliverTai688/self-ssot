@@ -1,5 +1,6 @@
 import "server-only"
 
+import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash } from "node:crypto"
 
 import { Prisma } from "@prisma/client"
@@ -24,6 +25,17 @@ import {
   type RowChange,
 } from "@/lib/ui-data/yuanzhan/operating-commands"
 
+/**
+ * 一筆命令（使用者的一個動作）在一個資料庫交易裡套用：變更與稽核紀錄要嘛全部寫入、要嘛全部不寫。
+ * 處理器沿用同一套查詢寫法，透過 q() 取得「目前這筆命令的交易」；不在交易裡時就是一般連線。
+ */
+const commandTx = new AsyncLocalStorage<Prisma.TransactionClient>()
+function q(): Prisma.TransactionClient {
+  return commandTx.getStore() ?? db
+}
+/** 交易等待與執行上限：pooler 忙時最多等 10 秒，一筆命令最多跑 30 秒。 */
+const COMMAND_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const
+
 /** 版本存在既有的 organization_settings，M1 因此不需要 migration。 */
 const VERSION_SETTING_KEY = "operating.version"
 export const OPERATING_WORKSPACE_SLUG = DEFAULT_ORG_KEY
@@ -43,7 +55,7 @@ export class OperatingConflictError extends Error {
 const UUID_NAMESPACE = "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
 
 /**
- * v5 的業務 id（`OCC-1`、`R2`）不是 UUID，而 Prisma 的主鍵是 `@db.Uuid`。
+ * v5 的業務 id（`OCC-1`、`R2`）不是 UUID，而 Prisma 的主鍵是 `@q().Uuid`。
  *
  * 用 UUIDv5 從業務 id 推導主鍵，而不是另外加一個 external_ref 欄位：同樣的業務 id
  * 永遠算出同一個 UUID，所以重送、兩個裝置同時建立、或是重放佇列都會落在同一列，
@@ -90,10 +102,10 @@ export function resolveWorkbenchRowId(collection: PersistedCollection, ref: stri
  * 打開頁面不應該在資料庫留下任何東西。
  */
 async function ensureOperatingWorkspace(user: AuthenticatedUser): Promise<string> {
-  const existing = await db.workspace.findUnique({ where: { slug: WORKSPACE_SLUG }, select: { id: true } })
+  const existing = await q().workspace.findUnique({ where: { slug: WORKSPACE_SLUG }, select: { id: true } })
   if (existing) return existing.id
 
-  const created = await db.workspace.create({
+  const created = await q().workspace.create({
     data: { type: "TEAM", name: "圓展", slug: WORKSPACE_SLUG, createdByProfileId: user.id },
     select: { id: true },
   })
@@ -103,7 +115,7 @@ async function ensureOperatingWorkspace(user: AuthenticatedUser): Promise<string
 /** v5 用 'yz'／'lily' 指人；資料庫用 Profile uuid。對不到的人就丟掉，不編造。 */
 async function buildActorMap(): Promise<Map<string, string>> {
   const seats = getYuanzhanSeats()
-  const profiles = await db.profile.findMany({
+  const profiles = await q().profile.findMany({
     where: { email: { in: seats.map((seat) => seat.email) } },
     select: { id: true, email: true },
   })
@@ -129,7 +141,7 @@ function toProfileIds(actorIds: unknown, actors: Map<string, string>): string[] 
 /* ------------------------------------------------------------------ */
 
 async function readVersion(): Promise<number> {
-  const row = await db.organizationSetting.findUnique({
+  const row = await q().organizationSetting.findUnique({
     where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: VERSION_SETTING_KEY } },
     select: { value: true },
   })
@@ -146,14 +158,14 @@ async function readVersion(): Promise<number> {
  */
 async function bumpVersion(profileId: string, base: number): Promise<number> {
   const where = { orgKey: DEFAULT_ORG_KEY, key: VERSION_SETTING_KEY }
-  const claimed = await db.organizationSetting.updateMany({
+  const claimed = await q().organizationSetting.updateMany({
     where: { ...where, value: { equals: base } },
     data: { value: base + 1, updatedById: profileId },
   })
   if (claimed.count === 1) return base + 1
   if (base === 0 && (await readVersion()) === 0) {
     // 第一次寫入：還沒有版本列
-    await db.organizationSetting.upsert({
+    await q().organizationSetting.upsert({
       where: { orgKey_key: where },
       create: { ...where, value: 1, updatedById: profileId },
       update: { value: 1, updatedById: profileId },
@@ -162,7 +174,7 @@ async function bumpVersion(profileId: string, base: number): Promise<number> {
   }
   for (let i = 0; i < 5; i++) {
     const now = await readVersion()
-    const moved = await db.organizationSetting.updateMany({
+    const moved = await q().organizationSetting.updateMany({
       where: { ...where, value: { equals: now } },
       data: { value: now + 1, updatedById: profileId },
     })
@@ -194,7 +206,7 @@ function toOccasionCategory(value: unknown): OccasionCategory {
   return OCCASION_CATEGORY_BY_LABEL[value] ?? "COMPANY_EVENT"
 }
 
-/** 天粒度欄位是 `@db.Date`；帶時間會讓「哪一天」在時區邊界上算歪。 */
+/** 天粒度欄位是 `@q().Date`；帶時間會讓「哪一天」在時區邊界上算歪。 */
 function toDateOnly(value: unknown): Date | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   return new Date(`${value}T00:00:00.000Z`)
@@ -243,7 +255,7 @@ const OWNER_ACTOR = "yz"
 
 async function closedPeriodsOf(ctx: ApplyContext): Promise<Set<string>> {
   if (!ctx.closedPeriods) {
-    const rows = await db.operatingPeriod.findMany({
+    const rows = await q().operatingPeriod.findMany({
       where: { workspaceId: ctx.workspaceId, status: "closed" },
       select: { period: true },
     })
@@ -266,7 +278,7 @@ async function lockedMonth(ctx: ApplyContext, ...dates: Array<Date | null | unde
 async function savedProjectIdOrNull(ref: string | null): Promise<string | null> {
   if (!ref) return null
   const id = resolveWorkbenchRowId("projects", ref)
-  const row = await db.project.findUnique({ where: { id }, select: { id: true } })
+  const row = await q().project.findUnique({ where: { id }, select: { id: true } })
   return row ? row.id : null
 }
 
@@ -274,7 +286,7 @@ async function savedProjectIdOrNull(ref: string | null): Promise<string | null> 
 async function savedFolderIdOrNull(ref: string | null, workspaceId: string): Promise<string | null> {
   if (!ref) return null
   const id = resolveWorkbenchRowId("folders", ref)
-  const row = await db.projectFolder.findFirst({ where: { id, workspaceId, deletedAt: null }, select: { id: true } })
+  const row = await q().projectFolder.findFirst({ where: { id, workspaceId, deletedAt: null }, select: { id: true } })
   return row ? row.id : null
 }
 
@@ -282,8 +294,8 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
   const id = rowUuid("occasions", change.id)
 
   if (change.op === "delete") {
-    await removeSpine(db, "occasions", id)
-    await db.occasion.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await removeSpine(q(), "occasions", id)
+    await q().occasion.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -313,15 +325,15 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
     cautions: str(row.cautions),
   }
 
-  await db.occasion.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
-  await syncOccasion(db, id)
+  await q().occasion.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await syncOccasion(q(), id)
 }
 
 async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("rhythms", change.id)
 
   if (change.op === "delete") {
-    await db.rhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().rhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -347,7 +359,7 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
     active: row.active !== false,
   }
 
-  await db.rhythm.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().rhythm.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applySession(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -358,13 +370,13 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
   if (!occurrenceDate) throw new Error(`session ${change.id} has no usable occurrence date`)
 
   if (change.op === "delete") {
-    const existing = await db.rhythmSession.findUnique({
+    const existing = await q().rhythmSession.findUnique({
       where: { rhythmId_occurrenceDate: { rhythmId, occurrenceDate } },
       select: { id: true },
     })
     if (existing) {
-      await removeSpine(db, "rhythm_sessions", existing.id)
-      await db.rhythmSession.delete({ where: { id: existing.id } })
+      await removeSpine(q(), "rhythm_sessions", existing.id)
+      await q().rhythmSession.delete({ where: { id: existing.id } })
     }
     return
   }
@@ -372,7 +384,7 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
   const row = (change.after ?? {}) as Record<string, unknown>
   const state = row.state === "skip" ? ("SKIP" as const) : row.state === "moved" ? ("MOVED" as const) : ("DONE" as const)
 
-  const saved = await db.rhythmSession.upsert({
+  const saved = await q().rhythmSession.upsert({
     where: { rhythmId_occurrenceDate: { rhythmId, occurrenceDate } },
     create: {
       rhythmId,
@@ -386,7 +398,7 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
     select: { id: true },
   })
 
-  await syncSession(db, saved.id)
+  await syncSession(q(), saved.id)
 }
 
 
@@ -442,7 +454,7 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
   const id = rowUuid("projects", change.id)
 
   if (change.op === "delete") {
-    await db.project.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().project.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -471,7 +483,7 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
     brief.priorityTier = Number.isFinite(tier) && tier >= 1 && tier <= 5 ? tier : null
   }
 
-  await db.project.upsert({ where: { id }, create: { id, ...core, ...brief }, update: { ...core, ...brief } })
+  await q().project.upsert({ where: { id }, create: { id, ...core, ...brief }, update: { ...core, ...brief } })
 
   // 預算、獎金率與上限是負責人的設定（RES-044 FIN-10）：
   //   - 只有負責人寫得進去；成員送來的這三個欄位一律不理，免得表單上的空值把預算蓋成 0；
@@ -495,7 +507,7 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
     startedOn: toDateOnly(row.start),
   }
 
-  await db.operatingProjectProfile.upsert({
+  await q().operatingProjectProfile.upsert({
     where: { projectId: id },
     create: { projectId: id, ...profile, workbenchRef: change.id },
     update: { ...profile, workbenchRef: change.id },
@@ -506,7 +518,7 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("issues", change.id)
 
   if (change.op === "delete") {
-    await db.projectTask.deleteMany({ where: { id } })
+    await q().projectTask.deleteMany({ where: { id } })
     return
   }
 
@@ -515,7 +527,7 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   if (!projectRef) throw new Error(`issue ${change.id} has no project`)
 
   const projectId = rowUuid("projects", projectRef)
-  const exists = await db.project.findUnique({ where: { id: projectId }, select: { id: true } })
+  const exists = await q().project.findUnique({ where: { id: projectId }, select: { id: true } })
   // 工作項不先於專案存在。缺專案就讓這一筆被拒，而不是造一個空殼專案出來。
   if (!exists) throw new Error(`issue ${change.id} references a project that is not saved yet`)
 
@@ -525,7 +537,7 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   let milestoneId: string | null = null
   if (milestoneRef) {
     milestoneId = rowUuid("milestones", milestoneRef)
-    const milestone = await db.projectMilestone.findUnique({ where: { id: milestoneId }, select: { id: true } })
+    const milestone = await q().projectMilestone.findUnique({ where: { id: milestoneId }, select: { id: true } })
     if (!milestone) throw new Error(`issue ${change.id} references a milestone that is not saved yet`)
   }
 
@@ -534,7 +546,7 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   let objectiveId: string | null = null
   if (objectiveRef) {
     const candidate = rowUuid("objectives", objectiveRef)
-    const objective = await db.projectObjective.findUnique({ where: { id: candidate }, select: { id: true } })
+    const objective = await q().projectObjective.findUnique({ where: { id: candidate }, select: { id: true } })
     objectiveId = objective ? objective.id : null
   }
 
@@ -569,14 +581,14 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
     subtasks: toJson(row.sub, []),
   }
 
-  await db.projectTask.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().projectTask.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyGoal(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("goals", change.id)
 
   if (change.op === "delete") {
-    await db.operatingGoal.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingGoal.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -589,14 +601,14 @@ async function applyGoal(change: RowChange, ctx: ApplyContext): Promise<void> {
     warning: str(row.warn),
   }
 
-  await db.operatingGoal.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingGoal.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyDecision(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("decisions", change.id)
 
   if (change.op === "delete") {
-    await db.operatingDecision.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingDecision.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -609,7 +621,7 @@ async function applyDecision(change: RowChange, ctx: ApplyContext): Promise<void
     decidedOn: toDateOnly(row.d),
   }
 
-  await db.operatingDecision.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingDecision.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 /** 一天的日誌有沒有寫東西：有字的行、嵌了物件，或掛了引用（b.refs）。 */
@@ -641,7 +653,7 @@ async function assertJournalDeletesAreEmpty(changes: RowChange[], ctx: ApplyCont
       .filter((day): day is Date => day !== null)
     if (!days.length) continue
 
-    const rows = await db.operatingJournalEntry.findMany({
+    const rows = await q().operatingJournalEntry.findMany({
       where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, visibility, onDate: { in: days } },
       select: { onDate: true, blocks: true },
     })
@@ -678,7 +690,7 @@ async function applyJournalBook(change: RowChange, ctx: ApplyContext, visibility
 
   if (change.op === "delete") {
     // 走到這裡的 delete 已經過 assertJournalDeletesAreEmpty()：那一天是空白頁。
-    await db.operatingJournalEntry.deleteMany({
+    await q().operatingJournalEntry.deleteMany({
       where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, visibility },
     })
     return
@@ -690,7 +702,7 @@ async function applyJournalBook(change: RowChange, ctx: ApplyContext, visibility
     blocks: toJson(row.blocks, []),
   }
 
-  await db.operatingJournalEntry.upsert({
+  await q().operatingJournalEntry.upsert({
     where: key,
     create: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, visibility, ...data },
     update: data,
@@ -716,11 +728,11 @@ function toPhaseValue(value: unknown): PhaseValue {
  */
 async function ensureDefaultPhase(projectId: string): Promise<string> {
   const id = deterministicUuid(WORKSPACE_SLUG, "phases", `${projectId}:default`)
-  const existing = await db.projectPhaseNode.findUnique({ where: { id }, select: { id: true } })
+  const existing = await q().projectPhaseNode.findUnique({ where: { id }, select: { id: true } })
   if (existing) return id
 
   const today = new Date()
-  await db.projectPhaseNode.create({
+  await q().projectPhaseNode.create({
     data: { id, projectId, phase: "EXECUTION", label: "執行", startDate: today, endDate: today },
   })
   return id
@@ -738,7 +750,7 @@ function toStageKind(value: unknown): StageKind | null {
 async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> {
   const id = rowUuid("phases", change.id)
   if (change.op === "delete") {
-    await db.projectPhaseNode.deleteMany({ where: { id } })
+    await q().projectPhaseNode.deleteMany({ where: { id } })
     return
   }
 
@@ -746,7 +758,7 @@ async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> 
   const projectRef = str(row.projectId)
   if (!projectRef) throw new Error(`phase ${change.id} has no project`)
   const projectId = rowUuid("projects", projectRef)
-  const exists = await db.project.findUnique({ where: { id: projectId }, select: { id: true } })
+  const exists = await q().project.findUnique({ where: { id: projectId }, select: { id: true } })
   if (!exists) throw new Error(`phase ${change.id} references a project that is not saved yet`)
 
   // 期（PLN-075）。可空是硬規定：v5 既有的階段列沒有期，照樣要寫得進來。
@@ -754,7 +766,7 @@ async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> 
   let phaseCycleId: string | null = null
   if (cycleRef) {
     const candidate = rowUuid("phaseCycles", cycleRef)
-    const cycle = await db.projectPhaseCycle.findUnique({ where: { id: candidate }, select: { id: true, projectId: true } })
+    const cycle = await q().projectPhaseCycle.findUnique({ where: { id: candidate }, select: { id: true, projectId: true } })
     // 期與階段必須同一個專案；對不上就當作沒有期，不把階段掛到別人的期底下。
     phaseCycleId = cycle && cycle.projectId === projectId ? cycle.id : null
   }
@@ -771,14 +783,14 @@ async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> 
     ordinal: Number.isFinite(ordinal) && ordinal > 0 ? ordinal : null,
     stageKind: toStageKind(row.stageKind),
   }
-  await db.projectPhaseNode.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().projectPhaseNode.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("milestones", change.id)
   if (change.op === "delete") {
-    await removeSpine(db, "project_milestones", id)
-    await db.projectMilestone.deleteMany({ where: { id } })
+    await removeSpine(q(), "project_milestones", id)
+    await q().projectMilestone.deleteMany({ where: { id } })
     return
   }
 
@@ -786,7 +798,7 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
   const projectRef = str(row.projectId)
   if (!projectRef) throw new Error(`milestone ${change.id} has no project`)
   const projectId = rowUuid("projects", projectRef)
-  const exists = await db.project.findUnique({ where: { id: projectId }, select: { id: true } })
+  const exists = await q().project.findUnique({ where: { id: projectId }, select: { id: true } })
   if (!exists) throw new Error(`milestone ${change.id} references a project that is not saved yet`)
 
   const phaseRef = str(row.phaseId)
@@ -806,14 +818,14 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
     // 交付夾是連結不是包含：資料夾不會被搬進里程碑。
     folderId: await savedFolderIdOrNull(str(row.folderId), ctx.workspaceId),
   }
-  await db.projectMilestone.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
-  await syncMilestone(db, id)
+  await q().projectMilestone.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await syncMilestone(q(), id)
 }
 
 async function applyObjective(change: RowChange, _ctx: ApplyContext): Promise<void> {
   const id = rowUuid("objectives", change.id)
   if (change.op === "delete") {
-    await db.projectObjective.deleteMany({ where: { id } })
+    await q().projectObjective.deleteMany({ where: { id } })
     return
   }
 
@@ -821,11 +833,11 @@ async function applyObjective(change: RowChange, _ctx: ApplyContext): Promise<vo
   const milestoneRef = str(row.milestoneId)
   if (!milestoneRef) throw new Error(`objective ${change.id} has no milestone`)
   const milestoneId = rowUuid("milestones", milestoneRef)
-  const exists = await db.projectMilestone.findUnique({ where: { id: milestoneId }, select: { id: true } })
+  const exists = await q().projectMilestone.findUnique({ where: { id: milestoneId }, select: { id: true } })
   if (!exists) throw new Error(`objective ${change.id} references a milestone that is not saved yet`)
 
   const data = { milestoneId, title: str(row.title) ?? "（未命名判準）" }
-  await db.projectObjective.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().projectObjective.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 /* ------------------------------------------------------------------ */
@@ -835,7 +847,7 @@ async function applyObjective(change: RowChange, _ctx: ApplyContext): Promise<vo
 async function applyDocument(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("docs", change.id)
   if (change.op === "delete") {
-    await db.operatingDocument.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingDocument.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -845,13 +857,13 @@ async function applyDocument(change: RowChange, ctx: ApplyContext): Promise<void
     title: str(row.t) ?? "（未命名文件）",
     clauses: toJson(row.clauses, []),
   }
-  await db.operatingDocument.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingDocument.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyCommitment(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("commitments", change.id)
   if (change.op === "delete") {
-    await db.operatingCommitment.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingCommitment.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -866,13 +878,13 @@ async function applyCommitment(change: RowChange, ctx: ApplyContext): Promise<vo
     cadence: str(row.due),
     logs: toJson(row.logs, []),
   }
-  await db.operatingCommitment.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingCommitment.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyThread(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("threads", change.id)
   if (change.op === "delete") {
-    await db.operatingThread.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingThread.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -886,14 +898,14 @@ async function applyThread(change: RowChange, ctx: ApplyContext): Promise<void> 
     closeNote: (row.close ?? null) as Prisma.InputJsonValue,
     files: Array.isArray(row.files) ? row.files.filter((f): f is string => typeof f === "string") : [],
   }
-  await db.operatingThread.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingThread.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 /** repos 以 projectId 為鍵，change.id 就是工作台的專案 id。 */
 async function applyEvidenceRepo(change: RowChange, ctx: ApplyContext): Promise<void> {
   const projectId = rowUuid("projects", change.id)
   if (change.op === "delete") {
-    await db.operatingEvidenceRepo.deleteMany({ where: { projectId } })
+    await q().operatingEvidenceRepo.deleteMany({ where: { projectId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -905,7 +917,7 @@ async function applyEvidenceRepo(change: RowChange, ctx: ApplyContext): Promise<
     versions: toJson(row.versions, []),
     tree: toJson(row.tree, []),
   }
-  await db.operatingEvidenceRepo.upsert({
+  await q().operatingEvidenceRepo.upsert({
     where: { projectId },
     create: { projectId, ...data, workbenchRef: change.id },
     update: { ...data, workbenchRef: change.id },
@@ -916,11 +928,11 @@ async function applyEvidenceRepo(change: RowChange, ctx: ApplyContext): Promise<
 async function applyCapacity(change: RowChange, ctx: ApplyContext): Promise<void> {
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
   if (change.op === "delete") {
-    await db.operatingCapacityPlan.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
+    await q().operatingCapacityPlan.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
     return
   }
   const allocations = toJson(change.after, [])
-  await db.operatingCapacityPlan.upsert({
+  await q().operatingCapacityPlan.upsert({
     where: key,
     create: { workspaceId: ctx.workspaceId, actorKey: change.id, allocations },
     update: { allocations },
@@ -945,11 +957,11 @@ async function applyTimesheet(change: RowChange, ctx: ApplyContext): Promise<voi
   }
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
   if (change.op === "delete") {
-    await db.operatingTimesheet.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
+    await q().operatingTimesheet.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
     return
   }
   const weeks = toJson(change.after, [])
-  await db.operatingTimesheet.upsert({
+  await q().operatingTimesheet.upsert({
     where: key,
     create: { workspaceId: ctx.workspaceId, actorKey: change.id, weeks },
     update: { weeks },
@@ -969,10 +981,10 @@ function toAmount(value: unknown): number {
 async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("txns", change.id)
   if (change.op === "delete") {
-    const existing = await db.operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+    const existing = await q().operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
     const locked = await lockedMonth(ctx, existing?.onDate)
     if (locked) throw new PeriodClosedError(locked)
-    await db.operatingTransaction.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingTransaction.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -996,7 +1008,7 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
   }
 
   // 已結帳月份：只允許加註與補憑證。比對的是資料庫裡的現值，不是客戶端說的「之前」。
-  const existing = await db.operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  const existing = await q().operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
   const locked = await lockedMonth(ctx, existing?.onDate, onDate)
   if (locked) {
     const frozenChanged =
@@ -1010,20 +1022,20 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
     if (frozenChanged) throw new PeriodClosedError(locked)
   }
 
-  await db.operatingTransaction.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingTransaction.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("reimb", change.id)
   if (change.op === "delete") {
-    await db.operatingReimbursement.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingReimbursement.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
   // 核准與付款是負責人的動作（RES-032 §5.7）；成員只能送出自己的報帳。
   const status = str(row.st) ?? "待送"
   if (ctx.actorKey !== OWNER_ACTOR) {
-    const existing = await db.operatingReimbursement.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+    const existing = await q().operatingReimbursement.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
     if ((status === "已核" || status === "已付") && existing?.status !== status) {
       throw new ForbiddenChangeError("報帳核准與付款由負責人處理。")
     }
@@ -1036,16 +1048,16 @@ async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise
     status,
     onDate: toDateOnly(row.d),
   }
-  await db.operatingReimbursement.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingReimbursement.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("bank", change.id)
-  const existing = await db.operatingBankEntry.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  const existing = await q().operatingBankEntry.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
   if (change.op === "delete") {
     const locked = await lockedMonth(ctx, existing?.onDate)
     if (locked) throw new PeriodClosedError(locked)
-    await db.operatingBankEntry.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingBankEntry.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -1062,7 +1074,7 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
     amount: toAmount(row.amt),
     matchedRef: str(row.m),
   }
-  await db.operatingBankEntry.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  await q().operatingBankEntry.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 /** RES-044 FIN-2：發票。來源是記帳士的匯出檔，只有負責人能匯入、勾稽與填用途。 */
@@ -1070,7 +1082,7 @@ async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void>
   if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("發票由負責人匯入與勾稽。")
   const id = rowUuid("invoices", change.id)
   if (change.op === "delete") {
-    await db.operatingInvoice.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingInvoice.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -1095,7 +1107,7 @@ async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void>
     usage: str(row.usage),
     matchedRef: str(row.m),
   }
-  await db.operatingInvoice.upsert({
+  await q().operatingInvoice.upsert({
     where: { id },
     create: { id, ...data, workbenchRef: change.id },
     update: { ...data, workbenchRef: change.id },
@@ -1105,7 +1117,7 @@ async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void>
 async function applyPayrollDraft(change: RowChange, ctx: ApplyContext): Promise<void> {
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
   if (change.op === "delete") {
-    await db.operatingPayrollDraft.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
+    await q().operatingPayrollDraft.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -1115,7 +1127,7 @@ async function applyPayrollDraft(change: RowChange, ctx: ApplyContext): Promise<
     milestone: toAmount(row.milestone),
     separate: row.separate === true,
   }
-  await db.operatingPayrollDraft.upsert({
+  await q().operatingPayrollDraft.upsert({
     where: key,
     create: { workspaceId: ctx.workspaceId, actorKey: change.id, ...data },
     update: data,
@@ -1161,7 +1173,7 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
 
   if (change.op === "delete") {
     // 留言可能已被引用，引用的那一頭不該指向空白 —— 所以是軟刪除。
-    await db.operatingComment.updateMany({
+    await q().operatingComment.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       data: { deletedAt: new Date() },
     })
@@ -1193,14 +1205,14 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
     deletedAt: null,
   }
 
-  await db.operatingComment.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingComment.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("requests", change.id)
 
   if (change.op === "delete") {
-    await db.operatingRequest.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingRequest.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -1214,7 +1226,7 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
   // options／replies／nudges 形狀仍在演進，整包放 payload 比拆表安全；
   // seenAt／firstReplyAt／resolvedAt 一起存：少了它們，重新整理之後每一筆請求都會
   // 看起來像沒人讀過、沒人回過；kind:'notice' 的通知匣未讀數也是靠 seenAt 算的。
-  const existing = await db.operatingRequest.findFirst({
+  const existing = await q().operatingRequest.findFirst({
     where: { id, workspaceId: ctx.workspaceId },
     select: { payload: true, fromKey: true, toKey: true },
   })
@@ -1250,7 +1262,7 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
     payload: toJson(payload, {}),
   }
 
-  await db.operatingRequest.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingRequest.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 
@@ -1277,7 +1289,7 @@ function stripFileBytes(versions: unknown): Prisma.InputJsonValue {
 async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("files", change.id)
   if (change.op === "delete") {
-    await db.operatingLibraryFile.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingLibraryFile.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -1292,13 +1304,13 @@ async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<v
     authorKey: str(row.author),
     versions: stripFileBytes(row.versions),
   }
-  await db.operatingLibraryFile.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingLibraryFile.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("docObjects", change.id)
   if (change.op === "delete") {
-    await db.operatingDocObject.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingDocObject.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -1317,7 +1329,7 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
       {},
     ),
   }
-  await db.operatingDocObject.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingDocObject.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 const LINK_KIND = "link"
@@ -1344,7 +1356,7 @@ function toHttpUrl(value: unknown): URL | null {
 async function applyLinkObject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("links", change.id)
   if (change.op === "delete") {
-    await db.operatingDocObject.deleteMany({ where: { id, workspaceId: ctx.workspaceId, kind: LINK_KIND } })
+    await q().operatingDocObject.deleteMany({ where: { id, workspaceId: ctx.workspaceId, kind: LINK_KIND } })
     return
   }
 
@@ -1372,7 +1384,7 @@ async function applyLinkObject(change: RowChange, ctx: ApplyContext): Promise<vo
       {},
     ),
   }
-  await db.operatingDocObject.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingDocObject.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 /* ------------------------------------------------------------------ */
@@ -1389,7 +1401,7 @@ async function applyDayLog(change: RowChange, ctx: ApplyContext): Promise<void> 
   const id = rowUuid("dayLogs", change.id)
 
   if (change.op === "delete") {
-    await db.operatingDayLog.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingDayLog.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -1412,14 +1424,14 @@ async function applyDayLog(change: RowChange, ctx: ApplyContext): Promise<void> 
     text: str(row.text) ?? "",
   }
 
-  await db.operatingDayLog.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingDayLog.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("todayIssues", change.id)
 
   if (change.op === "delete") {
-    await db.operatingTodayIssue.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingTodayIssue.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
@@ -1442,7 +1454,7 @@ async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<vo
     deferred: typeof row.deferred === "number" && row.deferred > 0 ? Math.floor(row.deferred) : 0,
   }
 
-  await db.operatingTodayIssue.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingTodayIssue.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 /* ------------------------------------------------------------------ */
@@ -1478,13 +1490,13 @@ const INTAKE_STATUSES = new Set(["draft", "unfiled", "posted", "discarded"])
 
 async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("intake", change.id)
-  const existing = await db.operatingIntakeItem.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  const existing = await q().operatingIntakeItem.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
   // 收件是個人的：只有交件人自己與負責人能改或刪。
   if (existing && existing.actorKey && existing.actorKey !== ctx.actorKey && ctx.actorKey !== OWNER_ACTOR) {
     throw new ForbiddenChangeError("只有交件人與負責人可以修改這筆收件。")
   }
   if (change.op === "delete") {
-    await db.operatingIntakeItem.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingIntakeItem.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -1508,7 +1520,7 @@ async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<vo
     reimbRef: str(row.reimb),
     postedRef: str(row.txn),
   }
-  await db.operatingIntakeItem.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingIntakeItem.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyPeriod(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -1532,7 +1544,7 @@ async function applyPeriod(change: RowChange, ctx: ApplyContext): Promise<void> 
     }
   }
   // RES-044 FIN-3：封帳快照只新增不改寫。新的陣列必須以資料庫現有的快照開頭、一字不差。
-  const existing = await db.operatingPeriod.findUnique({ where: key })
+  const existing = await q().operatingPeriod.findUnique({ where: key })
   const prevSnaps = Array.isArray(existing?.snapshots) ? (existing!.snapshots as unknown[]) : []
   const nextSnaps = Array.isArray(row.snapshots) ? (row.snapshots as unknown[]) : prevSnaps
   if (
@@ -1555,7 +1567,7 @@ async function applyPeriod(change: RowChange, ctx: ApplyContext): Promise<void> 
     vat: obj(row.vat),
     reports: Array.isArray(row.reports) ? (row.reports as Prisma.InputJsonValue) : [],
   }
-  await db.operatingPeriod.upsert({ where: key, create: { workspaceId: ctx.workspaceId, period, ...data }, update: data })
+  await q().operatingPeriod.upsert({ where: key, create: { workspaceId: ctx.workspaceId, period, ...data }, update: data })
   if (status === "closed") closed.add(period)
   else closed.delete(period)
 }
@@ -1568,14 +1580,14 @@ async function applyContract(change: RowChange, ctx: ApplyContext): Promise<void
   if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("合約只有負責人可以建立或修改。")
   const id = rowUuid("contracts", change.id)
   if (change.op === "delete") {
-    await db.operatingContract.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingContract.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
   const projectRef = str(row.p)
   if (!projectRef) throw new Error("contract requires a project ref")
   const projectId = rowUuid("projects", projectRef)
-  const project = await db.project.findFirst({ where: { id: projectId, workspaceId: ctx.workspaceId }, select: { id: true } })
+  const project = await q().project.findFirst({ where: { id: projectId, workspaceId: ctx.workspaceId }, select: { id: true } })
   if (!project) throw new Error(`contract ${change.id} references a project that is not saved yet`)
   const data = {
     workspaceId: ctx.workspaceId,
@@ -1588,20 +1600,20 @@ async function applyContract(change: RowChange, ctx: ApplyContext): Promise<void
     signedOn: toDateOnly(row.signedOn),
     status: str(row.st) ?? "active",
   }
-  await db.operatingContract.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingContract.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyContractTerm(change: RowChange, ctx: ApplyContext): Promise<void> {
   if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("期款只有負責人可以建立或修改。")
   const id = rowUuid("terms", change.id)
   if (change.op === "delete") {
-    await db.operatingContractTerm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingContractTerm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
   const contractRef = str(row.c)
   if (!contractRef) throw new Error("term requires a contract ref")
-  const contract = await db.operatingContract.findFirst({
+  const contract = await q().operatingContract.findFirst({
     where: { id: rowUuid("contracts", contractRef), workspaceId: ctx.workspaceId },
     select: { id: true },
   })
@@ -1629,14 +1641,14 @@ async function applyContractTerm(change: RowChange, ctx: ApplyContext): Promise<
     status,
     txnRef: str(row.txn),
   }
-  await db.operatingContractTerm.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingContractTerm.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyCashAccount(change: RowChange, ctx: ApplyContext): Promise<void> {
   if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("現金帳戶只有負責人看得到，也只有負責人改得動。")
   const id = rowUuid("accounts", change.id)
   if (change.op === "delete") {
-    await db.operatingCashAccount.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    await q().operatingCashAccount.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
@@ -1650,7 +1662,7 @@ async function applyCashAccount(change: RowChange, ctx: ApplyContext): Promise<v
     openingBalance: toAmount(row.opening),
     openingAsOf,
   }
-  await db.operatingCashAccount.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().operatingCashAccount.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 async function applyCashAssumption(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -1677,7 +1689,7 @@ async function applyCashAssumption(change: RowChange, ctx: ApplyContext): Promis
     probChallengeablePct: pct(row.probCHALLENGEABLE, 20),
     probProposedPct: pct(row.probPROPOSED, 50),
   }
-  await db.operatingCashAssumption.upsert({
+  await q().operatingCashAssumption.upsert({
     where: { workspaceId: ctx.workspaceId },
     create: { workspaceId: ctx.workspaceId, ...data },
     update: data,
@@ -1697,7 +1709,7 @@ async function applyCashAssumption(change: RowChange, ctx: ApplyContext): Promis
 async function requireSavedProject(ref: string | null, what: string, rowId: string): Promise<string> {
   if (!ref) throw new Error(`${what} ${rowId} has no project`)
   const projectId = rowUuid("projects", ref)
-  const exists = await db.project.findUnique({ where: { id: projectId }, select: { id: true } })
+  const exists = await q().project.findUnique({ where: { id: projectId }, select: { id: true } })
   if (!exists) throw new Error(`${what} ${rowId} references a project that is not saved yet`)
   return projectId
 }
@@ -1760,7 +1772,7 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
   const id = resolveWorkbenchRowId("folders", change.id)
 
   if (change.op === "delete") {
-    await db.projectFolder.updateMany({
+    await q().projectFolder.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       data: { deletedAt: new Date() },
     })
@@ -1773,7 +1785,7 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
   const parentRef = str(row.parentId)
   const parentId = parentRef ? resolveWorkbenchRowId("folders", parentRef) : null
   const parent = parentId
-    ? await db.projectFolder.findUnique({
+    ? await q().projectFolder.findUnique({
         where: { id: parentId },
         select: { path: true, depth: true, visibility: true, projectId: true },
       })
@@ -1783,7 +1795,7 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     throw new ForbiddenChangeError("上層資料夾不屬於這個專案。")
   }
 
-  const existing = await db.projectFolder.findUnique({ where: { id }, select: { path: true, depth: true } })
+  const existing = await q().projectFolder.findUnique({ where: { id }, select: { path: true, depth: true } })
   // 搬進自己的子樹會讓整棵樹斷成一個環：路徑互相包含，沒有一列走得回根。
   if (existing && parent && parent.path.startsWith(existing.path)) {
     throw new ForbiddenChangeError("不能把資料夾搬進它自己底下。")
@@ -1796,7 +1808,7 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
   // 每個專案恰好一個 ROOT、一個 INBOX。上傳路徑的 ensureProjectRootAndInbox() 也會建
   // 這兩列，兩條路撞在一起時收件匣會變成「其中一個收件匣」，所有落點邏輯跟著失真。
   if (kind === "ROOT" || kind === "INBOX") {
-    const twin = await db.projectFolder.findFirst({
+    const twin = await q().projectFolder.findFirst({
       where: { projectId, kind, deletedAt: null, id: { not: id } },
       select: { id: true },
     })
@@ -1827,13 +1839,13 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     deletedAt: null,
   }
 
-  await db.projectFolder.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().projectFolder.upsert({ where: { id }, create: { id, ...data }, update: data })
 
   // 搬移：子孫的 path／depth 用一條 SQL 一起重寫（與 project-drive.service 的
   // moveProjectFolder 同一個做法）。逐列更新會在半途被任何一個錯誤切成「一半在新前綴、
   // 一半在舊前綴」—— 樹看起來是對的（介面讀 parentId），只有以前綴做的子樹查詢會算錯。
   if (existing && existing.path !== data.path) {
-    await db.$executeRaw(Prisma.sql`
+    await q().$executeRaw(Prisma.sql`
       UPDATE project_folders
          SET path = ${data.path} || substr(path, ${existing.path.length + 1}::int),
              depth = depth + ${data.depth - existing.depth}::int,
@@ -1864,7 +1876,7 @@ async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<vo
   const id = rowUuid("phaseCycles", change.id)
 
   if (change.op === "delete") {
-    await db.projectPhaseCycle.deleteMany({ where: { id } })
+    await q().projectPhaseCycle.deleteMany({ where: { id } })
     return
   }
 
@@ -1881,7 +1893,7 @@ async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<vo
   let contractId: string | null = null
   if (contractRef) {
     contractId = rowUuid("contracts", contractRef)
-    const contract = await db.operatingContract.findUnique({ where: { id: contractId }, select: { id: true } })
+    const contract = await q().operatingContract.findUnique({ where: { id: contractId }, select: { id: true } })
     if (!contract) throw new Error(`phase cycle ${change.id} references a contract that is not saved yet`)
   }
 
@@ -1902,7 +1914,7 @@ async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<vo
     deletedAt: null,
   }
 
-  await db.projectPhaseCycle.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().projectPhaseCycle.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 const CHANNEL_KINDS = ["MAIN", "TOPIC", "LINE_MIRROR", "CLIENT"] as const
@@ -1931,7 +1943,7 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
   const id = rowUuid("chatChannels", change.id)
 
   if (change.op === "delete") {
-    await db.projectChatChannel.updateMany({
+    await q().projectChatChannel.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       data: { deletedAt: new Date(), isArchived: true },
     })
@@ -1961,7 +1973,7 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
     deletedAt: null,
   }
 
-  await db.projectChatChannel.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().projectChatChannel.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 /**
@@ -1978,8 +1990,8 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
 
   if (change.op === "delete") {
     // delete 沒有 after，所以頻道要先從既有列讀回來 —— 否則計數不會被重算。
-    const existing = await db.projectChatMessage.findUnique({ where: { id }, select: { channelId: true } })
-    await db.projectChatMessage.updateMany({
+    const existing = await q().projectChatMessage.findUnique({ where: { id }, select: { channelId: true } })
+    await q().projectChatMessage.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       data: { deletedAt: new Date() },
     })
@@ -1991,7 +2003,7 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
   const channelRef = str(row.channelId)
   if (!channelRef) throw new Error(`chat message ${change.id} has no channel`)
   const channelId = rowUuid("chatChannels", channelRef)
-  const channel = await db.projectChatChannel.findUnique({
+  const channel = await q().projectChatChannel.findUnique({
     where: { id: channelId },
     select: { id: true, projectId: true, isReadOnly: true },
   })
@@ -2028,22 +2040,22 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
     deletedAt: null,
   }
 
-  await db.projectChatMessage.upsert({ where: { id }, create: { id, ...data }, update: data })
+  await q().projectChatMessage.upsert({ where: { id }, create: { id, ...data }, update: data })
   await syncChannelCounters(channelId)
 }
 
 /** 頻道的衍生計數由服務層單一 writer 維護（與 TimeSpine 同模式），不信任客戶端送的數字。 */
 async function syncChannelCounters(channelId: string): Promise<void> {
-  const channel = await db.projectChatChannel.findUnique({ where: { id: channelId }, select: { id: true } })
+  const channel = await q().projectChatChannel.findUnique({ where: { id: channelId }, select: { id: true } })
   if (!channel) return
 
-  const messageCount = await db.projectChatMessage.count({ where: { channelId, deletedAt: null } })
-  const latest = await db.projectChatMessage.findFirst({
+  const messageCount = await q().projectChatMessage.count({ where: { channelId, deletedAt: null } })
+  const latest = await q().projectChatMessage.findFirst({
     where: { channelId, deletedAt: null },
     orderBy: { sentAt: "desc" },
     select: { sentAt: true },
   })
-  await db.projectChatChannel.update({
+  await q().projectChatChannel.update({
     where: { id: channelId },
     data: { messageCount, lastMessageAt: latest?.sentAt ?? null },
   })
@@ -2159,7 +2171,7 @@ export async function applyOperatingCommands(
     // 冪等：同一個 clientRef 已經套用過就直接回報成功，不重放它的變更。
     // 雜湊而不是原值：clientRef 由客戶端生成，不該原樣落進資料庫。
     const clientRefHash = createHash("sha256").update(command.clientRef).digest("hex")
-    const seen = await db.operatingCommandLog.findUnique({
+    const seen = await q().operatingCommandLog.findUnique({
       where: { workspaceId_clientRefHash: { workspaceId, clientRefHash } },
       select: { id: true },
     })
@@ -2183,31 +2195,35 @@ export async function applyOperatingCommands(
     }
 
     try {
-      await assertJournalDeletesAreEmpty(command.changes, ctx)
-      for (const change of orderByDependency(command.changes)) {
-        await HANDLERS[change.collection]!(change, ctx)
-      }
+      await db.$transaction(
+        (tx) =>
+          commandTx.run(tx, async () => {
+            await assertJournalDeletesAreEmpty(command.changes, ctx)
+            for (const change of orderByDependency(command.changes)) {
+              await HANDLERS[change.collection]!(change, ctx)
+            }
+            // 紀錄與變更在同一個交易：套用失敗就兩者都不留，重試不會被冪等檢查擋下。
+            await tx.operatingCommandLog.create({
+              data: {
+                workspaceId,
+                clientRefHash,
+                actorProfileId: user.id,
+                actorKey: seat.actor,
+                op: command.op,
+                entity: command.ent,
+                // 兩者都只擋長度與控制字元，不動內容（使用者打的 < > 是內容）。
+                // 沒有「改了什麼」就存 NULL，不拿別的欄位頂替。
+                label: command.label.slice(0, MAX_COMMAND_LABEL),
+                detail: cleanAuditText(command.detail, MAX_COMMAND_DETAIL) || null,
+                collections: [...new Set(command.changes.map((change) => change.collection))],
+                changeCount: command.changes.length,
+                riskLevel: riskLevelFor(command.changes),
+              },
+            })
+          }),
+        COMMAND_TX_OPTIONS,
+      )
       applied.push(command.clientRef)
-
-      // 紀錄寫在變更之後：套用失敗的命令不該留下「做過了」的痕跡，
-      // 否則重試會被冪等檢查擋下，變成永遠補不回來的一筆。
-      await db.operatingCommandLog.create({
-        data: {
-          workspaceId,
-          clientRefHash,
-          actorProfileId: user.id,
-          actorKey: seat.actor,
-          op: command.op,
-          entity: command.ent,
-          // 兩者都只擋長度與控制字元，不動內容（使用者打的 < > 是內容）。
-          // 沒有「改了什麼」就存 NULL，不拿別的欄位頂替。
-          label: command.label.slice(0, MAX_COMMAND_LABEL),
-          detail: cleanAuditText(command.detail, MAX_COMMAND_DETAIL) || null,
-          collections: [...new Set(command.changes.map((change) => change.collection))],
-          changeCount: command.changes.length,
-          riskLevel: riskLevelFor(command.changes),
-        },
-      })
     } catch (error) {
       console.warn("[operating] command failed", { clientRef: command.clientRef, error })
       // 月結擋下的變更要讓使用者知道是哪個月、為什麼，而不是「請重試」：重試不會成功。
