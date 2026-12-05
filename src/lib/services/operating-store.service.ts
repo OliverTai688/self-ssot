@@ -396,6 +396,7 @@ export async function loadOperatingStoreWithPrivacy(
       ...(meta.source && typeof meta.source === "object" && !Array.isArray(meta.source) ? { source: meta.source } : {}),
       ...(typeof meta.aiRef === "string" && meta.aiRef ? { aiRef: meta.aiRef, verdict: meta.verdict ?? "" } : {}),
       ...(meta.kind === "change" && meta.aiNote !== true ? { kind: "change" } : {}),
+      ...(meta.pin === true && meta.aiNote !== true ? { pin: true } : {}),
     })
   }
 
@@ -509,6 +510,8 @@ export async function loadOperatingStoreWithPrivacy(
       derivedFrom: row.derivedFrom ?? "",
       remind: row.remind ?? "",
       active: row.active,
+      // 屬於哪個專案（P-07）；空字串＝不屬於任何專案
+      projectId: row.projectId ? (projectRefById.get(row.projectId) ?? "") : "",
     })),
 
     sessions: sessionRows
@@ -568,6 +571,7 @@ export async function loadOperatingStoreWithPrivacy(
       st: row.status,
       due: row.cadence ?? "",
       logs: row.logs,
+      projectId: row.projectId ? (projectRefById.get(row.projectId) ?? "") : "",
     })),
 
     threads: withRef(threadRows).map((row) => ({
@@ -921,6 +925,7 @@ export async function loadOperatingStoreWithPrivacy(
       // 沒完成的議題不帶 doneAt：工作台判斷的是「這個欄位在不在」，帶個 0 會被當成已完成。
       ...(row.doneAt ? { doneAt: row.doneAt.getTime() } : {}),
       ...(row.deferred > 0 ? { deferred: row.deferred } : {}),
+      projectId: row.projectId ? (projectRefById.get(row.projectId) ?? "") : "",
     })),
   }
   // 私人日誌裡誕生的物件只有作者讀得到，負責人也一樣（與日誌同一條界線）。先拿掉，再做席位過濾。

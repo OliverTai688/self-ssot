@@ -11,7 +11,7 @@ import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/services/operating-spine.service"
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
-import { canEditProjectFiles, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
+import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
 import {
   HIGH_RISK_COLLECTIONS,
   MAX_COMMAND_DETAIL,
@@ -311,7 +311,7 @@ function unchanged(existing: object | null | undefined, next: Record<string, unk
   return Object.keys(next).every((key) => stableJson(current[key]) === stableJson(next[key]))
 }
 
-type ProjectAccess = { inWorkspace: boolean; lead: boolean; participant: boolean }
+type ProjectAccess = { inWorkspace: boolean; lead: boolean; participant: boolean; viewer: boolean }
 
 /**
  * 這個席位跟這個專案的關係。與讀取端 memberProjectIds() 同一條：
@@ -324,15 +324,17 @@ async function projectAccess(ctx: ApplyContext, projectId: string): Promise<Proj
     select: { ownerId: true, workspaceId: true, operatingProfile: { select: { memberAccess: true } } },
   })
   if (!project || (project.workspaceId && project.workspaceId !== ctx.workspaceId)) {
-    return { inWorkspace: false, lead: false, participant: false }
+    return { inWorkspace: false, lead: false, participant: false, viewer: false }
   }
-  if (isOwnerActor(ctx)) return { inWorkspace: true, lead: true, participant: true }
+  if (isOwnerActor(ctx)) return { inWorkspace: true, lead: true, participant: true, viewer: true }
   const lead = project.ownerId === actorProfileId(ctx)
   // 參與＝可以整理（PROJ-03）：負責人明確設成「檢視」的人不能寫；沒設定的照舊看有沒有自己負責的工作。
   const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[ctx.actorKey] ?? null
   const hasTask = !lead && !explicit && !!(await q().projectTask.findFirst({ where: { projectId, ownerKey: ctx.actorKey }, select: { id: true } }))
-  const participant = canEditProjectFiles(projectAccessLevel({ isOwner: false, lead, hasTask, explicit }))
-  return { inWorkspace: true, lead, participant }
+  const level = projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
+  const participant = canEditProjectFiles(level)
+  // 看得到這個專案（含負責人設成「檢視」的人）：專案備註串（P-18）用這一條。
+  return { inWorkspace: true, lead, participant, viewer: canViewProject(level) }
 }
 
 /**
@@ -362,6 +364,35 @@ async function savedProjectIdOrNull(ref: string | null): Promise<string | null> 
   const id = resolveWorkbenchRowId("projects", ref)
   const row = await q().project.findUnique({ where: { id }, select: { id: true } })
   return row ? row.id : null
+}
+
+/**
+ * 任務↔專案（新版介面 P-07，Owner 2026-12-06 決定 #7）。
+ *
+ * 營運的活動、節奏、承諾與日誌的今日議題、議題物件可以掛到一個專案（可空）。規則：
+ *   - 列裡沒帶 projectId 這個鍵就不動（還沒更新的分頁送來的列），不因此把關聯清掉；
+ *   - 掛上或換到另一個專案：要是那個專案的負責人、帶領人或可以整理的參與者（與專案硬碟同一條）；
+ *   - 這一列本身能不能改由呼叫端決定（mayRelink），改不了的人送來的關聯變更一律擋下；
+ *   - 對不到已保存的專案時留空（與活動原本的寫法相同），不拒絕整筆。
+ * 拿掉關聯（設成空）只需要這一列的權限。
+ */
+async function linkedProjectId(
+  row: Record<string, unknown>,
+  current: string | null | undefined,
+  ctx: ApplyContext,
+  mayRelink: boolean,
+): Promise<{ projectId?: string | null }> {
+  if (!("projectId" in row)) return {}
+  const next = await savedProjectIdOrNull(str(row.projectId))
+  if (next === (current ?? null)) return { projectId: next }
+  if (!mayRelink) throw new ForbiddenChangeError("這一筆你不能改它屬於哪個專案。")
+  if (next) {
+    const access = await projectAccess(ctx, next)
+    if (!access.inWorkspace || !(access.lead || access.participant)) {
+      throw new ForbiddenChangeError("只能掛到你參與（可以整理）的專案。")
+    }
+  }
+  return { projectId: next }
 }
 
 /** 只認同一個工作區、而且沒被刪掉的資料夾。 */
@@ -403,7 +434,8 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
     // 會議（PLN-075 OD-D）：連結的專案、會議資料夾、外部與會者、注意事項。
     // 專案與資料夾對不到已保存的列時留空而不是拒絕整筆 —— 活動本身仍然成立，
     // 少的只是那條連結。
-    projectId: await savedProjectIdOrNull(str(row.projectId)),
+    // 掛到專案（P-07）：活動的參與者或負責人才能換專案，而且要參與那個專案；沒帶這個鍵就不動。
+    ...(await linkedProjectId(row, existing?.projectId, ctx, !existing || isOwnerActor(ctx) || existing.actorIds.includes(actorProfileId(ctx)) || !existing.actorIds.length)),
     folderId: await savedFolderIdOrNull(str(row.folderId), ctx.workspaceId),
     externalGuests: str(row.guests),
     cautions: str(row.cautions),
@@ -444,6 +476,8 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
     derivedFrom: str(row.derivedFrom),
     remind: str(row.remind),
     active: row.active !== false,
+    // 掛到專案（P-07）：負責人或這個節奏的負責人（與畫面 omCanRhythmOwner 同一條）。
+    ...(await linkedProjectId(row, existing?.projectId, ctx, !existing || isOwnerActor(ctx) || existing.ownerIds.includes(actorProfileId(ctx)))),
   }
   guardDerived(
     existing,
@@ -1023,8 +1057,11 @@ async function applyCommitment(change: RowChange, ctx: ApplyContext): Promise<vo
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
+  const existingCommit = await q().operatingCommitment.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { projectId: true, ownerKey: true } })
   const data = {
     workspaceId: ctx.workspaceId,
+    // 掛到專案（P-07）：負責人或承諾的負責人（與畫面 omCanCommit 同一條）。
+    ...(await linkedProjectId(row, existingCommit?.projectId, ctx, !existingCommit || isOwnerActor(ctx) || existingCommit.ownerKey === ctx.actorKey)),
     documentRef: str(row.doc),
     clauseRef: str(row.clause),
     direction: str(row.dir) ?? "內部",
@@ -1533,6 +1570,15 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
     throw new ForbiddenChangeError(existingIsAi ? "AI 備註不能修改。" : "AI 備註只能由系統的 AI 流程寫入。")
   }
   if (!existingComment && authorKey !== ctx.actorKey) throw new ForbiddenChangeError("留言只能用自己的名義送出。")
+  // 專案備註串（P-18，沿用留言結構）：備註掛在專案上時，只有看得到這個專案的人能寫
+  // （負責人、帶領人、參與者，含負責人設成「檢視」的人）；讀取端同一條（operating-store-scope.ts）。
+  if (targetType === "object" && (!existingComment || existingComment.targetRef !== (str(row.parent) ?? ""))) {
+    const noteProject = await savedProjectIdOrNull(str(row.parent))
+    if (noteProject) {
+      const access = await projectAccess(ctx, noteProject)
+      if (!access.inWorkspace || !access.viewer) throw new ForbiddenChangeError("只有參與這個專案的人可以寫專案備註。")
+    }
+  }
   if (existingComment && !commentMine) {
     // 別人的留言跟著整批送回來、內容沒變：略過，不擋這次命令。
     if (unchanged) return
@@ -1558,6 +1604,8 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
         ...(commentSource(row.source) ? { source: commentSource(row.source) } : {}),
         // 變更紀錄（O-02）：備註串裡顯示成一行灰字、不算最新備註。
         ...(row.kind === "change" ? { kind: "change" } : {}),
+        // 專案備註（P-18）：釘選。只有寫的人能改這一則，所以也只有他能釘或取消。
+        ...(row.pin === true ? { pin: true } : {}),
         ...(typeof row.aiRef === "string" && row.aiRef && COMMENT_VERDICTS.has(String(row.verdict))
           ? { aiRef: row.aiRef.slice(0, 200), verdict: String(row.verdict) }
           : {}),
@@ -1703,6 +1751,7 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     const titleOk = existingDoc.title === (str(row.title) ?? "（未命名）") || isOwnerActor(ctx)
     if (!sameContent || !titleOk) throw new ForbiddenChangeError("只有建立的人可以修改這個物件的內容。")
   }
+  const agenda = await agendaWithProject(row.agenda, existingDoc, ctx)
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -1713,7 +1762,7 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     onDate: toDateOnly(row.day),
     authorKey: str(row.author),
     payload: toJson(
-      { collapsed: row.collapsed === true, secs: row.secs ?? [], ...(row.agenda ? { agenda: row.agenda } : {}) },
+      { collapsed: row.collapsed === true, secs: row.secs ?? [], ...(agenda ? { agenda } : {}) },
       {},
     ),
   }
@@ -1726,6 +1775,40 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     create: { id, ...data, ...(visibility ? { visibility } : {}) },
     update: { ...data, ...(mayChange ? { visibility } : {}) },
   })
+}
+
+/**
+ * 議題物件的專案關聯（P-07）：存在 payload.agenda.projectId（工作台的專案代號），不另開欄位。
+ * 換專案只有建立的人、被指派的負責人或負責人（yz）能做，而且要參與那個專案；
+ * 列裡沒帶這個鍵就沿用資料庫現值；對不到已保存的專案就留空。
+ */
+async function agendaWithProject(
+  value: unknown,
+  existingDoc: { authorKey: string | null; payload: unknown } | null,
+  ctx: ApplyContext,
+): Promise<Record<string, unknown> | null> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const next = { ...(value as Record<string, unknown>) }
+  const before = (((existingDoc?.payload ?? {}) as Record<string, unknown>).agenda ?? {}) as Record<string, unknown>
+  const prevRef = typeof before.projectId === "string" ? before.projectId : ""
+  if (!("projectId" in next)) {
+    if (prevRef) next.projectId = prevRef
+    return next
+  }
+  const wanted = typeof next.projectId === "string" ? next.projectId.slice(0, 80) : ""
+  if (wanted === prevRef) {
+    next.projectId = wanted
+    return next
+  }
+  const mayRelink = !existingDoc || existingDoc.authorKey === ctx.actorKey || isOwnerActor(ctx) || (typeof before.owner === "string" && before.owner === ctx.actorKey)
+  if (!mayRelink) throw new ForbiddenChangeError("只有建立的人或負責人可以改這個議題屬於哪個專案。")
+  const projectId = await savedProjectIdOrNull(wanted || null)
+  if (projectId) {
+    const access = await projectAccess(ctx, projectId)
+    if (!access.inWorkspace || !(access.lead || access.participant)) throw new ForbiddenChangeError("只能掛到你參與（可以整理）的專案。")
+  }
+  next.projectId = projectId ? wanted : ""
+  return next
 }
 
 const LINK_KIND = "link"
@@ -1833,7 +1916,7 @@ async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<vo
   const id = rowUuid("todayIssues", change.id)
 
   // JRN-12：今日議題是自己標的待辦，只有標的人能改或刪。
-  const existingIssue = await q().operatingTodayIssue.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, text: true, doneAt: true, deferred: true, onDate: true } })
+  const existingIssue = await q().operatingTodayIssue.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, text: true, doneAt: true, deferred: true, onDate: true, projectId: true } })
   if (change.op === "delete") {
     if (existingIssue && existingIssue.authorKey !== ctx.actorKey) throw new ForbiddenChangeError("只能刪除自己標的今日議題。")
     await q().operatingTodayIssue.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
@@ -1844,7 +1927,9 @@ async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<vo
   if (!existingIssue && str(row.author) !== ctx.actorKey) throw new ForbiddenChangeError("今日議題只能用自己的名義標。")
   if (existingIssue && existingIssue.authorKey !== ctx.actorKey) {
     const same = existingIssue.text === (str(row.text) ?? "") && (existingIssue.doneAt?.getTime() ?? null) === (toInstant(row.doneAt)?.getTime() ?? null) && existingIssue.deferred === (typeof row.deferred === "number" && row.deferred > 0 ? Math.floor(row.deferred) : 0)
-    if (same) return
+    // 別人的議題跟著整批送回來：專案關聯沒變（或列裡沒帶）才算內容沒變。
+    const sameProject = !("projectId" in row) || (await savedProjectIdOrNull(str(row.projectId))) === (existingIssue.projectId ?? null)
+    if (same && sameProject) return
     throw new ForbiddenChangeError("只能修改自己標的今日議題。")
   }
   // 延後會把議題往後搬，所以 day 是「目前掛在哪一天」，不是標記那天。
@@ -1863,6 +1948,8 @@ async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<vo
     flaggedAt: toInstant(row.at),
     doneAt: toInstant(row.doneAt),
     deferred: typeof row.deferred === "number" && row.deferred > 0 ? Math.floor(row.deferred) : 0,
+    // 掛到專案（P-07）：走到這裡的一定是標的人自己（上面已擋）。
+    ...(await linkedProjectId(row, existingIssue?.projectId, ctx, true)),
   }
 
   await q().operatingTodayIssue.upsert({ where: { id }, create: { id, ...data }, update: data })

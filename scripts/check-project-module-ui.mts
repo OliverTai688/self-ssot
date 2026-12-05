@@ -77,7 +77,7 @@ function tools(root: Root) {
 /* ------------------------------------------------------------------ */
 /* A. 六個分頁                                                         */
 /* ------------------------------------------------------------------ */
-const TABS = ['總覽', '計劃', '檔案', '會議', '對話', '財務']
+const TABS = ['總覽', '任務', '計劃', '檔案', '會議', '對話', '財務', '備註']
 for (const mode of ['showcase', 'empty'] as const) {
   const r = await mountAll(mode)
   const pages = r.pages.filter((p) => p.wb === '專案')
@@ -91,7 +91,7 @@ for (const mode of ['showcase', 'empty'] as const) {
     check('showcase · 總表沒有那排專案按鈕', !t.one('#inner .seg'))
     await t.click(t.all('.pm-ix-row')[0])
     const names = t.all('#tabs .tab').map((b) => text(b).replace(/\d+$/, ''))
-    check('showcase · 專案模組有六個分頁', names.length === 6, names.join(' / '))
+    check('showcase · 專案模組有八個分頁（第 3 輪多了任務、備註）', names.length === 8, names.join(' / '))
     check('showcase · 分頁名稱與順序', names.every((n, i) => n === TABS[i]))
     check('showcase · 專案標題列有名稱、狀態與切換選單', Boolean(t.one('.pm-ph h2') && t.one('.pm-ph .pm-stc') && t.one('.pm-ph-switch select')))
     check('showcase · 切換選單列出全部專案', t.all('.pm-ph-switch option').length === projects)
@@ -102,7 +102,7 @@ for (const mode of ['showcase', 'empty'] as const) {
     await tick(5)
     check('showcase · 深連結直接落在專案上', Boolean(t.one('.pm-ph h2')) && !t.one('.pm-ix-row'))
   } else {
-    check(`${mode} · 專案模組有六個分頁`, pages.length === 6, pages.map((p) => p.tabName.replace(/\d+$/, '')).join(' / '))
+    check(`${mode} · 專案模組有八個分頁`, pages.length === 8, pages.map((p) => p.tabName.replace(/\d+$/, '')).join(' / '))
     check(`${mode} · 分頁名稱與順序`, pages.every((p, i) => p.tabName.replace(/\d+$/, '') === TABS[i]))
   }
   check(`${mode} · 沒有 runtime 錯誤`, r.errors.length === 0, r.errors.slice(0, 2))

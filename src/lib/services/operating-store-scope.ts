@@ -12,6 +12,7 @@
  *   - 報帳、收件匣：只有自己送的。
  *   - 合約、期款：只有參與的專案。
  *   - 銀行明細、現金帳戶、支出假設、發票：不給（對帳、現金燈、發票都是負責人的頁面）。
+ *   - 專案備註（掛在專案上的留言，P-18）：只有參與的專案。
  *   - 月結：只留「哪個月鎖了」，異常說明、快照、401、寄件、報告都拿掉。
  *
  * 寫入不受影響：寫入管線比的是瀏覽器載到的列之間的差異，沒載到的列不會被當成刪除；
@@ -64,6 +65,11 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
     })
   }
   if ("txns" in store) out.txns = arr(store.txns).filter((t) => projects.has(str(t.p)))
+  // 專案備註串（P-18）：掛在專案上的備註只給參與這個專案的人（寫入端 applyComment 同一條）
+  if ("objectComments" in store) {
+    const allProjects = new Set(arr(store.projects).map((p) => str(p.id)).filter(Boolean))
+    out.objectComments = arr(store.objectComments).filter((n) => !allProjects.has(str(n.parent)) || projects.has(str(n.parent)))
+  }
   if ("payroll" in store) out.payroll = arr(store.payroll).filter((p) => mine.has(str(p.who)))
   if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))
   if ("intake" in store) out.intake = arr(store.intake).filter((x) => mine.has(str(x.who)))

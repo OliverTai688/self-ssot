@@ -1,0 +1,127 @@
+/* ==================================================================
+   專案 › 總表（P-01）、任務（P-07）、備註（P-18）。顏色只用 token，fallback 是黑佈景的值。
+   ================================================================== */
+
+/* 左樹＋主區 */
+.pm-mshell{grid-template-columns:196px minmax(0,1fr)}
+.pm-tree .om-ti span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-tree-sub{margin:2px 0 6px}
+.pm-tree-sub .om-ti{height:28px;font-size:12.5px}
+@media(max-width:1100px){.pm-mshell{grid-template-columns:minmax(0,1fr)}.pm-tree{display:none}}
+
+/* 表頭排序 */
+.ssot-sort{display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.ssot-sort:hover,.ssot-sort.on{color:var(--text,#e9ecf1)}
+.ssot-sort svg{width:11px;height:11px}
+.ssot-sort:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px;border-radius:4px}
+.ssot-chip.warn{background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e)}
+
+/* P-01 總表 */
+.pm-mt .om-head{align-items:flex-end}
+.pm-mt-acts{display:inline-flex;gap:8px}
+.pm-mt-name{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:auto;min-width:0;padding:0;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;text-align:left;cursor:pointer}
+.pm-mt-name b{display:inline-flex;align-items:baseline;gap:6px;font-weight:500;overflow-wrap:anywhere}
+.pm-mt-name em{font-style:normal;font-size:11.5px;color:var(--text-3,#626b77)}
+.pm-mt-name:hover b{color:var(--pri,#6cb6ff)}
+.pm-mt-name:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px;border-radius:4px}
+.pm-mt-in{box-sizing:border-box;width:100%;min-width:140px;height:28px;padding:0 6px;border:0;border-bottom:1px solid var(--border,#232931);border-radius:0;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;outline:none}
+.pm-mt-in::placeholder{color:var(--text-3,#626b77)}
+.pm-mt-in:hover{border-bottom-color:var(--border-2,#333b45)}
+.pm-mt-in:focus{border-bottom-color:var(--pri,#6cb6ff);background:var(--surface-2,#161a20);border-radius:6px 6px 0 0}
+.pm-mt-next{overflow-wrap:anywhere}
+.pm-mt input.pm-mt-in{border:0;border-bottom:1px solid var(--border,#232931);box-shadow:none}
+.pm-mt input.pm-mt-in:focus{border-bottom-color:var(--pri,#6cb6ff)}
+.pm-mt td[data-col="title"]{min-width:180px}
+.pm-tk td[data-col="title"]{min-width:200px}
+.pm-mt-next.none{color:var(--text-3,#626b77)}
+.pm-tier-ed{gap:2px}
+.pm-tier-ed button{display:inline-flex;padding:2px 1px;border:0;background:none;cursor:pointer;border-radius:3px}
+.pm-tier-ed button:hover i{background:var(--pri-br,#2d5a7d)}
+.pm-tier-ed button.on i{background:var(--pri,#6cb6ff)}
+.pm-tier-ed button:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+.pm-mt-todo{display:inline-flex;align-items:center;gap:2px;padding:0;border:0;background:none;color:var(--text-3,#626b77);font:inherit;cursor:pointer}
+.pm-mt-todo svg{width:12px;height:12px}
+.pm-mt-todo:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px;border-radius:6px}
+.pm-mt-note{display:inline-flex;align-items:center;max-width:100%;padding:0;border:0;background:none;font:inherit;text-align:left;cursor:pointer}
+.pm-mt-note:hover .ssot-note-x{text-decoration:underline}
+
+/* 列內展開 */
+.ssot-tbl tr.pm-x>td{padding:0 0 10px 38px;background:none}
+.pm-x-wrap{padding:4px 0 2px;border-left:2px solid var(--border,#232931);padding-left:12px}
+.pm-x-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.pm-x-tbl th{padding:6px 8px;text-align:left;font-weight:500;font-size:11.5px;color:var(--text-3,#626b77);border-bottom:1px solid var(--border,#232931)}
+.pm-x-tbl td{padding:6px 8px;border-bottom:1px solid var(--border,#232931);vertical-align:middle}
+.pm-x-tbl th:first-child,.pm-x-tbl td:first-child{width:22px;padding-right:0}
+.pm-x-t{display:flex;flex-direction:column;gap:2px}
+.pm-x-open{padding:0;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.pm-x-open:hover{color:var(--pri,#6cb6ff)}
+.pm-x-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 8px 0;font-size:12px;color:var(--text-3,#626b77)}
+.pm-x-foot svg{width:13px;height:13px}
+.pm-x-other,.pm-x-all{display:inline-flex;align-items:center;gap:2px;padding:0;border:0;background:none;font:inherit;cursor:pointer}
+.pm-x-other{color:var(--text-2,#99a2af)}
+.pm-x-other:hover{color:var(--text,#e9ecf1);text-decoration:underline}
+.pm-x-all{color:var(--pri,#6cb6ff)}
+.pm-x-all svg{width:12px;height:12px}
+.pm-x-none{padding:6px 8px;font-size:12.5px}
+.pm-mt-ck{width:15px;height:15px;margin:0;accent-color:var(--pri,#6cb6ff);cursor:pointer}
+.pm-mt-ck:disabled{cursor:not-allowed;opacity:.5}
+.pm-mt-ck.none{display:inline-block}
+.pm-src svg{color:var(--text-3,#626b77)}
+
+/* 狀態小視窗：會一起發生 */
+.pm-pop-eff{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:12px;line-height:1.5;color:var(--text-2,#99a2af)}
+.pm-pop-eff .pm-eyebrow{margin-bottom:2px}
+
+/* 掛到專案的按鈕（檢查器、議題頁、今日議題卡） */
+.pm-link-btn{display:inline-flex;align-items:center;gap:5px;max-width:100%;height:26px;padding:0 8px;border:0;border-radius:8px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font:inherit;font-size:12.5px;cursor:pointer}
+.pm-link-btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-link-btn svg{width:12px;height:12px;flex-shrink:0}
+.pm-link-btn:hover{background:var(--surface-3,#1d232b);color:var(--text,#e9ecf1)}
+.pm-link-btn.on{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+.pm-link-btn.sm{height:24px;font-size:12px}
+.pm-link-btn:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px}
+
+/* P-07 任務 */
+.pm-tk-quick{margin:0 0 6px;padding:4px 10px;border-radius:10px;background:var(--surface-2,#161a20)}
+.pm-tk-side{gap:10px}
+.pm-side-seg{align-self:stretch;display:flex}
+.pm-side-seg button{flex:1}
+.pm-tk-acts{display:flex;flex-wrap:wrap;gap:6px}
+.pm-tk-none{font-size:12.5px;padding:6px 0}
+.pm-link-h{font-size:13px}
+.pm-cand-q{min-width:0}
+.pm-cands{display:flex;flex-direction:column;gap:2px}
+.pm-cand{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--border,#232931)}
+.pm-cand-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pm-cand-b b{font-weight:500;font-size:13px;overflow-wrap:anywhere}
+.pm-cand-b span{font-size:11.5px;color:var(--text-3,#626b77)}
+.pm-link-note{font-size:12px;line-height:1.6;color:var(--text-3,#626b77)}
+
+/* P-18 備註 */
+.pm-nt-list{display:flex;flex-direction:column;gap:16px}
+.pm-nt-i{display:flex;gap:9px;align-items:flex-start}
+.pm-nt-i.ai{padding:10px;margin:0 -10px;border-radius:10px;background:var(--info-bg,#1c1830)}
+.pm-nt-i.ai .ssot-n-h b{color:var(--info,#a78bf5)}
+.pm-nt-i.dim{opacity:.6}
+.pm-nt-i.status{align-items:center;gap:8px;font-size:12.5px;color:var(--text-3,#626b77)}
+.pm-nt-i.status svg{width:13px;height:13px;flex-shrink:0}
+.pm-nt-s{flex:1;min-width:0;overflow-wrap:anywhere}
+.pm-nt-s b{font-weight:500;color:var(--text-2,#99a2af)}
+.pm-nt-about,.pm-nt-orig{font-size:12px}
+.pm-nt-pin{display:inline-flex;padding:2px;border:0;border-radius:6px;background:none;color:var(--text-3,#626b77);cursor:pointer}
+.pm-nt-pin svg{width:12px;height:12px}
+.pm-nt-pin.on,.pm-nt-pin:hover{color:var(--pri,#6cb6ff)}
+.pm-nt-edit{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.pm-nt-edit textarea{box-sizing:border-box;width:100%;padding:8px 10px;border:0;border-radius:8px;background:var(--surface,#111418);color:var(--text,#e9ecf1);font:inherit;font-size:13px;outline:none}
+.pm-nt-edit textarea:focus{box-shadow:0 0 0 2px var(--pri-br,#2d5a7d)}
+.pm-nt-meta{grid-template-columns:72px 1fr;border-bottom:0}
+.pm-nt-send{align-self:flex-end}
+
+/* 窄螢幕：總表只留專案、狀態、待處理 */
+@media(max-width:760px){
+  .pm-mt .ssot-tbl [data-col]:not([data-col="title"]):not([data-col="st"]):not([data-col="todo"]){display:none}
+  .pm-mt .ssot-h-pick,.pm-mt .ssot-d-pick{display:none}
+  .ssot-tbl tr.pm-x>td{padding-left:8px}
+  .pm-x-tbl th:nth-child(3),.pm-x-tbl td:nth-child(3),.pm-x-tbl th:nth-child(4),.pm-x-tbl td:nth-child(4){display:none}
+  .pm-mt-acts .btn:first-child{display:none}
+}

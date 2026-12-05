@@ -54,7 +54,14 @@
         "P-18"
       ],
       "scope": "專案總表（就地改狀態／下一步／重要度、待處理列內展開）、任務↔專案（營運項目與日誌待辦加可空 projectId，migration 只新增）、專案備註串",
-      "status": "todo"
+      "status": "done",
+      "result": "check-project-master 62/62（舊 runtime 57 項失敗）；roundtrip 172/172（舊伺服器 16 項失敗）；migration 在拋棄式 DB 從 origin/main 32 個 migration 加舊資料套用，舊列不變；ops:check、db:validate、build；獨立驗證 PASS（含成員視角實操）",
+      "carry": [
+        "活動掛專案權限偏寬（applyOccasion）",
+        "extensions.source.js:85、275 寫死 S.tab===2／3，專案分頁變 8 個後對不上（第 9 輪修）",
+        "check-project-module-ui.mts 舊有 4 FAIL 且中途中止（另修）",
+        "任務看板／日曆視圖、AI 建議掛專案、備註 # 關聯與 / 叫 AI、最新備註 hover"
+      ]
     },
     {
       "n": 4,
@@ -384,6 +391,11 @@
     {
       "round": 2,
       "at": "2026-12-06T02:50",
+      "verdict": "PASS"
+    },
+    {
+      "round": 3,
+      "at": "2026-12-06T03:36",
       "verdict": "PASS"
     }
   ]

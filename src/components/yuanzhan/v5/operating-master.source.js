@@ -133,10 +133,11 @@ function omRows() {
         id: r.id,
         occ,
         title: r.title,
-        sub: [r.scope === 'personal' ? '個人' : '公司', r.kind === 'admin' ? '行政週期' : '', typeof opRuleText === 'function' ? opRuleText(r) : ''].filter(Boolean).join(' · '),
+        sub: [(P(r.projectId) || {}).t, r.scope === 'personal' ? '個人' : '公司', r.kind === 'admin' ? '行政週期' : '', typeof opRuleText === 'function' ? opRuleText(r) : ''].filter(Boolean).join(' · '),
         date: occ ? occ.date : '',
         who: (r.ownerIds || []).slice(),
-        projectId: '',
+        // 掛到專案（P-07）：節奏也可以屬於某個專案
+        projectId: r.projectId || '',
         scope: r.scope || 'company',
         derivedFrom: r.derivedFrom || '',
         remind: r.remind || '',
@@ -167,11 +168,11 @@ function omRows() {
       kind: 'commitment',
       id: c.id,
       title: c.id + ' ' + c.t,
-      sub: [c.dir, cl ? cl.ref : ''].filter(Boolean).join(' · '),
+      sub: [(P(c.projectId) || {}).t, c.dir, cl ? cl.ref : ''].filter(Boolean).join(' · '),
       date: omIso(c.due) ? c.due : '',
       cadence: omIso(c.due) ? '' : c.due || '',
       who: c.owner ? [c.owner] : [],
-      projectId: '',
+      projectId: c.projectId || '',
       parent: c.id
     });
   });
@@ -735,6 +736,7 @@ function omInspector(r) {
     const can = omCanTask(t);
     fields =
       kv('狀態', st) +
+      kv('專案', esc(proj || '—')) +
       kv('負責', omInlineOwner(r, t.owner || '')) +
       kv('到期', omInlineDate(r, t.due || '')) +
       kv('大小', esc([t.size, t.pri ? '優先 ' + t.pri : ''].filter(Boolean).join(' · ')) || '—') +
@@ -770,6 +772,7 @@ function omInspector(r) {
       kv('這一次', st) +
       kv('規則', esc(typeof opRuleText === 'function' ? opRuleText(x) : x.rrule || '')) +
       kv('歸屬', x.scope === 'personal' ? '個人' : '公司') +
+      kv('專案', pmLinkField('rhythm', x.id)) +
       kv('負責', omInlineOwner(r, (x.ownerIds || [])[0] || '')) +
       kv('推導', x.derivedFrom ? svg('lock', 12) + ' ' + esc(x.derivedFrom) : '') +
       kv('每一次', each ? `<div class="om-occs">${each}</div>` : '');
@@ -780,7 +783,7 @@ function omInspector(r) {
       kv('狀態', st) +
       kv('日期', omInlineDate(r, o.onDate || '') + (o.endOn && o.endOn !== o.onDate ? ' ～ ' + esc(omMd(o.endOn)) : '')) +
       kv('類別', esc(o.cat || '')) +
-      kv('專案', esc(proj)) +
+      kv('專案', pmLinkField('occasion', o.id)) +
       kv('地點', esc(o.place || '')) +
       kv('參與', omInlineOwner(r, (o.actorIds || [])[0] || '')) +
       kv('回顧', esc(o.recap || '')) +
@@ -797,6 +800,7 @@ function omInspector(r) {
       kv('負責', omInlineOwner(r, c.owner || '')) +
       kv('節奏', esc(c.due || '')) +
       kv('方向', esc(c.dir || '')) +
+      kv('專案', pmLinkField('commitment', c.id)) +
       kv('條文', esc(r.sub || '')) +
       kv('履行紀錄', logs ? `<div class="om-logs">${logs}</div>` : '<span class="ssot-dim">還沒有紀錄</span>');
     // 條文全文與「從條文建立承諾」留在專案（#18）。

@@ -43,11 +43,13 @@ const DEPENDENCIES = {
   ],
   Occasion: [
     'id', 'workspaceId', 'title', 'category', 'onDate', 'endOn', 'place',
-    'actorIds', 'star', 'prep', 'recap', 'derivedFrom', 'remind',
+    'actorIds', 'star', 'prep', 'recap', 'derivedFrom', 'remind', 'projectId',
   ],
   Rhythm: [
     'id', 'workspaceId', 'title', 'kind', 'scope', 'ownerIds', 'rrule', 'dtstart',
     'until', 'timeOfDay', 'timezone', 'expectMedia', 'derivedFrom', 'remind', 'active',
+    // 任務↔專案（P-07）
+    'projectId',
   ],
   RhythmSession: ['id', 'rhythmId', 'occurrenceDate', 'state', 'movedTo', 'note', 'recordedById'],
   Project: [
@@ -76,7 +78,7 @@ const DEPENDENCIES = {
   OperatingDocument: ['id', 'workspaceId', 'direction', 'title', 'clauses'],
   OperatingCommitment: [
     'id', 'workspaceId', 'documentRef', 'clauseRef', 'direction', 'title',
-    'ownerKey', 'status', 'cadence', 'logs',
+    'ownerKey', 'status', 'cadence', 'logs', 'projectId',
   ],
   OperatingThread: ['id', 'workspaceId', 'projectId', 'title', 'closed', 'messages', 'closeNote', 'files'],
   OperatingEvidenceRepo: ['projectId', 'workspaceId', 'version', 'frozen', 'readme', 'versions', 'tree'],
@@ -133,6 +135,11 @@ const DEPENDENCIES = {
   OperatingDocObject: [
     'id', 'workspaceId', 'workbenchRef', 'kind', 'subKind', 'title',
     'titleAuto', 'onDate', 'authorKey', 'visibility', 'payload', 'createdAt', 'updatedAt',
+  ],
+  // 今日議題：標的人、日期、完成／延後與屬於哪個專案（P-07）
+  OperatingTodayIssue: [
+    'id', 'workspaceId', 'workbenchRef', 'authorId', 'authorKey', 'onDate', 'blockId',
+    'text', 'flaggedAt', 'doneAt', 'deferred', 'projectId',
   ],
 }
 

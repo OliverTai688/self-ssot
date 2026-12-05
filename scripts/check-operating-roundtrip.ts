@@ -714,6 +714,89 @@ async function main() {
     check("NOTE · the verdict note reads back with aiRef and verdict", backVerdict?.aiRef === noteId("ai", "11:00:00") && backVerdict?.verdict === "dismissed", JSON.stringify(backVerdict))
     await db.operatingComment.deleteMany({ where: { workspaceId, targetRef: `ISS-${N}` } })
 
+    // 新版介面第 3 輪（P-07，Owner 決定 #7）：營運的節奏、承諾、活動與日誌的今日議題、議題物件可以掛到專案（可空 projectId）。
+    // 存回讀回；只能掛到自己參與（可以整理）的專案；改不了那一列的人也改不了它屬於哪個專案；沒帶這個鍵不會把關聯清掉。
+    const K = `P07-${ts}`
+    const PX = `PRJ-${K}-X` // yz 帶的專案，lily 不參與
+    const rhythm = (id: string, owners: string[], extra: Record<string, unknown> = {}) => ({ id, title: "掛專案的節奏 " + id, kind: "ritual", scope: "company", ownerIds: owners, rrule: "FREQ=WEEKLY;BYDAY=MO", dtstart: "2026-12-07", until: null, timeOfDay: "", timezone: "Asia/Taipei", expectMedia: [], derivedFrom: "", remind: "", active: true, ...extra })
+    const commitRow = (id: string, owner: string, extra: Record<string, unknown> = {}) => ({ id, doc: "", clause: "", dir: "內部", t: "掛專案的承諾 " + id, owner, st: "履行中", due: "每月", logs: [], ...extra })
+    const today = (id: string, author: string, extra: Record<string, unknown> = {}) => ({ id, author, day: "2026-12-06", blockId: `B-${id}`, text: "今日議題 " + id, at: 1764990000000, ...extra })
+    const agendaDoc = (id: string, author: string, agenda: Record<string, unknown>) => ({ id, type: "agenda", title: "議題 " + id, titleAuto: false, author, day: "2026-12-06", space: "team", secs: [{ h: "內文", blocks: [] }], agenda: { owner: "", due: "", bornDay: "2026-12-06", carried: [], doneAt: 0, watcher: "", msgs: [], files: [], fileIds: [], issueId: "", ...agenda } })
+    const linkSetup = await run("yz", `rt-p07-setup-${ts}`, [
+      { collection: "projects", id: PX, op: "create", after: project(PX, "yz", "P07 專案 X") },
+      { collection: "rhythms", id: `RH-${K}`, op: "create", after: rhythm(`RH-${K}`, [], { projectId: PA }) },
+      { collection: "rhythms", id: `RH-${K}-Y`, op: "create", after: rhythm(`RH-${K}-Y`, ["yz"]) },
+      { collection: "commitments", id: `C-${K}`, op: "create", after: commitRow(`C-${K}`, "yz", { projectId: PA }) },
+      { collection: "todayIssues", id: `TDY-${K}`, op: "create", after: today(`TDY-${K}`, "yz", { projectId: PA }) },
+      { collection: "docObjects", id: `DOC-${K}`, op: "create", after: agendaDoc(`DOC-${K}`, "yz", { projectId: PA }) },
+      { collection: "docObjects", id: `DOC-${K}-G`, op: "create", after: agendaDoc(`DOC-${K}-G`, "yz", { projectId: "PRJ-沒有這個專案" }) },
+      { collection: "occasions", id: `OCC-${K}`, op: "create", after: { id: `OCC-${K}`, title: "掛專案的活動", cat: "公司活動", onDate: "2026-12-10", actorIds: ["yz"], projectId: PA } },
+    ])
+    check("P-07 · the owner links a rhythm, commitment, today issue, agenda object and occasion to a project", linkSetup.applied, JSON.stringify(linkSetup.rejected ?? ""))
+    const linkStore = async (who: string) => (await loadOperatingStore(workspaceId, who === "yz" ? yzProfile.id : lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>
+    const ls = await linkStore("yz")
+    const pid = (key: string, id: string) => (ls[key] ?? []).find((x) => x.id === id)?.projectId
+    eq("P-07 · rhythm.projectId reads back", pid("rhythms", `RH-${K}`), PA)
+    eq("P-07 · an unlinked rhythm reads back with an empty projectId", pid("rhythms", `RH-${K}-Y`), "")
+    eq("P-07 · commitment.projectId reads back", pid("commitments", `C-${K}`), PA)
+    eq("P-07 · todayIssue.projectId reads back", pid("todayIssues", `TDY-${K}`), PA)
+    eq("P-07 · occasion.projectId reads back", pid("occasions", `OCC-${K}`), PA)
+    const agendaOf = (store: Record<string, Array<Record<string, unknown>>>, id: string) => ((store.docObjects ?? []).find((x) => x.id === id)?.agenda ?? {}) as Record<string, unknown>
+    eq("P-07 · agenda.projectId reads back from the payload", agendaOf(ls, `DOC-${K}`).projectId, PA)
+    eq("P-07 · an agenda linked to a project that does not exist is stored unlinked", agendaOf(ls, `DOC-${K}-G`).projectId, "")
+    const rowsBefore = await db.rhythm.count({ where: { workspaceId, projectId: { not: null } } })
+    // 舊分頁送來的列沒有 projectId 這個鍵：關聯保持不動。
+    const stale = await run("yz", `rt-p07-stale-${ts}`, [{ collection: "rhythms", id: `RH-${K}`, op: "update", after: rhythm(`RH-${K}`, [], { title: "改了標題" }) }])
+    check("P-07 · a row without the projectId key does not clear the link", stale.applied && (await db.rhythm.findFirst({ where: { workspaceId, workbenchRef: `RH-${K}` }, select: { projectId: true } }))?.projectId === resolveWorkbenchRowId("projects", PA), JSON.stringify(stale.rejected ?? ""))
+    check("P-07 · the number of linked rhythms did not change", (await db.rhythm.count({ where: { workspaceId, projectId: { not: null } } })) === rowsBefore)
+    // 成員（lily：PA 可以整理、PL 帶領、PX 不參與）
+    const lilyToday = await run("lily", `rt-p07-lily-today-${ts}`, [{ collection: "todayIssues", id: `TDY-${K}-L`, op: "create", after: today(`TDY-${K}-L`, "lily", { projectId: PL }) }])
+    check("P-07 · a member links their own today issue to a project they lead", lilyToday.applied, JSON.stringify(lilyToday.rejected ?? ""))
+    const linkDenied: Array<[string, Change[]]> = [
+      ["a member cannot link their own today issue to a project they do not take part in", [{ collection: "todayIssues", id: `TDY-${K}-L`, op: "update", after: today(`TDY-${K}-L`, "lily", { projectId: PX }) }]],
+      ["a member cannot move someone else's today issue to another project", [{ collection: "todayIssues", id: `TDY-${K}`, op: "update", after: today(`TDY-${K}`, "yz", { projectId: PL }) }]],
+      ["a member cannot relink a rhythm they do not own", [{ collection: "rhythms", id: `RH-${K}-Y`, op: "update", after: rhythm(`RH-${K}-Y`, ["yz"], { projectId: PL }) }]],
+      ["a member cannot relink a commitment they do not own", [{ collection: "commitments", id: `C-${K}`, op: "update", after: commitRow(`C-${K}`, "yz", { projectId: PL }) }]],
+      ["a member cannot relink someone else's agenda object", [{ collection: "docObjects", id: `DOC-${K}`, op: "update", after: agendaDoc(`DOC-${K}`, "yz", { projectId: PL }) }]],
+      ["a member cannot link a new commitment of their own to a project they do not take part in", [{ collection: "commitments", id: `C-${K}-L`, op: "create", after: commitRow(`C-${K}-L`, "lily", { projectId: PX }) }]],
+    ]
+    for (const [i, [label, changes]] of linkDenied.entries()) {
+      const res = await run("lily", `rt-p07-deny-${i}-${ts}`, changes)
+      check(`P-07 · ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+    const ls2 = await linkStore("yz")
+    eq("P-07 · rejected relinks left the links as they were", [(ls2.todayIssues ?? []).find((x) => x.id === `TDY-${K}`)?.projectId, (ls2.todayIssues ?? []).find((x) => x.id === `TDY-${K}-L`)?.projectId, (ls2.commitments ?? []).find((x) => x.id === `C-${K}`)?.projectId, agendaOf(ls2, `DOC-${K}`).projectId], [PA, PL, PA, PA])
+    const assigned = await run("yz", `rt-p07-assign-${ts}`, [{ collection: "docObjects", id: `DOC-${K}`, op: "update", after: agendaDoc(`DOC-${K}`, "yz", { projectId: PA, owner: "lily" }) }])
+    const assigneeMoves = await run("lily", `rt-p07-assignee-${ts}`, [{ collection: "docObjects", id: `DOC-${K}`, op: "update", after: agendaDoc(`DOC-${K}`, "yz", { projectId: PL, owner: "lily" }) }])
+    check("P-07 · the assignee of an agenda object can move it to a project they lead", assigned.applied && assigneeMoves.applied && agendaOf(await linkStore("yz"), `DOC-${K}`).projectId === PL, JSON.stringify(assigneeMoves.rejected ?? ""))
+    const unlink = await run("yz", `rt-p07-unlink-${ts}`, [{ collection: "commitments", id: `C-${K}`, op: "update", after: commitRow(`C-${K}`, "yz", { projectId: "" }) }])
+    check("P-07 · unlinking stores NULL", unlink.applied && (await db.operatingCommitment.findFirst({ where: { workspaceId, workbenchRef: `C-${K}` }, select: { projectId: true } }))?.projectId === null, JSON.stringify(unlink.rejected ?? ""))
+
+    // P-18（Owner 決定 #8）：專案備註沿用留言（parent＝專案代號）；只有參與的人寫得進、讀得到；釘選存回讀回。
+    const pnote = (parent: string, w: string, x: string, tsv: string, extra: Record<string, unknown> = {}) => ({ parent, w, x, ts: tsv, day: "2026-12-06", ...extra })
+    const pnId = (parent: string, w: string, tsv: string) => `${parent}|${w}|${tsv}`
+    const ownerNotes = await run("yz", `rt-p18-owner-${ts}`, [
+      { collection: "objectComments", id: pnId(PX, "yz", "09:00:00"), op: "create", after: pnote(PX, "yz", "X 專案的內部判斷", "09:00:00") },
+      { collection: "objectComments", id: pnId(PA, "yz", "09:00:00"), op: "create", after: pnote(PA, "yz", "A 專案釘選的備註", "09:00:00", { pin: true }) },
+    ])
+    check("P-18 · the owner writes project notes (one pinned)", ownerNotes.applied, JSON.stringify(ownerNotes.rejected ?? ""))
+    const lilyOutside = await run("lily", `rt-p18-outside-${ts}`, [{ collection: "objectComments", id: pnId(PX, "lily", "10:00:00"), op: "create", after: pnote(PX, "lily", "不參與的人寫的", "10:00:00") }])
+    check("P-18 · a member cannot write a note on a project they do not take part in", !lilyOutside.applied && lilyOutside.rejected?.code === "forbidden", JSON.stringify(lilyOutside.rejected ?? "applied"))
+    const lilyInside = await run("lily", `rt-p18-inside-${ts}`, [{ collection: "objectComments", id: pnId(PA, "lily", "10:00:00"), op: "create", after: pnote(PA, "lily", "參與的人寫的", "10:00:00") }])
+    check("P-18 · a member writes a note on a project they take part in", lilyInside.applied, JSON.stringify(lilyInside.rejected ?? ""))
+    const lilyNotes = (await linkStore("lily")).objectComments ?? []
+    check("P-18 · a member does not read notes on a project they do not take part in", !lilyNotes.some((n) => n.parent === PX), JSON.stringify(lilyNotes.filter((n) => n.parent === PX)))
+    const pinned = lilyNotes.find((n) => n.parent === PA && n.w === "yz")
+    check("P-18 · notes on a project they take part in are read back, with pin", pinned?.pin === true && lilyNotes.some((n) => n.parent === PA && n.w === "lily" && !("pin" in n)), JSON.stringify(pinned))
+    check("P-18 · the owner reads every project's notes", ((await linkStore("yz")).objectComments ?? []).some((n) => n.parent === PX))
+
+    await db.operatingComment.deleteMany({ where: { workspaceId, targetRef: { in: [PA, PX] } } })
+    await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RH-${K}`, `RH-${K}-Y`] } } })
+    await db.operatingCommitment.deleteMany({ where: { workspaceId, workbenchRef: { in: [`C-${K}`, `C-${K}-L`] } } })
+    await db.operatingTodayIssue.deleteMany({ where: { workspaceId, workbenchRef: { in: [`TDY-${K}`, `TDY-${K}-L`] } } })
+    await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [`DOC-${K}`, `DOC-${K}-G`] } } })
+    await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${K}` } })
+
     // AI-02（Owner 2026-12-06 核准）：金流對話一律不能分享；以前分享出去的，同事也讀不到。
     const ai = await import("../src/lib/services/operating-ai.service")
     const cash = await db.operatingAiSession.create({ data: { workspaceId, ownerId: yzProfile.id, ownerKey: "yz", title: "月結 2026-11", model: "claude-sonnet-5-5", agent: "cashflow" } })

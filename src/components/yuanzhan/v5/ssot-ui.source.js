@@ -57,6 +57,8 @@ function ssotCell(col, row, tableId) {
     const nm = ids.length === 1 ? esc(person(ids[0])) : ids.length === 2 ? '兩人' : ids.length + ' 人';
     return `<span class="ssot-who"><span class="ssot-avs">${avs}</span>${nm}</span>`;
   }
+  // html：呼叫端自己組好的格子（例如列首的完成勾選、可就地改的重要度），內容由呼叫端負責跳脫。
+  if (t === 'html') return v == null ? '' : String(v);
   if (t === 'icon') {
     const x = v || {};
     return `<span class="ssot-ic">${x.ic ? svg(x.ic, 13) : ''}${esc(x.label || '')}</span>`;
@@ -108,6 +110,9 @@ function ssotCell(col, row, tableId) {
  *   rows:   [{ key, group?, ... }]
  *   groups: [{ k, label }]，依這個順序分組；沒有就是一張平的表。
  *   onRow(row, { open, via })：點列／Enter 是 open:true；J／K／方向鍵是 open:false。
+ *   after(row, span)：這一列下面要接的 HTML（例如列內展開的小表）；回傳空字串就沒有。
+ *   sort:   { k, dir:'asc'|'desc', onSort(k) } —— 有給就把 sort:true 的欄位表頭變成排序按鈕。
+ *   每個 th／td 帶 data-col＝欄位 k，窄螢幕可以用 CSS 收欄。
  */
 function ssotTable(cfg) {
   const id = cfg.id || 'ssot';
@@ -138,11 +143,23 @@ function ssotTable(cfg) {
         })}></td>`
       : '';
   const span = cols.length + (pick ? 1 : 0);
-  const head = `<thead><tr>${pickHead}${cols.map(c => `<th class="ssot-h-${esc(c.type || 'text')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}>${esc(c.label || '')}</th>`).join('')}</tr></thead>`;
+  const sort = cfg.sort || null;
+  const headLabel = c => {
+    if (!sort || !c.sort) return esc(c.label || '');
+    const on = sort.k === c.k;
+    return `<button class="ssot-sort${on ? ' on' : ''}" type="button" aria-label="依${esc(c.label || '')}排序" ${bind('click', () => sort.onSort && sort.onSort(c.k))}>${esc(c.label || '')}${
+      on ? svg(sort.dir === 'asc' ? 'chevronUp' : 'chevronDown', 11) : ''
+    }</button>`;
+  };
+  const head = `<thead><tr>${pickHead}${cols.map(c => `<th class="ssot-h-${esc(c.type || 'text')}" data-col="${esc(c.k || '')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}${
+    sort && sort.k === c.k ? ` aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''
+  }>${headLabel(c)}</th>`).join('')}</tr></thead>`;
   const rowHtml = r => `<tr class="ssot-r${r.key === cfg.selected ? ' on' : ''}${pick && pick.has(r.key) ? ' picked' : ''}" data-ssot-key="${esc(r.key)}" aria-selected="${r.key === cfg.selected}" ${bind(
     'click',
     (event, element) => ssotRowActivate(id, r.key, { open: true, via: 'click' }, element)
-  )}>${pickCell(r)}${cols.map(c => `<td class="ssot-d-${esc(c.type || 'text')}">${ssotCell(c, r, id)}</td>`).join('')}</tr>`;
+  )}>${pickCell(r)}${cols.map(c => `<td class="ssot-d-${esc(c.type || 'text')}" data-col="${esc(c.k || '')}">${ssotCell(c, r, id)}</td>`).join('')}</tr>${
+    cfg.after ? cfg.after(r, span) || '' : ''
+  }`;
   const body = sections
     .map(
       s =>

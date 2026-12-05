@@ -580,6 +580,10 @@ model Project {
   contracts    OperatingContract[]  @relation("ProjectContracts")
   operatingProfile OperatingProjectProfile?
   occasions    Occasion[]           @relation("ProjectOccasions")
+  /// 任務↔專案（P-07，Owner 決定 #7）：營運的節奏、承諾與日誌的今日議題可以掛到專案（可空）
+  rhythms          Rhythm[]              @relation("ProjectRhythms")
+  commitments      OperatingCommitment[] @relation("ProjectCommitments")
+  todayIssues      OperatingTodayIssue[] @relation("ProjectTodayIssues")
   collaborationInvitations CollaborationInvitation[] @relation("CollaborationInvitationProject")
   accessGrants ProjectAccessGrant[] @relation("ProjectAccessGrants")
   feedback ProjectFeedback[] @relation("ProjectFeedbackProject")
@@ -1688,12 +1692,16 @@ model Rhythm {
   derivedFrom String?     @map("derived_from")
   remind      String?
   active      Boolean     @default(true)
+  /// 屬於哪個專案（P-07，可空）。專案刪除時留空，節奏本身不動。
+  projectId   String?     @map("project_id") @db.Uuid
+  project     Project?    @relation("ProjectRhythms", fields: [projectId], references: [id], onDelete: SetNull)
   createdAt   DateTime    @default(now()) @map("created_at")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   sessions RhythmSession[]
 
   @@index([workspaceId, kind, active], map: "rhythms_workspace_kind_idx")
+  @@index([projectId], map: "rhythms_project_idx")
   @@map("rhythms")
 }
 
@@ -1960,10 +1968,14 @@ model OperatingCommitment {
   cadence     String?
   /// [{ d, t, src, ok }] 履行 log。空白不代表沒做，代表沒有紀錄。
   logs        Json     @default("[]")
+  /// 屬於哪個專案（P-07，可空）
+  projectId   String?  @map("project_id") @db.Uuid
+  project     Project? @relation("ProjectCommitments", fields: [projectId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@index([workspaceId, status], map: "operating_commitments_workspace_status_idx")
+  @@index([projectId], map: "operating_commitments_project_idx")
   @@map("operating_commitments")
 }
 
@@ -2702,10 +2714,14 @@ model OperatingTodayIssue {
   doneAt       DateTime? @map("done_at")
   /// 延後過幾次；>0 時隔天日誌開頭會出現「從昨天帶來」
   deferred     Int       @default(0)
+  /// 屬於哪個專案（P-07，可空）。只有標的人能掛
+  projectId    String?   @map("project_id") @db.Uuid
+  project      Project?  @relation("ProjectTodayIssues", fields: [projectId], references: [id], onDelete: SetNull)
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   @@index([workspaceId, onDate], map: "operating_today_issues_workspace_date_idx")
+  @@index([projectId], map: "operating_today_issues_project_idx")
   @@index([workspaceId, workbenchRef], map: "operating_today_issues_ref_idx")
   @@map("operating_today_issues")
 }
