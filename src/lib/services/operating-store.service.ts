@@ -2,7 +2,7 @@ import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
-import { blockIds, classifyPrivateDocObjects, docRefFloor, hidePrivateDocObjects } from "@/lib/services/operating-private-objects"
+import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects } from "@/lib/services/operating-private-objects"
 import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
 
 /**
@@ -927,6 +927,14 @@ export async function loadOperatingStoreWithPrivacy(
   const peerPrivateBlocks = peerPrivateJournalRows.flatMap((row) => blockIds(row.blocks))
   // 文件物件的續號下限要算上看不到的物件，否則成員新建的物件會撞到別人私人物件的代號（template-objects.source.js）
   store.docRefFloor = docRefFloor(docObjectRows.map((row) => row.workbenchRef ?? ""))
-  const visible = hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks)
+  // ?@ 請求：寫在公司那一行上的每個席位都讀得到，其他只有當事人（ECO-2d，與畫面一致）
+  const companyBlocks = new Set<string>([
+    ...journalRows.filter((row) => row.visibility !== "private").flatMap((row) => blockIds(row.blocks)),
+    ...withRef(docObjectRows.filter((row) => row.kind !== LINK_KIND))
+      .filter((row) => !privateDocOwners.has(row.workbenchRef))
+      .flatMap((row) => docObjectBlockIds(((row.payload ?? {}) as Record<string, unknown>).secs)),
+  ])
+  store.requests = classifyRequestScope(store.requests as Array<Record<string, unknown>>, companyBlocks)
+  const visible = hideOthersPersonalRequests(hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks), viewerSeatKeys)
   return { store: scopeOperatingStore(visible, viewerScope), privateDocOwners }
 }

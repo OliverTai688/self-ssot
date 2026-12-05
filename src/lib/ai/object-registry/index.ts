@@ -54,7 +54,7 @@ export type CorpusEntry = { rid: string; name: string; day: string; body: string
  * 工具定義被 TL1 釘住（快取、舊對話接得上），所以新型別不加進 enum：
  * 不指定型別的搜尋找得到它們，get_object 用 cite 讀得到，引用照常驗證。
  */
-export const EXTRA_OBJECT_TYPES = ["occasion", "rhythm", "library_file", "commitment", "commit_doc", "thread"] as const
+export const EXTRA_OBJECT_TYPES = ["occasion", "rhythm", "library_file", "commitment", "commit_doc", "thread", "request"] as const
 export type ExtraObjectType = (typeof EXTRA_OBJECT_TYPES)[number]
 export type RegistryType = ObjectType | ExtraObjectType
 
@@ -101,6 +101,15 @@ function commitStatus(c: Row): string {
   if (logs.slice(0, 2).some((l) => l.ok === false)) return "落後"
   if (!logs.length) return "待回顧"
   return "履行中"
+}
+/** 與 replies.source.js 的狀態一致：通知不追蹤；有回覆或已解決就結束；其餘等回覆。 */
+function requestState(r: Row): string {
+  if (str(r.kind) === "notice") return "通知（不需回覆）"
+  if (str(r.choice)) return "已決定"
+  if (typeof r.resolvedAt === "number" && r.resolvedAt > 0) return "已解決"
+  if (typeof r.firstReplyAt === "number" && r.firstReplyAt > 0) return "已回覆"
+  if (str(r.deferReason)) return "延後"
+  return "等回覆"
 }
 /** 承諾文件常是整份合約或手冊；全文給前段，條文細節由承諾頁看。 */
 const COMMIT_DOC_CAP = 8000
@@ -291,6 +300,35 @@ export const OBJECT_REGISTRY: Record<RegistryType, ObjectTypeDef> = {
       }
     },
   },
+  request: {
+    type: "request",
+    label: "請求",
+    module: "回覆請求",
+    storeKey: "requests",
+    dataClass: "private",
+    // store 已依 scope 過濾（ECO-2d）；共享對話再保險一次：只帶寫在公司那一行上的
+    sharedOk: (row) => str(row.scope) === "company",
+    toCorpus: (x) => {
+      const replies = Array.isArray(x.replies) ? (x.replies as Row[]) : []
+      const options = Array.isArray(x.options) ? (x.options as unknown[]).filter((o): o is string => typeof o === "string" && !!o) : []
+      const kind = str(x.kind)
+      return {
+        rid: str(x.id),
+        name: str(x.text).slice(0, 80) || str(x.id),
+        day: str(x.day),
+        label: kind === "decision" ? "決策卡" : kind === "notice" ? "通知" : "請求",
+        body: lines([
+          str(x.text),
+          `${str(x.from)} → ${str(x.to)}`,
+          `狀態：${requestState(x)}`,
+          options.length > 0 && `選項：${options.join("／")}`,
+          str(x.choice) && `選定：${str(x.choice)}`,
+          str(x.deferReason) && `延後理由：${str(x.deferReason)}`,
+          ...replies.slice(-20).map((r) => `${str(r.ts)} ${str(r.w)}：${str(r.choice) ? "選了「" + str(r.choice) + "」" : str(r.x)}`),
+        ]),
+      }
+    },
+  },
 }
 
 /** 先依 OBJECT_TYPES 的順序（原本 7 種的語料順序不變），再接只進語料的型別。 */
@@ -384,7 +422,7 @@ export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   assets: { use: "object", module: "文件", type: "asset", note: "files.read 可讀圖、PDF、Office 內文" },
   files: { use: "object", module: "文件", type: "library_file", note: "最新版本內文前 6000 字；私人文件只有作者看得到，共享對話只帶公司文件庫" },
   // 其他
-  requests: { use: "not_yet", module: "回覆請求", note: "?@ 請求與回覆；store 目前把所有人的請求都給每個席位，要先確認可見度再接" },
+  requests: { use: "object", module: "回覆請求", type: "request", note: "寫在公司那一行上的每個席位讀得到，其他只有當事人（ECO-2d）；共享對話只帶公司那一行上的；引用跳回那一行" },
   chatChannels: { use: "not_yet", module: "專案對話", note: "專案聊天室；含 LINE 鏡像，要先定客戶訊息的邊界" },
   chatMessages: { use: "not_yet", module: "專案對話", note: "同上" },
   repos: { use: "not_yet", module: "證據庫", note: "Evidence Repo" },

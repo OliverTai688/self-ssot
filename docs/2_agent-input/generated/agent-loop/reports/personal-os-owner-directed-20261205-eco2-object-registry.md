@@ -114,3 +114,30 @@ Owner 說「先補承諾抽屜」。
 - operating-runtime 通過。
 
 **沒有驗證到的**：還沒在登入後的正式站實際讓 AI 引用承諾。
+
+## 第四輪（ECO-2d）：?@ 請求的可見度
+
+**查到的現況**（replies.source.js）：
+- 收件匣、訊號頁、通知匣只列 `rqInvolves`，也就是自己發出或收到的請求。
+- `ebHtml` 在公司日誌（`space==='team'`）那一行，對任何檢視者顯示標籤和決策紀錄；有回覆時連對話串都展開。
+- 私人日誌第三人看不到，所以私人日誌裡的請求，第三人在畫面上也看不到。
+- 但 `loadOperatingStore` 用 `{ workspaceId }` 讀出全部請求，送進每個席位的瀏覽器。
+
+**Owner 決定**：與畫面一致。
+
+**實作**：
+- `classifyRequestScope`：那一行在公司日誌或公司可見物件的區塊裡，就是 `company`；其他是 `personal`。
+- `hideOthersPersonalRequests`：檢視者只留 `company`，加上自己是當事人的那些；負責人也不例外。
+- `companyCommonStore`：共享對話只留 `company`。
+- 寫回走 `mergeRequestPayload` 的白名單，`scope` 欄位不會寫進資料庫。
+
+**驗證**：
+- `scripts/check-request-scope.mts` 15/15。
+- `scripts/verify-request-scope.mts`：拋棄式 Postgres、三人，9/9。
+- 既有 `verify-private-doc-objects` 24/24。
+- ai-object-refs 31/31。
+
+**限制**：
+- `ACTOR_IDS` 只有 yz、lily，共用帳號算 yz。所以第三人是用沒有席位的 profile 代表「之後加入的席位」。今天兩人之間沒有差別，實際生效的是共享對話。
+- 分享前清單只對公司日誌找那一行。寫在公司物件裡的請求，也會被列成「不在公司日誌上」，屬於寧可多提醒一筆的保守做法。
+- 沒有在正式站登入後實測。

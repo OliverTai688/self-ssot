@@ -10,6 +10,7 @@ import { verifyCitations, type Citation } from "@/lib/ai/journal-ai/citations"
 import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
 import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
 import { loadPrivateDocObjectOwners } from "@/lib/services/operating-store.service"
+import { blockIds } from "@/lib/services/operating-private-objects"
 import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
 import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
@@ -418,7 +419,7 @@ export type TurnInput = { text: string; pins: Array<{ ty: string; rid: string }>
 export type PreparedTurn = { session: SessionRow; user: AiMessageView; assistantId: string }
 
 // occasion／rhythm／library_file：只進語料的型別（RES-046 ECO-2），物件彈窗的「問 AI」會帶它們
-const PIN_TYPES = new Set(["doc_object", "issue", "project", "decision", "txn", "asset", "link", "line", "occasion", "rhythm", "library_file"])
+const PIN_TYPES = new Set(["doc_object", "issue", "project", "decision", "txn", "asset", "link", "line", "occasion", "rhythm", "library_file", "commitment", "commit_doc", "thread", "request"])
 const LINE_PIN = /^\d{4}-\d{2}-\d{2}:[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,80}$/
 
 export function sanitizeTurnInput(raw: unknown): TurnInput | null {
@@ -660,6 +661,20 @@ export type SharePrivateItem = { cite: string; label: string }
  * 判斷依據與畫面上的可見性一致：私人日誌（visibility=private）、私人檔案與私人連結（space=personal），
  * 以及私人日誌裡誕生的文件物件（operating-private-objects.ts）。
  */
+/**
+ * 這些請求哪些不是寫在公司日誌那一行上的（分享前清單用，ECO-2d）。
+ * 只對公司日誌找那一行；找不到的（私人日誌、物件裡、已刪除）一律列出來 —— 分享前寧可多提醒一筆。
+ */
+async function personalRequestRefs(workspaceId: string, refs: string[]): Promise<Set<string>> {
+  const rows = await db.operatingRequest.findMany({ where: { workspaceId, workbenchRef: { in: refs } }, select: { workbenchRef: true, onDate: true, blockId: true } })
+  const days = [...new Set(rows.map((r) => r.onDate?.toISOString().slice(0, 10)).filter((d): d is string => !!d))]
+  const journals = days.length
+    ? await db.operatingJournalEntry.findMany({ where: { workspaceId, visibility: "company", onDate: { in: days.map((d) => new Date(d)) } }, select: { blocks: true } })
+    : []
+  const companyBlocks = new Set(journals.flatMap((j) => blockIds(j.blocks)))
+  return new Set(rows.filter((r) => !r.blockId || !companyBlocks.has(r.blockId)).map((r) => r.workbenchRef ?? "").filter(Boolean))
+}
+
 export async function sharePreview(actor: AiActor, sessionId: string): Promise<{ shared: boolean; privateItems: SharePrivateItem[] }> {
   const session = await ownedSession(actor, sessionId)
   const rows = await db.operatingAiMessage.findMany({ where: { sessionId }, select: { sentRefs: true, pins: true } })
@@ -675,6 +690,7 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
   const assetRefs: string[] = []
   const linkRefs: string[] = []
   const libraryRefs: string[] = []
+  const requestRefs: string[] = []
   let docRefs = 0
   for (const cite of refs.keys()) {
     if (cite.startsWith("doc_object:")) docRefs += 1
@@ -686,8 +702,10 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     if (link) linkRefs.push(link[1])
     const lib = cite.match(/^library_file:(.+)$/)
     if (lib) libraryRefs.push(lib[1])
+    const req = cite.match(/^request:(.+)$/)
+    if (req) requestRefs.push(req[1])
   }
-  const [privateDays, personalAssets, links, privateDocs, personalLibrary] = await Promise.all([
+  const [privateDays, personalAssets, links, privateDocs, personalLibrary, personalRequests] = await Promise.all([
     lineDays.size
       ? db.operatingJournalEntry.findMany({
           where: { workspaceId: actor.workspaceId, authorId: session.ownerId, visibility: "private", onDate: { in: [...lineDays].map((d) => new Date(d)) } },
@@ -704,6 +722,7 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     libraryRefs.length
       ? db.operatingLibraryFile.findMany({ where: { workspaceId: actor.workspaceId, workbenchRef: { in: libraryRefs }, space: "personal" }, select: { workbenchRef: true } })
       : Promise.resolve([]),
+    requestRefs.length ? personalRequestRefs(actor.workspaceId, requestRefs) : Promise.resolve(new Set<string>()),
   ])
   const personalFiles = new Set(personalLibrary.map((f) => f.workbenchRef))
   const days = new Set(privateDays.map((d) => d.onDate.toISOString().slice(0, 10)))
@@ -717,7 +736,8 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
       assets.has(cite.match(/^asset:([^#]+)/)?.[1] ?? "") ||
       personalLinks.has(cite.match(/^link:(.+)$/)?.[1] ?? "") ||
       privateDocs.has(cite.match(/^doc_object:(.+)$/)?.[1] ?? "") ||
-      personalFiles.has(cite.match(/^library_file:(.+)$/)?.[1] ?? "")
+      personalFiles.has(cite.match(/^library_file:(.+)$/)?.[1] ?? "") ||
+      personalRequests.has(cite.match(/^request:(.+)$/)?.[1] ?? "")
     if (isPrivate) privateItems.push({ cite, label })
   }
   return { shared: !!session.sharedAt, privateItems }

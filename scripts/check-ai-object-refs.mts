@@ -21,6 +21,9 @@ let refs: Ref[] = []
 let expected: Record<string, { label: string; name: string }> = {}
 
 const { root, errors } = await mountAll('showcase', undefined, (state) => {
+  // JSDOM 沒有 scrollIntoView（跳回那一行會捲動）：掛載前補一個空的
+  const El = (globalThis as Row).Element
+  if (El && !El.prototype.scrollIntoView) El.prototype.scrollIntoView = () => {}
   const d = (state as Row).data as Row
   const cmt = d.commitments[0]
   const doc = d.docs.find((x: Row) => x.id === cmt.doc) || d.docs[0]
@@ -39,6 +42,8 @@ const { root, errors } = await mountAll('showcase', undefined, (state) => {
   }
   if (occ) { refs.push({ ty: 'occasion', rid: occ.id }); expected.occasion = { label: '活動', name: occ.title } }
   if (rhy) { refs.push({ ty: 'rhythm', rid: rhy.id }); expected.rhythm = { label: '節律', name: rhy.title } }
+  // showcase 的示範請求由 replies.source.js 在掛載時建立（REQ-DEMO-2：yz 問 lily 燈具預算）
+  refs.push({ ty: 'request', rid: 'REQ-DEMO-2' }); expected.request = { label: '請求', name: '燈具預算上限可以到 15,000 嗎？' }
   const day = d.journal[d.today] ?? (d.journal[d.today] = { title: d.today, blocks: [] })
   day.blocks.push({ id: 'bref', t: 'p', ind: 0, text: '引用測試', refs })
 })
@@ -77,6 +82,7 @@ for (const ref of refs) {
   if (ref.ty === 'commitment') ok('commitment 開啟後在承諾頁、選到那一筆', inner.includes('履行證據') && selRows.some((t) => t.includes(exp.name)), selRows.join(' | '))
   if (ref.ty === 'commit_doc') ok('commit_doc 開啟後在承諾頁、選到那份文件', inner.includes('履行證據') && selRows.some((t) => t.includes(exp.name)), selRows.join(' | '))
   if (ref.ty === 'thread') ok('thread 開啟後在議題串、選到那一串', selRows.some((t) => t.includes(exp.name)), selRows.join(' | ') + ' / ' + inner.slice(0, 160))
+  if (ref.ty === 'request') ok('request 開啟後回到日誌那一行', flat(one('#inner')?.textContent).includes(exp.name) && !!root.querySelector('[data-bid="yz-rq1"], #yz-rq1, .eb.rq-line'), inner.slice(0, 160))
   if (ref.ty === 'occasion' || ref.ty === 'rhythm') {
     const body = flat(doc.body.textContent)
     ok(`${ref.ty} 開啟後出現表單`, body.includes('儲存') || body.includes('取消'), body.slice(0, 160))

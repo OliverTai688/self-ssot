@@ -28576,6 +28576,15 @@ const OBJ_AI_TYPES = {
       S.pmBack = [];
       pmGo('chat', 'threads');
     }
+  },
+  // ?@ 請求：讀得到的範圍由伺服器決定（ECO-2d）；開啟跳回那一行，與決策紀錄的「↩ 來源」同一條路
+  request: {
+    label: '請求',
+    icon: 'at',
+    list: () => DB.requests || [],
+    name: o => (o.text || o.id).slice(0, 60),
+    rows: o => [['誰問誰', person(o.from) + ' → ' + person(o.to)], ['日期', o.day || ''], ['狀態', o.kind === 'notice' ? '通知' : rqDecided(o) ? '已決定：' + o.choice : o.resolvedAt ? '已解決' : o.firstReplyAt ? '已回覆' : '等回覆'], ['回覆', (o.replies || []).length + ' 則']],
+    open: o => rqJump(o.id)
   }
 };
 const objAiFind = (ty, rid) => OBJ_AI_TYPES[ty] ? OBJ_AI_TYPES[ty].list().find(x => x.id === rid) || null : null;

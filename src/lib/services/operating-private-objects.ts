@@ -172,17 +172,43 @@ export function hidePrivateDocObjects<T extends Record<string, unknown>>(
 }
 
 /**
+ * ?@ 請求的可見度（RES-046 · ECO-2d，Owner 2026-12-05 採納）：與畫面一致。
+ *
+ * 畫面上：收件匣、訊號頁、通知匣只列自己發出或收到的；但寫在公司日誌（或公司可見的物件）那一行上的請求，
+ * 任何打開那一頁的人都看得到標籤、決策紀錄與對話串。私人日誌裡發出的，第三人看不到那一頁，所以也看不到。
+ *
+ * 所以：
+ *   company   那一行找得到，在公司日誌或公司可見的物件裡 → 每個席位都讀得到
+ *   personal  其他（私人日誌、私人物件、那一行已刪除）→ 只有發問與被問的人
+ *
+ * 那一行刪掉了算 personal：第三人在畫面上本來就再也看不到它，只剩兩個當事人的收件匣。
+ */
+export function classifyRequestScope(requests: Row[], companyBlockIds: Set<string>): Row[] {
+  return requests.map((r) => ({ ...r, scope: companyBlockIds.has(str(r.blockId)) ? "company" : "personal" }))
+}
+
+/** 只留檢視者讀得到的請求：公司那一行上的，或自己發出／收到的。負責人也一樣。 */
+export function hideOthersPersonalRequests<T extends Record<string, unknown>>(store: T, viewerSeatKeys: string[]): T {
+  if (!("requests" in store)) return store
+  const mine = new Set(viewerSeatKeys)
+  return { ...store, requests: arr(store.requests).filter((r) => r.scope === "company" || mine.has(str(r.from)) || mine.has(str(r.to))) }
+}
+
+/**
  * AI 共享對話（RES-038 §4）用的那一份：每個席位都看得到的部分。
  *
  * 共享對話的答案公司裡每個席位都讀得到，所以語料只能是所有人的交集：
  *   - 金流照「沒有參與任何專案的成員」過濾（operating-store-scope.ts）—— 交易全部不帶，專案拿掉預算、獎金率、上限；
- *   - 私人日誌裡誕生的文件物件與掛在上面的留言一律拿掉，連提問者自己的也不留。
+ *   - 私人日誌裡誕生的文件物件與掛在上面的留言一律拿掉，連提問者自己的也不留；
+ *   - 請求只留寫在公司那一行上的（classifyRequestScope）。
  * 負責人在共享對話裡問也一樣：問的人看得到，不代表讀答案的人看得到。
  */
 export function companyCommonStore<T extends Record<string, unknown>>(store: T, privateDocOwners: Map<string, string>): T {
   const common: Record<string, unknown> = scopeOperatingStore(store, { full: false, seatKeys: [] })
   if ("docObjects" in common) common.docObjects = arr(common.docObjects).filter((d) => !privateDocOwners.has(str(d.id)))
   if ("objectComments" in common) common.objectComments = arr(common.objectComments).filter((c) => !privateDocOwners.has(str(c.parent)))
+  // 請求只留寫在公司那一行上的：兩個人之間的私人往來，不能出現在大家都讀得到的答案裡（ECO-2d）
+  if ("requests" in common) common.requests = arr(common.requests).filter((r) => r.scope === "company")
   return common as T
 }
 
