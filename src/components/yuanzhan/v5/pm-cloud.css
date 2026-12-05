@@ -1,0 +1,60 @@
+/* RES-047 專案頁・雲端資料夾（UI-088 提案 C）。顏色一律走主題變數。 */
+.pmc-switch{display:inline-flex;gap:4px;margin:12px 0 4px;padding:3px;border-radius:999px;background:var(--surface-2,#1a1f26)}
+.pmc-switch button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--text-2,#99a2af);font:inherit;font-size:13px;cursor:pointer}
+.pmc-switch button.on{background:var(--nav-on-bg,#25324a);color:var(--nav-on-fg,#dfe8ff);font-weight:600}
+.pmc-switch svg{width:14px;height:14px}
+.pmc{display:grid;grid-template-columns:minmax(200px,250px) minmax(0,1fr);gap:0 20px;margin-top:12px;min-width:0}
+.pmc.with-side{grid-template-columns:minmax(200px,250px) minmax(0,1fr) minmax(240px,300px)}
+.pmc-tree{align-self:start;display:flex;flex-direction:column;gap:2px;min-width:0;max-height:72vh;overflow:auto;overscroll-behavior:contain}
+.pmc-node{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--text,#e9ecf1);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.pmc-node:hover{background:var(--hover-overlay,rgba(255,255,255,.05))}
+.pmc-node.on{background:var(--nav-on-bg,#25324a);color:var(--nav-on-fg,#dfe8ff);font-weight:600}
+.pmc-node.root{font-weight:600}
+.pmc-node svg{width:15px;height:15px;flex-shrink:0;color:var(--text-3,#626b77)}
+.pmc-node.on svg{color:inherit}
+.pmc-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmc-n{font-size:11.5px;color:var(--text-3,#626b77);font-variant-numeric:tabular-nums}
+.pmc-shared{display:inline-flex;color:var(--pri,#7aa2ff)}
+.pmc-shared svg{width:13px;height:13px;color:inherit}
+.pmc-sync{display:flex;align-items:center;gap:6px;margin:12px 10px 0;font-size:12px;color:var(--text-3,#626b77)}
+.pmc-sync svg{width:12px;height:12px}
+.pmc-main{min-width:0;display:flex;flex-direction:column;gap:12px}
+.pmc-crumb{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12.5px;color:var(--text-3,#626b77)}
+.pmc-crumb button{border:0;background:transparent;padding:2px 4px;border-radius:6px;color:var(--text-2,#99a2af);font:inherit;cursor:pointer}
+.pmc-crumb button:hover{color:var(--text,#e9ecf1)}
+.pmc-crumb svg{width:10px;height:10px}
+.pmc-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pmc-title{display:flex;align-items:center;gap:10px;min-width:0}
+.pmc-title h3{margin:0;font-size:16px;font-weight:600;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.pmc-tw{overflow-x:auto}
+.pmc-t{width:100%;border-collapse:collapse;font-size:13.5px}
+.pmc-t th{padding:8px 10px;text-align:left;font-size:12px;font-weight:500;color:var(--text-3,#626b77);border-bottom:1px solid var(--border-2,#333b45);white-space:nowrap}
+.pmc-t td{padding:9px 10px;border-bottom:1px solid var(--border,#232931);vertical-align:top;color:var(--text,#e9ecf1)}
+.pmc-t td.dim{color:var(--text-2,#99a2af)}
+.pmc-t td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pmc-row{cursor:pointer}
+.pmc-row:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.pmc-row.on{background:var(--pri-bg,rgba(122,162,255,.12))}
+.pmc-row:focus-visible{outline:2px solid var(--pri,#7aa2ff);outline-offset:-2px}
+.pmc-name{display:flex;align-items:center;gap:8px;font-weight:500}
+.pmc-name svg{width:15px;height:15px;color:var(--text-3,#626b77)}
+.pmc-file{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pmc-file b{font-weight:500;overflow-wrap:anywhere}
+.pmc-file small{font-size:12px;color:var(--text-3,#626b77);overflow-wrap:anywhere}
+.pmc-empty{margin:14px 4px;font-size:13.5px;color:var(--text-2,#99a2af)}
+.pmc-side{align-self:start;display:flex;flex-direction:column;gap:14px;min-width:0;padding:4px 2px}
+.pmc-side-h{display:flex;align-items:flex-start;gap:8px}
+.pmc-side-h h4{flex:1;margin:0;font-size:14.5px;font-weight:600;line-height:1.45;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.pmc-dl{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px 10px;margin:0;font-size:13px}
+.pmc-dl dt{color:var(--text-3,#626b77)}
+.pmc-dl dd{margin:0;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.pmc-dl dd.mono,.pmc-hist .mono{font-variant-numeric:tabular-nums}
+.pmc-hist h5{margin:0 0 6px;font-size:12px;font-weight:500;color:var(--text-3,#626b77)}
+.pmc-hist ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.pmc-hist li{display:flex;gap:10px}
+.pmc-hist li .mono{flex:0 0 40px;color:var(--text-3,#626b77)}
+.pmc-hist .dim{color:var(--text-3,#626b77)}
+@media (max-width:900px){
+  .pmc,.pmc.with-side{grid-template-columns:minmax(0,1fr)}
+  .pmc-tree{max-height:220px;margin-bottom:10px}
+}

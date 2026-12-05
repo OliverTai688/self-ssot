@@ -481,6 +481,22 @@ export async function runVersionSweep(input: {
   return report
 }
 
+/** 單一檔案立刻登記並備份到 R2（專案頁上傳完成時用，RES-047 D4）。錯誤記在回報裡，不丟出。 */
+export async function captureOneDriveFile(input: { connection: ConnectionRow; api: DriveApi; store: VaultStore; file: DriveFileMeta; parentId: string }) {
+  const report = emptyReport("incremental")
+  const ctx: SyncContext = {
+    workspaceId: input.connection.workspaceId,
+    rootFolderId: input.connection.rootFolderId,
+    api: input.api,
+    store: input.store,
+    report,
+    deadline: Date.now() + 240_000,
+    log: () => {},
+  }
+  await captureSafely(ctx, input.file, input.parentId)
+  return report
+}
+
 async function applyChange(ctx: SyncContext, fileId: string, file: DriveFileMeta | null) {
   // 根資料夾自己的變動（例如被分享、改名）：它的上層是團隊帳號的「我的雲端硬碟」，本來就不在範圍裡。
   // 不能拿去判斷範圍，否則整棵樹會被連鎖標成移除（2026-12-05 分享根目錄給 Lily 時發生過）。

@@ -138,6 +138,9 @@ class FakeDrive implements DriveApi, DriveOrganizerApi {
     this.changes.push({ fileId: node.id, file: this.meta(node) })
     return this.meta(node)
   }
+  async createUploadSession(): Promise<string> {
+    throw new Error("not used")
+  }
   async renameItem(input: { id: string; name: string }) {
     const node = this.nodes.get(input.id)
     if (!node) throw new DriveApiError(404, "notFound")

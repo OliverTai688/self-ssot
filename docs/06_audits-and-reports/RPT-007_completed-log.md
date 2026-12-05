@@ -67,6 +67,17 @@
 - `/work/[id]`：拋棄式 DB 實測新增任務寫入；紀錄空時不顯示篩選排序、交付物不重複新增鈕。
 - 驗證：tsc 0、`pnpm ops:check` exit 0、signal-inbox 92/92、journal-stickers 50/50、journal-ai 90/90、asset-object 73/73、roundtrip 39/39、`pnpm build` 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round3.md)。
 
+### PCF-1～4 — 專案頁的雲端資料夾（RES-047，UI-088 提案 C）
+
+- Owner 選提案 C，並決定：不刪除改成封存、客戶共用資料夾每次確認、先傳 Google 再備份 R2、Owner 與 Lily 可管理。
+- 21 個專案改成對應重組後的專案資料夾（舊對應 28 筆標 SUPERSEDED）。
+- 新增 `/api/company/operating/drive/cloud`（讀＋寫）與「檔案」分頁的雲端資料夾：系統上傳並存。
+- 驗證：
+  - `ops:drive-cloud:proof` 33/33；vault 79/79、reorg 59/59、naming 41/41
+  - `ops:check` 通過、`tsc` 0、`pnpm build` 通過
+  - 本機瀏覽器對正式資料實測：樹、表、右側資訊與紀錄、客戶共用確認後取消不寫入；Google 跨來源上傳探測 308
+- [報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-project-cloud-folder.md)
+
 ### GD-4 — 雲端重組執行引擎（RES-043）
 
 - 依 11/19 日誌整理專案基準：刪除 5 個示範專案、補建 6 個專案、更新 5 個專案的階段；專案 ↔ 資料夾對應 26 筆確認、2 筆待確認。

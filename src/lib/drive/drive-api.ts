@@ -89,6 +89,11 @@ export interface DriveOrganizerApi {
   moveItem(input: { id: string; addParent: string; removeParent: string; newName?: string | null }): Promise<DriveFileMeta>
   /** 只改名稱與說明欄（AI 命名）；appProperties 是只有本應用程式讀得到的私有欄位。 */
   renameItem(input: { id: string; name: string; description?: string; appProperties?: Record<string, string> }): Promise<DriveFileMeta>
+  /**
+   * 開一個可續傳上傳的工作階段，回傳上傳網址；瀏覽器直接把檔案 PUT 到這個網址（RES-047 D4）。
+   * 帶 origin 才能讓瀏覽器跨來源上傳。網址本身就是授權，只交給發起上傳的那個人。
+   */
+  createUploadSession(input: { name: string; parentId: string; mimeType: string; size: number; origin: string }): Promise<string>
 }
 
 export class DriveApiError extends Error {
@@ -353,6 +358,26 @@ export function createGoogleDriveApi(input: {
         method: "POST",
         body: { name, mimeType: FOLDER_MIME, parents: [parentId] },
       })) as DriveFileMeta
+    },
+    async createUploadSession(input) {
+      const url = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=" + encodeURIComponent(FILE_FIELDS)
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + (await token()),
+          "Content-Type": "application/json; charset=UTF-8",
+          "X-Upload-Content-Type": input.mimeType || "application/octet-stream",
+          "X-Upload-Content-Length": String(input.size),
+          Origin: input.origin,
+        },
+        body: JSON.stringify({ name: input.name, parents: [input.parentId] }),
+      })
+      const location = response.headers.get("location")
+      if (!response.ok || !location) {
+        const body = (await response.json().catch(() => ({}))) as { error?: { errors?: { reason?: string }[] } }
+        throw new DriveApiError(response.status, body.error?.errors?.[0]?.reason ?? "upload_session_failed")
+      }
+      return location
     },
     async renameItem(input) {
       const body: Record<string, unknown> = { name: input.name }
