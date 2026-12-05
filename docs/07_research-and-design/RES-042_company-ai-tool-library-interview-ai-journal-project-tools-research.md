@@ -1,6 +1,6 @@
 # RES-042 公司 AI 工具庫：訪談 AI、日誌、專案作為可被識別的工具
 
-- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。**Q2 已採納（2026-12-04）**：研究類（IRB）訪談一律不給公司 AI。TL-1、TL-2、TL-2b、TL-3（只讀、示範資料）已完成並部署（2026-12-04，§7）；Q2～Q6 未定前不接訪談 AI 真環境、不開工具庫頁
+- 狀態：提案（2026-12-04 起草）。**Q1 已採納（2026-12-04）**：一個公司 AI＋工具庫。**Q2 已採納（2026-12-04）**：研究類（IRB）訪談一律不給公司 AI。**Q3～Q6 已採納（2026-12-05）**，見 §9。TL-1、TL-2、TL-2b、TL-3、IA-M2M-1 已完成並部署，正式站的公司 AI 已接上訪談 AI（2026-12-05，§7）；工具庫頁仍要先有 REF-003 UI ID
 - 編號說明：`main` 已有 RES-037～040（日誌 AI 系列），`claude/external-login` 另有一份未提交的 RES-040（公司 AI／個人分身），`codex/gate-loop-release-baseline-20260831` 有另一份 RES-041。本文取 RES-042 避開兩邊。external-login 合併時要在 MAN-001 一併整理 RES-040 撞號。
 - 上游文件：RES-037（日誌 AI）、RES-038（AI 團隊分享與提案）、RES-039（Claude／OpenAI 切換）、RES-040 federation（阿麒式預算）、RES-040 company-ai（公司 AI 與個人分身，外部 worktree）、ARC-028（AgentFacts-lite）
 - 外部 repo：`interview-ai`（FastAPI，HEAD `c6618c4`，2026-12-01）
@@ -176,7 +176,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 |---|---|---|---|
 | 研究（IRB） | 輔大 LSI 生命故事訪談 | **`none`（Q2 採納，2026-12-04）**：連場數也不給 | 同意書限「只用於本研究、只有研究團隊看得到原始資料」；要擴大就得改同意書並重送 IRB |
 | 商務需求訪談 | 客戶導入前的需求訪談（如鑫判、千向曜帆） | `full` | 本來就是為了公司專案；建議受訪者同意書加一條「會由公司內部 AI 協助整理」 |
-| 內部訪談 | 同仁回饋、面談 | `metadata` 起步 | 涉及個人評價，等個人分身邊界（RES-040 Q3）定了再說 |
+| 內部訪談 | 同仁回饋、面談、內部員工月訪談 | **`full`（Owner 2026-12-05 確認）** | 原建議 `metadata` 起步；Owner 確認內部員工月訪談也全文給公司 AI，所有能用公司 AI 的座位都問得到。個人分身邊界（RES-040 Q3）定了之後再看要不要按座位收窄 |
 
 另外：公司 AI 用 Claude（Anthropic），在現行同意書「逐字稿只送 Anthropic 和 Google」的範圍內；但「用途」與「誰能看」仍受限，所以靠類型旗標擋，不靠供應商。
 
@@ -197,9 +197,12 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 | 2 | TL-2 | self-stucture | `project.*` 五支工具；「專案助理」以預設工具組開放；引用文法見 §3.6 | **完成並部署 2026-12-04**（`535ce206c6`，正式站真 Claude 經規則風險回答附引用）：`ops:project-tools:check` 40/40；本機拋棄式 DB＋假 Claude 端點在畫面上建立專案工作、套用狀態變更，資料、專案頻道狀態紀錄、稽核都寫入 | TL-1 |
 | 2 | TL-2b | self-stucture | 里程碑、期、階段成為可引用、可點開的物件（`milestone:`／`cycle:`／`phase:` 膠囊） | **完成 2026-12-04**：`obj-names.source.js` 認得三種型別（名稱、圖示、彈出內容、開啟跳計劃頁）；專案工具與風險改引用它們自己；本機畫面實測 | TL-2 |
 | 2 | IA-M2M-1 | interview-ai | API key（hash、scope、撤銷）＋ `/api/m2m/*` ＋ `ai_share` 旗標 | **完成並部署 2026-12-05**（interview-ai `08d8a91`，Cloud Run revision `interview-ai-00013-rg6`）：`tests/test_m2m.py` 4 項全過；本機真的 interview-ai 對 Personal OS 正式 client 8/8；設定頁「公司 AI 連線」管理金鑰、類型頁設定分享與研究類 | IA-PRIV-1 |
-| 3 | TL-3 | self-stucture | `interview.*` 只讀三支（list、get、ask）＋ server-only client＋示範 client；開放條件見 §4.2 | **完成 2026-12-04**：`ops:interview-tools:check` 26/26（含對假 interview-ai 的正式 client）；本機示範模式畫面實測。正式站沒有設定，模型拿不到訪談工具。草擬題綱、邀請連結等 Q3 | TL-1；真環境要 IA-M2M-1 |
+| 3 | TL-3 | self-stucture | `interview.*` 只讀三支（list、get、ask）＋ server-only client＋示範 client；開放條件見 §4.2 | **完成 2026-12-04**：`ops:interview-tools:check` 26/26（含對假 interview-ai 的正式 client）；本機示範模式畫面實測。正式站沒有設定，模型拿不到訪談工具。草擬題綱、邀請連結見 TL-6 | TL-1；真環境要 IA-M2M-1 |
 | 4 | TL-4 | self-stucture | 訪談成為可 `@` 的物件 | 情境 4 | TL-3 |
 | 4 | TL-5 | self-stucture | 工具庫頁 | 要先有 REF-003 UI ID 與核准 | TL-1、Owner 指定畫面 |
+| 5 | TL-6 | 兩邊 | AI 協助產生受訪者邀請（Q3）：公司 AI 草擬題綱與邀請、出提案卡，owner 按下才由 interview-ai 產生連結 | 待做。interview-ai 要新增 `invite` scope 與建立邀請的 m2m 端點（IA-M2M-2）；專案助理已用滿 16 個 union 參數，新工具一律用空字串／空陣列，或放進另一個預設 | IA-M2M-1 |
+| 5 | TL-7 | self-stucture | 對話保存時訪談內容截短（Q5）：只存 `interview:` 引用與 300 字內摘錄 | 待做。要先確認目前對話保存是否連 tool_result 一起存 | TL-3 |
+| 5 | TL-8 | self-stucture | 訪談工具呼叫記進公司 AI 用量（Q6）：記次數，花費由 interview-ai 上限擋 | 待做 | TL-3 |
 
 TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以先用 mock 做，不必等 interview-ai。
 
@@ -214,11 +217,11 @@ TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以�
 | # | 問題 | 建議 |
 |---|---|---|
 | Q1 | 「AI 團隊」改成一個公司 AI＋工具庫、助理只是預設組合？ | **已採納（Owner 2026-12-04）**：一個公司 AI＋工具庫；日誌助理、專案助理等只是工具組預設與入口，共用同一個 runner、同一套預算與稽核 |
-| Q2 | 哪些訪談類型可給公司 AI？研究（IRB）類是否一律 `none`？ | **已採納（Owner 2026-12-04）**：研究類一律不給。商務需求訪談 `full`、內部訪談 `metadata` 仍是建議，接真環境前再確認 |
-| Q3 | 公司 AI 可以「提案」產生受訪者邀請連結嗎（人按下才產生）？ | 可以，但只限 owner 座位 |
-| Q4 | interview-ai 正式環境用哪個（Cloud Run／Vercel），D1／R2 是否已開？ | 用 Cloud Run（語音 relay 完整） |
-| Q5 | 對話保存時，訪談內容存多少？ | 只存引用與 300 字內摘錄，不存整段逐字稿 |
-| Q6 | `interview.ask` 花的是 interview-ai 的預算，公司 AI 預算要不要也記一筆？ | 兩邊都記：公司 AI 記工具呼叫次數，花費由 interview-ai 的上限擋 |
+| Q2 | 哪些訪談類型可給公司 AI？研究（IRB）類是否一律 `none`？ | **已採納（Owner 2026-12-04）**：研究類一律不給。**2026-12-05 確認**：內部員工月訪談、官網白名單搜集、使用者研究、專家訪談四類都是 `full`（§5） |
+| Q3 | 公司 AI 可以「提案」產生受訪者邀請連結嗎（人按下才產生）？ | **已採納（Owner 2026-12-05）**：AI 可以協助產生——草擬題綱與邀請、出提案卡，owner 座位按下才真的產生連結（TL-6） |
+| Q4 | interview-ai 正式環境用哪個（Cloud Run／Vercel），D1／R2 是否已開？ | **已採納（2026-12-05）**：Cloud Run，D1／R2 已開；Vercel 舊站只做轉址 |
+| Q5 | 對話保存時，訪談內容存多少？ | **已採納（Owner 2026-12-05）**：只存引用與 300 字內摘錄，不存整段逐字稿（TL-7） |
+| Q6 | `interview.ask` 花的是 interview-ai 的預算，公司 AI 預算要不要也記一筆？ | **已採納（Owner 2026-12-05）**：兩邊都記，公司 AI 記工具呼叫次數，花費由 interview-ai 的上限擋（TL-8） |
 
 ## 10. 不採用的做法
 
@@ -229,7 +232,7 @@ TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以�
 
 ## 11. 風險與停止條件
 
-- interview-ai 的 API key 尚未上線前，不接真環境，只做 mock。
+- ~~interview-ai 的 API key 尚未上線前，不接真環境，只做 mock。~~ 2026-12-05 金鑰已上線、正式站已接上。接下來：金鑰外洩或要停用時，在 interview-ai 設定頁「公司 AI 連線」撤銷，公司 AI 會回「拒絕存取」，不影響其他工具。
 - 若 Owner 決定研究類訪談也要給公司 AI，停：要先改同意書與 IRB。
 - ~~`loadOperatingStore` 讀 `operatingProjectProfile` 沒有 workspace 過濾~~ TL-2 已修：改成 `where: { project: { workspaceId } }`。所有建立營運專案的路徑（`applyProject`、`import-workspace-projects.mjs`）都寫 workspace，同一支程式讀工作、階段、里程碑本來就這樣篩，所以不會藏掉既有專案。
 - RES-040 撞號未整理前，本文引用 RES-040 時一律寫全名。
