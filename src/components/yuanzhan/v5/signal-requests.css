@@ -1,0 +1,102 @@
+
+/* ==================================================================
+   訊號 › 詢問與回覆（S-01～S-03）。顏色只用 token；無框線，只有列分隔線。
+   ================================================================== */
+#tabs.sr-hide{display:none}
+.sr-ti-sub{padding-left:22px}
+.sr-tree .om-ti span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.sr-sum{margin-top:4px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.sr-head-r{display:flex;align-items:center;gap:10px}
+.sr-master .ssot-tbl td{vertical-align:middle}
+.sr-st{gap:4px}
+.sr-st svg{width:11px;height:11px}
+
+/* 誰 → 向誰 */
+.sr-who{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.sr-who .me{font-weight:600}
+.sr-arr{color:var(--text-3,#626b77)}
+.sr-av{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;flex-shrink:0;font-size:11px;background:var(--surface-3,#1d232b);color:var(--text-2,#99a2af)}
+.sr-av svg{width:11px;height:11px}
+.sr-av.co{background:none;color:var(--text-2,#99a2af)}
+.sr-av-p{flex-shrink:0}
+.rq-av-x{display:inline-flex;align-items:center;justify-content:center;background:var(--surface-3,#1d232b);color:var(--text-2,#99a2af)}
+.rq-av-x svg{width:10px;height:10px}
+
+.sr-q{overflow-wrap:anywhere}
+.sr-rp{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2,#99a2af);font-size:12.5px}
+
+/* 來源欄：hover 出原行前後各一行 */
+.sr-src{position:relative;display:inline-flex;align-items:center;gap:5px;max-width:200px;color:var(--text-2,#99a2af);font-size:12.5px;outline:none}
+.sr-src>svg{width:12px;height:12px;flex-shrink:0}
+.sr-src-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-pop{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:6;width:340px;max-width:70vw;padding:10px;border-radius:12px;background:var(--surface-2,#161a20);box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55));color:var(--text,#e9ecf1);white-space:normal;cursor:default}
+.sr-src:hover .sr-pop,.sr-src:focus-within .sr-pop{display:block}
+.sr-pop-h{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12.5px}
+.sr-pop-h b{font-weight:500}
+.sr-jump{margin-left:auto;padding:0;border:0;background:none;color:var(--pri,#6cb6ff);font:inherit;font-size:12.5px;cursor:pointer}
+.sr-jump:hover{text-decoration:underline}
+.sr-pl{display:flex;gap:8px;padding:4px 6px;border-radius:6px;font-size:12.5px;color:var(--text-3,#626b77)}
+.sr-pl em{flex-shrink:0;min-width:30px;font-style:normal;font-variant-numeric:tabular-nums}
+.sr-pl span{overflow-wrap:anywhere}
+.sr-pl.hit{background:var(--pri-bg,#11212e);color:var(--text,#e9ecf1)}
+
+/* 列內展開 */
+.sr-xr>td{padding:0 0 12px!important;border-bottom:1px solid var(--border,#232931)}
+.sr-x{display:flex;flex-direction:column;gap:10px;margin:2px 8px 0;padding:14px 16px;border-radius:14px;background:var(--surface-2,#161a20);cursor:default}
+.sr-x2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:20px}
+@media(max-width:1100px){.sr-x2{grid-template-columns:minmax(0,1fr)}}
+.sr-x2l,.sr-x2r{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sr-xh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sr-lbl{font-size:12px;color:var(--text-3,#626b77)}
+.sr-meta{font-size:12px;color:var(--text-3,#626b77)}
+.sr-link{padding:0;border:0;background:none;color:var(--pri,#6cb6ff);font:inherit;font-size:12.5px;cursor:pointer}
+.sr-link:hover{text-decoration:underline}
+.sr-quote{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.sr-quote.dim{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.sr-quote.dim svg{width:12px;height:12px;flex-shrink:0}
+.sr-tl{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.sr-tlc{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:12px;background:var(--surface-3,#1d232b);color:var(--text-2,#99a2af)}
+.sr-tlc.warn{background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e)}
+.sr-tlc.danger{background:var(--danger-bg,#2b1614);color:var(--danger,#ef8a82)}
+.sr-tlc.ok{background:var(--ok-bg,#0f2620);color:var(--ok,#5fd09a)}
+.sr-opts{display:flex;flex-wrap:wrap;gap:6px}
+.sr-compose{display:flex;align-items:flex-end;gap:8px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--surface,#111418)}
+.sr-ta{flex:1;min-width:0;box-sizing:border-box;resize:none;min-height:24px;max-height:160px;padding:4px 0;border:0;background:transparent;color:var(--text,#e9ecf1);font:inherit;font-size:13.5px;line-height:1.55;outline:none}
+.sr-compose:focus-within{box-shadow:0 0 0 2px var(--pri-br,#2d5a7d)}
+.sr-cmeta{margin-top:-4px;font-size:11.5px;color:var(--text-3,#626b77)}
+.sr-acts{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.sr-acts .btn svg{width:12px;height:12px}
+.sr-defer{display:flex;align-items:center;gap:6px}
+.sr-defer .om-in{max-width:none;flex:1}
+
+/* 對話串（持續討論、LINE 原話） */
+.sr-thread,.sr-ctx{display:flex;flex-direction:column;gap:8px}
+.sr-bub{display:flex;align-items:flex-start;gap:8px}
+.sr-bub-x{padding:6px 12px;border-radius:14px;background:var(--surface,#111418);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.sr-bub.hit .sr-bub-x{background:var(--info-bg,#1c1830);color:var(--text,#e9ecf1)}
+.sr-bub.note .sr-bub-x{background:none;padding-left:0;color:var(--text-2,#99a2af)}
+.sr-bub em{align-self:center;flex-shrink:0;font-style:normal;font-size:11.5px;color:var(--text-3,#626b77)}
+.sr-after{margin-top:auto}
+
+/* 目前結論 */
+.sr-concl{display:flex;flex-direction:column;gap:8px}
+.sr-concl-x{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.sr-ai-slot{padding:10px 12px;border-radius:10px;background:var(--surface,#111418);font-size:12.5px;color:var(--text-3,#626b77)}
+.sr-concl-in{padding:8px 10px;border-radius:10px;background:var(--surface,#111418);resize:vertical}
+.sr-concl-in:focus{box-shadow:0 0 0 2px var(--pri-br,#2d5a7d)}
+.sr-next-in{max-width:none}
+.ssot-tag svg{width:11px;height:11px;margin-right:3px}
+
+/* 待確認（S-03） */
+.sr-fld{display:flex;flex-direction:column;gap:5px}
+.sr-seg{flex-wrap:wrap;align-self:flex-start}
+.sr-rule{font-size:12px;color:var(--info,#a78bf5)}
+.sr-sel{max-width:none}
+.sr-sum-in{max-width:none}
+.sr-merge{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.sr-merge .om-in{flex:1;min-width:180px}
+.sr-foot{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--text-3,#626b77)}
+.sr-close-a{margin-top:12px}
+/* 來源欄的 hover 浮層要能蓋出表格外：寬螢幕不讓表格外框裁掉它（窄螢幕仍可橫向捲動）。 */
+@media(min-width:1100px){.sr-master .ssot-tbl-wrap{overflow:visible}}

@@ -26,7 +26,9 @@ const SG_IGNORE = ['不是請求', '已處理', '與專案無關', '判讀錯誤
 const SG_TYPE_NAME = { overdue: '逾期', stale: '停滯 / Blocker', writeback: '未回寫', evidence: '缺 Evidence', commit: '契約與紀錄' };
 const SG_SOURCE = [['sig-due-', '任務'], ['sig-ag-', '任務'], ['sig-age-', '任務'], ['sig-blk-', '任務'], ['sig-dec-', '日誌'], ['sig-thr-', '討論串'], ['sig-ev-', '任務'], ['sig-cmt-', '承諾'], ['sig-vch', '金流'], ['sig-ts-', '出勤']];
 
-WB.find(w => w.id === 'signal').tabs = ['待處理', '對話分析', '已處理', '來源與推播'];
+/* 分頁索引不動（其他地方用 nav('signal', i) 跳轉）；名稱改成新版左樹的節點（S-01、S-08、S-09、S-11）。
+   分頁列本身在訊號頁收起，入口全在左樹（signal-requests.source.js）。 */
+WB.find(w => w.id === 'signal').tabs = ['詢問與回覆', '匯入 LINE 對話', '處理紀錄', 'LINE 與推播'];
 
 function sgBlankAn() {
   return { raw: '', title: '', msgs: [], speakers: [], sides: {}, from: '', to: '', min: '', max: '', proj: '', terms: [], restored: [], excluded: [], keepAmounts: true, confirmed: null, pick: '', pickKind: 'person', found: null, demo: false, byId: {}, kept: [] };
@@ -204,7 +206,15 @@ function sgRun(type, sent, masks, found) {
 function sgDetectInto(msgs, sides, group, proj) {
   const drafts = cvDetect(msgs, { sides, now: sgNow(), group });
   const fresh = drafts.filter(d => !SG.cands.some(c => c.id === d.key));
-  fresh.forEach(d => SG.cands.push({ ...d, id: d.key, group, proj: proj || '', st: 'open', reason: '', target: '', handledAt: '' }));
+  /* 前後各一則（S-03）：判讀當下就記下來，之後換一段對話、或示範對話沒有放進 SG.an，展開時仍看得到上下文。 */
+  const spoken = msgs.filter(m => m.type !== 'system' && m.type !== 'sticker');
+  const contextOf = d => {
+    const i = spoken.findIndex(m => m.id === d.msgId);
+    if (i < 0) return [];
+    return spoken.slice(Math.max(0, i - 1), i + 2).map(m => ({ who: m.speaker || '', text: String(m.text || ''), at: m.at || '', hit: m.id === d.msgId }));
+  };
+  const lastAt = spoken.length ? spoken[spoken.length - 1].at : '';
+  fresh.forEach(d => SG.cands.push({ ...d, id: d.key, group, proj: proj || '', st: 'open', reason: '', target: '', handledAt: '', context: contextOf(d), lastAt }));
   return { total: drafts.length, fresh: fresh.length, keys: drafts.map(d => d.key) };
 }
 function sgDetect() {
@@ -214,7 +224,7 @@ function sgDetect() {
   an.found = sgDetectInto(slice, an.sides, an.title, an.proj);
   sgRun('規則判讀', slice.filter(m => m.type !== 'system' && m.type !== 'sticker').length, 0, an.found.total);
   render();
-  toast(an.found.total ? `找到 <b>${an.found.total}</b> 則${an.found.fresh < an.found.total ? `，其中 ${an.found.fresh} 則是新的` : ''}，放在待處理` : '這一段沒有找到需要注意的事');
+  toast(an.found.total ? `找到 <b>${an.found.total}</b> 則${an.found.fresh < an.found.total ? `，其中 ${an.found.fresh} 則是新的` : ''}，放在詢問與回覆的「待確認」` : '這一段沒有找到需要注意的事');
 }
 
 /* ---------- 潛在訊號的四個動作 ---------- */
@@ -361,6 +371,9 @@ function sgHandled() {
   const done = buildSignals().filter(s => s.done), handled = SG.cands.filter(c => c.st !== 'open' && c.st !== 'later');
   const label = { adopted: ['採納', 'c-o'], merged: ['併入', 'c-p'], ignored: ['忽略', 'c-n'] };
   const rows = handled.map(c => {
+    const rq = c.target && DB.requests.find(r => r.id === c.target);
+    if (rq) return `<tr><td><span class="chip ${label[c.st][1]}">${c.st === 'merged' ? '併入' : '納入追蹤'}</span></td><td>${SG_KIND[c.kind][0]}</td><td class="sg-td-q">${esc(c.quote)}</td><td class="sg-meta">${esc(c.group)} · ${esc(c.speaker)}</td>
+      <td><button class="sg-link" onclick="srFocus('${rq.id}')">${esc(rqText(rq))}</button></td><td class="sg-meta">${esc(c.handledAt.slice(5))}</td><td></td></tr>`;
     const it = c.target && DB.issues.find(i => i.id === c.target);
     return `<tr><td><span class="chip ${label[c.st][1]}">${label[c.st][0]}</span></td><td>${SG_KIND[c.kind][0]}</td><td class="sg-td-q">${esc(c.quote)}</td><td class="sg-meta">${esc(c.group)} · ${esc(c.speaker)}</td>
       <td>${it ? `<button class="sg-link" onclick="openDrawer('issue','${it.id}')">${esc(it.t)}</button>` : c.st === 'ignored' ? esc(c.reason) : '<span class="sg-meta">任務已刪除</span>'}</td>
@@ -410,7 +423,7 @@ function sgAnalysisLoaded() {
     <div class="sg-speakers">${an.speakers.map((n, i) => `<span class="sg-sp"><span class="sg-sp-n">${esc(n)}</span><select aria-label="${esc(n)} 屬於哪一邊" onchange="sgSide(${i},this.value)">${SG_SIDES.map(([v, t]) => `<option value="${v}" ${an.sides[n] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></span>`).join('')}</div>
     <div class="sg-row sg-bar"><span class="sg-meta">這段區間 <b>${slice.length}</b> 則${res ? ` · 會送出 <b>${res.stats.sent}</b> 則、約 <b>${res.stats.chars}</b> 字` : ''}</span><span class="sp"></span>
       <button class="btn sm" onclick="sgDetect()" ${over ? 'disabled' : ''}>${svg('search', 12)} 用規則找出潛在訊號</button>
-      ${an.found ? `<button class="sg-link" onclick="nav('signal',0)">找到 ${an.found.total} 則，在待處理 ${svg('goto', 11)}</button>` : '<span class="sg-meta">在這台裝置上判讀，不送出</span>'}</div>
+      ${an.found ? `<button class="sg-link" onclick="srOpenCands()">找到 ${an.found.total} 則，在詢問與回覆 › 待確認 ${svg('goto', 11)}</button>` : '<span class="sg-meta">在這台裝置上判讀，不送出</span>'}</div>
     ${over ? `<div class="sg-warn">${svg('warn', 13)} ${over}</div>` : ''}`, `<button class="btn sm" onclick="sgReset()">換一段對話</button>`);
   if (!res) return sgSteps(0, ['選取', '去識別化', '確認', '送出']) + head + sgRunsPanel();
 
@@ -490,25 +503,26 @@ function sgMyLine(line) {
   }
   return [`<div class="note">連結後才會收到個人推播。只推給你本人，不會推進任何群組。</div><div class="sg-side-a">${btn('code', svg('plus', 12) + ' 連結我的 LINE', 'pri')}</div>`, '<span class="chip c-n">未連結</span>'];
 }
-function sgSources() {
+/* 新版左樹把「來源與推播」拆成兩個節點（S-09 我的 LINE 與推播、S-10 LINE 官方帳號）；
+   這一輪兩邊共用同一份內容，只是各自只畫自己那一半。 */
+function sgSources(part) {
   const line = sgLine(), late = rqLate().length, mine = rqToMe().filter(r => rqState(r) !== 'late').length, sure = buildSignals().filter(s => !s.done).length, maybe = sgOpenCands().length;
   const step = (ok, t, d) => `<div class="sg-ck ${ok ? 'ok' : ''}"><i>${ok ? svg('check', 10) : ''}</i><div><div>${t}</div>${d ? `<div class="sg-meta">${d}</div>` : ''}</div></div>`;
   const preview = [late ? `逾期 ${late} 件` : '', mine ? `待我回覆 ${mine} 件` : '', sure ? `確定訊號 ${sure} 則` : '', maybe ? `${maybe} 則 LINE 訊號待確認` : ''].filter(Boolean);
   const hook = line.live && typeof location !== 'undefined' ? location.origin + '/api/line/webhook' : '';
   const on = line.configured && line.verified, [myBody, myChip] = sgMyLine(line);
   const team = line.team.length ? panel('成員', '誰已經連結', `<div class="sg-kvs">${line.team.map(t => `<div class="sg-kv"><span>${esc(person(t.actor))}</span>${t.state === 'linked' ? (t.pushEnabled ? '<span class="chip c-o">已連結</span>' : '<span class="chip c-d">推播失效</span>') : '<span class="chip c-n">未連結</span>'}</div>`).join('')}</div>`) : '';
-  return `<div class="g g21"><div class="g" style="align-content:start">
-      ${panel('LINE 官方帳號', line.bot && line.bot.displayName ? esc(line.bot.displayName) : '', `<div class="sg-cks">
+  const officialHtml = () => `${panel('LINE 官方帳號', line.bot && line.bot.displayName ? esc(line.bot.displayName) : '', `<div class="sg-cks">
         ${step(true, '方向已定', '只用 LINE；成員用一次性代碼加網站確認連結；群組在網站上綁到專案')}
         ${step(true, '授權邊界、群組揭露文字與保留期限已核准', '2026-10-13')}
         ${step(line.configured, '官方帳號的密鑰已放進這個環境', line.configured ? '' : '等 Owner 本人操作：在 LINE Developers 建立 Messaging API channel，把 channel secret 與 access token 設成環境變數')}
-        ${step(line.verified, 'webhook 驗證通過', line.verified ? '最近一次收到 ' + esc(sgDay(line.lastWebhookAt)) : hook ? '在 LINE 後台填入 webhook URL 並按 Verify：<span class="sg-code-s">' + esc(hook) + '</span>' : '密鑰設定後才會開始')}</div>`, `<span class="chip ${on ? 'c-o' : 'c-w'}">${on ? '已連線' : '尚未開通'}</span>`)}
-    </div><div class="g" style="align-content:start">
-      ${panel('我的 LINE', '', myBody, myChip)}
-      ${team}
+        ${step(line.verified, 'webhook 驗證通過', line.verified ? '最近一次收到 ' + esc(sgDay(line.lastWebhookAt)) : hook ? '在 LINE 後台填入 webhook URL 並按 Verify：<span class="sg-code-s">' + esc(hook) + '</span>' : '密鑰設定後才會開始')}</div>`, `<span class="chip ${on ? 'c-o' : 'c-w'}">${on ? '已連線' : '尚未開通'}</span>`)}${team}`;
+  const mineHtml = () => `${panel('我的 LINE', '', myBody, myChip)}
       ${panel('推播預覽', '每日 09:00 與 18:00', `<div class="tg"><div class="hd">${svg('bell', 12)} 圓展 OS</div><b>${TODAY.slice(5).replace('-', '/')} 待處理</b><br>${preview.map(t => '• ' + t).join('<br>') || '• 沒有需要注意的事'}</div>
-        ${line.quota ? `<div class="note" style="margin-top:8px">本月已用 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則推播</div>` : ''}`)}
-    </div></div>`;
+        ${line.quota ? `<div class="note" style="margin-top:8px">本月已用 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則推播</div>` : ''}`)}`;
+  if (part === 'official') return `<div class="g" style="align-content:start">${officialHtml()}</div>`;
+  if (part === 'mine') return `<div class="g" style="align-content:start">${mineHtml()}</div>`;
+  return `<div class="g g21"><div class="g" style="align-content:start">${officialHtml()}</div><div class="g" style="align-content:start">${mineHtml()}</div></div>`;
 }
 
 VIEWS.signal = tab => {

@@ -48,9 +48,12 @@ const badgeOf = (root: Root, name: string) => {
   })) as unknown as { root: Root; errors: string[]; workbench: { navigate(w: string, t?: number): void; destroy(): void } }
   r.workbench.navigate('signal', 0)
   await tick(120)
-  check('重新載入後，之前標記的訊號不在待處理', !/缺原始憑證/.test(text(r.root.querySelector('#inner'))))
-  const doneTab = () => all(r.root, '#tabs .tab').find((x) => text(x) === '已處理')
-  const pendingTab = () => all(r.root, '#tabs .tab').find((x) => text(x) === '待處理')
+  // 新版訊號頁（S-01）：確定訊號在左樹「系統發現」，已處理的在「處理紀錄」。
+  const doneTab = () => r.root.querySelector('.sr-tree [data-sr-node="handled"]') as HTMLElement | null
+  const pendingTab = () => r.root.querySelector('.sr-tree [data-sr-node="find"]') as HTMLElement | null
+  pendingTab()?.click()
+  await tick(120)
+  check('重新載入後，之前標記的訊號不在待處理', /確定訊號/.test(text(r.root.querySelector('#inner'))) && !/缺原始憑證/.test(text(r.root.querySelector('#inner'))))
   doneTab()?.click()
   await tick(120)
   check('之前標記的訊號出現在已處理', /缺原始憑證/.test(text(r.root.querySelector('#inner'))))

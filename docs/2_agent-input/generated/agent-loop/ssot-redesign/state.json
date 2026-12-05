@@ -72,7 +72,14 @@
         "S-03"
       ],
       "scope": "詢問與回覆總表（我提的／問我的／逾期／討論中）、列內展開就地回覆、持續討論結案（發起人確認、AI 摘要草稿）、LINE 待確認",
-      "status": "todo"
+      "status": "done",
+      "result": "check-requests-master 104/104（舊 runtime 失敗 77）；roundtrip 187/187（舊伺服器失敗 10）；7 支既有檢查只改找元素方式、斷言數不變；check-signal-inbox 92/92；ops:check、tsc、build；獨立驗證 PASS（兩個視角實操）",
+      "carry": [
+        "【必修】有回覆後鎖住 to，避免私人回覆被改成向公司而外露（applyRequest:1646）",
+        "【必修】LINE 待確認「建成任務／併入任務」會把原話全文寫進任務留言，需照 Owner #4 改成摘要",
+        "成員回覆向公司的提問後不能撤回（rqCanUndoReply）",
+        "時間軸視圖、AI 結論、追蹤回覆的 LINE 私訊、承諾一鍵設提醒"
+      ]
     },
     {
       "n": 5,
@@ -396,6 +403,11 @@
     {
       "round": 3,
       "at": "2026-12-06T03:36",
+      "verdict": "PASS"
+    },
+    {
+      "round": 4,
+      "at": "2026-12-06T04:33",
       "verdict": "PASS"
     }
   ]

@@ -1636,7 +1636,8 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
   const toKey = str(row.to)
   if (!existingReq && fromKey !== ctx.actorKey) throw new ForbiddenChangeError("請求只能用自己的名義送出。")
   if (existingReq) {
-    const party = existingReq.fromKey === ctx.actorKey || existingReq.toKey === ctx.actorKey
+    // 向公司（to === '*'）的提問：工作區裡每個席位都是被問的人（詢問與回覆 S-01）。
+    const party = existingReq.fromKey === ctx.actorKey || existingReq.toKey === ctx.actorKey || existingReq.toKey === "*"
     const questionChanged = existingReq.fromKey !== fromKey || existingReq.toKey !== toKey || existingReq.text !== (str(row.text) ?? "") || existingReq.kind !== (str(row.kind) ?? "ask")
     if (!party) {
       if (!questionChanged) return // 跟著送回來、自己不是當事人：略過
@@ -1652,8 +1653,17 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
   // 看起來像沒人讀過、沒人回過；kind:'notice' 的通知匣未讀數也是靠 seenAt 算的。
   const existing = await q().operatingRequest.findFirst({
     where: { id, workspaceId: ctx.workspaceId },
-    select: { payload: true, fromKey: true, toKey: true },
+    select: { payload: true, fromKey: true, toKey: true, kind: true },
   })
+  const prevPayload = (existing?.payload ?? {}) as Record<string, unknown>
+  // 持續討論（Owner #2）：只有發起人能確認結論並結案；AI 摘要只是草稿，不會走到這裡。
+  const discussion = (existing?.kind ?? str(row.kind)) === "discuss"
+  const owner = existing?.fromKey ?? fromKey
+  if (discussion && owner !== ctx.actorKey) {
+    const closing = !prevPayload.resolvedAt && Number(row.resolvedAt) > 0
+    const concluding = !prevPayload.conclusion && !!row.conclusion && typeof row.conclusion === "object"
+    if (closing || concluding) throw new ForbiddenChangeError("持續討論只有發起人能確認結論並結案。")
+  }
   const payload = mergeRequestPayload(
     existing?.payload as Record<string, unknown> | null | undefined,
     {
@@ -1669,6 +1679,11 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
       deferReason: row.deferReason,
       deferredAt: row.deferredAt,
       withdrawn: row.withdrawn,
+      // LINE 原話只在建立時收：之後送來的（包括遮蔽過的副本）一律不看，合併會留著第一次的。
+      origin: existingReq ? undefined : row.origin,
+      conclusion: row.conclusion,
+      due: row.due,
+      projectId: row.projectId,
     },
     { from: existing?.fromKey ?? fromKey, to: existing?.toKey ?? toKey },
   )

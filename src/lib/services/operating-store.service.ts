@@ -2,7 +2,7 @@ import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
-import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects } from "@/lib/services/operating-private-objects"
+import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactRequestOrigins } from "@/lib/services/operating-private-objects"
 import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
 import { normalizeMemberAccess } from "@/lib/services/project-member-access"
 
@@ -746,6 +746,12 @@ export async function loadOperatingStoreWithPrivacy(
         ...(payload.deferredAt == null ? {} : { deferredAt: payload.deferredAt }),
         // 撤回過哪幾則回覆：前端下一次整列寫回時要帶著，伺服器的合併才不會把它們當成「舊副本漏掉的」。
         ...(Array.isArray(payload.withdrawn) && payload.withdrawn.length ? { withdrawn: payload.withdrawn } : {}),
+        // 詢問與回覆（S-01～S-03）：LINE 原話（讀的人不是當事人就遮掉，見 redactRequestOrigins）、
+        // 持續討論的結論、承諾的期限、歸到哪個專案。
+        ...(payload.origin && typeof payload.origin === "object" ? { origin: payload.origin } : {}),
+        ...(payload.conclusion && typeof payload.conclusion === "object" ? { conclusion: payload.conclusion } : {}),
+        ...(typeof payload.due === "string" && payload.due ? { due: payload.due } : {}),
+        ...(typeof payload.projectId === "string" && payload.projectId ? { projectId: payload.projectId } : {}),
       }
     }),
 
@@ -961,6 +967,10 @@ export async function loadOperatingStoreWithPrivacy(
       .flatMap((row) => docObjectBlockIds(((row.payload ?? {}) as Record<string, unknown>).secs)),
   ])
   store.requests = classifyRequestScope(store.requests as Array<Record<string, unknown>>, companyBlocks)
-  const visible = hideOthersPersonalRequests(hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks), viewerSeatKeys)
+  const visible = redactRequestOrigins(
+    hideOthersPersonalRequests(hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks), viewerSeatKeys),
+    viewerSeatKeys,
+    viewerScope.full,
+  )
   return { store: scopeOperatingStore(visible, viewerScope), privateDocOwners }
 }

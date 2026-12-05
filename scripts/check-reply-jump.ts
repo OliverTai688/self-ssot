@@ -173,10 +173,10 @@ async function main() {
     check('來源連結 · 對方那一行被標記出來', Boolean(peerLine?.className.includes('rq-flash')), peerLine?.className)
     check('來源連結 · 那一行看得出在等我回覆', m.text('#jcPeer').includes('逾期'), m.text('#jcPeer').slice(0, 80))
 
-    // 訊號頁上的同一顆按鈕走同一條路。
+    // 訊號頁上的同一顆按鈕走同一條路（S-01：來源欄 hover 出來的「跳到那一行」）。
     m.navigate('signal', 0)
     await tick()
-    await m.click(m.find('.rq-card .rq-src'))
+    await m.click(m.find('[data-ssot-key="r:REQ-jump"] .sr-jump'))
     check('訊號頁的來源連結也跳到那一天', m.day() === YDAY, m.day())
     m.destroy()
   }

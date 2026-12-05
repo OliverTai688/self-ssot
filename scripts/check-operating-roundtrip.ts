@@ -666,6 +666,59 @@ async function main() {
     await db.operatingDayLog.deleteMany({ where: { workspaceId, workbenchRef: `DL-${J}` } })
     await db.operatingTodayIssue.deleteMany({ where: { workspaceId, workbenchRef: `TDY-${J}` } })
 
+    // 新版介面第 4 輪（PLN-077 · S-01～S-03）：詢問與回覆。向公司（to:'*'）誰回都算；持續討論只有發起人能
+    // 確認結論並結案（Owner #2）；站內備註不算回覆（#6）；LINE 原話只給當事人與負責人（#4），origin 只寫一次。
+    const Q = `SQ-${ts}`
+    const qreq = (id: string, extra: Record<string, unknown> = {}) => ({ id, from: "yz", to: "lily", day: "2026-12-06", blockId: "", text: "", kind: "ask", options: [], sentAt: 1764900000000, seenAt: 0, replies: [], nudges: [], pinged: {}, ...extra })
+    const qorigin = { kind: "line", group: "柏翰客戶群", speaker: "王會計師", speakerKey: "", toName: "", quote: "報價單可以分兩期付嗎？", at: "2026-12-05 09:14", context: [{ who: "王會計師", text: "報價單可以分兩期付嗎？", at: "2026-12-05 09:14", hit: true }], conf: "high", hint: "已 14 小時沒有我方發言" }
+    const qDisc = qreq(`REQ-${Q}-D`, { text: "月結要不要改成每週對一次？", kind: "discuss" })
+    const qCo = qreq(`REQ-${Q}-C`, { to: "*", text: "誰有柏翰的發票抬頭？" })
+    const qLine = qreq(`REQ-${Q}-L`, { to: "*", text: "王會計師在 LINE〈柏翰客戶群〉的提問", via: "line", origin: qorigin })
+    const qLine2 = qreq(`REQ-${Q}-L2`, { to: "lily", text: "王會計師在 LINE〈柏翰客戶群〉的提問（給 Lily）", via: "line", origin: qorigin })
+    const qsetup = await run("yz", `rt-sq-setup-${ts}`, [
+      { collection: "requests", id: qDisc.id, op: "create", after: qDisc },
+      { collection: "requests", id: qCo.id, op: "create", after: qCo },
+      { collection: "requests", id: qLine.id, op: "create", after: qLine },
+      { collection: "requests", id: qLine2.id, op: "create", after: qLine2 },
+    ])
+    check("S-01 setup: discussion, company ask and LINE rows are created", qsetup.applied, JSON.stringify(qsetup.rejected ?? ""))
+    const qdenied: Array<[string, Change[]]> = [
+      ["a non-initiator cannot close a discussion", [{ collection: "requests", id: qDisc.id, op: "update", after: { ...qDisc, resolvedAt: 1764900500000, conclusion: { text: "Lily 自己寫的結論", by: "lily", at: 1764900500000 } } }]],
+      ["a non-initiator cannot write the conclusion", [{ collection: "requests", id: qDisc.id, op: "update", after: { ...qDisc, conclusion: { text: "偷寫的結論", by: "lily", at: 1764900500000 } } }]],
+    ]
+    for (const [i, [name, changes]] of qdenied.entries()) {
+      const res = await run("lily", `rt-sq-deny-${i}-${ts}`, changes)
+      check(`S-02 · ${name}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+    const qallowed: Array<[string, Change[]]> = [
+      ["anyone can join a discussion", [{ collection: "requests", id: qDisc.id, op: "update", after: { ...qDisc, replies: [{ w: "lily", x: "可以先試一個月", at: 1764900100000 }] } }]],
+      ["anyone in the company can answer a company ask", [{ collection: "requests", id: qCo.id, op: "update", after: { ...qCo, seenAt: 1764900150000, replies: [{ w: "lily", x: "柏翰科技股份有限公司", at: 1764900200000 }] } }]],
+      ["a site note on a LINE row goes through", [{ collection: "requests", id: qLine.id, op: "update", after: { ...qLine, origin: { ...qorigin, quote: "", context: [], redacted: true }, replies: [{ w: "lily", x: "已請 Lily 在群裡回", at: 1764900300000, note: true }] } }]],
+    ]
+    for (const [i, [name, changes]] of qallowed.entries()) {
+      const res = await run("lily", `rt-sq-allow-${i}-${ts}`, changes)
+      check(`S-02 · ${name}`, res.applied, JSON.stringify(res.rejected ?? ""))
+    }
+    const qclose = await run("yz", `rt-sq-close-${ts}`, [{ collection: "requests", id: qDisc.id, op: "update", after: { ...qDisc, replies: [{ w: "lily", x: "可以先試一個月", at: 1764900100000 }], resolvedAt: 1764900600000, conclusion: { text: "下個月起每週對一次", by: "yz", at: 1764900600000 } } }])
+    check("S-02 · the initiator confirms the conclusion and closes the discussion", qclose.applied, JSON.stringify(qclose.rejected ?? ""))
+    const qpay = async (id: string) => ((await db.operatingRequest.findFirst({ where: { workspaceId, workbenchRef: id }, select: { payload: true } }))?.payload ?? {}) as Record<string, unknown>
+    const pd = await qpay(qDisc.id)
+    check("S-02 · the conclusion is stored as the decision record", (pd.conclusion as Record<string, unknown> | undefined)?.text === "下個月起每週對一次" && Number(pd.resolvedAt) === 1764900600000, JSON.stringify(pd))
+    const pc = await qpay(qCo.id)
+    check("S-01 · a company ask counts the first answer from anyone but the asker", Number(pc.firstReplyAt) === 1764900200000, JSON.stringify(pc))
+    const pl = await qpay(qLine.id)
+    check("S-02 · a site note is not an answer (the clock keeps running)", !pl.firstReplyAt && JSON.stringify(pl.replies).includes("已請 Lily"), JSON.stringify(pl))
+    check("S-03 · origin is written once: a redacted copy cannot wipe the quote", (pl.origin as Record<string, unknown> | undefined)?.quote === "報價單可以分兩期付嗎？", JSON.stringify(pl.origin))
+    const qStore = async (profileId: string) => (((await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>).requests ?? []).filter((r) => String(r.id).startsWith(`REQ-${Q}`))
+    const lilyQ = await qStore(lilyProfile.id)
+    const yzQ = await qStore(yzProfile.id)
+    const qOf = (list: Array<Record<string, unknown>>, id: string) => list.find((r) => r.id === id)?.origin as Record<string, unknown> | undefined
+    check("S-03 · a member who is not a party sees the summary, not the LINE quote (#4)", qOf(lilyQ, qLine.id)?.quote === "" && qOf(lilyQ, qLine.id)?.redacted === true && lilyQ.find((r) => r.id === qLine.id)?.text === qLine.text, JSON.stringify(qOf(lilyQ, qLine.id)))
+    check("S-03 · the asked person sees the quote", qOf(lilyQ, qLine2.id)?.quote === "報價單可以分兩期付嗎？", JSON.stringify(qOf(lilyQ, qLine2.id)))
+    check("S-03 · the owner sees the quote", qOf(yzQ, qLine.id)?.quote === "報價單可以分兩期付嗎？")
+    check("S-01 · a company ask is visible to every seat", lilyQ.some((r) => r.id === qCo.id) && lilyQ.find((r) => r.id === qDisc.id)?.conclusion !== undefined)
+    await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: { in: [qDisc.id, qCo.id, qLine.id, qLine2.id] } } })
+
     // 新版介面第 1 輪（PLN-077 · docx 第 7 章）：備註串沿用留言表。AI 備註只能由伺服器端 AI 流程寫，
     // 工作台送來的 aiNote 一律拒絕；meta.source（AI 讀到的那一段）存得下、讀得回來。
     const N = `NOTE-${ts}`

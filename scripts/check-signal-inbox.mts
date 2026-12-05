@@ -3,6 +3,9 @@
  *
  *   pnpm ops:signal:check
  *
+ * 新版訊號頁（PLN-077 · S-01～S-03）之後：潛在訊號是「詢問與回覆」總表裡的「待確認」列，
+ * 分頁列收起、入口在左樹（處理紀錄、匯入 LINE 對話、我的 LINE 與推播、LINE 官方帳號）。
+ *
  * 四段：
  *   A. 兩種資料模式下四個分頁都畫得出來；舊的 Telegram 預覽與規則說明頁不在了
  *   B. 潛在訊號不產生義務：不計徽章、不進逾期、忽略必須選原因
@@ -41,7 +44,13 @@ function tools(root: HTMLElement, wb?: { navigate(wb: string, tab?: number): voi
     el.dispatchEvent(new win.Event(type, { bubbles: true }))
     await tick(5)
   }
-  const tab = async (name: string) => (name === '對話分析' ? analysis() : click(byText('#tabs .tab', name)))
+  const node = async (k: string) => click(one(`.sr-tree [data-sr-node="${k}"]`))
+  const tab = async (name: string) => {
+    if (name === '對話分析') return analysis()
+    if (name === '已處理') return node('handled')
+    await node('rq')
+    await click(all('.ssot-filters .ssot-fc').find((b) => text(b).startsWith('全部')))
+  }
   async function analysis() {
     if (!wb) throw new Error('對話分析已收起，需要 workbench.navigate')
     wb.navigate('signal', 1)
@@ -53,8 +62,17 @@ function tools(root: HTMLElement, wb?: { navigate(wb: string, tab?: number): voi
     await fire(one('#sgRaw'), 'input', raw)
     await click(byText('.btn', '讀取這段對話'))
   }
-  const cand = (needle: string) => all('.sg-cand').find((c) => text(c).includes(needle))
-  return { all, one, byText, click, fire, tab, badge, paste, cand }
+  const cands = () => all('[data-ssot-tbl="srMaster"] tr.ssot-r').filter((tr) => String(tr.getAttribute('data-ssot-key')).startsWith('c:'))
+  // 只比「問了什麼」那一格：來源欄的 hover 也帶著前後文，會比到別的列。
+  const cand = (needle: string) => cands().find((c) => text(c.querySelector('.sr-q')).includes(needle))
+  /** 點那一列，回傳它的展開區（S-03）。 */
+  const open = async (row: HTMLElement | null | undefined) => {
+    const key = String(row?.getAttribute('data-ssot-key') || '').slice(2)
+    if (!one(`[data-sr-cand="${key}"]`)) await click(row)
+    return one(`[data-sr-cand="${key}"]`)
+  }
+  const pop = (label: string) => all('#ssotPop .ssot-po').find((b) => text(b).includes(label))
+  return { all, one, byText, click, fire, tab, node, badge, paste, cand, cands, open, pop }
 }
 
 const showHidden = (state: Record<string, unknown>) => { state.polishShowHiddenTabs = true }
@@ -75,17 +93,23 @@ const EXPORT = `[LINE] 柏翰客戶群的聊天記錄
 for (const mode of ['showcase', 'empty'] as const) {
   const r = await mountAll(mode)
   const pages = r.pages.filter((p) => p.wb === '訊號')
-  check(`${mode} · 三個分頁`, pages.map((p) => p.tabName).join('/') === '待處理/已處理/來源與推播', pages.map((p) => p.tabName).join('/'))
+  check(`${mode} · 四個分頁（入口在左樹）`, pages.map((p) => p.tabName).join('/') === '詢問與回覆/匯入 LINE 對話/處理紀錄/LINE 與推播', pages.map((p) => p.tabName).join('/'))
   const src = pages[pages.length - 1]
   check(`${mode} · 每一頁都有內容`, pages.every((p) => p.len > 20), pages.map((p) => p.len).join(','))
   check(`${mode} · 沒有 Telegram 預覽、沒有規則說明頁`, pages.every((p) => !/Telegram|Agent 規則|偵測規則|Handbook 04/.test(p.text)))
-  check(`${mode} · 來源標示 LINE 尚未開通`, /LINE 官方帳號\s*尚未開通/.test(pages[0].text) && /尚未開通/.test(src.text))
+  r.workbench.navigate('signal', 0)
+  await tick(10)
+  ;(r.root.querySelector('.sr-tree [data-sr-node="official"]') as HTMLElement | null)?.click()
+  await tick(10)
+  check(`${mode} · LINE 官方帳號標示尚未開通`, /LINE 官方帳號\s*尚未開通/.test(text(r.root.querySelector('#inner'))))
   check(`${mode} · 推播預覽沒有多餘的說明牆`, !/每日摘要尚未啟用/.test(src.text))
   if (mode === 'showcase') {
-    check('showcase · 待處理看得到示範的潛在訊號', /潛在訊號 · 待你確認/.test(pages[0].text) && /規則判讀/.test(pages[0].text))
-    check('showcase · 確定訊號每一列標出來源', /(任務|日誌|討論串|承諾|金流|出勤)\s*標記已處理/.test(pages[0].text))
+    check('showcase · 詢問與回覆看得到示範的潛在訊號（待確認）', /AI 從 LINE 找到 · 待確認/.test(pages[0].text) && /待確認/.test(pages[0].text))
+    ;(r.root.querySelector('.sr-tree [data-sr-node="find"]') as HTMLElement | null)?.click()
+    await tick(10)
+    check('showcase · 確定訊號每一列標出來源（系統發現）', /(任務|日誌|討論串|承諾|金流|出勤)\s*標記已處理/.test(text(r.root.querySelector('#inner'))))
   } else {
-    check('empty · 沒有潛在訊號時整段不畫', !/潛在訊號 · 待你確認/.test(pages[0].text))
+    check('empty · 沒有潛在訊號時整組不畫', !/AI 從 LINE 找到/.test(pages[0].text))
   }
   check(`${mode} · 全程沒有 runtime 錯誤`, r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
@@ -100,24 +124,26 @@ for (const mode of ['showcase', 'empty'] as const) {
   r.workbench.navigate('signal', 0)
   await tick(10)
   const before = t.badge()
-  const n = t.all('.sg-cand').length
+  const n = t.cands().length
   check('徽章 · 有潛在訊號', n >= 2, String(n))
-  check('收工 · 逾期區只列回覆追蹤的請求，沒有潛在訊號', !t.one('#rqLate .sg-cand') && !/潛在/.test(text(t.one('#rqLate'))))
+  check('收工 · 逾期（需要現在處理）只列回覆追蹤的請求，沒有潛在訊號', !t.cands().some((c) => /逾期/.test(text(c.querySelector('.ssot-st')))))
 
   // 忽略：點了只會打開原因，不會直接消失。
-  const first = t.all('.sg-cand')[0]
-  await t.click(t.byText('.btn', '忽略', first))
-  check('忽略 · 沒選原因之前還在待確認', t.all('.sg-cand').length === n && /為什麼忽略/.test(text(t.all('.sg-cand')[0])))
-  await t.click(t.byText('.btn', '取消', t.all('.sg-cand')[0]))
-  check('忽略 · 取消後原封不動', t.all('.sg-cand').length === n && !/為什麼忽略/.test(text(t.one('#sgMaybe'))))
-  await t.click(t.byText('.btn', '忽略', t.all('.sg-cand')[0]))
-  await t.click(t.byText('.sg-form .btn', '判讀錯誤'))
-  check('忽略 · 選了原因才離開', t.all('.sg-cand').length === n - 1)
+  let x = await t.open(t.cands()[0])
+  await t.click(t.byText('.btn', '忽略', x!))
+  check('忽略 · 沒選原因之前還在待確認', t.cands().length === n && !!t.pop('判讀錯誤') && /為什麼忽略/.test(text(t.one('#ssotPop'))))
+  await t.click(t.one('#ssotPopWrap'))
+  check('忽略 · 取消後原封不動', t.cands().length === n && !t.one('#ssotPopWrap.on'))
+  x = await t.open(t.cands()[0])
+  await t.click(t.byText('.btn', '忽略', x!))
+  await t.click(t.pop('判讀錯誤'))
+  check('忽略 · 選了原因才離開', t.cands().length === n - 1)
 
-  await t.click(t.byText('.btn', '稍後', t.all('.sg-cand')[0]))
-  check('稍後 · 收起來並留一顆「稍後再看」', t.all('.sg-cand').length === n - 2 && /稍後再看的 1 則/.test(text(t.one('#sgMaybe'))))
-  await t.click(t.byText('.btn', '稍後再看的'))
-  check('稍後 · 點了放回來', t.all('.sg-cand').length === n - 1)
+  x = await t.open(t.cands()[0])
+  await t.click(t.byText('.btn', '稍後', x!))
+  check('稍後 · 收起來並留一顆「稍後再看的」', t.cands().length === n - 2 && /稍後再看的\s*1/.test(text(t.one('.ssot-filters'))))
+  await t.click(t.byText('.ssot-filters .ssot-fc', '稍後再看的'))
+  check('稍後 · 點了放回來', t.cands().length === n - 1)
   check('徽章 · 分流潛在訊號前後數字不變', t.badge() === before, before + ' → ' + t.badge())
 
   await t.tab('已處理')
@@ -125,13 +151,13 @@ for (const mode of ['showcase', 'empty'] as const) {
   check('已處理 · 忽略的那一則連同原因留在紀錄', !!row && /忽略/.test(text(row)))
   await t.click(t.byText('.btn', '放回待確認', row!))
   await t.tab('待處理')
-  check('已處理 · 忽略的可以放回待確認', t.all('.sg-cand').length === n)
+  check('已處理 · 忽略的可以放回待確認', t.cands().length === n)
 
   // 全部忽略也要原因。
-  await t.click(t.byText('#sgMaybe .btn', '全部忽略'))
-  check('全部忽略 · 一樣先問原因', t.all('.sg-cand').length === n && /為什麼都忽略/.test(text(t.one('#sgMaybe'))))
-  await t.click(t.byText('#sgMaybe > .sg-form .btn', '與專案無關'))
-  check('全部忽略 · 選了原因後整段收起', !t.one('#sgMaybe'))
+  await t.click(t.byText('.sr-foot .btn', '全部忽略'))
+  check('全部忽略 · 一樣先問原因', t.cands().length === n && /為什麼都忽略/.test(text(t.one('#ssotPop'))))
+  await t.click(t.pop('與專案無關'))
+  check('全部忽略 · 選了原因後整組收起', t.cands().length === 0 && !/AI 從 LINE 找到/.test(text(t.one('#inner'))))
   check('徽章 · 全部忽略後數字仍不變', t.badge() === before, before + ' → ' + t.badge())
   check('B · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
@@ -190,7 +216,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   check('確認失效 · 切換金額不影響沒有金額的對話', confirm().disabled)
 
   await t.click(t.byText('.btn', '用規則找出潛在訊號'))
-  check('規則判讀 · 回報找到幾則', /找到 4 則，在待處理/.test(text(t.one('.sg-bar'))), text(t.one('.sg-bar')))
+  check('規則判讀 · 回報找到幾則', /找到 4 則，在詢問與回覆 › 待確認/.test(text(t.one('.sg-bar'))), text(t.one('.sg-bar')))
   check('分析紀錄 · 確認與判讀各一筆', t.all('.sg-scroll tbody tr').length === 2)
   await t.tab('待處理')
   check('規則判讀 · 待處理多出提問、承諾、交付物', !!t.cand('聯絡陳小姐') && !!t.cand('簽回的需求書') && !!t.cand('發票抬頭是否要改') && !!t.cand('週五前把結案問卷初稿給您'))
@@ -198,7 +224,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   await t.tab('對話分析')
   await t.click(t.byText('.btn', '用規則找出潛在訊號'))
   await t.tab('待處理')
-  check('規則判讀 · 同一段再判讀一次不重複', t.all('.sg-cand').filter((c) => text(c).includes('聯絡陳小姐')).length === 1)
+  check('規則判讀 · 同一段再判讀一次不重複', t.cands().filter((c) => text(c.querySelector('.sr-q')).includes('聯絡陳小姐')).length === 1)
 
   // 上限
   await t.tab('對話分析')
@@ -241,7 +267,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   const flush = async () => { await tick(80) }
   r.workbench.navigate('signal', 0)
   await tick(20)
-  check('database · 一開始沒有潛在訊號、沒有示範資料', !t.one('#sgMaybe') && !t.one('.sg-cand'))
+  check('database · 一開始沒有潛在訊號、沒有示範資料', t.cands().length === 0)
 
   await t.paste(EXPORT)
   check('database · 從群組名稱認出專案', (t.byText('.sg-fields label', '歸到哪個專案')?.querySelector('select') as HTMLSelectElement)?.value === 'PRJ-S-1')
@@ -253,19 +279,20 @@ for (const mode of ['showcase', 'empty'] as const) {
   check('database · 貼上、判讀、確認都不送出任何東西', sent.length === 0 && bodies.length === 0, String(sent.length))
 
   await t.tab('待處理')
-  // 採納
-  const q = t.cand('報價單可以分兩期付嗎')
-  await t.click(t.byText('.btn', '採納', q!))
-  const form = t.cand('報價單可以分兩期付嗎')!
+  // 採納 → 建成任務（S-03：展開區裡的「建成任務」打開現行的採納表單）
+  const qx = await t.open(t.cand('報價單可以分兩期付嗎'))
+  await t.click(t.byText('.btn', '建成任務', qx!))
+  const formOf = () => t.one('[data-sr-cand] .sg-form')!
+  const form = formOf()
   const title = form.querySelector('.sg-fields input[type=text]') as HTMLInputElement
   check('採納 · 帶出任務名稱、專案、負責人與期限', /^回覆王志明：/.test(title.value) && (form.querySelectorAll('select')[0] as HTMLSelectElement).value === 'PRJ-S-1' && (form.querySelectorAll('select')[1] as HTMLSelectElement).value === 'yz' && /^\d{4}-\d{2}-\d{2}$/.test((form.querySelector('input[type=date]') as HTMLInputElement).value), title.value)
   await t.fire(title, 'input', '')
   await t.click(t.byText('.btn', '確定採納', form))
   await flush()
   check('採納 · 任務名稱空白時不建立', sent.length === 0 && !!t.cand('報價單可以分兩期付嗎'))
-  await t.fire(t.cand('報價單可以分兩期付嗎')!.querySelector('.sg-fields input[type=text]') as HTMLInputElement, 'input', '回覆王志明：報價單分期')
-  await t.fire(t.cand('報價單可以分兩期付嗎')!.querySelector('input[type=date]') as HTMLInputElement, 'change', '2026-10-14')
-  await t.click(t.byText('.btn', '確定採納', t.cand('報價單可以分兩期付嗎')!))
+  await t.fire(formOf().querySelector('.sg-fields input[type=text]') as HTMLInputElement, 'input', '回覆王志明：報價單分期')
+  await t.fire(formOf().querySelector('input[type=date]') as HTMLInputElement, 'change', '2026-10-14')
+  await t.click(t.byText('.btn', '確定採納', formOf()))
   await flush()
   const adopt = sent[sent.length - 1] || []
   const task = adopt.find((c) => c.collection === 'issues')
@@ -273,16 +300,16 @@ for (const mode of ['showcase', 'empty'] as const) {
   check('採納 · 送出一件任務', sent.length === 1 && task?.op === 'create' && task.after?.t === '回覆王志明：報價單分期' && task.after?.p === 'PRJ-S-1' && task.after?.owner === 'yz' && task.after?.due === '2026-10-14' && task.after?.st === 'Todo', JSON.stringify(task?.after))
   check('採納 · LINE 原話掛在那件任務的留言上', note?.op === 'create' && note.after?.parent === task?.id && /來自 LINE〈柏翰客戶群〉王志明 10\/12 09:14：「報價單可以分兩期付嗎/.test(String(note.after?.x)), JSON.stringify(note?.after))
   check('採納 · 只動到任務與留言兩個集合', adopt.every((c) => ['issues', 'objectComments'].includes(c.collection)), adopt.map((c) => c.collection).join())
-  check('採納 · 那一則離開待確認', !t.cand('報價單可以分兩期付嗎') && t.all('.sg-cand').length === 3)
+  check('採納 · 那一則離開待確認', !t.cand('報價單可以分兩期付嗎') && t.cands().length === 3)
 
-  // 併入
-  const d = t.cand('簽回的需求書')
-  await t.click(t.byText('.btn', '併入既有', d!))
-  await t.click(t.byText('.btn', '併入', t.one('.sg-cand .sg-form')!))
+  // 併入（S-03：可以併入既有任務或詢問）
+  const dx = await t.open(t.cand('簽回的需求書'))
+  await t.click(t.byText('.btn', '併入既有', dx!))
+  await t.click(t.byText('.sr-merge .btn', '併入'))
   await flush()
   check('併入 · 沒選任務時不送出', sent.length === 1 && !!t.cand('簽回的需求書'))
-  await t.fire(t.all('.sg-cand .sg-form select')[1], 'change', 'ISS-S-1')
-  await t.click(t.byText('.btn', '併入', t.one('.sg-cand .sg-form')!))
+  await t.fire(t.one('.sr-merge select'), 'change', 'i:ISS-S-1')
+  await t.click(t.byText('.sr-merge .btn', '併入'))
   await flush()
   const merge = sent[sent.length - 1] || []
   check('併入 · 只送一則留言，不產生第二件任務', sent.length === 2 && merge.length === 1 && merge[0].collection === 'objectComments' && merge[0].after?.parent === 'ISS-S-1' && /簽回的需求書/.test(String(merge[0].after?.x)), JSON.stringify(merge))
@@ -326,9 +353,12 @@ for (const mode of ['showcase', 'empty'] as const) {
   r.workbench.navigate('signal', 3)
   await tick(40)
   check('LINE · 讀伺服器狀態；用量只在這一頁問一次', gets.length === 2 && gets.filter((u) => /quota=1/.test(u)).length === 1, gets.join())
-  check('LINE · 四個步驟都打勾、顯示已連線', t.all('.sg-ck.ok').length === 4 && /已連線/.test(text(panelOf('LINE 官方帳號'))))
   check('LINE · 未連結時只有一顆「連結我的 LINE」', /未連結/.test(text(panelOf('我的 LINE'))) && !!t.byText('.btn', '連結我的 LINE') && !t.one('.sg-code'))
+  // 新版左樹：開通四步與成員連結表在「LINE 官方帳號」（S-10），我的 LINE 在「我的 LINE 與推播」（S-09）。
+  await t.node('official')
+  check('LINE · 四個步驟都打勾、顯示已連線', t.all('.sg-ck.ok').length === 4 && /已連線/.test(text(panelOf('LINE 官方帳號'))))
   check('LINE · 負責人看得到誰連了', /戴宇星\s*未連結/.test(text(panelOf('成員'))) && /Lily\s*未連結/.test(text(panelOf('成員'))), text(panelOf('成員')))
+  await t.node('myline')
 
   await t.click(t.byText('.btn', '連結我的 LINE'))
   await tick(20)
@@ -370,7 +400,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   check('LINE · 封鎖官方帳號：顯示推播失效，沒有測試推播', /推播失效/.test(text(panelOf('我的 LINE'))) && /解除封鎖就會恢復/.test(text(panelOf('我的 LINE'))) && !t.byText('.btn', '傳一則測試推播'))
   r.workbench.navigate('signal', 0)
   await tick(20)
-  check('LINE · 待處理頁的來源欄跟著顯示', /我的 LINE\s*推播失效/.test(text(panelOf('來源'))), text(panelOf('來源')))
+  check('LINE · 左樹「我的 LINE 與推播」跟著標出失效', /我的 LINE 與推播\s*失效/.test(text(t.one('.sr-tree'))), text(t.one('.sr-tree')))
 
   check('LINE · 畫面與請求裡沒有 LINE userId、密鑰', !/U[0-9a-f]{32}|channel secret：|access token：/i.test(text(r.root)))
   check('E · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
@@ -383,6 +413,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   r2.workbench.navigate('signal', 3)
   await tick(40)
   check('LINE · 共用帳號：沒有連結按鈕', /共用帳號/.test(text(r2.root)) && !t2.byText('.btn', '連結我的 LINE'))
+  await t2.node('official')
   check('LINE · webhook 還沒驗證：第四步沒打勾、顯示尚未開通', t2.all('.sg-ck.ok').length === 3 && /尚未開通/.test(text(r2.root)))
   r2.workbench.destroy()
   server = { configured: false, lastWebhookAt: null, bot: null, canBind: true, me: me({}), team: [], quota: null }
@@ -390,7 +421,9 @@ for (const mode of ['showcase', 'empty'] as const) {
   const t3 = tools(r3.root, r3.workbench)
   r3.workbench.navigate('signal', 3)
   await tick(40)
-  check('LINE · 密鑰未設定：沒有連結按鈕，說明等誰', !t3.byText('.btn', '連結我的 LINE') && t3.all('.sg-ck.ok').length === 2 && /等 Owner 本人操作/.test(text(r3.root)))
+  const noButton = !t3.byText('.btn', '連結我的 LINE') && /我的 LINE/.test(text(r3.root))
+  await t3.node('official')
+  check('LINE · 密鑰未設定：沒有連結按鈕，說明等誰', noButton && t3.all('.sg-ck.ok').length === 2 && /等 Owner 本人操作/.test(text(r3.root)))
   r3.workbench.destroy()
   g.fetch = realFetch
 }

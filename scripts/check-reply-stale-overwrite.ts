@@ -176,7 +176,10 @@ async function clientSide() {
   await settle()
   answerer.workbench.navigate('signal', 0)
   await tick()
-  const undo = [...answerer.root.querySelectorAll('button')].find((b) => (b.textContent || '').includes('撤回回覆')) as HTMLElement | undefined
+  // 詢問與回覆（S-02）：撤回在那一列的展開區裡。
+  ;(answerer.root.querySelector('[data-ssot-key="r:REQ-stale"]') as HTMLElement | null)?.click()
+  await tick()
+  const undo = [...answerer.root.querySelectorAll('[data-sr-x="REQ-stale"] button')].find((b) => (b.textContent || '').includes('撤回')) as HTMLElement | undefined
   check('答的人看得到「撤回回覆」', !!undo)
   undo?.click()
   await settle()

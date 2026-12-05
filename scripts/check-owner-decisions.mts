@@ -100,7 +100,7 @@ const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate
   }, { walk: false })) as unknown as Mounted
   r.workbench.navigate('signal', 0)
   await tick(150)
-  const pending = Array.from(r.root.querySelectorAll('#tabs .tab')).find((x) => text(x) === '待處理') as HTMLElement | undefined
+  const pending = (r.root.querySelector('.sr-tree [data-sr-node="find"]') as HTMLElement | null) // 新版訊號頁：確定訊號在左樹「系統發現」
   pending?.click()
   await tick(150)
   const body = text(r.root.querySelector('#inner'))

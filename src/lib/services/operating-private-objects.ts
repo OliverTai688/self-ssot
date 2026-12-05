@@ -184,7 +184,26 @@ export function hidePrivateDocObjects<T extends Record<string, unknown>>(
  * 那一行刪掉了算 personal：第三人在畫面上本來就再也看不到它，只剩兩個當事人的收件匣。
  */
 export function classifyRequestScope(requests: Row[], companyBlockIds: Set<string>): Row[] {
-  return requests.map((r) => ({ ...r, scope: companyBlockIds.has(str(r.blockId)) ? "company" : "personal" }))
+  // 向公司（to === '*'）的提問本來就是問所有人（詢問與回覆 S-01）。
+  return requests.map((r) => ({ ...r, scope: str(r.to) === "*" || companyBlockIds.has(str(r.blockId)) ? "company" : "personal" }))
+}
+
+/**
+ * LINE 原話只給當事人與負責人（Owner 2026-12-06 決定 #4）：其他人看的是那一列的摘要（text）。
+ * 當事人＝納入追蹤的人（from）、被問的人（to）、原話是他說的那位成員（origin.speakerKey）。
+ */
+export function redactRequestOrigins<T extends Record<string, unknown>>(store: T, viewerSeatKeys: string[], full: boolean): T {
+  if (full || !("requests" in store)) return store
+  const mine = new Set(viewerSeatKeys)
+  return {
+    ...store,
+    requests: arr(store.requests).map((r) => {
+      const origin = r.origin && typeof r.origin === "object" ? (r.origin as Row) : null
+      if (!origin) return r
+      if (mine.has(str(r.from)) || mine.has(str(r.to)) || mine.has(str(origin.speakerKey))) return r
+      return { ...r, origin: { ...origin, quote: "", context: [], redacted: true } }
+    }),
+  }
 }
 
 /** 只留檢視者讀得到的請求：公司那一行上的，或自己發出／收到的。負責人也一樣。 */
@@ -208,7 +227,8 @@ export function companyCommonStore<T extends Record<string, unknown>>(store: T, 
   if ("docObjects" in common) common.docObjects = arr(common.docObjects).filter((d) => !privateDocOwners.has(str(d.id)))
   if ("objectComments" in common) common.objectComments = arr(common.objectComments).filter((c) => !privateDocOwners.has(str(c.parent)))
   // 請求只留寫在公司那一行上的：兩個人之間的私人往來，不能出現在大家都讀得到的答案裡（ECO-2d）
-  if ("requests" in common) common.requests = arr(common.requests).filter((r) => r.scope === "company")
+  if ("requests" in common)
+    common.requests = arr(redactRequestOrigins({ requests: arr(common.requests).filter((r) => r.scope === "company") }, [], false).requests)
   return common as T
 }
 

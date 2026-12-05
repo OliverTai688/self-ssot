@@ -45,6 +45,10 @@ function rqState(r,now=Date.now()){
     逾期橫幅、回覆追蹤或收工檢查裡。在最上游擋掉，下游三十幾處都不用各自判斷。 */
  if(r.kind==='notice')return 'notice';
  if(r.resolvedAt)return 'resolved';
+ /* 詢問與回覆（S-01）：持續討論不計時、寫下結論才結案；承諾看的是期限，不是 24 小時。
+    兩者都不進逾期橫幅與收工檢查（rqPending 也擋掉）。 */
+ if(r.kind==='discuss')return 'discuss';
+ if(r.kind==='promise')return 'promise';
  if(r.firstReplyAt)return 'replied';
  const h=rqAge(r,now);
  return h>=REPLY_HOURS?'late':h>=WARN_HOURS?'warn':'open';
@@ -83,9 +87,13 @@ function rqBlock(r){return rqFindLine(r).block}
 function rqText(r){return rqBlock(r)?.text?.trim()||r.text}
 function rqLine(r){const s=rqFindLine(r);return s.idx<0?'原行已刪除':s.doc?docObjectName(s.doc):'L'+(s.idx+1)}
 function rqShortDay(d){return RQ_DAY.test(d||'')?String(+d.slice(5,7))+'/'+String(+d.slice(8,10)):'日期不明'}
-function rqSource(r){const s=rqFindLine(r);return `↩ ${person(r.from)} ${rqShortDay(s.day||r.day)} · ${rqLine(r)}`}
+function rqSource(r){if(r.origin&&r.origin.kind==='line')return `LINE · ${r.origin.group||'群組'}`;const s=rqFindLine(r);return `↩ ${person(r.from)} ${rqShortDay(s.day||r.day)} · ${rqLine(r)}`}
 function rqInvolves(r,who=DB.me){return r.to===who||r.from===who}
-function rqPending(r){return r.kind!=='notice'&&!r.firstReplyAt&&!r.resolvedAt}
+/* 向公司（to:'*'）的提問：發問的人以外，每個人都能回。逾期橫幅與收工檢查仍只算 rqInvolves（不讓全公司一起被擋）。 */
+function rqCanAnswer(r,who=DB.me){return !!r&&(r.to===who||r.to==='*'&&r.from!==who)}
+function rqName(k){return k==='*'?'公司':person(k)}
+const RQ_UNTIMED={notice:1,discuss:1,promise:1};
+function rqPending(r){return !RQ_UNTIMED[r.kind]&&!r.firstReplyAt&&!r.resolvedAt}
 function rqLate(who=DB.me){return DB.requests.filter(r=>rqInvolves(r,who)&&rqState(r)==='late').sort((a,b)=>a.sentAt-b.sentAt)}
 function rqToMe(who=DB.me){return DB.requests.filter(r=>r.to===who&&rqPending(r)).sort((a,b)=>a.sentAt-b.sentAt)}
 function rqFromMe(who=DB.me){return DB.requests.filter(r=>r.from===who&&rqPending(r)).sort((a,b)=>a.sentAt-b.sentAt)}
@@ -99,9 +107,9 @@ function rqTodayBlock(t){const days=journals.team[t.author]||{};for(const k of O
 function rqTodayText(t){const b=rqTodayBlock(t);return (b&&b.text.trim())||t.text}
 /* 已讀＝真的打開了那一筆（Owner 2026-12-05 決定 D1）：點了、開始回覆、跳到那一行、延後。
    只是畫面上看得到（今天的日誌、訊號頁、通知匣、右側情境）不算 —— 否則對方會看到從沒點開過的請求顯示已讀。 */
-function rqSeen(r){if(r.to===DB.me&&!r.seenAt){r.seenAt=Date.now();if(typeof opTouch==='function')opTouch()}}
+function rqSeen(r){if(rqCanAnswer(r)&&!r.seenAt){r.seenAt=Date.now();if(typeof opTouch==='function')opTouch()}}
 function rqSeenId(id){const r=rqFind(id);if(r)rqSeen(r)}
-function rqAv(w,cls='xs'){const p=DB.people[w];return `<span class="av rq-av ${cls} ${p.cls}">${p.s}</span>`}
+function rqAv(w,cls='xs'){const p=DB.people[w];if(!p)return `<span class="av rq-av ${cls} rq-av-x">${svg(w==='*'?'users':'user',10)}</span>`;return `<span class="av rq-av ${cls} ${p.cls}">${p.s}</span>`}
 function rqClock(r,suffix=''){
  const s=rqState(r),tail=suffix?' · '+suffix:'';
  if(s==='late')return `<span class="rq-pill late">${svg('warn',12)} 逾期 ${rqOver(r)}${tail}</span>`;
@@ -122,7 +130,13 @@ function rqAskHits(q,mode){
   const notice={ask:'notice',to:w,g:'通知 '+p.n,ic:'@',nm:'只是讓他看到（不用回覆）',ds:'對方收到站內通知；不計時、不進回覆追蹤',k:plain?'↵':'',mention:true,rid:w};
   const ask={ask:'ask',to:w,g:'發給 '+p.n,ic:'?',nm:'請回覆（一般）',ds:'回覆掛在這行下面 · 24 小時內提醒',k:plain?'':'↵',mention:true,rid:w};
   const dec={ask:'decision',to:w,g:'發給 '+p.n,ic:'◆',nm:'做決定（決策卡）',ds:'加選項，對方點選即回覆',k:'⇧↵',mention:true,rid:w};
-  if(plain)out.push(notice,ask,dec);else out.push(ask,dec,notice);}
+  const disc={ask:'discuss',to:w,g:'發給 '+p.n,ic:'…',nm:'持續討論（不計時）',ds:'沒有 24 小時計時；寫下結論才結案',k:'',mention:true,rid:w};
+  if(plain)out.push(notice,ask,dec,disc);else out.push(ask,dec,disc,notice);}
+ // 向公司（全員）：誰回都算；持續討論同樣不計時（詢問與回覆 S-01）。
+ if(!q||('*公司全員all company').includes(q)){
+  out.push({ask:'ask',to:'*',g:'向公司（全員）',ic:'?',nm:'請回覆（誰回都可以）',ds:'24 小時內提醒你；公司裡任何人回覆都算',k:'',mention:true,rid:'*'},
+   {ask:'discuss',to:'*',g:'向公司（全員）',ic:'…',nm:'持續討論（不計時）',ds:'寫下結論才結案',k:'',mention:true,rid:'*'});
+ }
  return out;
 }
 const RQ_FLAG_HITS=[{flag:'today',g:'標記',ic:'!',nm:'今天要處理',ds:'加入今日議題，收工前檢查',k:'↵'},
@@ -184,12 +198,13 @@ applySummon=function(n){
   runtime._afterRender=()=>root.querySelector('[data-rq-opt="0"]')?.focus();
   return render();
  }
- rqSend(b,h.to,'ask',[],via);
+ rqSend(b,h.to,h.ask==='discuss'?'discuss':'ask',[],via);
 };
 function rqSend(b,to,kind,options,via='ask'){
  const r={id:nid('REQ'),from:DB.me,to,day:S.jday,blockId:b.id,text:b.text.trim(),kind,options,via,sentAt:Date.now(),replies:[],nudges:[],pinged:{}};
- commit('create',kind==='decision'?'決策卡':'請求',r.text,()=>{DB.requests.push(r);b.req=r.id;
-  return[`已通知 <b>${esc(person(to))}</b>，24 小時內要回覆`,'16 小時起轉橘色；超過 24 小時雙方畫面亮紅色提醒','訊號頁同步出現']});
+ commit('create',kind==='decision'?'決策卡':kind==='discuss'?'持續討論':'請求',r.text,()=>{DB.requests.push(r);b.req=r.id;
+  if(kind==='discuss')return[`已開啟和 <b>${esc(rqName(to))}</b> 的持續討論`,'不計時；寫下結論、由你確認後才結案','訊號 › 詢問與回覆同步出現'];
+  return[`已通知 <b>${esc(rqName(to))}</b>，24 小時內要回覆`,'16 小時起轉橘色；超過 24 小時雙方畫面亮紅色提醒','訊號頁同步出現']});
 }
 /* 只通知：與請求同一張表（kind 區分），所以會跟著保存、也會出現在對方的通知匣，
    但不掛 b.req、不計時、不進回覆追蹤，收工檢查也不會攔它。 */
@@ -224,7 +239,7 @@ function rqToggleReply(id){rqSeenId(id);if(rqOpenReply.has(id))rqOpenReply.delet
    commit() 是「先取快照、再 apply()、再比對」；在它之前就改好的列，兩份快照長得一樣，
    這一筆命令裡就不會有它。畫面當下是對的，所以看不出來 —— 要到重新整理才發現決定不見了。 */
 function rqReply(id,choice){
- const r=rqFind(id);if(!r)return;if(!rqInvolves(r))return deny();if(r.resolvedAt)return toast('這個請求已結案');rqSeen(r);
+ const r=rqFind(id);if(!r)return;if(!rqInvolves(r)&&!rqCanAnswer(r))return deny();if(r.resolvedAt)return toast('這個請求已結案');rqSeen(r);
  const x=(rqDrafts.get(id)||'').trim();
  const refs=choice==null?orRefsOf(rqRefKey(id)):[];
  if(choice==null&&!x&&!refs.length)return toast('請先輸入回覆或引用一個物件');
@@ -236,22 +251,25 @@ function rqReply(id,choice){
   // day 記的是「在哪一天做的決定」：答的人那一頭的決策紀錄要掛在那一天的日誌上。
   r.replies.push({w:DB.me,x:choice==null?x:'',choice,at:now,ts:nowts(),...(choice!=null?{day:TODAY}:{}),...(refs.length?{refs}:{})});
   if(choice!=null)r.choice=choice;
-  if(r.to===DB.me){r.firstReplyAt??=now;r.seenAt??=now}
+  if(rqCanAnswer(r)){if(r.kind!=='discuss')r.firstReplyAt??=now;r.seenAt??=now}
   return[choice!=null?`決定：<b>${esc(choice)}</b>，連同其他選項記在雙方的日誌上`:'回覆已掛在原本那一行下面',r.to===DB.me?'計時停止，紅色提醒解除':'對方會在同一串看到'];
  });
 }
 function rqChoose(id,i){const r=rqFind(id);if(r)rqReply(id,r.options[i])}
 function rqAck(id){
- const r=rqFind(id);if(!r||r.to!==DB.me)return deny();
+ const r=rqFind(id);if(!r||!rqCanAnswer(r))return deny();
  commit('update','請求回覆','收到：'+rqText(r),()=>{
   const now=Date.now();r.replies.push({w:DB.me,x:'收到，晚點處理',ack:true,at:now,ts:nowts()});r.firstReplyAt??=now;r.seenAt??=now;
   return['計時停止，紅色提醒解除','議題仍待解決'];
  });
 }
+/* 輕推、延後都改在 commit() 裡寫（S-02）：以前直接改那一列再 render()，畫面上有、伺服器沒有，
+   重新整理之後「已提醒 N 次」與延後理由都不見，收工檢查又把它攔下來。 */
 function rqNudge(id){
  const r=rqFind(id);if(!r||r.from!==DB.me)return deny();
- r.nudges.push({at:Date.now(),ts:nowts()});
- toast(`${rqState(r)==='late'?'已追蹤':'已輕推'} <b>${esc(person(r.to))}</b>：${esc(rqText(r))}`);render();
+ const late=rqState(r)==='late';
+ commit('update',late?'請求追蹤':'請求輕推',rqText(r),()=>{r.nudges.push({at:Date.now(),ts:nowts()});
+  return[`${late?'已追蹤':'已輕推'} <b>${esc(rqName(r.to))}</b>`,`已提醒 ${r.nudges.length} 次`]});
 }
 /* 撤回回覆：回到「待我回覆」。
    起因是回覆框按 Shift+Enter 就把寫到一半的字送出了 —— 送出等於「已回覆」，請求從日誌上收走，
@@ -281,10 +299,12 @@ function rqUndoReply(id){
  setTimeout(()=>{const el=root.querySelector('[data-rq-input="'+id+'"]');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);el.style.height='auto';el.style.height=Math.min(el.scrollHeight,160)+'px'}},60);
 }
 function rqResolve(id){
- const r=rqFind(id);if(!r||!rqInvolves(r))return deny();
+ const r=rqFind(id);if(!r||!rqInvolves(r)&&!rqCanAnswer(r))return deny();
+ // 持續討論只有發起人能結案，而且要寫下結論（Owner #2，在詢問與回覆的展開區）。
+ if(r.kind==='discuss')return r.from===DB.me?srFocus(r.id):deny();
  rqOpenReply.delete(id);
  commit('update','請求結案',rqText(r),()=>{
-  const now=Date.now();r.resolvedAt=now;if(r.to===DB.me)r.firstReplyAt??=now;
+  const now=Date.now();r.resolvedAt=now;if(rqCanAnswer(r)&&RQ_UNTIMED[r.kind]!==1)r.firstReplyAt??=now;
   return['標記已解決，不再計時'];
  });
 }
@@ -297,11 +317,14 @@ function rqDeferToday(id){
  t.day=dadd(TODAY,1);t.deferred=(t.deferred||0)+1;toast('延到明天：'+esc(t.text));render();
 }
 function rqDefer(id){
- const r=rqFind(id);if(!r||r.to!==DB.me)return deny();rqSeen(r);if(r.deferReason)return toast('每個請求只能延後一次');
+ const r=rqFind(id);if(!r||!rqCanAnswer(r))return deny();rqSeen(r);if(r.deferReason)return toast('每個請求只能延後一次');
  const why=(rqDeferDrafts.get(id)||'').trim();if(!why)return toast('請寫下延後的理由');
- r.deferReason=why;r.deferredAt=Date.now();r.replies.push({w:DB.me,x:'延後：'+why,defer:true,at:r.deferredAt,ts:nowts()});
- rqDeferDrafts.delete(id);toast('已記錄延後理由；逾期紀錄保留，仍需回覆');render();rqOpenClose();
+ rqDeferDrafts.delete(id);
+ commit('update','請求延後',rqText(r),()=>{r.deferReason=why;r.deferredAt=Date.now();r.replies.push({w:DB.me,x:'延後：'+why,defer:true,note:true,at:r.deferredAt,ts:nowts()});
+  return['已記錄延後理由；逾期紀錄保留，仍需回覆']});
+ if(!rqDeferStay)rqOpenClose();
 }
+let rqDeferStay=false;
 /* 兩顆按鈕、兩個去處，不要混在一起：
      「現在回覆」要落在能打字的地方 —— 收到的請求收在自己「今天」的日誌裡；
      「跳到那一行」與「↩ 來源」要落在問題被寫下來的那一天，不管那一行是誰寫的。
@@ -310,6 +333,8 @@ function rqDefer(id){
 function rqJump(id,reply){
  const r=rqFind(id);if(!r)return;
  rqSeen(r);
+ // LINE 來的列沒有日誌那一行可跳：停在訊號 › 詢問與回覆，把那一列展開（S-02）。
+ if(r.origin&&r.origin.kind==='line')return srFocus(r.id);
  closeModal();if(space!=='team')switchSpace('team');
  saveJournalDraft();UNDO=[];REDO=[];
  const incoming=r.to===DB.me&&rqPending(r),toReply=!!reply&&incoming;
@@ -384,7 +409,9 @@ function rqOptions(r){
 function rqActions(r,{incoming}={}){
  const st=rqState(r),late=st==='late';
  if(r.resolvedAt)return '';
- if(r.to===DB.me){
+ // 持續討論：大家都能接話；只有發起人能確認結論並結案（在訊號 › 詢問與回覆的展開區）。
+ if(r.kind==='discuss')return `<div class="rq-acts"><button class="btn sm" onclick="rqToggleReply('${r.id}')">回覆…</button><span class="rq-meta">持續討論 · 不計時${r.from===DB.me?'':' · 由 '+esc(person(r.from))+' 確認結論後結案'}</span></div>`;
+ if(rqCanAnswer(r)){
   if(r.kind==='decision'&&r.choice==null)return rqOptions(r)+`<div class="rq-acts">${r.firstReplyAt?'':`<button class="btn sm" onclick="rqAck('${r.id}')">收到，晚點處理${incoming?'（停止計時）':''}</button>`}</div>`;
   return `<div class="rq-acts"><button class="btn sm ${late&&!r.firstReplyAt?'red':''}" onclick="rqToggleReply('${r.id}')">回覆</button>${r.firstReplyAt?`<button class="btn sm" onclick="rqResolve('${r.id}')">${svg('check',12)} 標記已解決</button>`:`<button class="btn sm" onclick="rqAck('${r.id}')">收到，晚點處理${incoming?'（停止計時）':''}</button>`}${rqCanUndoReply(r)?`<button class="btn sm" title="拿掉我最後一則回覆，回到待我回覆，字會放回回覆框" onclick="rqUndoReply('${r.id}')">${svg('undo',12)} 撤回回覆</button>`:''}</div>`;
  }
@@ -403,7 +430,8 @@ function rqLinePills(b){
  if(t)pills.push(t.doneAt?'<span class="rq-pill done">'+svg('check',11)+' 今日議題</span>':t.author===DB.me?`<button class="rq-pill today" title="點一下標記完成" onclick="rqCompleteToday('${t.id}')">${svg('dot',9)} 今日議題</button>`:'<span class="rq-pill today">'+svg('dot',9)+' 今日議題</span>');
  if(r){
   if(r.kind==='decision')pills.push('<span class="rq-pill dec">'+svg('diamond',11)+' 決策</span>');
-  else pills.push(`<span class="rq-pill ask">? 請 ${esc(person(r.to))} 回覆</span>`);
+  else if(r.kind==='discuss')pills.push(`<span class="rq-pill ask">… 和 ${esc(rqName(r.to))} 持續討論</span>`);
+  else pills.push(`<span class="rq-pill ask">? 請 ${esc(rqName(r.to))} 回覆</span>`);
   if(r.firstReplyAt||r.resolvedAt)pills.push(`<span class="rq-pill done">${svg('check',11)} ${esc(rqDecided(r)?person(r.to)+' 已決定':r.firstReplyAt?rqReplyWord(r):'已解決')}</span>`);
   else pills.push(rqClock(r,r.from===DB.me&&r.seenAt?'已讀':''));
  }
@@ -444,14 +472,14 @@ function rqIncomingHtml(){
 }
 function rqSideCard(r){
  const late=rqState(r)==='late',mine=r.to===DB.me;
- const who=mine?`${rqAv(r.from)} ${esc(person(r.from))} → 你`:`你 → ${rqAv(r.to)} ${esc(person(r.to))}`;
+ const who=mine?`${rqAv(r.from)} ${esc(person(r.from))} → 你`:`你 → ${rqAv(r.to)} ${esc(rqName(r.to))}`;
  const act=mine?`<button class="btn sm ${late?'red':''}" onclick="rqJump('${r.id}',true)">回覆</button>`:`<span class="rq-meta">${r.seenAt?'已讀':'未讀'}</span><button class="btn sm ${late?'red':''}" onclick="rqNudge('${r.id}')">${late?svg('dot',10)+' 追蹤':svg('bell',12)+' 輕推'}</button>`;
  return `<div class="rq-card ${late?'late':rqState(r)}"><div class="rq-card-m">${who}</div><div class="rq-card-t">${esc(rqText(r))}</div><div class="rq-card-m">${rqClock(r)}${act}</div></div>`;
 }
 function rqSidePanel(){return panel('回覆追蹤','24 小時內回覆',rqSideBody())}
 function rqSideBody(){
  const late=rqLate(),wait=rqFromMe().filter(r=>rqState(r)!=='late'),mine=rqToMe().filter(r=>rqState(r)!=='late'),today=rqTodayOpen(),agendas=agOpenToday();
- const peers=[...new Set(wait.map(r=>person(r.to)))].join('、')||'對方';
+ const peers=[...new Set(wait.map(r=>rqName(r.to)))].join('、')||'對方';
  const sec=(title,cls,n,body)=>`<div class="rq-side-sec"><div class="rq-side-t ${cls}"><span>${title}</span><span>${n}</span></div>${body}</div>`;
  const body=(late.length?sec(svg('warn',12)+' 逾期','late',late.length,late.map(rqSideCard).join('')):'')
   +(mine.length?sec('? 待我回覆','ask',mine.length,mine.map(rqSideCard).join('')):'')
@@ -483,7 +511,7 @@ function rqDocEnd(html){
 function rqAlarmHtml(){
  const late=rqLate();if(!late.length)return '';
  const mine=late.filter(r=>r.to===DB.me),theirs=late.filter(r=>r.from===DB.me);
- const peers=[...new Set(theirs.map(r=>person(r.to)))].join('、');
+ const peers=[...new Set(theirs.map(r=>rqName(r.to)))].join('、');
  let text,acts;
  if(S.wb==='signal'){
   text=`${late.length} 件請求已逾期：${[mine.length?`${mine.length} 件要你回覆`:'',theirs.length?`${theirs.length} 件要追蹤 ${peers}`:''].filter(Boolean).join('，')}`;
@@ -491,7 +519,7 @@ function rqAlarmHtml(){
  }else{
   const f=mine[0]||theirs[0],h=Math.floor(rqAge(f));
   text=f.to===DB.me?`${late.length} 件請求已逾期：${person(f.from)} 問「${rqText(f)}」你已經超過 ${h} 小時沒回`
-   :`${late.length} 件請求已逾期：你問 ${person(f.to)}「${rqText(f)}」已經超過 ${h} 小時沒有回覆，要追蹤回覆`;
+   :`${late.length} 件請求已逾期：你問 ${rqName(f.to)}「${rqText(f)}」已經超過 ${h} 小時沒有回覆，要追蹤回覆`;
   acts=`<button class="btn" onclick="rqJump('${f.id}')">跳到那一行</button>${f.to===DB.me?`<button class="btn" onclick="rqJump('${f.id}',true)">現在回覆</button>`:`<button class="btn" onclick="rqNudge('${f.id}')">追蹤回覆</button>`}${late.length>1?`<button class="btn" onclick="nav('signal',0)">全部處理</button>`:''}`;
  }
  return `<div class="rq-alarm" role="alert"><span class="rq-alarm-ic">${svg('warn',16)}</span><span class="rq-alarm-t">${esc(text)}</span><span class="rq-alarm-a">${acts}</span></div>`;
@@ -514,7 +542,7 @@ enhanceView=function(){
 /* ---- ③ 訊號頁 ---- */
 function rqBoardCard(r){
  const st=rqState(r),mine=r.to===DB.me;
- const who=mine?`${rqAv(r.from)} ${esc(person(r.from))} → 你`:`你 → ${rqAv(r.to)} ${esc(person(r.to))}`;
+ const who=mine?`${rqAv(r.from)} ${esc(person(r.from))} → 你`:`你 → ${rqAv(r.to)} ${esc(rqName(r.to))}`;
  return `<div class="rq-card ${st}"><div class="rq-card-m">${who}${r.kind==='decision'?'<span class="rq-pill dec">'+svg('diamond',11)+' 決策</span>':''}${rqClock(r)}</div>
   <div class="rq-card-t">${esc(rqText(r))}</div>${rqDecided(r)?rqRecord(r):''}${rqMsgs(r)}${rqReplyBox(r)}${rqActions(r)}
   <button class="rq-src" onclick="rqJump('${r.id}')">${esc(rqSource(r))}</button></div>`;
@@ -548,7 +576,7 @@ function rqNudgedAfterLate(r){return r.nudges.some(n=>n.at>=r.sentAt+REPLY_HOURS
 function rqBlockers(){return rqLate().filter(r=>r.to===DB.me?!r.deferReason:!rqNudgedAfterLate(r))}
 function rqOpenClose(){
  const late=rqLate(),today=rqTodayOpen(),agendas=agOpenToday(),blockers=rqBlockers();
- const lateRows=late.map(r=>{const mine=r.to===DB.me;return `<div class="rq-row"><span class="rq-pill late">${mine?'待我':'等 '+esc(person(r.to))}</span><span class="rq-row-t">${esc(rqText(r))}</span>
+ const lateRows=late.map(r=>{const mine=r.to===DB.me;return `<div class="rq-row"><span class="rq-pill late">${mine?'待我':'等 '+esc(rqName(r.to))}</span><span class="rq-row-t">${esc(rqText(r))}</span>
   ${mine?`<button class="btn sm red" onclick="rqJump('${r.id}',true)">現在回</button>${r.deferReason?`<span class="rq-meta">已延後：${esc(r.deferReason)}</span>`:`<input data-rq-defer="${r.id}" aria-label="延後理由" placeholder="延後理由（只能一次）" value="${esc(rqDeferDrafts.get(r.id)||'')}" oninput="rqDeferDrafts.set('${r.id}',this.value)"><button class="btn sm" onclick="rqDefer('${r.id}')">延後</button>`}`
    :rqNudgedAfterLate(r)?'<span class="rq-meta">'+svg('check',11)+' 已追蹤</span>':`<button class="btn sm red" onclick="rqNudge('${r.id}');rqOpenClose()">${svg('bell',12)} 提醒他</button>`}</div>`}).join('');
  const todayRows=agCloseRows()+today.map(t=>`<div class="rq-row"><span class="rq-pill today">今日</span><span class="rq-row-t">${esc(rqTodayText(t))}</span><button class="btn sm" onclick="rqCompleteToday('${t.id}');rqOpenClose()">${svg('check',12)} 完成</button><button class="btn sm pri" onclick="rqDeferToday('${t.id}');rqOpenClose()">${svg('goto',11)} 明天</button></div>`).join('');
