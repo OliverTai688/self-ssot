@@ -62,3 +62,7 @@ project-assistant manifest 0.3.0 的 `observability.telemetryClaims` 補上兩�
 - TL-6（AI 協助產生邀請）：要在 interview-ai 新增 invite scope 與端點。
 - TL-4（訪談可 `@`）。
 - TL-5（工具庫頁）：要 Owner 指定 UI ID。
+
+## Deployment (2026-12-05)
+
+`9edd6b7e44` 推上 main，Vercel Production success。正式站（負責人登入）：`/api/company/operating/ai/usage` 回 `interviewAsks: 0`、`interviewReads: 2`（12 月稍早兩次「看訪談清單」）；AI 頁本月用量面板顯示「訪談 AI 問答 0 次 · 讀取 2 次」。
