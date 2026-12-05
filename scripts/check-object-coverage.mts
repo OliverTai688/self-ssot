@@ -134,6 +134,12 @@ const fixture: Record<string, unknown> = {
   ],
   objectives: [{ id: 'OBJ-1', milestoneId: 'MS-1', title: '客戶簽核收料清單' }, { id: 'OBJ-2', milestoneId: 'MS-1', title: '' }],
   milestones: [{ id: 'MS-1', projectId: 'PRJ-1', phaseId: '', title: '啟動', dueOn: '2026-12-15', state: 'open', accept: '' }],
+  docs: [{ id: 'DOC-1', dir: '外部', t: '鑫判導入合約', clauses: [{ id: 'C-1', ref: '第 3 條', text: '每月 5 日前交付月報' }, { id: 'C-2', ref: '第 4 條', text: '維護回應時間兩個工作天' }] }],
+  commitments: [
+    { id: 'CMT-1', doc: 'DOC-1', clause: 'C-1', dir: '外部', t: '每月交付月報', owner: 'yz', st: '履行中', due: '每月 5 日', logs: [{ d: '2026-11-05', t: '十月月報', src: '寄送紀錄', ok: false }, { d: '2026-10-05', t: '九月月報', src: '', ok: true }] },
+    { id: 'CMT-2', doc: 'DOC-1', clause: 'C-2', dir: '外部', t: '維護回應', owner: 'lily', st: '履行中', due: '', logs: [] },
+  ],
+  threads: [{ id: 'THR-1', p: 'PRJ-1', t: '收料範圍', closed: true, msgs: [{ w: 'yz', ts: '12-01 10:00', x: '先收前五名產出物' }, { w: 'lily', ts: '12-02 09:00', x: '同意' }], close: { sum: '收前五名', dec: '先做 P0', act: '寄收料表', un: '', files: '' }, files: [] }],
 }
 
 for (const companyOnly of [false, true]) {
@@ -156,6 +162,14 @@ const lf = all.find((o) => o.ty === 'library_file' && o.rid === 'FILE-1')
 ok('C6 文件庫取最新版本內文', !!lf && lf.body.includes('總價二十萬') && !lf.body.includes('第一版') && lf.day === '2026-12-02', JSON.stringify(lf))
 ok('C6 共享對話不帶私人文件', !corpusObjectsFromStore(fixture, { companyOnly: true }).some((o) => o.rid === 'FILE-2') && all.some((o) => o.rid === 'FILE-2'))
 const pd = projectDataFromStore(fixture)
+const cmt1 = all.find((o) => o.ty === 'commitment' && o.rid === 'CMT-1')
+ok('C6 承諾：狀態與工作台 commitStatus 一致（最近兩筆有未履行→落後）', !!cmt1 && cmt1.body.includes('狀態：落後') && cmt1.body.includes('未履行：十月月報') && cmt1.day === '2026-11-05', JSON.stringify(cmt1))
+const cmt2 = all.find((o) => o.ty === 'commitment' && o.rid === 'CMT-2')
+ok('C6 承諾：沒有紀錄→待回顧', !!cmt2 && cmt2.body.includes('狀態：待回顧'), JSON.stringify(cmt2))
+const doc1 = all.find((o) => o.ty === 'commit_doc')
+ok('C6 承諾文件帶條文', !!doc1 && doc1.body.includes('第 3 條 每月 5 日前交付月報') && doc1.label === '承諾文件', JSON.stringify(doc1))
+const thr = all.find((o) => o.ty === 'thread')
+ok('C6 議題串帶訊息與結案五欄', !!thr && thr.body.includes('決定：先做 P0') && thr.body.includes('yz：先收前五名') && thr.body.includes('狀態：已結案') && thr.day === '12-02 09:00', JSON.stringify(thr))
 ok('C6 里程碑帶上目標（空標題不收）', isDeepStrictEqual(pd.milestones.find((m) => m.id === 'MS-1')?.objectives, ['客戶簽核收料清單']), JSON.stringify(pd.milestones))
 
 /* ---------- 結果與覆蓋率表 ---------- */

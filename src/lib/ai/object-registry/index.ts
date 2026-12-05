@@ -54,7 +54,7 @@ export type CorpusEntry = { rid: string; name: string; day: string; body: string
  * 工具定義被 TL1 釘住（快取、舊對話接得上），所以新型別不加進 enum：
  * 不指定型別的搜尋找得到它們，get_object 用 cite 讀得到，引用照常驗證。
  */
-export const EXTRA_OBJECT_TYPES = ["occasion", "rhythm", "library_file"] as const
+export const EXTRA_OBJECT_TYPES = ["occasion", "rhythm", "library_file", "commitment", "commit_doc", "thread"] as const
 export type ExtraObjectType = (typeof EXTRA_OBJECT_TYPES)[number]
 export type RegistryType = ObjectType | ExtraObjectType
 
@@ -94,6 +94,16 @@ const names = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "
 /** 活動的準備清單：字串或 {t, done} 都收。 */
 const flatPrep = (v: unknown) =>
   Array.isArray(v) ? v.map((p) => (typeof p === "string" ? p : p && typeof p === "object" ? str((p as Row).t) || str((p as Row).text) : "")).filter(Boolean).join("；") : ""
+/** 與工作台的 commitStatus 相同：已完成、最近兩筆有未履行就落後、沒有紀錄待回顧、其餘履行中。 */
+function commitStatus(c: Row): string {
+  if (str(c.st) === "已完成") return "已完成"
+  const logs = Array.isArray(c.logs) ? (c.logs as Row[]) : []
+  if (logs.slice(0, 2).some((l) => l.ok === false)) return "落後"
+  if (!logs.length) return "待回顧"
+  return "履行中"
+}
+/** 承諾文件常是整份合約或手冊；全文給前段，條文細節由承諾頁看。 */
+const COMMIT_DOC_CAP = 8000
 /** 文件庫只取最新版本內文的前段；全文由 files.read（檔案物件）或文件庫抽屜看。 */
 const LIBRARY_TEXT_CAP = 6000
 
@@ -218,6 +228,69 @@ export const OBJECT_REGISTRY: Record<RegistryType, ObjectTypeDef> = {
       }
     },
   },
+  commitment: {
+    type: "commitment",
+    label: "承諾",
+    module: "承諾",
+    storeKey: "commitments",
+    dataClass: "company",
+    toCorpus: (x) => {
+      const logs = Array.isArray(x.logs) ? (x.logs as Row[]) : []
+      return {
+        rid: str(x.id),
+        name: str(x.t),
+        day: logs.length ? str(logs[0].d) : "",
+        body: lines([
+          str(x.t),
+          `方向：${str(x.dir)}`,
+          `狀態：${commitStatus(x)}`,
+          str(x.owner) && `負責：${str(x.owner)}`,
+          str(x.due) && `期限或頻率：${str(x.due)}`,
+          str(x.doc) && `出自文件：${str(x.doc)}${str(x.clause) ? "，條文 " + str(x.clause) : ""}`,
+          ...logs.slice(0, 20).map((l) => `${str(l.d)} ${l.ok === true ? "已履行" : l.ok === false ? "未履行" : "待確認"}：${str(l.t)}${str(l.src) ? "（" + str(l.src) + "）" : ""}`),
+        ]),
+      }
+    },
+  },
+  commit_doc: {
+    type: "commit_doc",
+    label: "承諾文件",
+    module: "承諾",
+    storeKey: "docs",
+    dataClass: "company",
+    toCorpus: (x) => {
+      const clauses = Array.isArray(x.clauses) ? (x.clauses as Row[]) : []
+      return {
+        rid: str(x.id),
+        name: str(x.t),
+        day: "",
+        body: lines([str(x.t), `方向：${str(x.dir)}`, ...clauses.map((c) => `${str(c.ref)} ${str(c.text)}`.trim())]).slice(0, COMMIT_DOC_CAP),
+      }
+    },
+  },
+  thread: {
+    type: "thread",
+    label: "議題串",
+    module: "專案對話",
+    storeKey: "threads",
+    dataClass: "company",
+    toCorpus: (x) => {
+      const msgs = Array.isArray(x.msgs) ? (x.msgs as Row[]) : []
+      const close = x.close && typeof x.close === "object" ? (x.close as Row) : null
+      return {
+        rid: str(x.id),
+        name: str(x.t),
+        day: msgs.length ? str(msgs[msgs.length - 1].ts) : "",
+        body: lines([
+          str(x.t),
+          str(x.p) && `專案：${str(x.p)}`,
+          x.closed ? "狀態：已結案" : "狀態：進行中",
+          close ? lines([str(close.sum) && `摘要：${str(close.sum)}`, str(close.dec) && `決定：${str(close.dec)}`, str(close.act) && `行動：${str(close.act)}`, str(close.un) && `未解決：${str(close.un)}`]) : false,
+          ...msgs.slice(-40).map((m) => `${str(m.ts)} ${str(m.w)}：${str(m.x)}`),
+        ]),
+      }
+    },
+  },
 }
 
 /** 先依 OBJECT_TYPES 的順序（原本 7 種的語料順序不變），再接只進語料的型別。 */
@@ -289,9 +362,9 @@ export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   occasions: { use: "object", module: "營運日曆", type: "occasion", note: "引用開「活動」表單" },
   // 決策、承諾
   decisions: { use: "object", module: "決策", type: "decision" },
-  docs: { use: "not_yet", module: "承諾", note: "承諾的文件端（OperatingDocument）；工作台還沒有可開啟的抽屜" },
-  commitments: { use: "not_yet", module: "承諾", note: "內部／外部承諾；工作台還沒有可開啟的抽屜，引用點不開" },
-  threads: { use: "not_yet", module: "承諾", note: "議題串；工作台還沒有可開啟的抽屜" },
+  docs: { use: "object", module: "承諾", type: "commit_doc", note: "條文全文前 8000 字；引用開承諾頁並選到該文件" },
+  commitments: { use: "object", module: "承諾", type: "commitment", note: "狀態與工作台 commitStatus 相同；引用開承諾頁並選到該條文" },
+  threads: { use: "object", module: "專案對話", type: "thread", note: "最近 40 則訊息與結案五欄；引用開專案的議題串" },
   // 金流
   txns: { use: "object", module: "金流", type: "txn", note: "store 已依席位過濾；共享對話不帶（companyCommonStore）" },
   periods: { use: "toolset", module: "金流", toolset: "cashflow", note: "finance.*，只讀封帳快照，只給負責人" },

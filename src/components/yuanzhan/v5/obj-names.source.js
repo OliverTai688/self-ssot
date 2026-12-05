@@ -634,7 +634,7 @@ objJump = function (ty, rid) {
   pmGo('plan', OBJ_PM_TYPES[ty].sub);
 };
 
-/* ---------- 只進 AI 語料的物件：活動、節律、文件庫（RES-046 ECO-2 第二輪）----------
+/* ---------- 只進 AI 語料的物件：活動、節律、文件庫、承諾、承諾文件、議題串（RES-046 ECO-2b／2c）----------
    公司 AI 的回答會引用 occasion:／rhythm:／library_file:。這裡讓膠囊認得名稱、型別與圖示，
    彈出來看得到日期與重點，「開啟」打開該物件原本的表單或抽屜。
    不進日誌的 @ 選單，也不改 search_objects 的型別清單（工具定義被釘住，見 object-registry）。 */
@@ -653,6 +653,22 @@ const OBJ_AI_TYPES = {
     label: '文件庫', icon: 'file', list: () => DB.files || [], name: o => o.name || o.id,
     rows: o => [['分類', o.category || ''], ['標籤', o.tags || ''], ['版本', 'v' + ((o.versions || []).length || 0)], ['空間', o.space === 'team' ? '公司文件庫' : '私人文件']],
     open: o => { space = o.space === 'team' ? 'team' : 'personal'; openDrawer('file', o.id); },
+  },
+  // 承諾、承諾文件、議題串：開它們原本的頁面並選到那一筆（與訊號「承諾落後」「Thread 有結論未回寫」同一條路）
+  commitment: {
+    label: '承諾', icon: 'commit', list: () => DB.commitments || [], name: o => o.t || o.id,
+    rows: o => [['狀態', commitStatus(o)], ['方向', o.dir || ''], ['負責', person(o.owner) || ''], ['期限', o.due || ''], ['最近紀錄', (o.logs && o.logs[0]) ? o.logs[0].d + ' ' + o.logs[0].t : '尚無紀錄']],
+    open: o => { S.doc = o.doc; S.clause = o.clause; nav('commit', o.dir === '內部' ? 0 : 1); },
+  },
+  commit_doc: {
+    label: '承諾文件', icon: 'file', list: () => DB.docs || [], name: o => o.t || o.id,
+    rows: o => [['方向', o.dir || ''], ['條文', (o.clauses || []).length + ' 條'], ['已建立承諾', (DB.commitments || []).filter(c => c.doc === o.id).length + ' 筆']],
+    open: o => { S.doc = o.id; S.clause = (o.clauses && o.clauses[0] && o.clauses[0].id) || ''; nav('commit', o.dir === '內部' ? 0 : 1); },
+  },
+  thread: {
+    label: '議題串', icon: 'message', list: () => DB.threads || [], name: o => o.t || o.id,
+    rows: o => [['專案', (P(o.p) || {}).t || ''], ['狀態', o.closed ? '已結案' : '進行中'], ['訊息', (o.msgs || []).length + ' 則']],
+    open: o => { if (!P(o.p)) return toast('這個議題串的專案已經不存在'); S.proj = o.p; S.thread = o.id; S.pmList = false; S.pmBack = []; pmGo('chat', 'threads'); },
   },
 };
 const objAiFind = (ty, rid) => (OBJ_AI_TYPES[ty] ? OBJ_AI_TYPES[ty].list().find(x => x.id === rid) || null : null);
