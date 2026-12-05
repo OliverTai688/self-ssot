@@ -66,3 +66,8 @@
 ## Next Decision
 
 推上並部署：interview-ai 先，用 no-traffic candidate 流程；然後 Personal OS。部署後手動打一次排程，確認回 200、`goneInterviews: 0`。
+
+## Deployment (2026-12-05)
+
+- interview-ai：`9749463` 推上 main → `app:v12` → 無流量的 candidate revision `interview-ai-00021-fom`（/login 200、新端點沒有金鑰或金鑰錯誤都回 401、日誌沒有錯誤）→ 100% LATEST，移除 candidate tag；正式網址的端點回 401。
+- Personal OS：`025516a7fe` 推上 main，Vercel Production success；`/api/cron/interview-redact` 沒帶密鑰回 401（路由已上線）。第一次排程在 UTC 06:17（台灣 14:17）；這裡沒有 `CRON_SECRET`，沒有手動觸發。

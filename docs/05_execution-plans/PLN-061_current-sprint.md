@@ -80,7 +80,7 @@ Owner 採納 `RES-042` Q1：「一個公司 AI＋工具庫」，日誌助理、�
 
 **2026-12-05 已接上**：四類設為「全部」、Vercel 兩個變數已設、專案助理在正式站成功呼叫訪談 AI（目前 0 場）。修了 strict 工具可為 null 參數上限 16 的問題（`2ee74af83a`）。下一步：有商務訪談後實際問一次；修 AI 團隊頁用量載入後不重畫、interview-ai 類型頁窄寬度排版。
 
-**2026-12-05 決定 Q2～Q6、做 TL-7**：Q5 Owner 決定對話跟著存訪談原始資料；隨後要求做撤回同步（TL-7）。interview-ai 新增 `POST /api/m2m/interviews/status`，Personal OS 每小時把已撤回、要求刪除的訪談內容從存下來的對話裡換掉，受影響對話拿掉推理區塊（preserved thinking）。完成未部署；部署要 interview-ai 先上。
+**2026-12-05 決定 Q2～Q6、做 TL-7**：Q5 Owner 決定對話跟著存訪談原始資料；隨後要求做撤回同步（TL-7）。interview-ai 新增 `POST /api/m2m/interviews/status`，Personal OS 每小時把已撤回、要求刪除的訪談內容從存下來的對話裡換掉，受影響對話拿掉推理區塊（preserved thinking）。已部署（interview-ai `interview-ai-00021-fom` 先上，Personal OS `025516a7fe`）；排程每小時第 17 分跑，正式站路由沒帶密鑰回 401。
 
 ## Owner-directed 直接接 Claude（阿麒的接法與預算，JAI-S6）— 2026-12-04
 
