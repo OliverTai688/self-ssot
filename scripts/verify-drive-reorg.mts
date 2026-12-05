@@ -296,6 +296,11 @@ try {
   const meetFolder = await db.driveFolder.findFirst({ where: { workspaceId, driveFolderId: "f-meet" } })
   check("7 登記簿的資料夾名稱跟著改", meetFolder?.name === "20260818 股東會議", meetFolder)
 
+  /* ── 7b. Owner 破例：沒有 R2 副本的檔也可以搬 ───────────────────── */
+  const run3 = await reorg.applyReorgBatch({ workspaceId, batchId: batch, api: drive, acceptNoCopy: ["m-big"] })
+  check("7b 沒指定破例的仍擋下、指定後照搬", drive.nodes.get("f-big")?.parents?.[0] === ownId && run3.failedAt === null, run3)
+  check("7b 試跑紀錄寫明是破例", (await note("f-big")).includes("破例"), await note("f-big"))
+
   /* ── 8. 排程同步讀到這些變動：不會把搬走的東西當成移除 ───────────── */
   const conn2 = await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } })
   const inc = await vault.runIncrementalSync({ connection: conn2, api: drive, store, budgetMs: 60_000 })
@@ -321,11 +326,11 @@ try {
   /* ── 10. 復原 ───────────────────────────────────────────────────── */
   const moved = drive.moves
   const undo = await reorg.undoReorgBatch({ workspaceId, batchId: batch, api: drive })
-  check("10 每一個搬過的都搬回去", undo.undone === 5, undo)
+  check("10 每一個搬過的都搬回去", undo.undone === 6, undo)
   check("10 需求書回到原資料夾", drive.nodes.get("d-req")?.parents?.[0] === "f-p01")
   check("10 改過名的資料夾名稱還原", drive.nodes.get("f-meet")?.name === "20260818股東會議" && drive.nodes.get("f-meet")?.parents?.[0] === "f-ws")
   check("10 共用資料夾回到原處", drive.nodes.get("f-shared")?.parents?.[0] === "f-p01")
-  check("10 建好的資料夾留著（不刪）", drive.nodes.has(projectsId) && drive.moves === moved + 5)
+  check("10 建好的資料夾留著（不刪）", drive.nodes.has(projectsId) && drive.moves === moved + 6)
   const inc2 = await vault.runIncrementalSync({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 60_000 })
   check("10 復原後同步也沒有誤標移除", inc2.removed === 0 && inc2.errors.length === 0, inc2)
   const reqBack = await db.operatingAsset.findFirst({ where: { workspaceId, driveFileId: "d-req" } })

@@ -88,9 +88,12 @@ export async function checkReorgBatch(input: {
   batchId: string
   api: DriveOrganizerApi
   includeConfidential?: boolean
+  /** Owner 破例：這些雲端檔案 ID 沒有 R2 副本也可以搬（例如超過匯出上限的大型 Google 文件）。 */
+  acceptNoCopy?: string[]
   log?: (line: string) => void
 }) {
   const log = input.log ?? (() => {})
+  const acceptNoCopy = new Set(input.acceptNoCopy ?? [])
   const connection = await connectionFor(input.workspaceId)
   const actions = await loadActions(input.workspaceId, input.batchId)
   if (actions.length === 0) throw new Error("batch_not_found")
@@ -179,7 +182,9 @@ export async function checkReorgBatch(input: {
     }
 
     const involved = action.kind === "move_file" ? [assetById.get(action.targetId ?? "")].filter((a) => a !== undefined) : subtreeAssets(action.targetId ?? "")
-    const noCopy = involved.filter((asset) => asset.versions[0]?.status !== "ok")
+    const missing = involved.filter((asset) => asset.versions[0]?.status !== "ok")
+    const noCopy = missing.filter((asset) => !acceptNoCopy.has(asset.driveFileId ?? ""))
+    const excused = missing.filter((asset) => acceptNoCopy.has(asset.driveFileId ?? ""))
     const stale = involved.filter((asset) => asset.versions[0]?.status === "ok" && asset.versions[0].driveVersion !== asset.driveVersion)
     if (action.kind === "move_file" && access && involved[0] && access.version && access.version !== involved[0].driveVersion) {
       if (!stale.includes(involved[0])) stale.push(involved[0])
@@ -215,6 +220,9 @@ export async function checkReorgBatch(input: {
     } else if (confidential.length) {
       note = `含機密檔（Owner 已核准）：${listNames(confidential.map((a) => a.displayName))}`
     }
+    if (status !== "blocked" && excused.length) {
+      note = [note, `沒有 R2 副本，Owner 破例照搬：${listNames(excused.map((a) => a.displayName))}`].filter(Boolean).join("；")
+    }
     results.push({ id: action.id, status, checkNote: note })
   }
 
@@ -248,6 +256,7 @@ export async function applyReorgBatch(input: {
   api: DriveOrganizerApi
   kinds?: ReorgActionKind[]
   includeConfidential?: boolean
+  acceptNoCopy?: string[]
   log?: (line: string) => void
 }) {
   const log = input.log ?? (() => {})

@@ -6,6 +6,7 @@
  *   pnpm ops:drive-reorg -- --show <batchId>                          摘要與要處理的項目
  *   pnpm ops:drive-reorg -- --apply <batchId> --confirm <batchId> [--only create_folder|move_folder|move_file]
  *                                              [--include-confidential]   執行（會先重跑試跑）
+ *   --accept-no-copy <雲端檔案ID,...>：Owner 破例，這些檔案沒有 R2 副本也可以搬（試跑與執行都要帶）
  *   pnpm ops:drive-reorg -- --undo <batchId> --confirm <batchId> [--seq 12,13]   把做過的搬移搬回去
  *
  * 執行與復原都要 --confirm 再寫一次批號：寫入雲端要明說。
@@ -60,15 +61,16 @@ async function main() {
 
   const api = driveOrganizerForConnection(connection)
   const includeConfidential = has("--include-confidential")
+  const acceptNoCopy = value("--accept-no-copy")?.split(",").filter(Boolean)
   const check = value("--check")
-  if (check) return print(await checkReorgBatch({ workspaceId, batchId: check, api, includeConfidential, log }))
+  if (check) return print(await checkReorgBatch({ workspaceId, batchId: check, api, includeConfidential, acceptNoCopy, log }))
 
   const apply = value("--apply")
   if (apply) {
     if (value("--confirm") !== apply) throw new Error("執行要加 --confirm <同一個批號>")
     const only = value("--only")
     const kinds = only ? (only.split(",") as ReorgActionKind[]) : undefined
-    return print(await applyReorgBatch({ workspaceId, batchId: apply, api, kinds, includeConfidential, log }))
+    return print(await applyReorgBatch({ workspaceId, batchId: apply, api, kinds, includeConfidential, acceptNoCopy, log }))
   }
   const undo = value("--undo")
   if (undo) {
