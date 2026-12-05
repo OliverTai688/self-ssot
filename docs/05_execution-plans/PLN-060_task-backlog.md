@@ -882,5 +882,5 @@ ECO-0 是三個 AI 的整合修復：春嬌 PR #160、阿麒 PR #4、圓展 CAI-
 | ECO-4 | 技能格式定版（Agent Skills＋metadata）；阿麒 SKILL.md 匯出對齊；升格流程（候選 → 審 → 評測 → 發布）與去識別化檢查 | 生態圈技能庫 | Claude | PROPOSED | P2 | MEDIUM | ECO-3、ECO-7 | kit、take-seat `skill-export.ts` | 阿麒一個技能匯出後能被圓展技能庫讀入 | 單元測試 | 未簽參與條款的組織不回流 |
 | ECO-5 | 鑫判以套件為底導入第二階段（公司主要 AI），量測實際沿用比例 | 客戶導入 | Claude | PROPOSED | P2 | MEDIUM | ECO-3、合約 | xinpan repo | 沿用比例報告（目標 ≥70%） | — | — |
 | ECO-6 | 生態圈總控台：各組織 AI 的 AgentFacts-lite、技能、用量、版本；只讀中繼資料 | 生態圈／Personal OS | Claude | PROPOSED | P3 | MEDIUM | ECO-3；REF-003 UI ID 與核准 | 待定 | 不含任何客戶資料 | — | 畫面需 Owner 指定 UI ID |
-| ECO-7 | 合約範本加入生態圈參與條款（RES-046 §9 要點） | 合約 | Owner | PROPOSED | P1 | HIGH | D3 | 合約範本 | Owner／律師確認 | — | 不是法律意見 |
+| ECO-7 | 生態圈參與協議：**獨立協議**（Owner 2026-12-05：與服務合約分開，給不同參與方簽），不改各家服務合約；明訂就技能回流與共用工具庫二事優先於服務合約之資料所有權條款（鑫判合約第十條第一項） | 合約 | Owner | 草稿完成（2026-12-05；`yz-ecosystem-kit/docs/agreements/YZ-AG_圓展AI生態圈參與協議_範本_Rev01.docx`，13 條＋技能回流確認表）；待律師確認 | P1 | HIGH | D3 | yz-ecosystem-kit `docs/agreements/*` | 律師確認後才給參與方簽 | — | 不是法律意見；回流採逐項明示同意，未表示視為不同意 |
 | ECO-8 | 阿麒、春嬌逐步改用套件（轉接層，不強迫重寫） | take-seat／project-rag | Claude | PROPOSED | P3 | MEDIUM | ECO-3 | 各 repo | 依各自 backlog | — | — |
