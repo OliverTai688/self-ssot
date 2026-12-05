@@ -237,6 +237,15 @@ try {
   check("4 試跑保留 AI 的理由", ((await db.driveAction.findFirst({ where: { batchId: batch, targetId: "d-req" } }))?.checkNote ?? "").includes("信心 90%"))
   check("4 試跑不碰雲端", drive.renames === 0)
 
+  /* ── 4b. 搬移或改名讓版本號增加、內容沒變：仍然可以改 ───────────── */
+  const bumped = drive.nodes.get("d-req")!
+  bumped.version = String(Number(bumped.version) + 1)
+  await db.operatingAsset.updateMany({ where: { workspaceId, driveFileId: "d-req" }, data: { driveVersion: bumped.version } })
+  await svc.checkRenameBatch({ workspaceId, batchId: batch, api: drive })
+  check("4b 版本號變了但 md5 相同 → 仍然 ready", (await status("d-req")) === "ready", await status("d-req"))
+  check("4b copyIsCurrent：一般檔看 md5", svc.copyIsCurrent({ driveVersion: "1", driveMd5: "a" }, "9", { version: "9", md5Checksum: "a" }) && !svc.copyIsCurrent({ driveVersion: "1", driveMd5: "a" }, "9", { md5Checksum: "b" }))
+  check("4b copyIsCurrent：Google 文件看版本", svc.copyIsCurrent({ driveVersion: "3", driveMd5: null }, "3", { version: "3" }) && !svc.copyIsCurrent({ driveVersion: "3", driveMd5: null }, "4", { version: "4" }))
+
   /* ── 5. 執行 ────────────────────────────────────────────────────── */
   const run = await svc.applyRenameBatch({ workspaceId, batchId: batch, api: drive })
   check("5 改了 2 個（機密與擋下的不動）", run.done === 2 && drive.renames === 2, run)

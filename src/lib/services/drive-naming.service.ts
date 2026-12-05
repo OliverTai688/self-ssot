@@ -321,6 +321,19 @@ export async function dedupeProposals(input: { workspaceId: string; batchId: str
 
 const aiNote = (note: string | null) => (note ?? "").split(CHECK_MARK)[0]
 
+/**
+ * R2 的副本是不是雲端目前的內容。一般檔案比內容雜湊（md5）：搬移、改名只會讓雲端版本號增加，內容沒變。
+ * Google 文件沒有 md5，比版本號（版本一變，同步就會重新匯出一份）。
+ */
+export function copyIsCurrent(
+  latest: { driveVersion: string | null; driveMd5: string | null },
+  registeredVersion: string | null,
+  live: { version?: string; md5Checksum?: string } | null,
+): boolean {
+  if (latest.driveMd5) return !live?.md5Checksum || live.md5Checksum === latest.driveMd5
+  return latest.driveVersion === registeredVersion && (!live?.version || live.version === registeredVersion)
+}
+
 export async function checkRenameBatch(input: {
   workspaceId: string
   batchId: string
@@ -332,7 +345,7 @@ export async function checkRenameBatch(input: {
   const rows = await db.driveAction.findMany({ where: { workspaceId: input.workspaceId, batchId: input.batchId, kind: "rename_file" }, orderBy: { seq: "asc" } })
   const assets = await db.operatingAsset.findMany({
     where: { workspaceId: input.workspaceId, driveFileId: { in: rows.map((r) => r.targetId as string) } },
-    select: { driveFileId: true, driveVersion: true, sensitivity: true, driveRemovedAt: true, versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, driveVersion: true } } },
+    select: { driveFileId: true, driveVersion: true, sensitivity: true, driveRemovedAt: true, versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, driveVersion: true, driveMd5: true } } },
   })
   const assetBy = new Map(assets.map((a) => [a.driveFileId, a]))
   const now = new Date()
@@ -347,7 +360,7 @@ export async function checkRenameBatch(input: {
       if (!access.canRename) blocked.push("這個帳號不能改名")
       const latest = asset.versions[0]
       if (latest?.status !== "ok" && !accept.has(row.targetId as string)) blocked.push("R2 沒有副本")
-      else if (latest?.status === "ok" && (latest.driveVersion !== asset.driveVersion || (access.version && access.version !== asset.driveVersion))) {
+      else if (latest?.status === "ok" && !copyIsCurrent(latest, asset.driveVersion, access)) {
         blocked.push("R2 還沒追上最新版（等下一輪同步）")
       }
     }

@@ -13,6 +13,7 @@ import {
   type ReorgActionKind,
   type ReorgPlan,
 } from "@/lib/drive/drive-reorg"
+import { copyIsCurrent } from "@/lib/services/drive-naming.service"
 import { acquireSyncLease, readDriveConfig, releaseSyncLease } from "@/lib/services/drive-vault.service"
 
 /**
@@ -133,7 +134,7 @@ export async function checkReorgBatch(input: {
         driveParentId: true,
         driveVersion: true,
         sensitivity: true,
-        versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, driveVersion: true } },
+        versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, driveVersion: true, driveMd5: true } },
       },
     }),
   ])
@@ -185,10 +186,12 @@ export async function checkReorgBatch(input: {
     const missing = involved.filter((asset) => asset.versions[0]?.status !== "ok")
     const noCopy = missing.filter((asset) => !acceptNoCopy.has(asset.driveFileId ?? ""))
     const excused = missing.filter((asset) => acceptNoCopy.has(asset.driveFileId ?? ""))
-    const stale = involved.filter((asset) => asset.versions[0]?.status === "ok" && asset.versions[0].driveVersion !== asset.driveVersion)
-    if (action.kind === "move_file" && access && involved[0] && access.version && access.version !== involved[0].driveVersion) {
-      if (!stale.includes(involved[0])) stale.push(involved[0])
-    }
+    const stale = involved.filter((asset) => {
+      const latest = asset.versions[0]
+      if (latest?.status !== "ok") return false
+      const live = action.kind === "move_file" && access && asset === involved[0] ? access : null
+      return !copyIsCurrent(latest, asset.driveVersion, live)
+    })
     if (noCopy.length) blocked.push(`R2 沒有副本：${listNames(noCopy.map((a) => a.displayName))}`)
     if (stale.length) blocked.push(`R2 還沒追上最新版（等下一輪同步）：${listNames(stale.map((a) => a.displayName))}`)
 
