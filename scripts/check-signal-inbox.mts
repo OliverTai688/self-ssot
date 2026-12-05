@@ -23,7 +23,9 @@ function check(label: string, ok: unknown, detail?: unknown) {
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
 const text = (el: Element | null | undefined) => (el?.textContent || '').replace(/\s+/g, ' ').trim()
 
-function tools(root: HTMLElement) {
+// 「對話分析」分頁在 RES-045 收起（POLISH_HIDDEN_TABS），功能程式還在：用 navigate 直接進去測，
+// 避免收起的分頁一開回來就壞掉。
+function tools(root: HTMLElement, wb?: { navigate(wb: string, tab?: number): void }) {
   const win = root.ownerDocument.defaultView as unknown as { Event: typeof Event }
   const all = (sel: string, from: ParentNode = root) => Array.from(from.querySelectorAll(sel)) as HTMLElement[]
   const one = (sel: string, from: ParentNode = root) => from.querySelector(sel) as HTMLElement | null
@@ -39,16 +41,23 @@ function tools(root: HTMLElement) {
     el.dispatchEvent(new win.Event(type, { bubbles: true }))
     await tick(5)
   }
-  const tab = async (name: string) => click(byText('#tabs .tab', name))
+  const tab = async (name: string) => (name === '對話分析' ? analysis() : click(byText('#tabs .tab', name)))
+  async function analysis() {
+    if (!wb) throw new Error('對話分析已收起，需要 workbench.navigate')
+    wb.navigate('signal', 1)
+    await tick(10)
+  }
   const badge = () => text(one('.bdg', all('.rail-i').find((b) => text(b).includes('訊號'))!))
   const paste = async (raw: string) => {
-    await tab('對話分析')
+    await analysis()
     await fire(one('#sgRaw'), 'input', raw)
     await click(byText('.btn', '讀取這段對話'))
   }
   const cand = (needle: string) => all('.sg-cand').find((c) => text(c).includes(needle))
   return { all, one, byText, click, fire, tab, badge, paste, cand }
 }
+
+const showHidden = (state: Record<string, unknown>) => { state.polishShowHiddenTabs = true }
 
 const EXPORT = `[LINE] 柏翰客戶群的聊天記錄
 2026/10/09（五）
@@ -61,23 +70,22 @@ const EXPORT = `[LINE] 柏翰客戶群的聊天記錄
 09:30\t林代書\t發票抬頭是否要改`
 
 /* ------------------------------------------------------------------ */
-/* A. 四個分頁                                                         */
+/* A. 三個分頁（對話分析已收起）                                       */
 /* ------------------------------------------------------------------ */
 for (const mode of ['showcase', 'empty'] as const) {
   const r = await mountAll(mode)
   const pages = r.pages.filter((p) => p.wb === '訊號')
-  check(`${mode} · 四個分頁`, pages.map((p) => p.tabName).join('/') === '待處理/對話分析/已處理/來源與推播', pages.map((p) => p.tabName).join('/'))
+  check(`${mode} · 三個分頁`, pages.map((p) => p.tabName).join('/') === '待處理/已處理/來源與推播', pages.map((p) => p.tabName).join('/'))
+  const src = pages[pages.length - 1]
   check(`${mode} · 每一頁都有內容`, pages.every((p) => p.len > 20), pages.map((p) => p.len).join(','))
   check(`${mode} · 沒有 Telegram 預覽、沒有規則說明頁`, pages.every((p) => !/Telegram|Agent 規則|偵測規則|Handbook 04/.test(p.text)))
-  check(`${mode} · 來源標示 LINE 尚未開通`, /LINE 官方帳號\s*尚未開通/.test(pages[0].text) && /尚未開通/.test(pages[3].text))
-  check(`${mode} · 推播預覽標明尚未啟用，潛在訊號只推數量`, /尚未啟用/.test(pages[3].text) && /只推數量/.test(pages[3].text))
+  check(`${mode} · 來源標示 LINE 尚未開通`, /LINE 官方帳號\s*尚未開通/.test(pages[0].text) && /尚未開通/.test(src.text))
+  check(`${mode} · 推播預覽沒有多餘的說明牆`, !/每日摘要尚未啟用/.test(src.text))
   if (mode === 'showcase') {
     check('showcase · 待處理看得到示範的潛在訊號', /潛在訊號 · 待你確認/.test(pages[0].text) && /規則判讀/.test(pages[0].text))
     check('showcase · 確定訊號每一列標出來源', /(任務|日誌|討論串|承諾|金流|出勤)\s*標記已處理/.test(pages[0].text))
   } else {
     check('empty · 沒有潛在訊號時整段不畫', !/潛在訊號 · 待你確認/.test(pages[0].text))
-    check('empty · 沒有「載入示範對話」', !/載入示範對話/.test(pages[1].text))
-    check('empty · 對話分析說明貼上的內容不上傳', /不會上傳、不會保存/.test(pages[1].text))
   }
   check(`${mode} · 全程沒有 runtime 錯誤`, r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
@@ -88,7 +96,7 @@ for (const mode of ['showcase', 'empty'] as const) {
 /* ------------------------------------------------------------------ */
 {
   const r = await mountAll('showcase')
-  const t = tools(r.root)
+  const t = tools(r.root, r.workbench)
   r.workbench.navigate('signal', 0)
   await tick(10)
   const before = t.badge()
@@ -133,8 +141,8 @@ for (const mode of ['showcase', 'empty'] as const) {
 /* C. 對話分析                                                         */
 /* ------------------------------------------------------------------ */
 {
-  const r = await mountAll('showcase')
-  const t = tools(r.root)
+  const r = await mountAll('showcase', undefined, showHidden)
+  const t = tools(r.root, r.workbench)
   r.workbench.navigate('signal', 1)
   await tick(10)
   await t.paste('這不是對話')
@@ -223,12 +231,13 @@ for (const mode of ['showcase', 'empty'] as const) {
   }
   const base = { client: '', goal: '', type: '', rate: 0, cap: 0, budget: 0, repo: '—', delivery: [] }
   const r = await mountAll('empty', undefined, (state) => {
+    showHidden(state)
     state.dataSource = 'database'
     const data = state.data as Record<string, unknown>
     data.projects = [{ ...base, id: 'PRJ-S-1', t: '柏翰 · Google Workspace 導入', owner: 'yz', status: '進行中', start: '2026-09-01' }]
     data.issues = [{ id: 'ISS-S-1', t: '結案問卷', p: 'PRJ-S-1', owner: 'yz', size: 'M', st: 'Doing', created: '2026-10-01', started: '', done: '', blocker: '', exp: '', ev: 0, pri: 3, due: '', rel: [], cf: {}, sub: [], objectiveId: '', kind: 'TODO', msId: '', reviewer: '', reviewResult: '', reviewNote: '', reviewedAt: 0 }]
   })
-  const t = tools(r.root)
+  const t = tools(r.root, r.workbench)
   const flush = async () => { await tick(80) }
   r.workbench.navigate('signal', 0)
   await tick(20)
@@ -312,7 +321,7 @@ for (const mode of ['showcase', 'empty'] as const) {
     return { ok: false, status: 400, json: async () => ({ error: '不認得的動作。' }) }
   }
   const r = await mountAll('empty', undefined, (state) => { state.dataSource = 'database' })
-  const t = tools(r.root)
+  const t = tools(r.root, r.workbench)
   const panelOf = (title: string) => t.all('.panel').find((p) => text(p.querySelector('.panel-h h3')) === title)
   r.workbench.navigate('signal', 3)
   await tick(40)
@@ -370,7 +379,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   // 共用帳號、未設定密鑰
   server = { configured: true, lastWebhookAt: null, bot: null, canBind: false, me: me({}), team: [], quota: null }
   const r2 = await mountAll('empty', undefined, (state) => { state.dataSource = 'database' })
-  const t2 = tools(r2.root)
+  const t2 = tools(r2.root, r2.workbench)
   r2.workbench.navigate('signal', 3)
   await tick(40)
   check('LINE · 共用帳號：沒有連結按鈕', /共用帳號/.test(text(r2.root)) && !t2.byText('.btn', '連結我的 LINE'))
@@ -378,7 +387,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   r2.workbench.destroy()
   server = { configured: false, lastWebhookAt: null, bot: null, canBind: true, me: me({}), team: [], quota: null }
   const r3 = await mountAll('empty', undefined, (state) => { state.dataSource = 'database' })
-  const t3 = tools(r3.root)
+  const t3 = tools(r3.root, r3.workbench)
   r3.workbench.navigate('signal', 3)
   await tick(40)
   check('LINE · 密鑰未設定：沒有連結按鈕，說明等誰', !t3.byText('.btn', '連結我的 LINE') && t3.all('.sg-ck.ok').length === 2 && /等 Owner 本人操作/.test(text(r3.root)))

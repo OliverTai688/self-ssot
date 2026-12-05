@@ -3320,7 +3320,7 @@ function syncSurface(host, blocks) {
   host.querySelectorAll('.eb-tx[data-id]').forEach(el => {
     if (el.closest('[data-doc-sec]') !== own) return;
     const b = blocks.find(x => x.id === el.dataset.id);
-    if (b && TEXTY(b.t)) b.text = el.innerText.replace(/\n$/, '');
+    if (b && TEXTY(b.t)) b.text = (el.innerText ?? el.textContent ?? '').replace(/\n$/, '');
   });
 }
 function syncAll() {
@@ -27181,7 +27181,7 @@ function sgSources() {
       ${panel('我的 LINE', '', myBody, myChip)}
       ${team}
       ${panel('推播預覽', '每日 09:00 與 18:00', `<div class="tg"><div class="hd">${svg('bell', 12)} 圓展 OS</div><b>${TODAY.slice(5).replace('-', '/')} 待處理</b><br>${preview.map(t => '• ' + t).join('<br>') || '• 沒有需要注意的事'}</div>
-        <div class="note" style="margin-top:8px">每日摘要尚未啟用，這是之後會收到的樣子。潛在訊號只推數量，不推內文。${line.quota ? `本月已用 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則。` : ''}</div>`)}
+        ${line.quota ? `<div class="note" style="margin-top:8px">本月已用 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則推播</div>` : ''}`)}
     </div></div>`;
 }
 VIEWS.signal = tab => {
@@ -30170,11 +30170,15 @@ function jaToJournal(i) {
 /* ---------- 本月用量 ---------- */
 
 async function jaLoadUsage() {
+  let u;
   try {
-    JA.usage = await jaFetch(JA_API.replace(/\/sessions$/, '/usage'));
+    u = await jaFetch(JA_API.replace(/\/sessions$/, '/usage'));
   } catch {
     return;
   }
+  // 回應不是用量（離線、被導去登入頁、測試替身）就當沒有用量，不要讓畫面在 toFixed 當掉
+  if (!u || typeof u.spentUsd !== 'number') return;
+  JA.usage = u;
   const el = root.querySelector('#jaUsage');
   if (el) el.outerHTML = jaUsageHtml();
   // 輸入框比用量先畫好時，模型選單是空的：用量到了再補上
@@ -30185,17 +30189,18 @@ async function jaLoadUsage() {
 }
 function jaUsageHtml() {
   const u = JA.usage;
+  const usd = v => (Number(v) || 0).toFixed(2);
   if (!u) return '<div class="ja-usage" id="jaUsage"></div>';
   const pct = u.capUsd ? Math.min(100, Math.round(u.spentUsd / u.capUsd * 100)) : 0;
-  const seats = Array.isArray(u.bySeat) && u.bySeat.length > 1 ? `<div class="ja-usage-s">${u.bySeat.map(x => `${esc(person(x.seat) || x.seat)} US$${x.usd.toFixed(2)}`).join(' · ')}</div>` : '';
+  const seats = Array.isArray(u.bySeat) && u.bySeat.length > 1 ? `<div class="ja-usage-s">${u.bySeat.map(x => `${esc(person(x.seat) || x.seat)} US$${usd(x.usd)}`).join(' · ')}</div>` : '';
   // 兩份額度（RES-040 §4）：同事最多用「上限 − 負責人保留」，負責人可以用到整個上限
-  const team = u.teamCapUsd != null ? `<div class="ja-usage-s">同事的額度 US$${u.teamSpentUsd.toFixed(2)} / ${u.teamCapUsd}</div>` : '';
-  const owner = u.ownerReserveUsd != null ? `<div class="ja-usage-s">負責人保留 US$${u.ownerReserveUsd} · 上個月 US$${u.lastMonthUsd.toFixed(2)}</div>` + (u.claudeAuth ? `<div class="ja-usage-s">Claude 登入：${esc(u.claudeAuth)}</div>` : '') + (u.nearCap ? `<div class="ja-usage-s ja-usage-w">${svg('warn', 11)} 這個月和上個月都超過上限的 80%：考慮調高上限，或把常用的對話換成 Sonnet／Haiku</div>` : '') : '';
+  const team = u.teamCapUsd != null ? `<div class="ja-usage-s">同事的額度 US$${usd(u.teamSpentUsd)} / ${u.teamCapUsd}</div>` : '';
+  const owner = u.ownerReserveUsd != null ? `<div class="ja-usage-s">負責人保留 US$${u.ownerReserveUsd} · 上個月 US$${usd(u.lastMonthUsd)}</div>` + (u.claudeAuth ? `<div class="ja-usage-s">Claude 登入：${esc(u.claudeAuth)}</div>` : '') + (u.nearCap ? `<div class="ja-usage-s ja-usage-w">${svg('warn', 11)} 這個月和上個月都超過上限的 80%：考慮調高上限，或把常用的對話換成 Sonnet／Haiku</div>` : '') : '';
   const blocked = u.blocked ? `<div class="ja-usage-s ja-usage-w">${esc(u.blocked)}</div>` : '';
   return `<div class="ja-usage ${pct >= 90 || u.blocked ? 'hot' : ''}" id="jaUsage" title="本月（台灣時間）全公司 AI 用量；到上限後要等下個月 1 號才能再問">
-    <div class="ja-usage-h"><span>本月用量</span><b>US$${u.spentUsd.toFixed(2)} / ${u.capUsd}</b></div>
+    <div class="ja-usage-h"><span>本月用量</span><b>US$${usd(u.spentUsd)} / ${u.capUsd}</b></div>
     <div class="ja-usage-bar"><i style="width:${pct}%"></i></div>
-    <div class="ja-usage-s">你用了 US$${u.mineUsd.toFixed(2)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${blocked}</div>`;
+    <div class="ja-usage-s">你用了 US$${usd(u.mineUsd)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${blocked}</div>`;
 }
 VIEWS.ai = tab => tab === 1 ? jaTeamView() : jaView();
 
@@ -32621,8 +32626,9 @@ function finAiPanel(m) {
      資料與程式都還在，之後要開回來只要從 POLISH_HIDDEN_TABS 拿掉。
    ================================================================== */
 
-/** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。 */
-const POLISH_HIDDEN_TABS = {
+/** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。
+ *  檢查腳本以 initialState.polishShowHiddenTabs 打開，讓收起來但程式還在的功能仍有回歸覆蓋。 */
+const POLISH_HIDDEN_TABS = initialState?.polishShowHiddenTabs ? {} : {
   capacity: ['流量指標', '預測'],
   signal: ['對話分析'],
   ai: ['AI 團隊']

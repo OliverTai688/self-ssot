@@ -507,7 +507,7 @@ function sgSources() {
       ${panel('我的 LINE', '', myBody, myChip)}
       ${team}
       ${panel('推播預覽', '每日 09:00 與 18:00', `<div class="tg"><div class="hd">${svg('bell', 12)} 圓展 OS</div><b>${TODAY.slice(5).replace('-', '/')} 待處理</b><br>${preview.map(t => '• ' + t).join('<br>') || '• 沒有需要注意的事'}</div>
-        <div class="note" style="margin-top:8px">每日摘要尚未啟用，這是之後會收到的樣子。潛在訊號只推數量，不推內文。${line.quota ? `本月已用 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則。` : ''}</div>`)}
+        ${line.quota ? `<div class="note" style="margin-top:8px">本月已用 ${line.quota.used}${line.quota.limit == null ? '' : '／' + line.quota.limit} 則推播</div>` : ''}`)}
     </div></div>`;
 }
 

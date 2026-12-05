@@ -165,7 +165,7 @@ async function main() {
     })
     const src = m.find('#doc .rq-in .rq-src')
     check('收到的請求卡片上有來源連結', Boolean(src), src?.textContent ?? '')
-    check('來源連結標的是發問那一天與行號', (src?.textContent || '').includes('9/24') && (src?.textContent || '').includes('L1'), src?.textContent ?? '')
+    check('來源連結標的是發問那一天與行號', (src?.textContent || '').includes(`${+YDAY.slice(5, 7)}/${+YDAY.slice(8)}`) && (src?.textContent || '').includes('L1'), src?.textContent ?? '')
     await m.click(src)
     check('來源連結 · 跳到對方發問的那一天', m.day() === YDAY, `${m.day()} vs ${YDAY}`)
     const peerLine = m.find('#jcPeer [data-jc-bid="l-y1"]')

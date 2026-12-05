@@ -15,6 +15,7 @@
 import { JSDOM } from 'jsdom'
 
 import type { YuanzhanSeat } from '../src/lib/auth/yuanzhan-actor'
+import { operatingToday } from '../src/lib/ui-data/yuanzhan/v5-state'
 
 let checks = 0
 let failed = 0
@@ -81,9 +82,15 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 30))
 /** opTouch() 是 1.5 秒的延遲比對；等它跑完才看得到送出去的東西。 */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 2200))
 
-/** 事故當時 Lily 的那五天，以及宇星的幾天（其中一天與她重疊）。 */
-const OWN_DAYS = ['2026-09-24', '2026-09-30', '2026-10-01', '2026-10-02', '2026-10-05']
-const PEER_DAYS = ['2026-09-24', '2026-09-25', '2026-10-04']
+/** 事故當時的形狀：Lily 寫了五天，宇星寫了三天（其中一天與她重疊）。
+ *  以今天往回推，回顧頁只列近期的日子，寫死日期會隨時間過期。 */
+const dayShift = (n: number) => {
+  const d = new Date(`${operatingToday()}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+const OWN_DAYS = [-11, -5, -4, -3, -1].map(dayShift)
+const PEER_DAYS = [-11, -10, -2].map(dayShift)
 
 function book(days: string[], who: string): Record<string, unknown> {
   const out: Record<string, unknown> = {}
@@ -141,11 +148,11 @@ async function main() {
   await settle()
   check('真的切到了個人空間', root.dataset.space === 'personal', String(root.dataset.space))
   check('切到個人空間不會把圓展日誌送成 delete', journalChanges().length === 0, describe(journalChanges()))
-  check(
-    '個人空間說得出日誌文字還沒有接上保存',
-    (root.querySelector('#wbRule')?.textContent || '').includes('不保留'),
-    root.querySelector('#wbRule')?.textContent || '',
-  )
+  // 私人日誌已經會保存（RES-045 §7 SSOT-8）：這裡改守「個人空間看不到圓展日誌的字」。
+  workbench.navigate('journal', 1)
+  await tick()
+  const personalText = (root.querySelector('#inner') as HTMLElement | null)?.textContent || ''
+  check('個人空間看不到圓展日誌的字', !personalText.includes('lily 在 ') && !personalText.includes('yz 在 '))
 
   // ── 切回圓展空間 ────────────────────────────────────────────────────────
   sent.length = 0

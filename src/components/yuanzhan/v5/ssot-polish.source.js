@@ -9,8 +9,9 @@
      資料與程式都還在，之後要開回來只要從 POLISH_HIDDEN_TABS 拿掉。
    ================================================================== */
 
-/** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。 */
-const POLISH_HIDDEN_TABS = { capacity: ['流量指標', '預測'], signal: ['對話分析'], ai: ['AI 團隊'] };
+/** 收起來的分頁：模組 id → 分頁名稱。分頁索引不動（其他地方用索引跳轉）。
+ *  檢查腳本以 initialState.polishShowHiddenTabs 打開，讓收起來但程式還在的功能仍有回歸覆蓋。 */
+const POLISH_HIDDEN_TABS = initialState?.polishShowHiddenTabs ? {} : { capacity: ['流量指標', '預測'], signal: ['對話分析'], ai: ['AI 團隊'] };
 
 function polishHiddenTab(wb, i) {
   const w = WB.find(x => x.id === wb);

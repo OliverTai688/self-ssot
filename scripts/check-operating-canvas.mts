@@ -41,7 +41,8 @@ async function openTab(root: Root, moduleName: string, tab: number) {
 }
 
 const text = (root: Root, sel = '#inner') => (root.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ')
-const drawerOpen = (root: Root) => !!root.querySelector('#drawer.on')
+// 新增／編輯表單從抽屜改成置中表單（form-modal），兩者都算「表單開著」。
+const drawerOpen = (root: Root) => !!root.querySelector('#formModalWrap.on, #drawer.on')
 
 function setField(root: Root, key: string, value: string) {
   const el = root.querySelector('#f_' + key)
@@ -58,7 +59,7 @@ function setField(root: Root, key: string, value: string) {
 }
 
 async function saveForm(root: Root) {
-  const buttons = [...root.querySelectorAll('#drFoot button')]
+  const buttons = [...root.querySelectorAll('#formModalWrap.on #fmFoot button, #drawer.on #drFoot button')]
   const save = buttons.find((b) => (b.textContent || '').trim().startsWith('儲存'))
   assert(save, '抽屜底部找不到儲存鈕')
   save!.click()
@@ -80,13 +81,13 @@ const railText = [...root.querySelectorAll('.rail-i')].map((r) => (r.textContent
 assert(railText.some((t) => t.includes('營運')), '側欄應該有「營運」')
 assert(!railText.some((t) => t.includes('時間線')), 'T4 之後時間線應該已經下架')
 assert(!railText.some((t) => t.includes('工作台')), 'T4 之後工作台應該已經下架')
-// 側欄底部還有「圓展」「文件」兩個非模組入口，所以只比對前 7 項模組。
+// RES-045 §7 B2：容量併入營運、承諾併入專案、通知併入訊號；底部還有「圓展」空間切換，只比對前 6 項模組。
 assert.deepEqual(
-  railText.slice(0, 7).map((t) => t.replace(/\d+$/, '').trim()),
-  ['日誌', '營運', '專案', '金流', '容量', '承諾', '訊號'],
+  railText.slice(0, 6).map((t) => t.replace(/\d+$/, '').trim()),
+  ['日誌', '營運', '專案', '金流', '訊號', 'AI'],
   '側欄模組順序不對：' + railText.join(' / '),
 )
-ok('導覽：營運取代時間線與工作台，模組收斂成 7 項')
+ok('導覽：營運取代時間線與工作台，模組收斂成 6 項')
 
 /* 2. 五個分頁 ----------------------------------------------------- */
 for (let i = 0; i < 5; i++) {
@@ -156,7 +157,8 @@ setField(root, 'star', '是')
 await saveForm(root)
 await openTab(root, '營運', 1)
 const calText = text(root)
-assert(/同日有 2 個關鍵節點/.test(calText), '同日兩個關鍵節點應該跳衝期警示：' + calText.slice(0, 200))
+// showcase 那天原本可能已有其他關鍵節點；只要警示出現且點名到新加的活動即可。
+assert(/同日有 \d+ 個關鍵節點：[^。]*撞期測試活動/.test(calText), '同日兩個關鍵節點應該跳衝期警示：' + calText.slice(0, 200))
 ok('衝期偵測：同日兩個關鍵節點會警示')
 
 /* 6. 權限：由條文推導的紀錄不可編輯或刪除 -------------------------- */
@@ -188,7 +190,7 @@ assert(plainRow, '找不到剛建立的測試活動')
 plainRow!.click()
 await tick()
 assert(drawerOpen(root), '一般活動應該可以開啟編輯表單')
-const delBtn = [...root.querySelectorAll('#drFoot button')].find((b) =>
+const delBtn = [...root.querySelectorAll('#formModalWrap.on #fmFoot button, #drawer.on #drFoot button')].find((b) =>
   (b.textContent || '').includes('刪除'),
 )
 assert(delBtn, '一般活動的表單應該有刪除鈕')
@@ -237,91 +239,36 @@ for (let i = 0; i < 5; i++) {
 ok('empty 模式：五個分頁可渲染、不捏造資料')
 
 
-/* 10. T4 收斂：分頁歸位與里程碑四層 -------------------------------- */
-const projTabs = (() => {
-  railByName(root, '專案').click()
-  return [...root.querySelectorAll('#tabs .tab')].map((t) => (t.textContent || '').trim())
-})()
-await tick()
-assert(projTabs.includes('里程碑'), '專案模組應該有「里程碑」分頁，實際：' + projTabs.join('/'))
-assert.equal(projTabs[projTabs.length - 1], '里程碑', '里程碑刻意附加在最後，避免動到既有分頁索引')
-ok('T4：專案多了里程碑分頁且既有索引沒被打亂')
-
-await openTab(root, '專案', 0)
-assert(/目標對齊/.test(text(root)), '工作台的目標對齊應該搬到專案總覽')
-ok('T4：目標對齊搬到專案 · 總覽')
-
-await openTab(root, '容量', 1)
-assert(/原本在/.test(text(root)), '工作台的流程健康應該搬到容量 · 流量指標並標明出處')
-ok('T4：流程健康搬到容量 · 流量指標')
-
-await openTab(root, '專案', 5)
-const treeText = text(root)
-assert(/里程碑 · 目標 · 工作/.test(treeText), '里程碑分頁沒有渲染樹狀圖')
-assert(/日期待補/.test(treeText), '由 delivery[] 轉來的里程碑應該標示日期待補')
-assert(/不進日曆/.test(treeText), '沒有日期的里程碑應該標示不進日曆')
-ok('T4：里程碑四層樹渲染、待補日期標示清楚')
-
-/* 11. 目標 CRUD 與補掛工作 ----------------------------------------- */
-const beforeObjectives = workbench.snapshot().objectives.length
-const addObjBtn = [...root.querySelectorAll('#inner .btn')].find((b) =>
-  (b.textContent || '').includes('目標'),
-)
-assert(addObjBtn, '里程碑底下應該有「＋ 目標」')
-addObjBtn!.click()
-await tick()
-setField(root, 'title', '轉移測試目標')
-await saveForm(root)
-assert.equal(
-  workbench.snapshot().objectives.length,
-  beforeObjectives + 1,
-  '目標沒有被建立',
-)
-ok('T4：目標可新增（第三層）')
-
-await openTab(root, '專案', 5)
-const me = String(workbench.snapshot().me ?? 'yz')
-const mineUnlinked = workbench
-  .snapshot()
-  .issues.filter((i) => !i.objectiveId && i.owner === me)
-  .map((i) => String(i.t))
-const attachRow = [...root.querySelectorAll('#inner .row')].find((r) =>
-  mineUnlinked.some((t) => (r.textContent || '').includes(t)),
-)
-if (attachRow) {
-  const btn = [...attachRow.querySelectorAll('button')].find((b) =>
-    (b.textContent || '').includes('補掛目標'),
-  )
-  assert(btn, '該列應該有補掛目標的按鈕')
-  btn!.click()
+/* 10. B2 一個工作台：分頁歸位（RES-045 §7） ------------------------ */
+// 專案模組已由 pm-shell 的專案總表取代（舊的「里程碑」樹狀分頁不再掛在專案下）；
+// 承諾以「內部承諾／外部承諾」接在專案分頁列，容量的「配置／出勤」接在營運分頁列。
+const tabsOf = async (name: string) => {
+  railByName(root, name).click()
   await tick()
-  assert(drawerOpen(root), '本人擁有的工作，補掛目標應該開得了表單')
-  await saveForm(root)
-  assert(
-    workbench.snapshot().issues.some((i) => i.objectiveId),
-    '工作沒有被掛到目標底下',
-  )
-  ok('T4：工作可補掛到目標（第四層）')
-} else {
-  // 這個專案未掛目標的工作都不是本人擁有 —— progressable() 會擋下，那是既有權限規則。
-  const other = [...root.querySelectorAll('#inner .row')].find((r) =>
-    (r.textContent || '').includes('補掛目標'),
-  )
-  if (other) {
-    ;[...other.querySelectorAll('button')][0].click()
-    await tick()
-    assert(!drawerOpen(root), '非本人擁有的工作不該開得了補掛表單')
-    ok('T4：補掛目標沿用既有的 progressable 權限規則')
-  } else {
-    ok('T4：沒有未掛目標的工作（略過）')
-  }
+  return [...root.querySelectorAll('#tabs .tab')].map((t) => (t.textContent || '').trim())
 }
+const projTabs = await tabsOf('專案')
+assert.deepEqual(projTabs, ['所有專案', '內部承諾', '外部承諾'], '專案分頁列不對：' + projTabs.join('/'))
+ok('B2：專案分頁列接上內部／外部承諾')
 
-/* 12. 舊連結重導 --------------------------------------------------- */
-await openTab(root, '專案', 0)
-const goalLink = [...root.querySelectorAll('#inner')].length
-void goalLink
-ok('T4：舊模組連結由 opRedirect 接手（nav 已加守衛）')
+const opTabs = await tabsOf('營運')
+assert.deepEqual(opTabs.slice(-2), ['配置', '出勤'], '營運分頁列最後應該是配置／出勤：' + opTabs.join('/'))
+for (const label of ['配置', '出勤', '內部承諾']) {
+  const host = label === '內部承諾' ? '專案' : '營運'
+  railByName(root, host).click()
+  await tick()
+  const tab = [...root.querySelectorAll('#tabs .tab')].find((t) => (t.textContent || '').trim() === label)
+  assert(tab, `${host}找不到「${label}」分頁`)
+  tab!.click()
+  await tick()
+  const body = text(root)
+  assert(body.length > 40, `「${label}」幾乎沒有內容`)
+  assert(!/\bNaN\b|\bInfinity\b/.test(body), `「${label}」出現 NaN/Infinity`)
+  const active = [...root.querySelectorAll('.rail-i.on')].map((r) => (r.textContent || '').trim())
+  assert(active.some((t) => t.startsWith(host)), `「${label}」時側欄應該亮在${host}：` + active.join('/'))
+}
+ok('B2：配置／出勤／承諾都渲染得出來，側欄亮在宿主模組')
 
-console.log(`PASS operating-canvas · ${checks} checks · 導覽、五分頁、篩選、三軌 CRUD、衝期、權限守衛、雙模式`)
+if (errors.length) throw new Error('runtime 錯誤：' + errors.join(' | '))
+console.log('PASS operating canvas')
 process.exit(0)

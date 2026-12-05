@@ -1026,7 +1026,11 @@ function jaToJournal(i) {
 /* ---------- 本月用量 ---------- */
 
 async function jaLoadUsage() {
-  try { JA.usage = await jaFetch(JA_API.replace(/\/sessions$/, '/usage')); } catch { return; }
+  let u;
+  try { u = await jaFetch(JA_API.replace(/\/sessions$/, '/usage')); } catch { return; }
+  // 回應不是用量（離線、被導去登入頁、測試替身）就當沒有用量，不要讓畫面在 toFixed 當掉
+  if (!u || typeof u.spentUsd !== 'number') return;
+  JA.usage = u;
   const el = root.querySelector('#jaUsage');
   if (el) el.outerHTML = jaUsageHtml();
   // 輸入框比用量先畫好時，模型選單是空的：用量到了再補上
@@ -1037,22 +1041,23 @@ async function jaLoadUsage() {
 }
 function jaUsageHtml() {
   const u = JA.usage;
+  const usd = v => (Number(v) || 0).toFixed(2);
   if (!u) return '<div class="ja-usage" id="jaUsage"></div>';
   const pct = u.capUsd ? Math.min(100, Math.round(u.spentUsd / u.capUsd * 100)) : 0;
   const seats = Array.isArray(u.bySeat) && u.bySeat.length > 1
-    ? `<div class="ja-usage-s">${u.bySeat.map(x => `${esc(person(x.seat) || x.seat)} US$${x.usd.toFixed(2)}`).join(' · ')}</div>` : '';
+    ? `<div class="ja-usage-s">${u.bySeat.map(x => `${esc(person(x.seat) || x.seat)} US$${usd(x.usd)}`).join(' · ')}</div>` : '';
   // 兩份額度（RES-040 §4）：同事最多用「上限 − 負責人保留」，負責人可以用到整個上限
-  const team = u.teamCapUsd != null ? `<div class="ja-usage-s">同事的額度 US$${u.teamSpentUsd.toFixed(2)} / ${u.teamCapUsd}</div>` : '';
+  const team = u.teamCapUsd != null ? `<div class="ja-usage-s">同事的額度 US$${usd(u.teamSpentUsd)} / ${u.teamCapUsd}</div>` : '';
   const owner = u.ownerReserveUsd != null
-    ? `<div class="ja-usage-s">負責人保留 US$${u.ownerReserveUsd} · 上個月 US$${u.lastMonthUsd.toFixed(2)}</div>`
+    ? `<div class="ja-usage-s">負責人保留 US$${u.ownerReserveUsd} · 上個月 US$${usd(u.lastMonthUsd)}</div>`
       + (u.claudeAuth ? `<div class="ja-usage-s">Claude 登入：${esc(u.claudeAuth)}</div>` : '')
       + (u.nearCap ? `<div class="ja-usage-s ja-usage-w">${svg('warn', 11)} 這個月和上個月都超過上限的 80%：考慮調高上限，或把常用的對話換成 Sonnet／Haiku</div>` : '')
     : '';
   const blocked = u.blocked ? `<div class="ja-usage-s ja-usage-w">${esc(u.blocked)}</div>` : '';
   return `<div class="ja-usage ${pct >= 90 || u.blocked ? 'hot' : ''}" id="jaUsage" title="本月（台灣時間）全公司 AI 用量；到上限後要等下個月 1 號才能再問">
-    <div class="ja-usage-h"><span>本月用量</span><b>US$${u.spentUsd.toFixed(2)} / ${u.capUsd}</b></div>
+    <div class="ja-usage-h"><span>本月用量</span><b>US$${usd(u.spentUsd)} / ${u.capUsd}</b></div>
     <div class="ja-usage-bar"><i style="width:${pct}%"></i></div>
-    <div class="ja-usage-s">你用了 US$${u.mineUsd.toFixed(2)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${blocked}</div>`;
+    <div class="ja-usage-s">你用了 US$${usd(u.mineUsd)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${blocked}</div>`;
 }
 
 VIEWS.ai = tab => (tab === 1 ? jaTeamView() : jaView());
