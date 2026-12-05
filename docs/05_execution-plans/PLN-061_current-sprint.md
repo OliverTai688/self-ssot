@@ -16,6 +16,10 @@ Owner：「個人區 AI 應該會是另外一個獨立的 AI」。`ai-input/acti
 
 Owner 核准 CAI-PRIV-2。`operating_doc_objects` 新增可空的 `visibility`；工作台召喚時帶下所在空間，寫入端存成 private／company（只有作者能改）；migration 以 SQL 回填推得出來的 private，其餘維持空值由讀取端推導。作者刪掉私人日誌那一行後也不再外洩。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)
 
+## Owner-directed 確認文件與實況訪談研究（RES-048）— 2026-12-05
+
+Owner：「接著規劃一下 Artifacts 文件產製和訪談的設計，這才是真正去更新系統各種細節，降低管理時間的方法，也是系統與真實情境同步的方式」。研究完成：管理數字分成「已確認／系統試算（參考）／沒有資料」，確認文件管線與每週實況訪談管線共用一個確認層（提案 B）。下一步等 Owner 決定 RES-048 §9 的 Q1～Q8（含資料表核准、AI-02 與 JRN-12 權限修正、獎金單與預算單的範本 Word 檔）。
+
 ## Owner-directed 專案參與者與權限（PLN-077 · SSOT-13，PROJ-03）— 2026-12-05
 
 Owner：「1 可以，但是要確有一個地方負責人可以隨時調整參與專案的人和權限」。專案頁標題列多一個「成員」（只有負責人看得到），每個人選不參與／檢視／編輯；沒設定的照舊推導（帶領人、有自己負責的工作＝可以整理）。雲端資料夾路由照這份名單：沒參與回 403、檢視不能整理、機密檔只給負責人與帶領人；讀取過濾（memberProjectIds）與寫入守門（projectAccess）都算進明確加入的人，設成檢視的人就算有工作也不能動階段與專案硬碟。資料表新增可省略的 `member_access`（預設 `{}`），Vercel 建置時 `prisma migrate deploy` 套用。

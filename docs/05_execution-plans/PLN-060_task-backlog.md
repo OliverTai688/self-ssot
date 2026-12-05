@@ -19,6 +19,19 @@ Owner 指示刪掉多餘介面、三提案優化到專業 AI SSOT SaaS，並修�
 | SSOT-11 | 畫面的寫入入口對齊伺服器（接 D19）：合併伺服器現況時不再把每列作者蓋成目前的人；權限／月結被拒時換回伺服器內容並說明；成員沒有記帳入口；期限專案負責人、階段與專案硬碟限參與者；客戶可見限專案負責人；報帳申請人與專案執行者成員只能選自己 | DONE（2026-12-05 推上 main） | SSOT-10 | `check-operating-persistence` 15/15、`check-write-permissions-ui` 12/12（換回舊版各 5 項失敗） |
 | SSOT-12 | Owner 對遷移清單的決定，先落地三項：帳本公式只算本列（舊的跨列公式不再重算、金額保持原值；函數改用開源 `@formulajs/formulajs`）；請求打開那一筆才算已讀（看到日誌、訊號頁、通知匣不算）；日誌用 !任務 建的任務逾期進訊號 | DONE | `scripts/check-owner-decisions.mts` 14/14（舊 runtime 7 項失敗）；`ops:check`、tsc、build | 原型遷移清單 CASH-05、JRN-17、SIG-04 |
 | SSOT-13 | 專案參與者與權限（Owner 決定 PROJ-03）：專案頁「成員」只有負責人能調整（不參與／檢視／編輯）；雲端資料夾沒參與看不到、檢視不能整理、機密檔只給負責人與帶領人；讀取過濾與寫入守門算進明確加入的人；新欄位 `operating_project_profiles.member_access`（可省略，預設 `{}`，既有專案行為不變） | DONE | `check-project-members` 27/27；ops:roundtrip 91/91（舊寫入程式 3 項失敗）；`ops:check`、tsc、build | 原型遷移清單 PROJ-03 |
+| ART-0 | 確認層前置：AI 分享前檢查含金流（AI-02）、系統參考值改伺服器算、月結 `reports` 核准保護（RES-048） | BLOCKED（AI-02 待 Owner 核准） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ART-1 | 確認層資料表：ArtifactTemplate、Artifact、ArtifactExtraction、ConfirmedFact（只新增）＋讀取規則純函式（RES-048） | BLOCKED（資料表待 Owner 核准） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ART-2 | 文件產生器：docxtemplater 核心＋獎金單、預算單範本，產出進 R2／OperatingAsset（RES-048） | BLOCKED（等範本 Word 檔） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ART-3 | 上傳定稿＋欄位抽取（內容控制項讀回，退路 AI 附原文位置）＋逐欄確認（RES-048） | TODO | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ART-4 | 讀取改走確認層：專案財務、薪資試算、月結異常顯示已確認／試算／差；移除寫死的獎金單與閘門專案（RES-048） | TODO | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ART-5 | 確認文件取代、作廢、確認後變動提醒（RES-048） | TODO | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ART-6 | PDF 定稿（雲端匯出或 Gotenberg）（RES-048） | BLOCKED（Q1） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ITV-1 | 實況訪談資料表：Template、Session、Answer、Observation（只新增）（RES-048） | BLOCKED（資料表待 Owner 核准） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ITV-2 | 每週 check-in（四題＋追問上限 2，可跳過，48 小時窗）（RES-048） | BLOCKED（Q4） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ITV-3 | 編碼成實況觀察草稿，本人確認／修改／隱藏（RES-048） | TODO | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ITV-4 | 交叉比對日誌（圓展空間）與任務 → 線索／訊號／需要對話；專案實況時間軸（RES-048） | BLOCKED（JRN-12 待核准） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ITV-5 | WIP 改用訪談＋任務；里程碑回顧訪談（RES-048） | TODO | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
+| ITV-6 | 訪談原文保留期限排程、告知頁、每月抽樣複核（RES-048） | BLOCKED（Q5） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
 
 ## Owner-directed 金流三面 — 2026-09-25
 

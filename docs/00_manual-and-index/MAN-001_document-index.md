@@ -285,6 +285,7 @@
 | [RES-045](../07_research-and-design/RES-045_operating-workbench-ssot-polish-three-proposals.md) | 營運工作台介面盤點與三提案：保留／收起／刪除表、五個收件匣等重複、日誌保存 J1～J6 與卡住 H1～H6 的成因與修正、A 外殼減法／B 收斂資訊架構／C 物件中心，選 A，B 待 Owner 決定 |
 | [RES-046](../07_research-and-design/RES-046_organization-ai-ecosystem-reference-architecture.md) | 組織 AI 生態圈參考架構：阿麒、春嬌、圓展三個 AI 的強項互補，共同缺「結構層」（網站與 AI 共用一份物件定義）；L0 身分～L5 介面＋治理＋生態圈；知識三種（事實、來源、經驗）；物件登錄規格 v0 與技能規格 v0（Agent Skills）；約 23 個共用模組與主次；閉環與生態圈參與條款要點；分期 ECO-0～8。D1～D4 已採納（2026-12-05：各家獨立部署＋共用套件、統一技術棧、客戶簽約加入生態圈、新私有 repo `yz-ecosystem-kit`） |
 | [RES-047](../07_research-and-design/RES-047_project-page-cloud-folder-surface-research.md) | 專案頁的雲端資料夾（UI-088 提案 C）：左邊就是專案在 Google 雲端的實際資料夾樹，系統上傳並存；Owner 與 Lily 可以建資料夾、上傳（先傳 Google 再備份 R2）、改名、搬移、封存（不刪除），對客戶共用的資料夾每次寫入都要確認；需求評分 74、四輪研究、BFF 契約、驗收與 PCF-1～4 |
+| [RES-048](../07_research-and-design/RES-048_confirmed-documents-and-status-interviews-research.md) | 確認文件（Artifacts）與實況訪談：管理數字分成「已確認／系統試算（參考）／沒有資料」，確認文件管線（範本產生 → 定稿 → 抽取 → 逐欄確認）與每週實況訪談管線（訪談＋日誌＋任務 → 本人確認的實況觀察）共用一個確認層；三提案選 B、資料表草案、ART-0～6／ITV-1～6、待 Owner 決定 Q1～Q8 |
 
 ## 08 Acceptance And QA
 
