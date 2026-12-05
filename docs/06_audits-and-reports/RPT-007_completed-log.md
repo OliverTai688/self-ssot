@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### AIINPUT-LEGACY-1 — 個人 AI 成為獨立主體
+
+- Owner：「個人區 AI 應該會是另外一個獨立的 AI」。`ai-input/actions.ts` 拿掉 Groq／Gemini，改用公司 AI 的執行器，但自己的系統提示、沒有語料與工具（讀不到公司資料）。
+- 每人每月上限（預設 US$20）與每分鐘上限（預設 5），不算進公司 AI 預算；新表 `personal_ai_runs` 只記中繼資料、不存對話；示範帳號不呼叫模型；錯誤照實顯示，拿掉假的罐頭回覆。執行器在沒有工具時不送 `tools`。
+- 驗證：tsc 0；db:validate；eslint 0；`ops:personal-ai:check` 19/19；拋棄式 Postgres＋本機假 Claude 服務 16/16；`ops:check` 通過；journal-ai 90/90、project-tools 41/41、interview-tools 35/35；`next build --webpack` 通過。
+- 未做：`/ai-input` 已在 RES-045 下架，個人 AI 的畫面入口與資料範圍列為 AIINPUT-LEGACY-2，待 Owner 決定。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)
+
 ### CAI-PRIV-2 — 文件物件存下可見度（Owner 核准）
 
 - `operating_doc_objects.visibility`（可空）＋ migration `20261205160000_doc_object_visibility`：SQL 回填推得出來的 `private`（席位對照取自命令紀錄、留言、今日議題），其餘維持空值、讀取端照 CAI-PRIV-1 推導。

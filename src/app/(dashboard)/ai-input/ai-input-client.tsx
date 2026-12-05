@@ -683,104 +683,6 @@ function getSourceProviderTypeLabel(
   return providerTypeLabels[key] ?? key
 }
 
-function generateAIResponse(text: string, mode: ChatMode, locale: "zh-TW" | "en-US"): string {
-  const normalizedText = text.toLowerCase().trim()
-
-  if (locale === "en-US") {
-    if (["hi", "hello", "你好", "嗨", "哈囉", "greet"].some((g) => normalizedText.includes(g))) {
-      return "Hello! I am your Personal OS assistant. What would you like to capture, organize, or plan today?"
-    }
-
-    if (["好的", "ok", "了解", "收到", "嗯嗯", "okay", "對", "好的！"].some((a) => normalizedText === a)) {
-      return "Got it. Send me the idea, task, context, or project update whenever you are ready."
-    }
-
-    if (["什麼", "如何", "怎麼", "哪裡", "嗎", "？", "?"].some((q) => normalizedText.includes(q))) {
-      if (normalizedText.includes("project") || normalizedText.includes("work") || normalizedText.includes("task") || normalizedText.includes("專案") || normalizedText.includes("工作") || normalizedText.includes("任務")) {
-        return "For work planning, start by naming the outcome, current blocker, next owner action, and any source context. I can help turn that into a clean next-step proposal."
-      }
-      if (normalizedText.includes("research") || normalizedText.includes("paper") || normalizedText.includes("文獻") || normalizedText.includes("研究")) {
-        return "For research work, it helps to separate the question, source material, claims, and possible work applications. Share the source or idea and I will help structure it."
-      }
-      if (normalizedText.includes("finance") || normalizedText.includes("expense") || normalizedText.includes("money") || normalizedText.includes("財務") || normalizedText.includes("錢") || normalizedText.includes("支出")) {
-        return "For finance-related notes, keep the amount, category, date, and context clear. I can help draft a review item, but final finance writes stay owner-approved."
-      }
-      return `Good question. For "${text}", we can break this into context, decision, next action, and what evidence would make the answer more reliable.`
-    }
-
-    switch (mode) {
-      case "general":
-        return `Useful capture. For "${text}", I would first ask: what is the fastest way to validate it, who is involved, and what should happen next?`
-      case "report_gen":
-        return `Received the report direction: "${text}". I can help shape the outline, scope, source references, and next owner review point.`
-      case "reflection":
-        return `Thanks for sharing that reflection. For "${text}", it may help to name the feeling, what triggered it, and one small adjustment you want to try.`
-      case "work":
-        return `Received the work context: "${text}". The useful next step is to turn it into an outcome, blocker, owner action, and follow-up date.`
-      case "research":
-        return `I have noted the research idea: "${text}". We can turn it into a question, source list, claim map, and possible work application.`
-      case "chamber":
-        return `Received the chamber or relationship context: "${text}". We can structure it as a contact, opportunity, follow-up action, and relationship note.`
-      case "finance":
-        return `I have captured the finance-related note: "${text}". I can help draft a review item, while final finance records remain approval-gated.`
-      case "life":
-        return `Received the life rhythm note: "${text}". We can track the pattern, energy impact, and one practical adjustment for the week.`
-      case "company":
-        return `Received the company strategy context: "${text}". We can connect it to vision, metrics, constraints, and the next strategic decision.`
-      default:
-        return `I understand "${text}". We can keep exploring it, or turn it into a clean next-step proposal when you are ready.`
-    }
-  }
-  
-  // 1. Greetings
-  if (["hi", "hello", "你好", "嗨", "哈囉", "greet"].some(g => normalizedText.includes(g))) {
-    return "您好！我是您的 Personal OS 助理。很高興與您交流，今天有什麼想記錄、討論或規劃的嗎？"
-  }
-  
-  // 2. Acknowledgements
-  if (["好的", "ok", "了解", "收到", "嗯嗯", "okay", "對", "好的！"].some(a => normalizedText === a)) {
-    return "好的！隨時可以告訴我您想討論或記錄的具體想法、待辦事項或專案進度。"
-  }
-  
-  // 3. Questions / Queries
-  if (["什麼", "如何", "怎麼", "哪裡", "嗎", "？", "?"].some(q => normalizedText.includes(q))) {
-    if (normalizedText.includes("專案") || normalizedText.includes("工作") || normalizedText.includes("任務")) {
-      return "關於專案與工作任務的規劃，我建議可以先釐清目標、里程碑和具體交付物。您可以跟我討論這些細節，對話完成後，我們可以將對話紀錄整筆匯入來源分析區域，AI 會自動幫您生成 Work 模組的任務建議。"
-    }
-    if (normalizedText.includes("研究") || normalizedText.includes("文獻")) {
-      return "關於學術或技術研究，我建議先建立一個 Research Object（研究對象）。您可以把想要分析的概念或論文丟進來，結束對話後整筆匯入 Ingestion 系統，我們會幫您自動對接 Research 知識圖譜。"
-    }
-    if (normalizedText.includes("財務") || normalizedText.includes("錢") || normalizedText.includes("支出")) {
-      return "管理財務與支出時，請記錄明細、金額和科目。雖然我不會直接寫入您的真實賬本，但您可以跟我說：『今天吃了午餐 150 元』，結束後整筆匯入來源分析，AI 就會生成財務記賬建議。"
-    }
-    return `這是一個好問題！關於「${text}」，我們可以從幾個層面來思考。首先，您可以記錄目前的現狀與面臨的挑戰，然後我們共同擬定下一步行動。這整段對話過程在匯入 Ingestion 後，會成為您 Personal OS 的長期記憶與上下文背景。`
-  }
-
-  // 4. Default / Context-Aware answers
-  switch (mode) {
-    case "general":
-      return `非常棒的靈感！對於「${text}」，我們可以進一步思考：這個想法最快可以用什麼方式驗證？您需要跟誰協作？您可以繼續補充您的細節，等討論告一段落，再將這整筆對話紀錄匯入 Ingestion 進行來源分析。`
-    case "report_gen":
-      return `收到報告草稿要點：「${text}」。我會在此基礎上幫您串接最近的 Ingestion 來源日誌。您可以繼續描述需要涵蓋的範圍或重要里程碑。`
-    case "reflection":
-      return `感謝您的自我整理。聽到您說「${text}」，我能感受到您正在釐清自己的思緒。這是一個很好的自我察覺。接下來，有什麼具體的行動或改變是您想要嘗試的嗎？`
-    case "work":
-      return `收到專案上下文：「${text}」。這與我們目前的任務進度密切相關。我會將此內容納入專案背景中。您有需要為此對話中的內容建立具體的 TODO 嗎？對話結束後整筆匯入將可以自動生成任務卡。`
-    case "research":
-      return `已將文獻或研究構想「${text}」列入參考。這將有助於您目前的研究寫作。您是否需要我幫您從已連結的 Drive 文件中搜尋相關的理論支持？`
-    case "chamber":
-      return `收到關於商會或人際合作的記錄：「${text}」。這對於拓展引薦網路和合作機會非常有價值。您需要我為這名聯絡人設定跟進行動嗎？`
-    case "finance":
-      return `已記錄您的財務收支內容：「${text}」。我會為此生成支出或收入草稿記錄，結束後匯入來源分析，即可正式生成對應的帳目建議。`
-    case "life":
-      return `收到生活健康感受或日常狀態：「${text}」。我已將本機暫存為健康及日常軌跡的分析依據。您本週是否有感覺能量狀況改善？`
-    case "company":
-      return `收到公司發展或策略方向調整：「${text}」。這與我們的核心願景和中長期規劃高度契合。需要我幫您關聯到現有的策略文件草稿嗎？`
-    default:
-      return `了解您提到的「${text}」。這是一個很好的起點。我們可以繼續深入探討，或者您也可以在結束對話時，點擊上方的「手動匯入」將這整筆對話打包匯入至來源分析區域，以生成下一步的系統建議。`
-  }
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function AIInputClient({
@@ -1202,14 +1104,15 @@ export default function AIInputClient({
     setMessages((prev) => [...prev, newUserMsg])
     setIsTyping(true)
     
-    // Simulate AI response after a short delay
-    setTimeout(async () => {
+    // 個人 AI（AIINPUT-LEGACY-1）：回不了的時候照實說原因（額度、頻率、模型錯誤），不再用假的罐頭回覆頂替
+    void (async () => {
       let aiReply = ""
       try {
         const historyContext = [...messages, newUserMsg]
-        aiReply = await getAIResponse(text, mode, historyContext, locale)
-      } catch (err) {
-        aiReply = generateAIResponse(text, mode, locale)
+        const reply = await getAIResponse(text, mode, historyContext, locale)
+        aiReply = reply.ok ? reply.text : reply.message
+      } catch {
+        aiReply = locale === "en-US" ? "The personal AI could not be reached. Please try again." : "連不上個人 AI，請再試一次。"
       }
 
       setIsTyping(false)
@@ -1223,7 +1126,7 @@ export default function AIInputClient({
           timestamp: new Date(),
         },
       ])
-    }, 800)
+    })()
 
     setMentions([])
   }

@@ -82,6 +82,8 @@ const MAX_ITERATIONS = 8
 
 type RunParams = {
   corpus: JournalCorpus
+  /** 單次輸出上限；沒給就是 16000（工具迴圈需要的長度） */
+  maxTokens?: number
   /** 這一輪給模型的工具（工具庫的預設，RES-042）。沒給就是日誌助理那一組。 */
   tools?: readonly ToolDef[]
   /** 系統提示（預設的入口各自一份）。沒給就是日誌助理的。 */
@@ -168,9 +170,10 @@ async function runAnthropic(p: RunParams): Promise<RunResult> {
     const stream = client.beta.messages.stream(
       {
         model: p.model,
-        max_tokens: 16000,
+        max_tokens: p.maxTokens ?? 16000,
         system: [{ type: "text", text: p.system ?? JOURNAL_AI_SYSTEM }],
-        tools: toolDefinitions(toolsOf(p)) as unknown as Anthropic.Beta.Messages.BetaToolUnion[],
+        // 沒有工具的入口（個人 AI）不送 tools：空陣列沒有意義，也少一個會被拒的地方
+        ...(toolsOf(p).length ? { tools: toolDefinitions(toolsOf(p)) as unknown as Anthropic.Beta.Messages.BetaToolUnion[] } : {}),
         messages,
         output_config: { effort: "medium" },
         // 自動快取最後一個可快取的區塊：同一對話的下一輪，整段歷史都從快取讀
@@ -271,13 +274,12 @@ async function runOpenAI(p: RunParams): Promise<RunResult> {
       {
         model: p.model,
         input: input as unknown as OpenAI.Responses.ResponseInput,
-        tools: openAITools(p),
+        ...(toolsOf(p).length ? { tools: openAITools(p), parallel_tool_calls: true } : {}),
         reasoning: { effort: "medium" },
-        max_output_tokens: 16000,
+        max_output_tokens: p.maxTokens ?? 16000,
         // 不在 OpenAI 留存對話：每一輪自己送完整歷史，推理項目以加密內容帶回（D3 對話只存在我們的資料庫）
         store: false,
         include: ["reasoning.encrypted_content"],
-        parallel_tool_calls: true,
       },
       { signal: p.signal },
     )

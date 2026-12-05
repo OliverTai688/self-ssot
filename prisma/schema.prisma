@@ -3274,3 +3274,40 @@ model OperatingAiMessage {
   @@index([createdAt], map: "operating_ai_messages_created_idx")
   @@map("operating_ai_messages")
 }
+
+/// 個人 AI 的每一次呼叫（AIINPUT-LEGACY-1）。個人 AI 是獨立於公司 AI 的主體：
+/// 不讀公司資料、每人自己的月上限，用量不算進公司 AI 的預算。
+///
+/// 只記中繼資料（誰、何時、哪個模型、token、費用、結果）——對話內容不存，
+/// 對話仍只在使用者自己的瀏覽器裡。同一列兼作稽核：送出前先寫一列 running 當預約，
+/// 做完補上用量；被上限擋下的也記一列 blocked，不呼叫模型。
+/// profileId 不設外鍵：與 OperatingJournalEntry.authorId 一樣，停用成員時保留歷史。
+model PersonalAiRun {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId        String    @map("profile_id") @db.Uuid
+  /// 對話模式（general、reflection、work…），只是畫面上的分類
+  mode             String
+  model            String
+  /// anthropic | openai | mock
+  provider         String
+  /// running | done | error | refused | stopped | blocked
+  status           String    @default("running")
+  /// blocked 的原因：month_cap | rate_limit
+  blockReason      String?   @map("block_reason")
+  inputTokens      Int       @default(0) @map("input_tokens")
+  outputTokens     Int       @default(0) @map("output_tokens")
+  cacheReadTokens  Int       @default(0) @map("cache_read_tokens")
+  cacheWriteTokens Int       @default(0) @map("cache_write_tokens")
+  costMicroUsd     Int       @default(0) @map("cost_micro_usd")
+  /// 送出的字數與回答的字數（不是內容）
+  promptChars      Int       @default(0) @map("prompt_chars")
+  replyChars       Int       @default(0) @map("reply_chars")
+  durationMs       Int?      @map("duration_ms")
+  /// 給人看的錯誤說明（不含對話內容）
+  error            String?
+  createdAt        DateTime  @default(now()) @map("created_at")
+  finishedAt       DateTime? @map("finished_at")
+
+  @@index([profileId, createdAt], map: "personal_ai_runs_profile_created_idx")
+  @@map("personal_ai_runs")
+}

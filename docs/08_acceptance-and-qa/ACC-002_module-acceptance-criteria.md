@@ -118,6 +118,15 @@
 - `OWNEROS-AIINPUT-UI-001` is implementation-first/proof-light per owner instruction: static checker and TypeScript proof are required now; browser smoke may be owner-run or deferred to a later proof loop.
 - `OWNEROS-AIINPUT-UI-001` adds no route handler, Server Action, Prisma schema, migration, database write, provider call, OAuth/webhook/polling runtime, public output expansion, external runtime, external agent database access, external registration, or Gate/launch-level claim; `externalRegisterable=false` remains visible.
 
+## AIINPUT-LEGACY-1 個人 AI（獨立主體）Acceptance
+
+- [x] `getAIResponse` 不再呼叫 Groq／Gemini；改走 `personal-ai.service.ts`，模型由 `PERSONAL_AI_MODEL`（預設同公司 AI 預設）決定，Claude 或 OpenAI。
+- [x] 個人 AI 沒有語料、沒有工具：送出的請求沒有 `tools`，系統提示說明讀不到公司資料。
+- [x] 每次呼叫寫一列 `personal_ai_runs`（token、費用、狀態、字數），不含對話內容；被擋下的也記一列 `blocked`。
+- [x] 每人每月上限與每分鐘上限各自計算；別人用完不影響自己；不算進公司 AI 的月上限。
+- [x] 示範帳號不呼叫模型；模型錯誤、額度用完時畫面照實顯示原因，不再以假的罐頭回覆頂替。
+- [ ] 個人 AI 的畫面入口（AIINPUT-LEGACY-2，待 Owner 決定）。
+
 ## LOOP-219 Launch-Level Review And Next-Phase Routing Acceptance
 
 - `docs/06_audits-and-reports/RPT-063_loop-219-launch-level-review-and-next-phase-routing.md` exists and is indexed by `MAN-001`.

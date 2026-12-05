@@ -1,5 +1,9 @@
 # Current Sprint
 
+## Owner-directed 個人 AI 獨立主體（AIINPUT-LEGACY-1）— 2026-12-05
+
+Owner：「個人區 AI 應該會是另外一個獨立的 AI」。`ai-input/actions.ts` 改用公司 AI 的執行器但獨立的提示、無語料無工具；每人月上限與每分鐘上限、不算進公司 AI 預算；新表 `personal_ai_runs` 只記中繼資料。`/ai-input` 已在 RES-045 下架，畫面入口列為 AIINPUT-LEGACY-2 待 Owner 決定。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)
+
 ## Owner-directed 文件物件存下可見度（CAI-PRIV-2）— 2026-12-05
 
 Owner 核准 CAI-PRIV-2。`operating_doc_objects` 新增可空的 `visibility`；工作台召喚時帶下所在空間，寫入端存成 private／company（只有作者能改）；migration 以 SQL 回填推得出來的 private，其餘維持空值由讀取端推導。作者刪掉私人日誌那一行後也不再外洩。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)
