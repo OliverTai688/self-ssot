@@ -476,6 +476,129 @@ async function main() {
     if (capBefore) await db.operatingCapacityPlan.update({ where: { workspaceId_actorKey: { workspaceId, actorKey: "yz" } }, data: { allocations: capBefore.allocations ?? [] } })
     else await db.operatingCapacityPlan.deleteMany({ where: { workspaceId, actorKey: "yz" } })
 
+    // ---- 伺服器寫入權限（PLN-077 · SSOT-10，審查決定 D19）----
+    // 成員（lily）越權的寫入要整筆被拒、資料不動；自己的、自己帶的、內容沒變的照常通過。
+    const lilySeatDef = getYuanzhanSeats().find((s) => s.actor === "lily")
+    if (!lilySeatDef) throw new Error('yuanzhan seat "lily" not found in getYuanzhanSeats()')
+    const lilyProfile = await db.profile.upsert({
+      where: { email: lilySeatDef.email },
+      create: { email: lilySeatDef.email, fullName: "Roundtrip Member", role: "PARTNER" },
+      update: {},
+      select: { id: true, email: true },
+    })
+    const lilyUser = { id: lilyProfile.id, email: lilyProfile.email, role: "PARTNER" as const }
+    const lilySeat = { email: lilyProfile.email, actor: "lily" as const, role: "member" as const, canSwitchActor: false }
+    let version = guarded.version
+    type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: Record<string, unknown> }
+    const run = async (who: "yz" | "lily", ref: string, changes: Change[]) => {
+      extraRefs.push(ref)
+      const res = await applyOperatingCommands(
+        who === "yz" ? user : lilyUser,
+        who === "yz" ? seat : lilySeat,
+        version,
+        [{ clientRef: ref, op: changes[0].op, ent: "D19", label: ref, changes: changes as never }],
+      )
+      version = res.version
+      return { applied: res.applied.includes(ref), rejected: res.rejected.find((r) => r.clientRef === ref) }
+    }
+    const D = `D19-${ts}`
+    const PA = `PRJ-${D}-A` // yz 帶的專案，lily 在裡面有一筆工作（參與者）
+    const PL = `PRJ-${D}-L` // lily 帶的專案
+    const project = (id: string, owner: string, t: string) => ({ id, t, client: "測試客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
+    const issue = (id: string, p: string, owner: string, st: string) => ({ id, t: "測試工作 " + id, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
+    const ledgerRow = (amt: number) => ({ id: `T-${D}`, d: "2026-11-20", t: "測試交易", p: PA, cat: "外包", amt, pass: false, v: [], files: [], note: "" })
+    const reimb = (id: string, who: string, amt: number, st: string) => ({ id, who, t: "測試報帳", amt, st, d: "2026-11-21" })
+    const message = (id: string, w: string, text: string) => ({ id, channelId: `CH-${D}`, w, origin: "APP", text, type: "text", at: 1764000000000, mentions: [], meta: {} })
+    const cycle = (budget: number) => ({ id: `CY-${D}`, projectId: PA, ordinal: 1, title: "第一期", budget, startOn: "2026-11-01", endOn: "2026-12-31", status: "ACTIVE", note: "" })
+    const derived = (title: string) => ({ id: `OCC-${D}`, title, cat: "company_event", onDate: "2026-12-20", derivedFrom: "合約 §9.1" })
+
+    const setup = await run("yz", `rt-d19-setup-${ts}`, [
+      { collection: "projects", id: PA, op: "create", after: project(PA, "yz", "D19 專案 A") },
+      { collection: "projects", id: PL, op: "create", after: project(PL, "lily", "D19 專案 L") },
+      { collection: "issues", id: `ISS-${D}-Y`, op: "create", after: issue(`ISS-${D}-Y`, PA, "yz", "Todo") },
+      { collection: "issues", id: `ISS-${D}-L`, op: "create", after: issue(`ISS-${D}-L`, PA, "lily", "Todo") },
+      { collection: "txns", id: `T-${D}`, op: "create", after: ledgerRow(-1000) },
+      { collection: "reimb", id: `RMB-${D}-Y`, op: "create", after: reimb(`RMB-${D}-Y`, "yz", 300, "待送") },
+      { collection: "reimb", id: `RMB-${D}-L`, op: "create", after: reimb(`RMB-${D}-L`, "lily", 500, "已核") },
+      { collection: "chatChannels", id: `CH-${D}`, op: "create", after: { id: `CH-${D}`, projectId: PA, kind: "MAIN", name: "主頻道", topic: "", readOnly: false, archived: false, sortOrder: 0, author: "yz" } },
+      { collection: "chatMessages", id: `MSG-${D}-Y`, op: "create", after: message(`MSG-${D}-Y`, "yz", "負責人的訊息") },
+      { collection: "phaseCycles", id: `CY-${D}`, op: "create", after: cycle(100000) },
+      { collection: "occasions", id: `OCC-${D}`, op: "create", after: derived("合約推導的活動") },
+    ])
+    check("D19 setup: the owner can create every kind of row", setup.applied, JSON.stringify(setup.rejected))
+
+    const denied: Array<[string, Change[]]> = [
+      ["a member cannot edit a ledger transaction", [{ collection: "txns", id: `T-${D}`, op: "update", after: ledgerRow(-1) }]],
+      ["a member cannot add a ledger transaction", [{ collection: "txns", id: `T-${D}-NEW`, op: "create", after: { ...ledgerRow(-5), id: `T-${D}-NEW` } }]],
+      ["a member cannot delete a ledger transaction", [{ collection: "txns", id: `T-${D}`, op: "delete" }]],
+      ["a member cannot import bank lines", [{ collection: "bank", id: `B-${D}`, op: "create", after: { id: `B-${D}`, d: "2026-11-20", t: "測試明細", amt: -1000, m: "" } }]],
+      ["a member cannot change payroll, not even their own", [{ collection: "payroll", id: "lily", op: "update", after: { base: 10000 + (ts % 89999), overtime: 0, milestone: 0, separate: false } }]],
+      ["a member cannot change someone else's reimbursement", [{ collection: "reimb", id: `RMB-${D}-Y`, op: "update", after: reimb(`RMB-${D}-Y`, "yz", 1, "待送") }]],
+      ["a member cannot change the amount after approval", [{ collection: "reimb", id: `RMB-${D}-L`, op: "update", after: reimb(`RMB-${D}-L`, "lily", 50000, "已核") }]],
+      ["a member cannot file a reimbursement in someone else's name", [{ collection: "reimb", id: `RMB-${D}-X`, op: "create", after: reimb(`RMB-${D}-X`, "yz", 10, "待送") }]],
+      ["a member cannot edit a project they do not lead", [{ collection: "projects", id: PA, op: "update", after: project(PA, "yz", "被改掉的名字") }]],
+      ["a project lead cannot delete the project", [{ collection: "projects", id: PL, op: "delete" }]],
+      ["a project lead cannot hand the project to someone else", [{ collection: "projects", id: PL, op: "update", after: project(PL, "yz", "D19 專案 L") }]],
+      ["a member cannot change someone else's task", [{ collection: "issues", id: `ISS-${D}-Y`, op: "update", after: issue(`ISS-${D}-Y`, PA, "yz", "Done") }]],
+      ["a member cannot delete someone else's task", [{ collection: "issues", id: `ISS-${D}-Y`, op: "delete" }]],
+      ["a member cannot delete someone else's chat message", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "delete" }]],
+      ["a member cannot rewrite someone else's chat message", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: message(`MSG-${D}-Y`, "yz", "被改掉的訊息") }]],
+      ["a member cannot post in someone else's name", [{ collection: "chatMessages", id: `MSG-${D}-F`, op: "create", after: message(`MSG-${D}-F`, "yz", "冒名訊息") }]],
+      ["a participant cannot change a cycle's budget", [{ collection: "phaseCycles", id: `CY-${D}`, op: "update", after: cycle(1) }]],
+      ["a participant cannot make a folder client-visible", [{ collection: "folders", id: `FLD-${D}-C`, op: "create", after: { id: `FLD-${D}-C`, projectId: PA, parentId: "", kind: "SHARED", visibility: "CLIENT_VISIBLE", name: "給客戶", sortOrder: 10, isSystem: false, space: "team", author: "lily", note: "" } }]],
+      ["a derived record cannot be deleted", [{ collection: "occasions", id: `OCC-${D}`, op: "delete" }]],
+      ["a derived record cannot be rewritten", [{ collection: "occasions", id: `OCC-${D}`, op: "update", after: derived("改掉的推導活動") }]],
+      ["a member cannot create a derived record", [{ collection: "occasions", id: `OCC-${D}-F`, op: "create", after: { ...derived("自己造的推導活動"), id: `OCC-${D}-F` } }]],
+    ]
+    for (const [i, [name, changes]] of denied.entries()) {
+      const res = await run("lily", `rt-d19-deny-${i}-${ts}`, changes)
+      check(`D19 · ${name}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+
+    const allowed: Array<[string, Change[]]> = [
+      ["a member can move their own task", [{ collection: "issues", id: `ISS-${D}-L`, op: "update", after: issue(`ISS-${D}-L`, PA, "lily", "Doing") }]],
+      ["a project lead can edit their project", [{ collection: "projects", id: PL, op: "update", after: project(PL, "lily", "D19 專案 L（改名）") }]],
+      ["a member can file their own reimbursement", [{ collection: "reimb", id: `RMB-${D}-N`, op: "create", after: reimb(`RMB-${D}-N`, "lily", 120, "已送") }]],
+      ["a member can post a chat message as themselves", [{ collection: "chatMessages", id: `MSG-${D}-L`, op: "create", after: message(`MSG-${D}-L`, "lily", "成員的訊息") }]],
+      ["a member can link someone else's message to a task", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: { ...message(`MSG-${D}-Y`, "yz", "負責人的訊息"), meta: { taskId: `ISS-${D}-L` } } }]],
+      ["a participant can add a stage", [{ collection: "phases", id: `PH-${D}`, op: "create", after: { id: `PH-${D}`, projectId: PA, phase: "execution", label: "執行", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 1, stageKind: "" } }]],
+      ["a participant can add an internal folder", [{ collection: "folders", id: `FLD-${D}-I`, op: "create", after: { id: `FLD-${D}-I`, projectId: PA, parentId: "", kind: "GENERIC", visibility: "INTERNAL_ONLY", name: "內部資料", sortOrder: 20, isSystem: false, space: "team", author: "lily", note: "" } }]],
+      ["a derived record can still be marked done", [{ collection: "occasions", id: `OCC-${D}`, op: "update", after: { ...derived("合約推導的活動"), recap: "已履行" } }]],
+      ["an unchanged ledger row riding along does not block a member's command", [
+        { collection: "txns", id: `T-${D}`, op: "update", after: ledgerRow(-1000) },
+        { collection: "issues", id: `ISS-${D}-L`, op: "update", after: issue(`ISS-${D}-L`, PA, "lily", "Done") },
+      ]],
+    ]
+    for (const [i, [name, changes]] of allowed.entries()) {
+      const res = await run("lily", `rt-d19-allow-${i}-${ts}`, changes)
+      check(`D19 · ${name}`, res.applied, JSON.stringify(res.rejected ?? ""))
+    }
+
+    const txnAfter = await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${D}` }, select: { amount: true } })
+    eq("D19 · the ledger amount did not move", txnAfter?.amount, -1000)
+    check("D19 · no member-made ledger or bank row exists", !(await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${D}-NEW` } })) && !(await db.operatingBankEntry.findFirst({ where: { workspaceId, workbenchRef: `B-${D}` } })))
+    const reimbs = await db.operatingReimbursement.findMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-X`] } }, select: { workbenchRef: true, amount: true } })
+    eq("D19 · reimbursement amounts did not move", reimbs.map((r) => `${r.workbenchRef}:${r.amount}`).sort().join(","), [`RMB-${D}-L:500`, `RMB-${D}-Y:300`].sort().join(","))
+    const projA = await db.operatingProjectProfile.findFirst({ where: { workbenchRef: PA }, select: { project: { select: { name: true } } } })
+    eq("D19 · the project name did not move", projA?.project.name, "D19 專案 A")
+    const issueY = await db.projectTask.findFirst({ where: { workbenchRef: `ISS-${D}-Y` }, select: { operatingStatus: true } })
+    eq("D19 · someone else's task did not move", issueY?.operatingStatus, "Todo")
+    const msgY = await db.projectChatMessage.findFirst({ where: { workbenchRef: `MSG-${D}-Y` }, select: { body: true, deletedAt: true, meta: true } })
+    check("D19 · someone else's message is intact and now links to the task", msgY?.body === "負責人的訊息" && !msgY.deletedAt && (msgY.meta as { taskId?: string } | null)?.taskId === `ISS-${D}-L`, JSON.stringify(msgY))
+    const cyc = await db.projectPhaseCycle.findFirst({ where: { workbenchRef: `CY-${D}` }, select: { budgetAmount: true } })
+    eq("D19 · the cycle budget did not move", cyc?.budgetAmount, 100000)
+    const occ = await db.occasion.findFirst({ where: { workspaceId, workbenchRef: `OCC-${D}` }, select: { title: true } })
+    eq("D19 · the derived record is still there, unchanged", occ?.title, "合約推導的活動")
+    check("D19 · no client-visible folder was created by the member", !(await db.projectFolder.findFirst({ where: { workbenchRef: `FLD-${D}-C` } })))
+
+    const ownerDelete = await run("yz", `rt-d19-owner-delete-${ts}`, [{ collection: "txns", id: `T-${D}`, op: "delete" }])
+    check("D19 · the owner can still delete a ledger transaction", ownerDelete.applied, JSON.stringify(ownerDelete.rejected ?? ""))
+
+    // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
+    await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
+    await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })
+    await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PA, PL] } } } })
+
     // 分頁：游標往更舊的方向走，不重複、不漏。
     const first = await listOperatingAuditLog({ limit: 2 })
     check("a short page reports that older rows exist", first.rows.length === 2 && Boolean(first.nextBefore))

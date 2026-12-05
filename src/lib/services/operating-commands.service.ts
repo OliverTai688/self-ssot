@@ -275,6 +275,82 @@ async function lockedMonth(ctx: ApplyContext, ...dates: Array<Date | null | unde
   return null
 }
 
+/* ------------------------------------------------------------------ */
+/* 寫入權限（PLN-077 · SSOT-10，審查決定 D19）                          */
+/* ------------------------------------------------------------------ */
+//
+// 畫面上的角色判斷擋不住人：資料庫模式下 stampAuthors() 會把沒有作者的列蓋上目前的人，
+// editable() 於是對成員幾乎全開；而且打開開發者工具就能自己送命令。伺服器才是界線。
+//
+// 「沒權限」不等於「一定拒絕」：畫面每次 commit 會順手補衍生欄位，一筆留言的命令偶爾會
+// 帶著一列內容其實沒變的交易或專案。這種列照資料庫現值比對，一樣就當作沒動（不寫也不擋）；
+// 真的有改值才拒絕整筆命令。
+
+const isOwnerActor = (ctx: ApplyContext) => ctx.actorKey === OWNER_ACTOR
+
+/** 送出命令的席位對應的 Profile。共用帳號切換席位時，以席位為準。 */
+const actorProfileId = (ctx: ApplyContext) => ctx.actors.get(ctx.actorKey) ?? ctx.profileId
+
+function stableJson(value: unknown): string {
+  if (value instanceof Date) return JSON.stringify(value.getTime())
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/** next 裡的每一個欄位都跟資料庫現值一樣。jsonb 會重排鍵，所以用排序過的序列化比。 */
+function unchanged(existing: object | null | undefined, next: Record<string, unknown>): boolean {
+  if (!existing) return false
+  const current = existing as Record<string, unknown>
+  return Object.keys(next).every((key) => stableJson(current[key]) === stableJson(next[key]))
+}
+
+type ProjectAccess = { inWorkspace: boolean; lead: boolean; participant: boolean }
+
+/**
+ * 這個席位跟這個專案的關係。與讀取端 memberProjectIds() 同一條：
+ * 專案負責人（lead），或專案裡有自己負責的工作（participant）。
+ * 不快取：同一批命令裡剛建好的工作也要算進去。
+ */
+async function projectAccess(ctx: ApplyContext, projectId: string): Promise<ProjectAccess> {
+  const project = await q().project.findUnique({ where: { id: projectId }, select: { ownerId: true, workspaceId: true } })
+  if (!project || (project.workspaceId && project.workspaceId !== ctx.workspaceId)) {
+    return { inWorkspace: false, lead: false, participant: false }
+  }
+  if (isOwnerActor(ctx)) return { inWorkspace: true, lead: true, participant: true }
+  const lead = project.ownerId === actorProfileId(ctx)
+  const participant =
+    lead || !!(await q().projectTask.findFirst({ where: { projectId, ownerKey: ctx.actorKey }, select: { id: true } }))
+  return { inWorkspace: true, lead, participant }
+}
+
+/**
+ * 推導列（derivedFrom 有值，例如由合約條款產生的里程碑或活動）只能標記履行，不能改內容或刪除；
+ * 成員也不能自己造一列推導列。與畫面的 opGuard() 同一條。
+ */
+function guardDerived(
+  existing: { derivedFrom: string | null } | null,
+  next: Record<string, unknown> | null,
+  frozen: Record<string, unknown> | null,
+  ctx: ApplyContext,
+): void {
+  if (existing?.derivedFrom) {
+    if (!next) throw new ForbiddenChangeError(`這是由 ${existing.derivedFrom} 推導的紀錄，不能刪除。`)
+    if (frozen && !unchanged(existing, frozen)) {
+      throw new ForbiddenChangeError(`這是由 ${existing.derivedFrom} 推導的紀錄，只能標記履行，不能修改內容。`)
+    }
+    return
+  }
+  if (next && next.derivedFrom && !isOwnerActor(ctx)) {
+    throw new ForbiddenChangeError("推導紀錄由負責人建立。")
+  }
+}
+
 async function savedProjectIdOrNull(ref: string | null): Promise<string | null> {
   if (!ref) return null
   const id = resolveWorkbenchRowId("projects", ref)
@@ -292,8 +368,10 @@ async function savedFolderIdOrNull(ref: string | null, workspaceId: string): Pro
 
 async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("occasions", change.id)
+  const existing = await q().occasion.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
 
   if (change.op === "delete") {
+    guardDerived(existing, null, null, ctx)
     await removeSpine(q(), "occasions", id)
     await q().occasion.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
@@ -324,6 +402,7 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
     externalGuests: str(row.guests),
     cautions: str(row.cautions),
   }
+  guardDerived(existing, data, { title: data.title, category: data.category, onDate: data.onDate, endOn: data.endOn, derivedFrom: data.derivedFrom }, ctx)
 
   await q().occasion.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
   await syncOccasion(q(), id)
@@ -331,8 +410,10 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
 
 async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("rhythms", change.id)
+  const existing = await q().rhythm.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
 
   if (change.op === "delete") {
+    guardDerived(existing, null, null, ctx)
     await q().rhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -358,6 +439,12 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
     remind: str(row.remind),
     active: row.active !== false,
   }
+  guardDerived(
+    existing,
+    data,
+    { title: data.title, kind: data.kind, scope: data.scope, rrule: data.rrule, dtstart: data.dtstart, until: data.until, derivedFrom: data.derivedFrom },
+    ctx,
+  )
 
   await q().rhythm.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
@@ -452,8 +539,15 @@ function toJson(value: unknown, fallback: Prisma.InputJsonValue): Prisma.InputJs
 
 async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("projects", change.id)
+  const existing = await q().project.findUnique({ where: { id }, include: { operatingProfile: true } })
+  if (existing?.workspaceId && existing.workspaceId !== ctx.workspaceId) {
+    throw new ForbiddenChangeError("這個專案不屬於目前的工作區。")
+  }
+  // 專案負責人（lead）可以改自己帶的專案；刪專案、改別人的專案、轉移負責人只有負責人（yz）能做。
+  const lead = isOwnerActor(ctx) || (!!existing && existing.ownerId === actorProfileId(ctx))
 
   if (change.op === "delete") {
+    if (existing && !isOwnerActor(ctx)) throw new ForbiddenChangeError("專案只有負責人可以刪除。")
     await q().project.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -461,7 +555,9 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
   const row = (change.after ?? {}) as Record<string, unknown>
   const operatingStatus = str(row.status) ?? "商機"
   const mapped = PROJECT_STATUS_MAP[operatingStatus] ?? PROJECT_STATUS_MAP["商機"]
-  const ownerId = (typeof row.owner === "string" ? ctx.actors.get(row.owner) : undefined) ?? ctx.profileId
+  // 對不到席位的負責人（讀回來是空字串）維持原本的人，不因為誰存了一次就把專案改到他名下。
+  const ownerId =
+    (typeof row.owner === "string" ? ctx.actors.get(row.owner) : undefined) ?? existing?.ownerId ?? actorProfileId(ctx)
 
   const core = {
     ownerId,
@@ -483,6 +579,28 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
     brief.priorityTier = Number.isFinite(tier) && tier >= 1 && tier <= 5 ? tier : null
   }
 
+  const profileCore = {
+    client: str(row.client),
+    goalId: typeof row.goal === "string" && row.goal ? rowUuid("goals", row.goal) : null,
+    engagementType: str(row.type),
+    operatingStatus,
+    ...("line" in row ? { productLine: str(row.line) } : {}),
+    evidenceRepoTag: str(row.repo),
+    startedOn: toDateOnly(row.start),
+  }
+
+  if (!isOwnerActor(ctx)) {
+    if (!existing) {
+      // 成員可以開自己帶的專案，不能替別人開。
+      if (ownerId !== actorProfileId(ctx)) throw new ForbiddenChangeError("新專案的負責人只能是你自己；要指派給別人請找負責人。")
+    } else if (!lead) {
+      if (unchanged(existing, { ...core, ...brief }) && unchanged(existing.operatingProfile, profileCore)) return
+      throw new ForbiddenChangeError("只有這個專案的負責人可以修改它。")
+    } else if (ownerId !== existing.ownerId) {
+      throw new ForbiddenChangeError("專案負責人只能由負責人轉移。")
+    }
+  }
+
   await q().project.upsert({ where: { id }, create: { id, ...core, ...brief }, update: { ...core, ...brief } })
 
   // 預算、獎金率與上限是負責人的設定（RES-044 FIN-10）：
@@ -496,16 +614,7 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
     if ("cap" in row) money.bonusCapPct = int(row.cap)
     if ("budget" in row) money.budgetAmount = int(row.budget)
   }
-  const profile = {
-    client: str(row.client),
-    goalId: typeof row.goal === "string" && row.goal ? rowUuid("goals", row.goal) : null,
-    engagementType: str(row.type),
-    operatingStatus,
-    ...money,
-    ...("line" in row ? { productLine: str(row.line) } : {}),
-    evidenceRepoTag: str(row.repo),
-    startedOn: toDateOnly(row.start),
-  }
+  const profile = { ...profileCore, ...money }
 
   await q().operatingProjectProfile.upsert({
     where: { projectId: id },
@@ -516,8 +625,22 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
 
 async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("issues", change.id)
+  const existing = await q().projectTask.findUnique({ where: { id } })
+  const existingAccess = existing ? await projectAccess(ctx, existing.projectId) : null
+  if (existingAccess && !existingAccess.inWorkspace) throw new ForbiddenChangeError("這筆工作不屬於目前的工作區。")
+  // 自己負責、自己審核、還沒指派、或自己帶的專案裡的工作才改得動（畫面的 progressable() 同一條）。
+  const mayTouchExisting =
+    !existing ||
+    isOwnerActor(ctx) ||
+    !existing.ownerKey ||
+    existing.ownerKey === ctx.actorKey ||
+    existing.reviewerKey === ctx.actorKey ||
+    !!existingAccess?.lead
 
   if (change.op === "delete") {
+    if (existing && !(isOwnerActor(ctx) || existing.ownerKey === ctx.actorKey || existingAccess?.lead)) {
+      throw new ForbiddenChangeError("只能刪除自己負責的工作，或自己帶的專案裡的工作。")
+    }
     await q().projectTask.deleteMany({ where: { id } })
     return
   }
@@ -527,9 +650,9 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   if (!projectRef) throw new Error(`issue ${change.id} has no project`)
 
   const projectId = rowUuid("projects", projectRef)
-  const exists = await q().project.findUnique({ where: { id: projectId }, select: { id: true } })
+  const access = await projectAccess(ctx, projectId)
   // 工作項不先於專案存在。缺專案就讓這一筆被拒，而不是造一個空殼專案出來。
-  if (!exists) throw new Error(`issue ${change.id} references a project that is not saved yet`)
+  if (!access.inWorkspace) throw new Error(`issue ${change.id} references a project that is not saved yet`)
 
   // 直接掛里程碑（PLN-075 S2）：「里程碑底下的 TODO」不該被迫先發明一個目標。
   // objectiveId 仍然存在，但不再是必要的中間層。
@@ -579,6 +702,11 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
     relations: toJson(row.rel, []),
     customFields: toJson(row.cf, {}),
     subtasks: toJson(row.sub, []),
+  }
+
+  if (!mayTouchExisting) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError("只能修改自己負責或審核的工作，或自己帶的專案裡的工作。")
   }
 
   await q().projectTask.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
@@ -747,9 +875,15 @@ function toStageKind(value: unknown): StageKind | null {
   return (STAGE_KINDS as readonly string[]).includes(upper) ? (upper as StageKind) : null
 }
 
-async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> {
+const PHASE_FORBIDDEN = "只有參與這個專案的人（專案負責人或有負責工作的人）可以調整階段。"
+
+async function applyPhase(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("phases", change.id)
+  const existing = await q().projectPhaseNode.findUnique({ where: { id } })
+  const existingAccess = existing ? await projectAccess(ctx, existing.projectId) : null
+  if (existingAccess && !existingAccess.inWorkspace) throw new ForbiddenChangeError("這個階段不屬於目前的工作區。")
   if (change.op === "delete") {
+    if (existingAccess && !existingAccess.participant) throw new ForbiddenChangeError(PHASE_FORBIDDEN)
     await q().projectPhaseNode.deleteMany({ where: { id } })
     return
   }
@@ -758,8 +892,8 @@ async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> 
   const projectRef = str(row.projectId)
   if (!projectRef) throw new Error(`phase ${change.id} has no project`)
   const projectId = rowUuid("projects", projectRef)
-  const exists = await q().project.findUnique({ where: { id: projectId }, select: { id: true } })
-  if (!exists) throw new Error(`phase ${change.id} references a project that is not saved yet`)
+  const access = await projectAccess(ctx, projectId)
+  if (!access.inWorkspace) throw new Error(`phase ${change.id} references a project that is not saved yet`)
 
   // 期（PLN-075）。可空是硬規定：v5 既有的階段列沒有期，照樣要寫得進來。
   const cycleRef = str(row.cycleId)
@@ -783,12 +917,18 @@ async function applyPhase(change: RowChange, _ctx: ApplyContext): Promise<void> 
     ordinal: Number.isFinite(ordinal) && ordinal > 0 ? ordinal : null,
     stageKind: toStageKind(row.stageKind),
   }
+  if (!access.participant || (existingAccess && !existingAccess.participant)) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError(PHASE_FORBIDDEN)
+  }
   await q().projectPhaseNode.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
 async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("milestones", change.id)
+  const existing = await q().projectMilestone.findUnique({ where: { id } })
   if (change.op === "delete") {
+    guardDerived(existing, null, null, ctx)
     await removeSpine(q(), "project_milestones", id)
     await q().projectMilestone.deleteMany({ where: { id } })
     return
@@ -818,6 +958,13 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
     // 交付夾是連結不是包含：資料夾不會被搬進里程碑。
     folderId: await savedFolderIdOrNull(str(row.folderId), ctx.workspaceId),
   }
+  // 推導的里程碑只能改狀態、交付夾與提醒。
+  guardDerived(
+    existing,
+    data,
+    { phaseNodeId: data.phaseNodeId, title: data.title, date: data.date, acceptance: data.acceptance, derivedFrom: data.derivedFrom, bonusAmount: data.bonusAmount },
+    ctx,
+  )
   await q().projectMilestone.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
   await syncMilestone(q(), id)
 }
@@ -983,10 +1130,13 @@ function toAmount(value: unknown): number {
   return Number.isFinite(n) ? Math.round(n) : 0
 }
 
+const CASH_OWNER_ONLY = "帳本由負責人記帳；你的單據請從收件匣或報帳送出。"
+
 async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("txns", change.id)
   if (change.op === "delete") {
     const existing = await q().operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+    if (existing && !isOwnerActor(ctx)) throw new ForbiddenChangeError(CASH_OWNER_ONLY)
     const locked = await lockedMonth(ctx, existing?.onDate)
     if (locked) throw new PeriodClosedError(locked)
     await q().operatingTransaction.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
@@ -1014,6 +1164,11 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
 
   // 已結帳月份：只允許加註與補憑證。比對的是資料庫裡的現值，不是客戶端說的「之前」。
   const existing = await q().operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  // 帳本只有負責人寫（RES-032：成員的單據走收件匣與報帳，由負責人歸帳）。
+  if (!isOwnerActor(ctx)) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError(CASH_OWNER_ONLY)
+  }
   const locked = await lockedMonth(ctx, existing?.onDate, onDate)
   if (locked) {
     const frozenChanged =
@@ -1032,19 +1187,19 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
 
 async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("reimb", change.id)
+  const existing = await q().operatingReimbursement.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  const settled = (status: string | null | undefined) => status === "已核" || status === "已付"
   if (change.op === "delete") {
+    if (existing && !isOwnerActor(ctx)) {
+      if (existing.actorKey !== ctx.actorKey) throw new ForbiddenChangeError("只能撤回自己送出的報帳。")
+      if (settled(existing.status)) throw new ForbiddenChangeError("報帳核准後不能撤回；需要更正請找負責人。")
+    }
     await q().operatingReimbursement.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
   // 核准與付款是負責人的動作（RES-032 §5.7）；成員只能送出自己的報帳。
   const status = str(row.st) ?? "待送"
-  if (ctx.actorKey !== OWNER_ACTOR) {
-    const existing = await q().operatingReimbursement.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
-    if ((status === "已核" || status === "已付") && existing?.status !== status) {
-      throw new ForbiddenChangeError("報帳核准與付款由負責人處理。")
-    }
-  }
   const data = {
     workspaceId: ctx.workspaceId,
     actorKey: str(row.who),
@@ -1053,6 +1208,19 @@ async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise
     status,
     onDate: toDateOnly(row.d),
   }
+  if (!isOwnerActor(ctx)) {
+    if (existing && existing.actorKey !== ctx.actorKey) {
+      if (unchanged(existing, data)) return
+      throw new ForbiddenChangeError("只能修改自己送出的報帳。")
+    }
+    if (data.actorKey !== ctx.actorKey) throw new ForbiddenChangeError("報帳只能用自己的名義送出。")
+    if (settled(status) && existing?.status !== status) {
+      throw new ForbiddenChangeError("報帳核准與付款由負責人處理。")
+    }
+    if (existing && settled(existing.status) && !unchanged(existing, data)) {
+      throw new ForbiddenChangeError("報帳核准後內容與金額不能修改；需要更正請找負責人。")
+    }
+  }
   await q().operatingReimbursement.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
@@ -1060,6 +1228,7 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
   const id = rowUuid("bank", change.id)
   const existing = await q().operatingBankEntry.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
   if (change.op === "delete") {
+    if (existing && !isOwnerActor(ctx)) throw new ForbiddenChangeError("銀行明細只有負責人可以匯入與對帳。")
     const locked = await lockedMonth(ctx, existing?.onDate)
     if (locked) throw new PeriodClosedError(locked)
     await q().operatingBankEntry.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
@@ -1078,6 +1247,10 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
     title: str(row.t) ?? "（未命名明細）",
     amount: toAmount(row.amt),
     matchedRef: str(row.m),
+  }
+  if (!isOwnerActor(ctx)) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError("銀行明細只有負責人可以匯入與對帳。")
   }
   await q().operatingBankEntry.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
@@ -1121,7 +1294,10 @@ async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void>
 
 async function applyPayrollDraft(change: RowChange, ctx: ApplyContext): Promise<void> {
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
+  const existing = await q().operatingPayrollDraft.findUnique({ where: key })
+  const PAYROLL_OWNER_ONLY = "薪資試算只有負責人可以調整。"
   if (change.op === "delete") {
+    if (existing && !isOwnerActor(ctx)) throw new ForbiddenChangeError(PAYROLL_OWNER_ONLY)
     await q().operatingPayrollDraft.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
     return
   }
@@ -1131,6 +1307,10 @@ async function applyPayrollDraft(change: RowChange, ctx: ApplyContext): Promise<
     overtime: toAmount(row.overtime),
     milestone: toAmount(row.milestone),
     separate: row.separate === true,
+  }
+  if (!isOwnerActor(ctx)) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError(PAYROLL_OWNER_ONLY)
   }
   await q().operatingPayrollDraft.upsert({
     where: key,
@@ -1783,8 +1963,15 @@ function normalizeFolderName(name: string): string {
  */
 async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = resolveWorkbenchRowId("folders", change.id)
+  const before = await q().projectFolder.findUnique({ where: { id } })
+  if (before && before.workspaceId !== ctx.workspaceId) throw new ForbiddenChangeError("這個資料夾不屬於目前的工作區。")
+  const beforeAccess = before ? await projectAccess(ctx, before.projectId) : null
 
   if (change.op === "delete") {
+    if (before && !isOwnerActor(ctx)) {
+      if (before.isSystem) throw new ForbiddenChangeError("系統資料夾不能刪除。")
+      assertFolderWritable(ctx, before.space, before.createdByProfileId, beforeAccess!)
+    }
     await q().projectFolder.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       data: { deletedAt: new Date() },
@@ -1808,7 +1995,7 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     throw new ForbiddenChangeError("上層資料夾不屬於這個專案。")
   }
 
-  const existing = await q().projectFolder.findUnique({ where: { id }, select: { path: true, depth: true } })
+  const existing = before
   // 搬進自己的子樹會讓整棵樹斷成一個環：路徑互相包含，沒有一列走得回根。
   if (existing && parent && parent.path.startsWith(existing.path)) {
     throw new ForbiddenChangeError("不能把資料夾搬進它自己底下。")
@@ -1852,6 +2039,27 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     deletedAt: null,
   }
 
+  if (!isOwnerActor(ctx)) {
+    const sameAsBefore = unchanged(before, {
+      projectId: data.projectId, parentId: data.parentId, kind: data.kind, visibility: data.visibility, name: data.name,
+      sortOrder: data.sortOrder, isSystem: data.isSystem, space: data.space, note: data.note, deletedAt: null,
+    })
+    if (!sameAsBefore) {
+      const access = await projectAccess(ctx, projectId)
+      // 新建的列作者就是送出的人；既有的列看原本的作者。
+      const authorId = before ? before.createdByProfileId : actorProfileId(ctx)
+      if (before) assertFolderWritable(ctx, before.space, before.createdByProfileId, beforeAccess!)
+      assertFolderWritable(ctx, data.space, authorId, access)
+      if (!before && data.createdByProfileId && data.createdByProfileId !== actorProfileId(ctx)) {
+        throw new ForbiddenChangeError("資料夾只能用自己的名義建立。")
+      }
+      // 客戶看得到的資料夾是對外的出口（Client Portal），只有專案負責人能開。
+      if (data.visibility === "CLIENT_VISIBLE" && before?.visibility !== "CLIENT_VISIBLE" && !access.lead) {
+        throw new ForbiddenChangeError("只有專案負責人可以把資料夾設成客戶可見。")
+      }
+    }
+  }
+
   await q().projectFolder.upsert({ where: { id }, create: { id, ...data }, update: data })
 
   // 搬移：子孫的 path／depth 用一條 SQL 一起重寫（與 project-drive.service 的
@@ -1868,6 +2076,17 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
          AND path LIKE ${existing.path + "%"}
     `)
   }
+}
+
+/** 個人空間的資料夾只有作者能動；團隊空間要參與這個專案（專案負責人或有負責的工作）。 */
+function assertFolderWritable(ctx: ApplyContext, space: string, authorId: string | null, access: ProjectAccess): void {
+  if (isOwnerActor(ctx)) return
+  if (!access.inWorkspace) throw new ForbiddenChangeError("這個專案不屬於目前的工作區。")
+  if (space === "personal") {
+    if (authorId !== actorProfileId(ctx)) throw new ForbiddenChangeError("個人空間的資料夾只有建立的人可以修改。")
+    return
+  }
+  if (!access.participant) throw new ForbiddenChangeError("只有參與這個專案的人可以整理專案硬碟。")
 }
 
 const CYCLE_STATUSES = ["PLANNED", "ACTIVE", "ACCEPTED", "CLOSED", "CANCELLED"] as const
@@ -1887,14 +2106,22 @@ function toCycleStatus(value: unknown): CycleStatus {
  */
 async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("phaseCycles", change.id)
+  const existing = await q().projectPhaseCycle.findUnique({ where: { id } })
+  if (existing && existing.workspaceId !== ctx.workspaceId) throw new ForbiddenChangeError("這一期不屬於目前的工作區。")
+  // 期連著合約與預算，只有專案負責人與負責人（yz）能動。
+  const CYCLE_FORBIDDEN = "期的範圍、預算與狀態只有專案負責人可以調整。"
+  const existingLead = existing ? (await projectAccess(ctx, existing.projectId)).lead : true
 
   if (change.op === "delete") {
+    if (existing && !existingLead) throw new ForbiddenChangeError(CYCLE_FORBIDDEN)
     await q().projectPhaseCycle.deleteMany({ where: { id } })
     return
   }
 
   const row = (change.after ?? {}) as Record<string, unknown>
   const projectId = await requireSavedProject(str(row.projectId), "phase cycle", change.id)
+  const access = await projectAccess(ctx, projectId)
+  if (!access.inWorkspace) throw new ForbiddenChangeError("這個專案不屬於目前的工作區。")
 
   const ordinal = Math.trunc(Number(row.ordinal))
   // 期數是它的身分（@@unique([projectId, ordinal])）。猜一個會把兩期併成一期。
@@ -1925,6 +2152,11 @@ async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<vo
     status: toCycleStatus(row.status),
     note: str(row.note),
     deletedAt: null,
+  }
+
+  if (!access.lead || !existingLead) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError(CYCLE_FORBIDDEN)
   }
 
   await q().projectPhaseCycle.upsert({ where: { id }, create: { id, ...data }, update: data })
@@ -2000,10 +2232,13 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
  */
 async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("chatMessages", change.id)
+  const existing = await q().projectChatMessage.findUnique({ where: { id } })
+  // 自己的訊息自己改、自己刪；負責人可以代為處理。別人的訊息只能被標上「已轉成任務」（meta）。
+  const mine = isOwnerActor(ctx) || !existing || existing.authorKey === ctx.actorKey
 
   if (change.op === "delete") {
+    if (!mine) throw new ForbiddenChangeError("只能刪除自己的訊息。")
     // delete 沒有 after，所以頻道要先從既有列讀回來 —— 否則計數不會被重算。
-    const existing = await q().projectChatMessage.findUnique({ where: { id }, select: { channelId: true } })
     await q().projectChatMessage.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       data: { deletedAt: new Date() },
@@ -2051,6 +2286,16 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
     sentAt: toInstant(row.at) ?? new Date(),
     editedAt: toInstant(row.editedAt),
     deletedAt: null,
+  }
+
+  if (!isOwnerActor(ctx)) {
+    if (!existing && data.authorKey && data.authorKey !== ctx.actorKey) {
+      throw new ForbiddenChangeError("訊息只能用自己的名義送出。")
+    }
+    if (!mine) {
+      const { meta: _meta, mentions: _mentions, ...content } = data
+      if (!unchanged(existing, { ...content, workspaceId: existing!.workspaceId })) throw new ForbiddenChangeError("只能修改自己的訊息。")
+    }
   }
 
   await q().projectChatMessage.upsert({ where: { id }, create: { id, ...data }, update: data })

@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### SSOT-10 — 伺服器寫入權限守門（審查決定 D19，Owner 核准）
+
+- Owner：「補 D19」。`operating-commands.service.ts` 補上角色與作者檢查：`txns`／`bank`／`payroll` 只限負責人；`reimb` 只能本人送、改、撤回，核准後不能改；`projects` 只有帶領人能改、只有負責人能刪或轉移，對不到席位的負責人不再被存的人覆蓋；`issues` 只有負責人、審核人、帶領人（或未指派）能改，刪除限負責與帶領；`phases` 要參與、`phaseCycles` 要帶領；`folders` 個人空間限作者、團隊空間限參與者、客戶可見限帶領人、系統資料夾不能刪；`chatMessages` 只能改刪自己的、不能冒名，別人的訊息只能動 meta（連到任務）；`occasions`／`rhythms`／`milestones` 的推導列不能刪或改內容、成員不能造推導列。沒有權限但內容與資料庫現值相同的列略過不擋。工作、階段、期、資料夾補工作區範圍。無 migration。
+- 驗證：tsc 0；拋棄式 Postgres `ops:roundtrip` 84/84（新增 41 項），換回 `origin/main` 的 service 重跑 27 項失敗；`ops:check` exit 0；build 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot10-server-guards.md)
+- 未做：畫面端入口仍依 `stampAuthors()` 顯示（成員會先看到可按、送出後被拒並顯示原因），被拒後的本地退回；D18 出勤鎖定待 Owner 決定。
+
 ### SSOT-9 — 改版前先修掉的既有問題
 
 - Owner：「那幾個現有問題先另外修掉」。訊號「標記已處理」存成個人設定 `signal.done`（隱藏欄位，只留目前還存在的訊號，最多 4000 字）；側欄訊號徽章只加「請你回覆」以外的通知未讀；金流月結 A6 讀 `overdueAmber/overdueRed`、A7 讀 `runwayGreen/runwayAmber`（原本讀不存在的名稱，永遠不觸發）；`applyCapacity` 只能寫本人、`applyTimesheet` 非保留鍵連負責人也只能寫本人。無 migration。
