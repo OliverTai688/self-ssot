@@ -2,7 +2,7 @@
 
 - 日期：2026-12-05
 - 觸發：Owner 2026-12-04：「跨 session 看一下春嬌在地政士、圓展公司 AI 和阿麒在商會，我想做一個專案，讓不同組織的 AI 可以模組化、共同補上彼此的優點……幫助下一個公司組織的導入，工具庫有些可以共用，大幅降低下一個公司導入企業 SSOT 和 AI 的門檻。」2026-12-05：「另外各自的網站是那個 AI 的可利用資源，但現在好像有斷層」「回來生態這邊要補上整體規劃，從知識層、結構層，到有多少 features、模組，再考慮模組的主次、如何互動關聯。」
-- 狀態：**§2 四項決定 Owner 已採納（2026-12-05）**。ECO-1（建立 `yz-ecosystem-kit`）與 ECO-2（圓展物件登錄與覆蓋率檢查）已完成（2026-12-05）；其餘是提案。
+- 狀態：**§2 四項決定 Owner 已採納（2026-12-05）**。ECO-1（建立 `yz-ecosystem-kit`）、ECO-2（圓展物件登錄與覆蓋率檢查，2b～2d 補上活動、節律、文件庫、承諾、議題串、請求）、ECO-3 第一批（budget、citations、tool-library、object-registry 四個套件，圓展改用）已完成（2026-12-05）；其餘是提案。**發布方式改為同步進使用方 repo**（見 §11 ECO-3 註），不走 GitHub Packages。
 - 範圍：圓展的三個組織 AI——阿麒（`take-seat`，BNI 長冠軍分會）、春嬌（`project-rag`，地政士事務所）、圓展公司 AI（本 repo），以及三個客戶導入 repo——鑫判（`xinpan-ai-onboarding`）、摸摸寵物（`momo-pet-ai-ops`）、又帆會計（`yufan-cpa-ai-ops`）。
 - 上游：RES-040（Claude 身份聯合與阿麒式預算；另有 external-login 分支上的同號 RES-040：公司 AI 與個人分身）、RES-042（公司 AI 工具庫）、RES-043（文件系統）、ARC-028（AgentFacts-lite）。
 - 新 repo：`OliverTai688/yz-ecosystem-kit`（私有），放共用套件與規格。
@@ -171,7 +171,7 @@ defineObjectType({
 | ECO-0c | self-stucture-v1 | 私人日誌誕生的物件只有作者看得到；共享對話不帶交易 | `2cb2f6a188` 已部署；孤兒物件需 schema 欄位，待 Owner 核准 | — |
 | ECO-1 | 新 `yz-ecosystem-kit` | 建立私有 repo；放本文規格摘要、物件登錄與技能規格草稿 | repo 存在、README 指向本文 | D4 |
 | ECO-2 | self-stucture-v1 | **先在圓展做物件登錄**：把 `corpus-loader.ts` 改成由登錄表產生；產出覆蓋率報表；AGENTS.md 加「模組要登記物件型別才算完工」 | 既有日誌 AI 測試全過；覆蓋率報表列出所有 `Operating*` 模組；行為不變 | ECO-0c |
-| ECO-3 | yz-ecosystem-kit | 從圓展抽主幹：執行器與身份聯合、閘門與預算、工具庫、引用、物件登錄、寫入協定 helper、評測骨架；GitHub Packages 發布 | 圓展改用套件後測試全過 | ECO-2 |
+| ECO-3 | yz-ecosystem-kit | 從圓展抽主幹。**第一批已完成（2026-12-05）**：budget、citations、tool-library、object-registry。第二批：執行器與身份聯合（`claude-auth`、runner）、閘門（政策版本、預約、每人限額）、寫入協定 helper、評測骨架 | 圓展改用套件後測試全過（第一批：通過） | ECO-2 |
 | ECO-4 | kit＋take-seat | 技能格式定版；阿麒 SKILL.md 匯出對齊；升格流程（候選 → 審 → 評測 → 發布）；去識別化檢查 | 阿麒一個技能匯出後能被圓展讀進技能庫 | ECO-3 |
 | ECO-5 | xinpan-ai-onboarding | 鑫判以套件為底導入第二階段（公司主要 AI）；量測實際沿用比例 | 沿用比例報告（目標 ≥70%，先前估 40–50%） | ECO-3、合約 |
 | ECO-6 | self-stucture-v1 | 生態圈總控台：各組織 AI 的 AgentFacts-lite、技能、用量、版本；**只讀中繼資料，不碰客戶資料** | Owner 指定 REF-003 UI ID 並核准提案後才動畫面 | ECO-3 |
@@ -179,6 +179,8 @@ defineObjectType({
 | ECO-8 | 各 repo | 阿麒、春嬌逐步改用套件（轉接層，不強迫重寫） | 依各自 backlog | ECO-3 |
 
 建議順序：ECO-0（進行中）→ ECO-1 → ECO-2 → ECO-3 → ECO-7 與 ECO-4 並行 → ECO-5 → ECO-6 → ECO-8。
+
+**ECO-3 發布方式的改變（2026-12-05）**：原本寫 GitHub Packages。動手時發現私有 registry 要在**每一個部署**（圓展的 Vercel、之後每家客戶的部署）設一把讀取金鑰，客戶的工程師也要有；這和 D1「各家獨立部署」相衝。改成同步：kit 的 `scripts/sync-into.mjs` 把套件原始碼寫進使用方 `src/vendor/yz-kit/<套件>/index.ts`，`VERSION.json` 記 kit commit 與每個檔的 sha256；使用方的 `ops:kit-vendor:check` 比對，手改就失敗。使用方一律 `import … from "@yz-kit/<套件>"`（tsconfig paths），之後要換成 registry 只改 paths 一行。代價：升級要跑一次同步並 commit；套件之間目前沒有互相依賴，同步不需要處理依賴順序。
 
 ## 12. 不採用的做法
 

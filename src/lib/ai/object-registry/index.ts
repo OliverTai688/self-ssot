@@ -14,6 +14,15 @@
  * 上線後不改順序與名稱（改了會讓工具定義變動、快取失效、舊對話接不上）。
  */
 import {
+  buildObjects,
+  checkCoverage,
+  coverageSummary as kitCoverageSummary,
+  type CorpusEntry,
+  type ObjectTypeDef as KitObjectTypeDef,
+  type StoreCoverage as KitStoreCoverage,
+} from "@yz-kit/object-registry"
+
+import {
   flattenObject,
   OBJECT_TYPE_LABEL,
   OBJECT_TYPES,
@@ -23,7 +32,6 @@ import {
 } from "../journal-ai/corpus"
 
 type Row = Record<string, unknown>
-const list = (store: Record<string, unknown>, key: string): Row[] => (Array.isArray(store[key]) ? (store[key] as Row[]) : [])
 const str = (v: unknown) => (typeof v === "string" ? v : "")
 const TEXTY = (t: unknown) => t !== "divider" && t !== "obj"
 
@@ -47,7 +55,7 @@ export type WorkbenchModule =
  */
 export type ObjectDataClass = "company" | "private" | "financial"
 
-export type CorpusEntry = { rid: string; name: string; day: string; body: string; label?: string }
+export type { CorpusEntry }
 
 /**
  * 只進語料、不進 search_objects enum 的型別（RES-046 ECO-2 第二輪）。
@@ -58,20 +66,8 @@ export const EXTRA_OBJECT_TYPES = ["occasion", "rhythm", "library_file", "commit
 export type ExtraObjectType = (typeof EXTRA_OBJECT_TYPES)[number]
 export type RegistryType = ObjectType | ExtraObjectType
 
-export type ObjectTypeDef = {
-  type: RegistryType
-  label: string
-  module: WorkbenchModule
-  /** 從 operating store 的哪一格來。 */
-  storeKey: string
-  dataClass: ObjectDataClass
-  /**
-   * 共享對話（companyOnly，RES-038 §4）時這一列能不能帶。多數型別由 companyCommonStore 先濾好，
-   * 這裡只放 store 濾不到的（檔案與連結的 space）。
-   */
-  sharedOk?: (row: Row) => boolean
-  toCorpus: (row: Row) => CorpusEntry
-}
+/** 登錄引擎與覆蓋率檢查在共用套件 @yz-kit/object-registry（RES-046 ECO-3）；這裡是圓展自己的登錄表。 */
+export type ObjectTypeDef = KitObjectTypeDef<RegistryType, WorkbenchModule, ObjectDataClass>
 
 const DOC_SUBTYPE_LABEL: Record<string, string> = { agenda: "議題", meeting: "會議紀錄", interview: "訪談稿", standup: "Standup", review: "回顧" }
 
@@ -339,39 +335,12 @@ export const OBJECT_TYPE_DEFS: readonly ObjectTypeDef[] = [...OBJECT_TYPES, ...E
  * 共享對話時套用各型別的 sharedOk。
  */
 export function corpusObjectsFromStore(store: Record<string, unknown>, opts: { companyOnly?: boolean } = {}): CorpusObject[] {
-  const commentsByParent = new Map<string, CorpusObject["comments"]>()
-  for (const c of list(store, "objectComments")) {
-    const parent = str(c.parent)
-    if (!parent) continue
-    const bucket = commentsByParent.get(parent) ?? []
-    bucket.push({ who: str(c.w), text: str(c.x), day: str(c.day) })
-    commentsByParent.set(parent, bucket)
-  }
-  const objects: CorpusObject[] = []
-  for (const def of OBJECT_TYPE_DEFS) {
-    for (const row of list(store, def.storeKey)) {
-      if (opts.companyOnly && def.sharedOk && !def.sharedOk(row)) continue
-      const e = def.toCorpus(row)
-      if (!e.rid) continue
-      objects.push({ ty: def.type, rid: e.rid, label: e.label ?? def.label, name: e.name || e.rid, day: e.day, body: e.body, comments: commentsByParent.get(e.rid) ?? [] })
-    }
-  }
-  return objects
+  return buildObjects(store, OBJECT_TYPE_DEFS, { companyOnly: opts.companyOnly, commentsKey: "objectComments" })
 }
 
 /* ---------- 覆蓋率：store 的每一格都要分類 ---------- */
 
-export type StoreCoverage =
-  /** 當 AI 語料的物件（objects.search／objects.get、引用 <type>:<id>） */
-  | { use: "object"; module: WorkbenchModule; type: RegistryType; note?: string }
-  /** 由某個工具組讀（不是通用物件） */
-  | { use: "toolset"; module: WorkbenchModule; toolset: "journal" | "project" | "cashflow"; note: string }
-  /** 掛在物件上一起給（例如留言） */
-  | { use: "attached"; module: WorkbenchModule; to: string; note: string }
-  /** 刻意不給 AI */
-  | { use: "excluded"; module: WorkbenchModule; reason: string }
-  /** 還沒接，之後要接 */
-  | { use: "not_yet"; module: WorkbenchModule; note: string }
+export type StoreCoverage = KitStoreCoverage<RegistryType, WorkbenchModule, "journal" | "project" | "cashflow">
 
 export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   // 日誌
@@ -435,7 +404,10 @@ export function coverageRows(): CoverageRow[] {
 }
 
 export function coverageSummary(): Record<StoreCoverage["use"], number> {
-  const out: Record<StoreCoverage["use"], number> = { object: 0, toolset: 0, attached: 0, excluded: 0, not_yet: 0 }
-  for (const c of Object.values(STORE_COVERAGE)) out[c.use] += 1
-  return out
+  return kitCoverageSummary(STORE_COVERAGE)
+}
+
+/** store 的格子 × 分類 × 登錄表對不上的地方（沒分類、過期、物件對不上）。 */
+export function coverageIssues(storeKeys: readonly string[]) {
+  return checkCoverage(storeKeys, STORE_COVERAGE, OBJECT_TYPE_DEFS)
 }

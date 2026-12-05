@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@yz-kit/*": ["./src/vendor/yz-kit/*"]
     }
   },
   "include": [

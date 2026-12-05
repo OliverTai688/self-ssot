@@ -1,0 +1,11 @@
+{
+  "kit": "OliverTai688/yz-ecosystem-kit",
+  "commit": "20bdae8696406562cbbedeb1f65e9661fd8941a1",
+  "syncedAt": "2026-12-05",
+  "files": {
+    "budget/index.ts": "c8f8b98d95a64af7772fd00ad9aa326e652249c510a29493cd286c2a0f19e1f0",
+    "citations/index.ts": "cfc3e404111e91f59b6189481c254198ebd2afda23ebb23f97258e73e18ca1ba",
+    "object-registry/index.ts": "170a7d48e2922b050d874c57d398ac48d7bc62cf7089e05425b8df6ce75531f8",
+    "tool-library/index.ts": "56967bfb48305222df7bee1362c021126c6b10b56d47c8fb798b2d4b7568872a"
+  }
+}

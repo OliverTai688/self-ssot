@@ -4992,3 +4992,37 @@ Owner 採納「與畫面一致」的規則：
 - journal-ai 90/90。
 - store-scope 17/17。
 - operating-runtime 通過。
+
+## 2026-12-05 — ECO-3 第一批共用套件
+
+`yz-ecosystem-kit` 第一批建了四個套件（kit commit `20bdae8`，6 項測試）：
+
+- `budget`：每月上限、負責人保留、兩份額度、台灣時間的月份。誰算負責人由呼叫端傳入，套件不寫死任何組織的席位。
+- `citations`：只承認工具回傳過的 cite、頁碼引用。
+- `tool-library`：泛型的 `ToolDef<Ctx, Outcome, Toolset>`、`runToolFrom`。
+- `object-registry`：登錄引擎 `buildObjects` 與覆蓋率檢查 `checkCoverage`。
+
+圓展改用這四個套件。原本的模組改成薄轉出，所以呼叫端完全不用改：
+- `budget.ts` 只留 `OWNER_SEAT`、預設值與提示文字。
+- `citations.ts` 整支轉出。
+- `tool-library/types.ts` 把套件的泛型特化成圓展的 context 與提案。
+- `object-registry` 的引擎改用套件，登錄表留在圓展。
+
+**發布方式**：同步進 `src/vendor/yz-kit`，不走 GitHub Packages。
+- 原因：私有 registry 要在每一個部署設讀取金鑰，與「各家獨立部署」相衝。
+- 匯入一律寫 `@yz-kit/<套件>`（tsconfig paths）。之後要改走 registry，只需要改 paths 一行。
+- `VERSION.json` 記下 kit 的 commit 和每個檔的 sha256。`ops:kit-vendor:check` 已加進 `ops:check`，檔案被手改就會失敗。
+- AGENTS.md §9 補上「vendor 不手改」的規則。
+
+驗證：
+- `tsc` 通過。
+- kit-vendor 4/4，含竄改測試。
+- journal-ai 90/90。
+- personal-ai 31/31。
+- project-tools 41/41。
+- interview-tools 35/35、interview-redact 33/33。
+- object-coverage 19/19。
+- request-scope 15/15。
+- private-doc-objects 31/31。
+- store-scope 17/17。
+- `pnpm build`。

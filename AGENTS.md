@@ -305,6 +305,7 @@ Work is the only operational DB-backed module. All others are UI-first prototype
 - Prisma schema changes require migration impact notes and human review where risk is high.
 - Seed data may be derived from mock data, but seed data and runtime mock data are different things.
 - AI-generated outputs based on internal data must preserve source IDs and relevant metadata.
+- `src/vendor/yz-kit/` is synced from the private `OliverTai688/yz-ecosystem-kit` repo (RES-046 ECO-3) and must never be hand-edited: change the kit, commit it, then run the kit's `node scripts/sync-into.mjs <this repo>`. Import it only as `@yz-kit/<package>`. `pnpm ops:kit-vendor:check` (part of `ops:check`) fails when a vendored file no longer matches the sha256 in `VERSION.json`.
 - Every top-level field of the operating store (`loadOperatingStore`) must be classified in `STORE_COVERAGE` (`src/lib/ai/object-registry/index.ts`): an AI object type, read by a toolset, attached to objects, excluded with a reason, or not yet connected with a note. A module whose data is not classified is not done; `pnpm ops:object-coverage:check` (part of `ops:check`) fails on unclassified fields (RES-046 ECO-2).
 
 ## 10. Auth and Permission Rules
