@@ -2250,7 +2250,7 @@ function formReimb(id) {
       k: 'who',
       label: '申請人',
       type: 'select',
-      opts: PEOPLE_OPTS(),
+      opts: isOwner() ? PEOPLE_OPTS() : PEOPLE_OPTS().filter(o => o[0] === DB.me),
       req: true,
       half: true
     }, {
@@ -2394,7 +2394,7 @@ function formProject(id) {
       k: 'owner',
       label: '主要執行者',
       type: 'select',
-      opts: PEOPLE_OPTS(),
+      opts: isOwner() ? PEOPLE_OPTS() : PEOPLE_OPTS().filter(o => o[0] === DB.me),
       half: true
     }, {
       k: 'status',
@@ -14788,6 +14788,8 @@ let OP_READY = null;
 /** 連續撞版本幾次了。成功送出一次才歸零；用來決定下一次重試要等多久。 */
 let OP_CONFLICT_RETRY = 0;
 let OP_RESYNC_PENDING = false;
+/** 伺服器以權限或月結拒絕了這一批：送完之後把那幾列換回伺服器上的內容。 */
+let OP_ROLLBACK_PENDING = false;
 /** 連線或伺服器錯誤之後自動重送的次數與計時器（退避到最多 30 秒）。 */
 let OP_ERROR_RETRY = 0;
 let OP_RETRY_TIMER = null;
@@ -15198,7 +15200,11 @@ async function opFlush() {
           }
         }
       }
-      opSetStatus('error', first.message || '部分變更未被接受');
+      // 權限、月結這類重送也不會過的拒絕：畫面上那幾列還是使用者改過的樣子，看起來像存好了。
+      // 送完之後併回伺服器現況（佇列裡還沒送的列保留本地），把它們換回去。
+      // 同一批裡有可以重送的就先不換：合併會把那幾列也蓋回去，等於替使用者放棄重送。
+      OP_ROLLBACK_PENDING = !retryable.size;
+      opSetStatus('error', (first.message || '部分變更未被接受') + (OP_ROLLBACK_PENDING ? '　已還原成伺服器上的內容。' : ''));
       return;
     }
     opSetStatus(OP_QUEUE.length ? 'sending' : 'idle');
@@ -15215,6 +15221,11 @@ async function opFlush() {
       // 第一次立刻重來；之後逐步拉長（最多 15 秒），對方停筆的空檔就送得進去。
       const wait = OP_CONFLICT_RETRY <= 1 ? 0 : Math.min(15000, 500 * 2 ** (OP_CONFLICT_RETRY - 2));
       if (wait) setTimeout(opResyncAndFlush, wait);else opResyncAndFlush();
+    } else if (OP_ROLLBACK_PENDING) {
+      OP_ROLLBACK_PENDING = false;
+      opMergeRemote({
+        quiet: true
+      });
     } else if (OP_QUEUE.length && OP_STATUS !== 'conflict' && OP_STATUS !== 'error') opFlush();
   }
 }
@@ -15325,6 +15336,18 @@ function opUnionJournalDay(local, remote) {
   return local;
 }
 
+/**
+ * 伺服器讀回來的工作、專案、交易…沒有 author，畫面靠它判斷能不能編輯（editable()）。
+ * 載入時 extensions.source.js 用「負責人，沒有就 yz」補上；合併換進來的列要用同一條。
+ * 交給 opSettle() 的 stampAuthors() 會把每一列都蓋成目前的人 —— 成員於是對每一列
+ * 都看得到編輯入口，送出去才被伺服器擋下（SSOT-10）。
+ */
+const OP_AUTHOR_FROM_OWNER = ['issues', 'projects', 'events', 'txns', 'threads', 'decisions'];
+function opSeedAuthor(collection, row) {
+  if (row && typeof row === 'object' && !row.author && OP_AUTHOR_FROM_OWNER.includes(collection)) row.author = row.owner || 'yz';
+  return row;
+}
+
 /** 佇列裡還沒被接受的列：合併時這些一律以本地為準。 */
 function opPendingKeys() {
   const pending = new Set();
@@ -15398,10 +15421,10 @@ async function opMergeRemoteOnce(options) {
         const id = identifyRow(collection, row);
         const key = collection + '\u0000' + id;
         if (id && pending.has(key)) {
-          next.push(localById.get(id) ?? row);
+          next.push(localById.get(id) ?? opSeedAuthor(collection, row));
           kept += 1;
         } else {
-          next.push(row);
+          next.push(opSeedAuthor(collection, row));
           merged += 1;
         }
       }
@@ -33867,6 +33890,104 @@ if (typeof paintFormModal === 'function') {
     return out;
   };
 }
+
+/* ------------------------------------------------------------------
+   寫入權限跟伺服器同一套（PLN-077 · SSOT-10，審查決定 D19）
+
+   伺服器（operating-commands.service.ts）會擋的寫入，畫面先不給入口，
+   免得填完表單才被拒絕。真的送出去被擋，operating-persistence 會把那幾列換回伺服器上的樣子。
+   ------------------------------------------------------------------ */
+
+/** 專案負責人（帶領）；參與＝帶領，或專案裡有自己負責的工作。與伺服器的 projectAccess() 同一條。 */
+function polishLeads(pid) {
+  const p = P(pid);
+  return isOwner() || !!p && p.owner === DB.me;
+}
+function polishJoins(pid) {
+  return polishLeads(pid) || DB.issues.some(t => t.p === pid && t.owner === DB.me);
+}
+function polishRefuse(message) {
+  toast(message);
+  return false;
+}
+const POLISH_LEDGER_ONLY = '帳本由負責人記帳；你的單據請從金流的收件匣或報帳送出。';
+const POLISH_LEAD_ONLY = '期的範圍、預算與狀態只有專案負責人可以調整。';
+const POLISH_JOIN_ONLY = '只有參與這個專案的人（專案負責人或有負責工作的人）可以調整。';
+
+// 帳本：成員的 # 選單不列「交易」，召喚與「新增交易」直接說明單據該去哪裡。
+const polishBaseSummonHits = summonHits;
+summonHits = q => polishBaseSummonHits(q).filter(it => it.k !== 'txn' || isOwner());
+const polishBaseSummonObject = summonObject;
+summonObject = function (ty, ...rest) {
+  if (ty === 'txn' && !isOwner()) return polishRefuse(POLISH_LEDGER_ONLY);
+  return polishBaseSummonObject.call(this, ty, ...rest);
+};
+const polishBaseFormTxn = formTxn;
+formTxn = id => !id && !isOwner() ? polishRefuse(POLISH_LEDGER_ONLY) : polishBaseFormTxn(id);
+
+// 期連著合約與預算：只有專案負責人；階段：參與這個專案的人。
+PM_ST.cycle.guard = c => polishLeads(c.projectId) || polishRefuse(POLISH_LEAD_ONLY);
+PM_ST.stage.guard = ph => polishJoins(ph.projectId) || polishRefuse(POLISH_JOIN_ONLY);
+const polishBaseFormPmCycle = formPmCycle;
+formPmCycle = function (id) {
+  const c = id ? pmCycle(id) : null;
+  if (!polishLeads(c ? c.projectId : S.proj)) return polishRefuse(POLISH_LEAD_ONLY);
+  return polishBaseFormPmCycle.apply(this, arguments);
+};
+const polishBasePmInitForm = pmInitForm;
+pmInitForm = function () {
+  if (!polishLeads(S.proj)) return polishRefuse(POLISH_LEAD_ONLY);
+  return polishBasePmInitForm.apply(this, arguments);
+};
+const polishBaseFormPmStage = formPmStage;
+formPmStage = function (id) {
+  const ph = id ? pmPhase(id) : null;
+  if (!polishJoins(ph ? ph.projectId : S.proj)) return polishRefuse(POLISH_JOIN_ONLY);
+  return polishBaseFormPmStage.apply(this, arguments);
+};
+const polishBasePmStageClose = pmStageClose;
+pmStageClose = function (id) {
+  const ph = pmPhase(id);
+  if (ph && !polishJoins(ph.projectId)) return polishRefuse(POLISH_JOIN_ONLY);
+  return polishBasePmStageClose.apply(this, arguments);
+};
+
+// 專案硬碟：團隊空間要參與專案、個人空間只有作者；客戶可見只有專案負責人能開。
+function polishFolderWritable(f) {
+  if (!f || isOwner()) return true;
+  if (f.space === 'personal') return f.author === DB.me || polishRefuse('個人空間的資料夾只有建立的人可以修改。');
+  return polishJoins(f.projectId) || polishRefuse('只有參與這個專案的人可以整理專案硬碟。');
+}
+const polishBasePmVisOptions = pmVisOptions;
+pmVisOptions = function (parent) {
+  const opts = polishBasePmVisOptions.apply(this, arguments);
+  return parent && !polishLeads(parent.projectId) ? opts.filter(o => (Array.isArray(o) ? o[0] : o) !== 'CLIENT_VISIBLE') : opts;
+};
+const polishBasePmDriveEnable = pmDriveEnable;
+pmDriveEnable = function (mode) {
+  // 完整的預設樹會建一個客戶可見的［共用］資料夾。
+  const ok = mode === 'full' ? polishLeads(S.proj) : polishJoins(S.proj);
+  if (!ok) return polishRefuse(mode === 'full' ? '完整的專案硬碟含客戶可見的共用資料夾，請專案負責人建立。' : '只有參與這個專案的人可以整理專案硬碟。');
+  return polishBasePmDriveEnable.apply(this, arguments);
+};
+const polishBaseFormPmFolder = formPmFolder;
+formPmFolder = function (parentId) {
+  const parent = pmFolder(parentId);
+  if (parent && !isOwner() && !polishJoins(parent.projectId)) return polishRefuse('只有參與這個專案的人可以整理專案硬碟。');
+  return polishBaseFormPmFolder.apply(this, arguments);
+};
+const polishBaseFormPmFolderEdit = formPmFolderEdit;
+formPmFolderEdit = function (id) {
+  return polishFolderWritable(pmFolder(id)) && polishBaseFormPmFolderEdit.apply(this, arguments);
+};
+const polishBaseFormPmFolderMove = formPmFolderMove;
+formPmFolderMove = function (id) {
+  return polishFolderWritable(pmFolder(id)) && polishBaseFormPmFolderMove.apply(this, arguments);
+};
+const polishBasePmFolderDelete = pmFolderDelete;
+pmFolderDelete = function (id) {
+  return polishFolderWritable(pmFolder(id)) && polishBasePmFolderDelete.apply(this, arguments);
+};
 paintUser();
 renderRail();
 render();

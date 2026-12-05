@@ -143,5 +143,10 @@ export function patchSource(source) {
  // RES-047 專案頁雲端資料夾用到的字形（lucide 同名）。folder 早就被 pmFolderIcon 引用卻一直不在表裡，畫出來是空白。
  rep("checkCircle:'<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m9 12 2 2 4-4\"/>'\n};", "checkCircle:'<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m9 12 2 2 4-4\"/>',\n  folder:'<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>',\n  folderPlus:'<path d=\"M12 10v6\"/><path d=\"M9 13h6\"/><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>',\n  upload:'<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M12 3v12\"/>',\n  users:'<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>',\n  archive:'<rect x=\"2\" y=\"3\" width=\"20\" height=\"5\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>',\n  external:'<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>'\n};");
 
+ // SSOT-10（D19）：伺服器只收「用自己的名義」送出的報帳、只讓成員開自己帶的專案、
+ // 專案負責人只有負責人能轉移。成員的選單只留自己，免得選了別人才被伺服器拒絕。
+ rep("{k:'who',label:'申請人',type:'select',opts:PEOPLE_OPTS(),req:true,half:true}", "{k:'who',label:'申請人',type:'select',opts:isOwner()?PEOPLE_OPTS():PEOPLE_OPTS().filter(o=>o[0]===DB.me),req:true,half:true}");
+ rep("{k:'owner',label:'主要執行者',type:'select',opts:PEOPLE_OPTS(),half:true}", "{k:'owner',label:'主要執行者',type:'select',opts:isOwner()?PEOPLE_OPTS():PEOPLE_OPTS().filter(o=>o[0]===DB.me),half:true}");
+
  return source;
 }

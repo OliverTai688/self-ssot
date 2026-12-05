@@ -1,0 +1,157 @@
+/**
+ * 畫面的寫入入口跟伺服器同一套規則（PLN-077 · SSOT-10，審查決定 D19）。
+ *
+ *   npx tsx scripts/check-write-permissions-ui.mts
+ *
+ * 伺服器端的規則由 ops:roundtrip 驗（operating-commands.service.ts）。這一支驗畫面：
+ * 伺服器會擋的寫入，成員在畫面上就拿不到入口，不用填完才被拒絕。
+ *   A. # 選單：成員看不到「交易」（帳本只有負責人記），負責人看得到。
+ *   B. 不參與的專案：期與階段的狀態、新增階段、整理專案硬碟都直接說明原因。
+ *   C. 自己帶的專案：期的狀態照常可以改。
+ * 被拒之後換回伺服器內容、合併不把別人的列算成自己的，由 check-operating-persistence 驗。
+ */
+import { mountAll } from './operating-runtime-harness'
+
+let pass = 0
+let fail = 0
+function check(label: string, ok: unknown, detail?: unknown) {
+  if (ok) pass++
+  else fail++
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok || detail === undefined ? '' : '   → ' + (typeof detail === 'string' ? detail : JSON.stringify(detail))}`)
+}
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
+const text = (el: Element | null | undefined) => (el?.textContent || '').replace(/\s+/g, ' ').trim()
+type Root = HTMLElement
+type Mounted = { root: Root; errors: string[]; workbench: { navigate(w: string, t?: number): void; destroy(): void } }
+
+function polyfill() {
+  const g = globalThis as unknown as Record<string, unknown>
+  const win = g.window as Record<string, unknown>
+  for (const key of ['NodeFilter', 'InputEvent', 'Range']) if (win[key] && !g[key]) g[key] = win[key]
+  g.innerHeight = 900
+  g.innerWidth = 1400
+  const range = (win.Range as { prototype: Record<string, unknown> }).prototype
+  if (!range.getBoundingClientRect) range.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0 })
+  ;((win.Element as { prototype: Record<string, unknown> }).prototype).scrollIntoView = function () {}
+  const proto = (globalThis as unknown as { HTMLElement: { prototype: object } }).HTMLElement.prototype
+  if (Object.getOwnPropertyDescriptor(proto, 'innerText')) return
+  Object.defineProperty(proto, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) { return this.textContent || '' },
+    set(this: HTMLElement, value: string) { this.textContent = value },
+  })
+}
+
+function typeInto(target: HTMLElement, value: string) {
+  const doc = target.ownerDocument
+  const win = doc.defaultView!
+  target.dispatchEvent(new win.Event('focusin', { bubbles: true }))
+  target.textContent = value
+  const range = doc.createRange()
+  range.selectNodeContents(target)
+  range.collapse(false)
+  const sel = doc.getSelection()!
+  sel.removeAllRanges()
+  sel.addRange(range)
+  target.dispatchEvent(new win.Event('input', { bubbles: true }))
+}
+
+const all = (root: Root, sel: string) => Array.from(root.querySelectorAll(sel)) as HTMLElement[]
+const toasts = (root: Root) => all(root.ownerDocument.body as unknown as Root, '.toast').map((el) => text(el)).join(' | ')
+async function click(el: HTMLElement | null | undefined) {
+  if (!el) throw new Error('找不到要點的元素')
+  el.click()
+  await tick(5)
+}
+async function tab(root: Root, name: string) {
+  await click(all(root, '#tabs .tab').find((el) => text(el).includes(name)))
+}
+
+/* ------------------------------------------------------------------ */
+/* A. # 選單                                                           */
+/* ------------------------------------------------------------------ */
+async function summonItems(me: 'yz' | 'lily') {
+  const r = (await mountAll('showcase', process.env.UI_RUNTIME || undefined, (state) => {
+    polyfill()
+    ;(state.data as Record<string, unknown>).me = me
+  }, { walk: false })) as unknown as Mounted
+  r.workbench.navigate('journal', 0)
+  await tick(10)
+  // 成員那一天已經寫了字，沒有空行；任何一行都可以打 #。
+  const lines = all(r.root, '#doc .eb-tx[data-id]')
+  const line = lines.find((el) => !(el.textContent || '').trim()) || lines[lines.length - 1]
+  if (line) typeInto(line, '#')
+  await tick(10)
+  const items = all(r.root, '#summonList .summon-i').map((el) => text(el))
+  const errors = r.errors.slice()
+  r.workbench.destroy()
+  return { items, opened: !!line, errors }
+}
+{
+  const owner = await summonItems('yz')
+  const member = await summonItems('lily')
+  check('A · 負責人的 # 選單有「交易」', owner.items.some((t) => t.includes('交易')), owner.items)
+  check('A · 成員的 # 選單打得開', member.opened && member.items.length > 0, member.items)
+  check('A · 成員的 # 選單沒有「交易」', !member.items.some((t) => t.includes('交易')), member.items)
+  check('A · 全程沒有 runtime 錯誤', owner.errors.length + member.errors.length === 0, [...owner.errors, ...member.errors].slice(0, 3))
+}
+
+/* ------------------------------------------------------------------ */
+/* B／C. 專案的期、階段與專案硬碟                                        */
+/* ------------------------------------------------------------------ */
+async function projectAsMember(leads: boolean) {
+  const r = (await mountAll('showcase', process.env.UI_RUNTIME || undefined, (state) => {
+    polyfill()
+    const data = state.data as Record<string, unknown> & { projects: Array<Record<string, unknown>>; issues: Array<Record<string, unknown>> }
+    data.me = 'lily'
+    // 第二個專案（示範資料有兩期、七個階段）：lily 只在 leads 為 true 時帶它，其餘工作都不是她的。
+    // 第一個專案的示範任務會指派給 lily（pmSeedDemo），所以不用它。
+    data.projects.forEach((p, i) => { p.owner = leads && i === 1 ? 'lily' : 'yz' })
+    data.issues.forEach((t) => { if (t.owner === 'lily') t.owner = 'yz' })
+  }, { walk: false })) as unknown as Mounted
+  r.workbench.navigate('project', 0)
+  await tick(5)
+  const select = r.root.querySelector('.pm-ph-switch select') as HTMLSelectElement | null
+  const second = select ? Array.from(select.options)[1] : null
+  if (select && second) {
+    select.value = second.value
+    select.dispatchEvent(new (r.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event('change', { bubbles: true }))
+    await tick(5)
+  }
+  return r
+}
+{
+  const r = await projectAsMember(false)
+  await tab(r.root, '計劃')
+  const cycleChip = r.root.querySelector('.pm-pl-cycle-h .pm-stc') as HTMLElement | null
+  const stageChip = r.root.querySelector('.pm-pl-stage-h .pm-stc') as HTMLElement | null
+  check('B · 夾具裡有期與階段可以點', !!cycleChip && !!stageChip)
+  await click(cycleChip)
+  check('B · 不帶這個專案：點期的狀態直接說明，不打開選單', /只有專案負責人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), toasts(r.root))
+  await click(stageChip)
+  check('B · 不參與這個專案：點階段的狀態直接說明', /只有參與這個專案的人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), toasts(r.root))
+  const addStage = all(r.root, '.pm-pl-cycle-h button').find((b) => text(b).includes('階段'))
+  await click(addStage)
+  check('B · 不參與這個專案：「＋階段」不打開表單', !r.root.querySelector('[id="f_label"]'), toasts(r.root))
+  await tab(r.root, '檔案')
+  // 檔案分頁預設是雲端資料夾（只在正式資料顯示）；專案硬碟在「系統上傳」。
+  await click(all(r.root, '.pmc-switch button').find((b) => text(b).startsWith('系統上傳')))
+  const addFolder = all(r.root, 'button').find((b) => text(b) === '資料夾' || text(b).endsWith(' 資料夾') || /啟用並建立預設資料夾/.test(text(b)))
+  if (addFolder) {
+    await click(addFolder)
+    check('B · 不參與這個專案：整理專案硬碟直接說明', /只有參與這個專案的人可以整理專案硬碟|請專案負責人建立/.test(toasts(r.root)) && !r.root.querySelector('[id="f_name"]'), toasts(r.root))
+  } else check('B · 檔案頁有整理資料夾的入口', false, text(r.root.querySelector('#inner')).slice(0, 200))
+  check('B · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
+  r.workbench.destroy()
+}
+{
+  const r = await projectAsMember(true)
+  await tab(r.root, '計劃')
+  await click(r.root.querySelector('.pm-pl-cycle-h .pm-stc') as HTMLElement | null)
+  check('C · 自己帶的專案：期的狀態照常打開選單', !!r.root.querySelector('.pm-pop-o') && !/只有專案負責人/.test(toasts(r.root)), toasts(r.root))
+  check('C · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
+  r.workbench.destroy()
+}
+
+console.log(`\n${pass}/${pass + fail} passed`)
+process.exit(fail ? 1 : 0)

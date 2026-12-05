@@ -38,6 +38,8 @@ let OP_READY = null;
 /** 連續撞版本幾次了。成功送出一次才歸零；用來決定下一次重試要等多久。 */
 let OP_CONFLICT_RETRY = 0;
 let OP_RESYNC_PENDING = false;
+/** 伺服器以權限或月結拒絕了這一批：送完之後把那幾列換回伺服器上的內容。 */
+let OP_ROLLBACK_PENDING = false;
 /** 連線或伺服器錯誤之後自動重送的次數與計時器（退避到最多 30 秒）。 */
 let OP_ERROR_RETRY = 0;
 let OP_RETRY_TIMER = null;
@@ -445,7 +447,11 @@ async function opFlush() {
           }
         }
       }
-      opSetStatus('error', first.message || '部分變更未被接受');
+      // 權限、月結這類重送也不會過的拒絕：畫面上那幾列還是使用者改過的樣子，看起來像存好了。
+      // 送完之後併回伺服器現況（佇列裡還沒送的列保留本地），把它們換回去。
+      // 同一批裡有可以重送的就先不換：合併會把那幾列也蓋回去，等於替使用者放棄重送。
+      OP_ROLLBACK_PENDING = !retryable.size;
+      opSetStatus('error', (first.message || '部分變更未被接受') + (OP_ROLLBACK_PENDING ? '　已還原成伺服器上的內容。' : ''));
       return;
     }
 
@@ -464,6 +470,9 @@ async function opFlush() {
       const wait = OP_CONFLICT_RETRY <= 1 ? 0 : Math.min(15000, 500 * 2 ** (OP_CONFLICT_RETRY - 2));
       if (wait) setTimeout(opResyncAndFlush, wait);
       else opResyncAndFlush();
+    } else if (OP_ROLLBACK_PENDING) {
+      OP_ROLLBACK_PENDING = false;
+      opMergeRemote({ quiet: true });
     } else if (OP_QUEUE.length && OP_STATUS !== 'conflict' && OP_STATUS !== 'error') opFlush();
   }
 }
@@ -588,6 +597,18 @@ function opUnionJournalDay(local, remote) {
   return local;
 }
 
+/**
+ * 伺服器讀回來的工作、專案、交易…沒有 author，畫面靠它判斷能不能編輯（editable()）。
+ * 載入時 extensions.source.js 用「負責人，沒有就 yz」補上；合併換進來的列要用同一條。
+ * 交給 opSettle() 的 stampAuthors() 會把每一列都蓋成目前的人 —— 成員於是對每一列
+ * 都看得到編輯入口，送出去才被伺服器擋下（SSOT-10）。
+ */
+const OP_AUTHOR_FROM_OWNER = ['issues', 'projects', 'events', 'txns', 'threads', 'decisions'];
+function opSeedAuthor(collection, row) {
+  if (row && typeof row === 'object' && !row.author && OP_AUTHOR_FROM_OWNER.includes(collection)) row.author = row.owner || 'yz';
+  return row;
+}
+
 /** 佇列裡還沒被接受的列：合併時這些一律以本地為準。 */
 function opPendingKeys() {
   const pending = new Set();
@@ -662,8 +683,8 @@ async function opMergeRemoteOnce(options) {
       for (const row of incoming) {
         const id = identifyRow(collection, row);
         const key = collection + '\u0000' + id;
-        if (id && pending.has(key)) { next.push(localById.get(id) ?? row); kept += 1; }
-        else { next.push(row); merged += 1; }
+        if (id && pending.has(key)) { next.push(localById.get(id) ?? opSeedAuthor(collection, row)); kept += 1; }
+        else { next.push(opSeedAuthor(collection, row)); merged += 1; }
       }
       // 伺服器沒有、但本地還沒送出的列要留著，否則它會在眼前消失。
       for (const [id, row] of localById) {

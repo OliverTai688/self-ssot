@@ -240,3 +240,101 @@ if (typeof paintFormModal === 'function') {
     return out;
   };
 }
+
+/* ------------------------------------------------------------------
+   寫入權限跟伺服器同一套（PLN-077 · SSOT-10，審查決定 D19）
+
+   伺服器（operating-commands.service.ts）會擋的寫入，畫面先不給入口，
+   免得填完表單才被拒絕。真的送出去被擋，operating-persistence 會把那幾列換回伺服器上的樣子。
+   ------------------------------------------------------------------ */
+
+/** 專案負責人（帶領）；參與＝帶領，或專案裡有自己負責的工作。與伺服器的 projectAccess() 同一條。 */
+function polishLeads(pid) {
+  const p = P(pid);
+  return isOwner() || (!!p && p.owner === DB.me);
+}
+function polishJoins(pid) {
+  return polishLeads(pid) || DB.issues.some(t => t.p === pid && t.owner === DB.me);
+}
+function polishRefuse(message) {
+  toast(message);
+  return false;
+}
+const POLISH_LEDGER_ONLY = '帳本由負責人記帳；你的單據請從金流的收件匣或報帳送出。';
+const POLISH_LEAD_ONLY = '期的範圍、預算與狀態只有專案負責人可以調整。';
+const POLISH_JOIN_ONLY = '只有參與這個專案的人（專案負責人或有負責工作的人）可以調整。';
+
+// 帳本：成員的 # 選單不列「交易」，召喚與「新增交易」直接說明單據該去哪裡。
+const polishBaseSummonHits = summonHits;
+summonHits = q => polishBaseSummonHits(q).filter(it => it.k !== 'txn' || isOwner());
+const polishBaseSummonObject = summonObject;
+summonObject = function (ty, ...rest) {
+  if (ty === 'txn' && !isOwner()) return polishRefuse(POLISH_LEDGER_ONLY);
+  return polishBaseSummonObject.call(this, ty, ...rest);
+};
+const polishBaseFormTxn = formTxn;
+formTxn = id => (!id && !isOwner() ? polishRefuse(POLISH_LEDGER_ONLY) : polishBaseFormTxn(id));
+
+// 期連著合約與預算：只有專案負責人；階段：參與這個專案的人。
+PM_ST.cycle.guard = c => polishLeads(c.projectId) || polishRefuse(POLISH_LEAD_ONLY);
+PM_ST.stage.guard = ph => polishJoins(ph.projectId) || polishRefuse(POLISH_JOIN_ONLY);
+const polishBaseFormPmCycle = formPmCycle;
+formPmCycle = function (id) {
+  const c = id ? pmCycle(id) : null;
+  if (!polishLeads(c ? c.projectId : S.proj)) return polishRefuse(POLISH_LEAD_ONLY);
+  return polishBaseFormPmCycle.apply(this, arguments);
+};
+const polishBasePmInitForm = pmInitForm;
+pmInitForm = function () {
+  if (!polishLeads(S.proj)) return polishRefuse(POLISH_LEAD_ONLY);
+  return polishBasePmInitForm.apply(this, arguments);
+};
+const polishBaseFormPmStage = formPmStage;
+formPmStage = function (id) {
+  const ph = id ? pmPhase(id) : null;
+  if (!polishJoins(ph ? ph.projectId : S.proj)) return polishRefuse(POLISH_JOIN_ONLY);
+  return polishBaseFormPmStage.apply(this, arguments);
+};
+const polishBasePmStageClose = pmStageClose;
+pmStageClose = function (id) {
+  const ph = pmPhase(id);
+  if (ph && !polishJoins(ph.projectId)) return polishRefuse(POLISH_JOIN_ONLY);
+  return polishBasePmStageClose.apply(this, arguments);
+};
+
+// 專案硬碟：團隊空間要參與專案、個人空間只有作者；客戶可見只有專案負責人能開。
+function polishFolderWritable(f) {
+  if (!f || isOwner()) return true;
+  if (f.space === 'personal') return f.author === DB.me || polishRefuse('個人空間的資料夾只有建立的人可以修改。');
+  return polishJoins(f.projectId) || polishRefuse('只有參與這個專案的人可以整理專案硬碟。');
+}
+const polishBasePmVisOptions = pmVisOptions;
+pmVisOptions = function (parent) {
+  const opts = polishBasePmVisOptions.apply(this, arguments);
+  return parent && !polishLeads(parent.projectId) ? opts.filter(o => (Array.isArray(o) ? o[0] : o) !== 'CLIENT_VISIBLE') : opts;
+};
+const polishBasePmDriveEnable = pmDriveEnable;
+pmDriveEnable = function (mode) {
+  // 完整的預設樹會建一個客戶可見的［共用］資料夾。
+  const ok = mode === 'full' ? polishLeads(S.proj) : polishJoins(S.proj);
+  if (!ok) return polishRefuse(mode === 'full' ? '完整的專案硬碟含客戶可見的共用資料夾，請專案負責人建立。' : '只有參與這個專案的人可以整理專案硬碟。');
+  return polishBasePmDriveEnable.apply(this, arguments);
+};
+const polishBaseFormPmFolder = formPmFolder;
+formPmFolder = function (parentId) {
+  const parent = pmFolder(parentId);
+  if (parent && !isOwner() && !polishJoins(parent.projectId)) return polishRefuse('只有參與這個專案的人可以整理專案硬碟。');
+  return polishBaseFormPmFolder.apply(this, arguments);
+};
+const polishBaseFormPmFolderEdit = formPmFolderEdit;
+formPmFolderEdit = function (id) {
+  return polishFolderWritable(pmFolder(id)) && polishBaseFormPmFolderEdit.apply(this, arguments);
+};
+const polishBaseFormPmFolderMove = formPmFolderMove;
+formPmFolderMove = function (id) {
+  return polishFolderWritable(pmFolder(id)) && polishBaseFormPmFolderMove.apply(this, arguments);
+};
+const polishBasePmFolderDelete = pmFolderDelete;
+pmFolderDelete = function (id) {
+  return polishFolderWritable(pmFolder(id)) && polishBasePmFolderDelete.apply(this, arguments);
+};

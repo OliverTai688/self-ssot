@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### SSOT-11 — 畫面的寫入入口對齊伺服器
+
+- Owner：「對齊畫面」。`operating-persistence.source.js`：合併換進來的工作、專案、交易等列，改用載入時同一條規則補作者（原本由 `stampAuthors()` 蓋成目前的人，成員因此對每一列都有編輯入口）；權限或月結拒絕時，送完就併回伺服器現況，把被拒的列換回去並顯示「已還原」。`ssot-polish.source.js`：成員沒有交易的 # 召喚與新增；期限專案負責人；階段、專案硬碟限參與者；客戶可見選項與完整預設樹限專案負責人。`source-patches.mjs`：報帳申請人、專案主要執行者，成員只能選自己。無 migration。
+- 驗證：tsc 0；`check-operating-persistence` 15/15（換回舊片段 5 項失敗）；新的 `check-write-permissions-ui` 12/12（換回舊 runtime 5 項失敗），已加進 `ops:check`；`ops:check` exit 0；journal-stickers 50/50、agenda-page 21/21、signal-inbox 92/92；`check-project-module-ui` 的 4 項失敗在修改前後相同（既有）；build 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot11-ui-permissions.md)
 ### ECO-3 第二批 — 寫入協定抽進 kit（RES-046 主幹 ③）
 
 - Owner：「抽寫入協定」。kit 新套件 `write-protocol`（`76d1796`、`3b93b2e`）：`writeProtocolSql／writeProtocolBlock(prefix)` 產生每家共通的 SQL（兩個角色、目前是誰、版本 +1 與修改紀錄觸發器、`<p>_track()`、提案檢查觸發器、`<p>_confirm_proposal`／`<p>_reject_proposal`），以帶 sha256 標記的區塊放進使用方 migration；`inspectWriteProtocolBlock` 檢查沒被手改；TS 的 `actorRunner`（SET LOCAL ROLE＋參數化 set_config）與 `decideProposal`；`WRITE_PROTOCOL_ACCEPTANCE` 驗收清單。每家只寫表格、RLS policy 與 5 個 hook。
