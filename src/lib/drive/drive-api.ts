@@ -65,6 +65,7 @@ export type DriveAccess = {
   version?: string
   md5Checksum?: string
   ownedByMe: boolean
+  description?: string
   /** capabilities.canMoveItemWithinDrive；沒回傳時當作可以，交給實際呼叫判斷。 */
   canMove: boolean
   canRename: boolean
@@ -86,6 +87,8 @@ export interface DriveOrganizerApi {
   findChildFolder(parentId: string, name: string): Promise<string | null>
   createFolder(name: string, parentId: string): Promise<DriveFileMeta>
   moveItem(input: { id: string; addParent: string; removeParent: string; newName?: string | null }): Promise<DriveFileMeta>
+  /** 只改名稱與說明欄（AI 命名）；appProperties 是只有本應用程式讀得到的私有欄位。 */
+  renameItem(input: { id: string; name: string; description?: string; appProperties?: Record<string, string> }): Promise<DriveFileMeta>
 }
 
 export class DriveApiError extends Error {
@@ -290,7 +293,7 @@ export function createGoogleDriveApi(input: {
           {
             ...shared,
             fields:
-              "id,name,mimeType,parents,trashed,version,md5Checksum,ownedByMe,capabilities(canMoveItemWithinDrive,canRename,canAddChildren)",
+              "id,name,mimeType,parents,trashed,version,md5Checksum,ownedByMe,description,capabilities(canMoveItemWithinDrive,canRename,canAddChildren)",
           },
           "json",
         )) as DriveFileMeta & {
@@ -306,6 +309,7 @@ export function createGoogleDriveApi(input: {
           version: body.version,
           md5Checksum: body.md5Checksum,
           ownedByMe: Boolean(body.ownedByMe),
+          description: (body as { description?: string }).description,
           canMove: body.capabilities?.canMoveItemWithinDrive !== false,
           canRename: body.capabilities?.canRename !== false,
           canAddChildren: body.capabilities?.canAddChildren !== false,
@@ -349,6 +353,12 @@ export function createGoogleDriveApi(input: {
         method: "POST",
         body: { name, mimeType: FOLDER_MIME, parents: [parentId] },
       })) as DriveFileMeta
+    },
+    async renameItem(input) {
+      const body: Record<string, unknown> = { name: input.name }
+      if (input.description !== undefined) body.description = input.description
+      if (input.appProperties) body.appProperties = input.appProperties
+      return (await call("/files/" + encodeURIComponent(input.id), { ...shared, fields: FILE_FIELDS }, "json", { method: "PATCH", body })) as DriveFileMeta
     },
     async moveItem(input) {
       return (await call(
