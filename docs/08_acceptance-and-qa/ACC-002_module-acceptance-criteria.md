@@ -128,6 +128,8 @@
 - [x] 個人 AI 的畫面入口（AIINPUT-LEGACY-2）：工作台個人空間側欄「個人 AI」；圓展空間的側欄與 ⌘K 沒有它，重新整理落在圓展空間時退回日誌。
 - [x] 對話只存在這個瀏覽器、以席位分開，可「清除對話」；錯誤與示範說明不當成歷史送回模型。
 - [x] `POST /api/company/operating/personal-ai` 要登入、席位與資料庫模式；額度與用量以 Profile 計。
+- [x] 個人 AI 讀得到本人的私人日誌、私人日誌裡誕生的物件、個人空間的檔案／連結／文件（AIINPUT-LEGACY-3）；讀不到團隊日誌（含本人的）、專案、議題、交易與任何別人的資料；工具只有讀的，沒有提案。
+- [x] 答案引用只承認這一輪工具回傳過的，換成「［名稱］」；沒查過的引用拿掉。
 
 ## LOOP-219 Launch-Level Review And Next-Phase Routing Acceptance
 

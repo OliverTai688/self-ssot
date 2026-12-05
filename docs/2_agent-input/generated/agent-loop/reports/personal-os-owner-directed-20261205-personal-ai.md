@@ -102,3 +102,44 @@ Rejected alternatives:
 
 - 個人 AI 仍只看得到對話本身。讀本人的私人日誌與個人檔案列為 AIINPUT-LEGACY-3，需 Owner 決定。
 - 對話存在瀏覽器：換裝置看不到，清瀏覽器資料就沒了。
+
+---
+
+## 第三段：AIINPUT-LEGACY-3 只讀本人的私人資料（2026-12-05）
+
+Owner：「要，只讀本人的」。
+
+### Design Decisions
+
+- **語料**（`src/lib/ai/personal-ai/corpus.ts`）：日誌只查本人的私人日誌（`authorId`＝本人、`visibility`＝private）。物件從本人看得到的工作台資料（`loadOperatingStoreWithPrivacy`，和畫面同一份可見性）再收窄（`personalStoreSlice`，純函式）：
+  - 文件物件只留本人私人日誌裡誕生的（沿用 CAI-PRIV-1／2 的主人判斷）；
+  - 檔案、連結、文件庫只留個人空間、本人的；
+  - 留言只留掛在這些物件上的。
+  其餘（團隊物件、專案、議題、交易、決策、活動脈絡）一律不帶。**本人的團隊日誌也不帶**：那是公司的資料，問公司 AI。
+- **工具**：五支唯讀（`journal.search`、`journal.read_day`、`objects.search`、`objects.get`、`files.read`），從公司 AI 的工具庫取用；沒有提案、沒有團隊活動。讀檔走原本的附件機制，伺服器端仍以本人席位再檢查一次檔案權限。
+- **引用**：只承認這一輪工具真的回傳過的 cite（`verifyCitations`），換成「［名稱］」；沒查過的拿掉。畫面不做跳轉，對話仍以純文字存在瀏覽器。
+- **提示**：接上資料時一份、沒接上時一份，都固定不變（吃得到快取）；今天的日期放在問題前面。
+- **共用**：日誌列 → 語料行的拆法抽成 `linesFromJournalRows`（`journal-ai/corpus.ts`），公司 AI 與個人 AI 共用；公司 AI 行為不變（journal-ai 90/90）。
+- 舊的 `/ai-input` 伺服器動作沒有接資料（頁面已下架）。
+
+Rejected alternatives:
+
+- 讓個人 AI 也讀本人的團隊日誌：本人寫的團隊日誌是公司資料，個人 AI 讀了會把公司資料帶到「只有本人」的對話外；Owner 說的是「只讀本人的」私人資料。
+- 給個人 AI 提案工具：提案會寫進公司工作台（議題、任務），個人 AI 的 trust 是不寫入。
+
+### Verification
+
+| 項目 | 結果 |
+|---|---|
+| `pnpm ops:personal-ai:check` | 31/31（新增：personalStoreSlice 只留本人私人部分、工具只有讀、引用換名稱與拿掉、提示、AgentFacts 技能＝工具） |
+| `scripts/verify-personal-ai.mts`（拋棄式 DB＋會呼叫工具的假 Claude） | 25/25。新增：lily 的語料有自己的私人日誌與私人會議紀錄；沒有自己的團隊日誌、yz 的私事與團隊日誌、公司會議紀錄、交易；yz 的語料沒有 lily 的；送出的工具只有讀的五支；問題前面有日期；回給模型的工具結果只有 lily 的私人日誌行；答案引用換成名稱、亂寫的引用被拿掉；兩次模型呼叫的 token 加總記在同一列 |
+| dev server 路由實測（lily、yz 各一次） | 200，請求帶工具、系統提示是個人 AI |
+| `pnpm exec tsc`、eslint、`pnpm ops:check`、journal-ai／project-tools／interview-tools、`pnpm build` | 全部通過（90/90、41/41、35/35） |
+
+### NANDA
+
+`PERSONAL_AI_FACTS` 更新：endpoints 加上工作台路由、capabilities 加 `read_own_private_journal`、`read_own_personal_files`，skills＝五支唯讀工具，dataScope 列出讀與不讀的範圍；仍是 internal、`externalRegisterable: false`、不寫入。
+
+### Remaining Risks
+
+- 物件清單取自整份工作台資料再收窄，每次問答會讀一次完整的工作台資料（與公司 AI 相同）；資料量大時再改成只查本人的私人列。

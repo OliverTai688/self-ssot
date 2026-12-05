@@ -1,5 +1,9 @@
 # Current Sprint
 
+## Owner-directed 個人 AI 讀本人的私人資料（AIINPUT-LEGACY-3）— 2026-12-05
+
+Owner：「要，只讀本人的」。個人 AI 接上本人的私人日誌、私人物件與個人空間檔案，五支唯讀工具、沒有提案；團隊日誌（含本人的）、專案、交易、別人的資料都不帶。兩席位交叉實測：工具結果只有本人的私人資料。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)
+
 ## Owner-directed 個人 AI 入口放個人空間（AIINPUT-LEGACY-2）— 2026-12-05
 
 Owner：「放個人空間」。工作台個人空間側欄加「個人 AI」，圓展空間沒有它；對話只在這個瀏覽器（以席位分開）、可清除；新路由 `POST /api/company/operating/personal-ai`。資料範圍仍只限對話本身，讀私人日誌另列 AIINPUT-LEGACY-3。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)

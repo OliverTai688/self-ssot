@@ -34,6 +34,37 @@ const server = http.createServer((req, res) => {
   req.on("end", () => {
     const body = JSON.parse(raw || "{}") as Record<string, unknown>
     requests.push({ path: req.url ?? "", body })
+    const last = ((body.messages as Array<{ role: string; content: unknown }>) ?? []).slice(-1)[0]
+    const toolResult = Array.isArray(last?.content) ? (last.content as Array<{ type: string; content?: unknown }>).find((b) => b.type === "tool_result") : undefined
+    if ("tools" in body && !toolResult) {
+      // 有工具、還沒查過：先叫模型查日誌
+      res.writeHead(200, { "content-type": "text/event-stream" })
+      const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      send("message_start", { type: "message_start", message: { id: "msg_t", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 500, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } })
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_1", name: "search_journal", input: {} } })
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ query: "換工作", from: null, to: null, author: null }) } })
+      send("content_block_stop", { type: "content_block_stop", index: 0 })
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 30 } })
+      send("message_stop", { type: "message_stop" })
+      res.end()
+      return
+    }
+    if (toolResult) {
+      // 查過了：引用工具結果裡第一個 cite，再亂寫一個沒查過的 cite（伺服器要把它拿掉）
+      const raw = JSON.stringify(toolResult.content)
+      const cite = (raw.match(/line:\d{4}-\d{2}-\d{2}:[a-z]+:[A-Za-z0-9_-]+/) ?? [""])[0]
+      const text = `你在考慮換工作⟦${cite}⟧。另外⟦line:2026-01-01:yz:fake⟧`
+      res.writeHead(200, { "content-type": "text/event-stream" })
+      const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      send("message_start", { type: "message_start", message: { id: "msg_a", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 900, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } })
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } })
+      send("content_block_stop", { type: "content_block_stop", index: 0 })
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 50 } })
+      send("message_stop", { type: "message_stop" })
+      res.end()
+      return
+    }
     if (failNext) {
       failNext = false
       res.writeHead(400, { "content-type": "application/json" })
@@ -65,10 +96,12 @@ delete process.env.JOURNAL_AI_PROVIDER
 process.env.PERSONAL_AI_MODEL = "claude-sonnet-5-5"
 process.env.PERSONAL_OS_DEMO_LOGIN_EMAIL = "demo.proof@example.test"
 process.env.PERSONAL_OS_DEMO_LOGIN_CODE = "123456"
+process.env.YUANZHAN_SEATS = "owner.pai@example.test:yz,lily.pai@example.test:lily"
 
 const { db } = await import("../src/lib/db")
 const { askPersonalAi, personalAiConfig } = await import("../src/lib/services/personal-ai.service")
 const { taipeiMonthStart } = await import("../src/lib/ai/journal-ai/budget")
+const { loadPersonalCorpus } = await import("../src/lib/ai/personal-ai/corpus")
 
 let checks = 0
 let failed = 0
@@ -146,7 +179,61 @@ check("示範帳號不呼叫模型、回示範說明", demoReply.ok && demoReply
 // ---- 與公司 AI 分開 ----
 check("個人 AI 的用量不在公司 AI 的訊息表", (await db.operatingAiMessage.count({ where: { authorId: { in: [me.id, demo.id] } } })) === 0)
 
-await db.personalAiRun.deleteMany({ where: { profileId: { in: [me.id, demo.id, other.id] } } })
+// ---- 本人的私人資料（AIINPUT-LEGACY-3）：兩席位交叉 ----
+const yz = await db.profile.upsert({ where: { email: "owner.pai@example.test" }, create: { email: "owner.pai@example.test" }, update: {} })
+const lily = await db.profile.upsert({ where: { email: "lily.pai@example.test" }, create: { email: "lily.pai@example.test" }, update: {} })
+const ws = await db.workspace.upsert({ where: { slug: "yzedtech" }, create: { slug: "yzedtech", name: "Proof", type: "TEAM", createdByProfileId: yz.id }, update: {} })
+const workspaceId = ws.id
+await db.operatingJournalEntry.deleteMany({ where: { workspaceId, authorId: { in: [yz.id, lily.id] } } })
+await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: "PAI-" } } })
+await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: "PAI-TXN" } })
+const D = "2026-12-05"
+const day = new Date(`${D}T00:00:00.000Z`)
+const p = (id: string, text: string) => ({ id, t: "p", ind: 0, text })
+const embed = (id: string, rid: string) => ({ id, t: "obj", ind: 0, obj: { ty: "doc_object", rid } })
+await db.operatingJournalEntry.createMany({
+  data: [
+    { workspaceId, authorId: lily.id, onDate: day, visibility: "private", title: D, blocks: [p("lp1", "我在考慮換工作 LILY-PRIVATE-JOB"), embed("lp2", "PAI-MEET-LILY")] },
+    { workspaceId, authorId: lily.id, onDate: day, visibility: "company", title: D, blocks: [p("lc1", "團隊日誌也提到換工作 LILY-TEAM-LINE"), embed("lc2", "PAI-MEET-CO")] },
+    { workspaceId, authorId: yz.id, onDate: day, visibility: "private", title: D, blocks: [p("yp1", "宇星的私事 換工作 YZ-PRIVATE-LINE")] },
+    { workspaceId, authorId: yz.id, onDate: day, visibility: "company", title: D, blocks: [p("yc1", "宇星的團隊日誌 換工作 YZ-TEAM-LINE")] },
+  ],
+})
+const docRow = (ref: string, author: string, text: string, visibility: string | null) => ({
+  workspaceId, workbenchRef: ref, kind: "meeting", subKind: "meeting", title: ref, onDate: day, authorKey: author, visibility,
+  payload: JSON.parse(JSON.stringify({ collapsed: false, secs: [{ title: "內容", blocks: [p(ref + "-b", text)] }] })) as Record<string, string>,
+})
+await db.operatingDocObject.createMany({
+  data: [docRow("PAI-MEET-LILY", "lily", "換工作的會議 LILY-PRIVATE-MEETING", "private"), docRow("PAI-MEET-CO", "lily", "換工作 COMPANY-MEETING", null)],
+})
+await db.operatingTransaction.create({ data: { workspaceId, workbenchRef: "PAI-TXN", onDate: day, title: "換工作 PAI-TXN-LEVEL", amount: -100 } })
+
+const corpus = JSON.stringify(await loadPersonalCorpus({ workspaceId, profileId: lily.id, seatKey: "lily", today: D }))
+const leaked = ["LILY-TEAM-LINE", "YZ-PRIVATE-LINE", "YZ-TEAM-LINE", "COMPANY-MEETING", "PAI-TXN-LEVEL"].filter((x) => corpus.includes(x))
+check("lily 的個人語料有自己的私人日誌與私人會議紀錄", corpus.includes("LILY-PRIVATE-JOB") && corpus.includes("LILY-PRIVATE-MEETING"))
+check("lily 的個人語料沒有團隊日誌（連自己的也沒有）、別人的私事、公司物件、交易", leaked.length === 0, leaked.join(","))
+const yzCorpus = JSON.stringify(await loadPersonalCorpus({ workspaceId, profileId: yz.id, seatKey: "yz", today: D }))
+check("yz（負責人）的個人語料沒有 lily 的私人資料", yzCorpus.includes("YZ-PRIVATE-LINE") && !yzCorpus.includes("LILY-PRIVATE") && !yzCorpus.includes("YZ-TEAM-LINE"))
+
+await db.personalAiRun.deleteMany({ where: { profileId: lily.id } })
+const beforeTool = requests.length
+const withData = await askPersonalAi(
+  { profileId: lily.id, email: lily.email, data: { workspaceId, seatKey: "lily" } },
+  { text: "我之前記過換工作的事嗎", mode: "general", history: [], locale: "zh-TW" },
+)
+const toolReqs = requests.slice(beforeTool)
+const first = toolReqs[0]?.body ?? {}
+const toolNames = ((first.tools ?? []) as Array<{ name: string }>).map((t) => t.name).sort().join(",")
+check("接上資料時送出的工具只有讀的五支", toolNames === "get_object,read_file,read_journal_day,search_journal,search_objects", toolNames)
+check("最後一則問題前面帶上今天的日期", JSON.stringify(first.messages).includes(`（今天 `))
+const toolResultSent = JSON.stringify(toolReqs[1]?.body.messages ?? [])
+check("工具結果裡有 lily 的私人日誌行", toolResultSent.includes("LILY-PRIVATE-JOB"))
+check("工具結果裡沒有團隊日誌與別人的私事", !["LILY-TEAM-LINE", "YZ-PRIVATE-LINE", "YZ-TEAM-LINE"].some((x) => toolResultSent.includes(x)))
+check("答案的引用換成名稱、沒查過的引用被拿掉", withData.ok && withData.text.startsWith("你在考慮換工作［") && !withData.text.includes("⟦") && !withData.text.includes("fake"), JSON.stringify(withData))
+const toolRun = await db.personalAiRun.findFirst({ where: { profileId: lily.id }, orderBy: { createdAt: "desc" } })
+check("兩次模型呼叫的 token 加總記進同一列（500＋900 入、30＋50 出）", toolRun?.status === "done" && toolRun.inputTokens === 1400 && toolRun.outputTokens === 80, JSON.stringify(toolRun))
+
+await db.personalAiRun.deleteMany({ where: { profileId: { in: [me.id, demo.id, other.id, lily.id] } } })
 console.log(`\n${checks - failed}/${checks} 項通過`)
 await db.$disconnect()
 server.close()

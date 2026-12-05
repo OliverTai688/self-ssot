@@ -2,9 +2,16 @@ import "server-only"
 
 import { getDemoLoginConfig } from "@/lib/auth/demo-login"
 import { taipeiMonthStart } from "@/lib/ai/journal-ai/budget"
+import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
+import { verifyCitations } from "@/lib/ai/journal-ai/citations"
 import { configuredProviders, runJournalAiTurn, runProviderFor, type MessageParam } from "@/lib/ai/journal-ai/runner"
 import { defaultModelFor } from "@/lib/ai/journal-ai/models"
+import { citeLabels } from "@/lib/ai/journal-ai/tools"
+import { TOOL_LIBRARY } from "@/lib/ai/tool-library/registry"
+import { loadPersonalCorpus } from "@/lib/ai/personal-ai/corpus"
 import {
+  PERSONAL_TOOL_IDS,
+  citesToLabels,
   PERSONAL_BLOCK_TEXT,
   PERSONAL_DEMO_TEXT,
   PERSONAL_MAX_OUTPUT_TOKENS,
@@ -26,7 +33,15 @@ import { db } from "@/lib/db"
  * 呼叫模型 → 補上 token、費用、結果。對話內容只在記憶體裡經過，不寫進資料庫。
  */
 
-export type PersonalAiCaller = { profileId: string; email: string }
+export type PersonalAiCaller = {
+  profileId: string
+  email: string
+  /**
+   * 接上本人的私人資料（工作台個人空間的入口）：營運工作區與本人的席位。
+   * 沒給（舊的 /ai-input 伺服器動作）就只有對話本身。
+   */
+  data?: { workspaceId: string; seatKey: string }
+}
 
 export type PersonalAiReply =
   | { ok: true; text: string; demo: boolean }
@@ -54,6 +69,11 @@ export async function personalUsage(profileId: string, now = new Date()): Promis
     db.personalAiRun.count({ where: { profileId, status: { not: "blocked" }, createdAt: { gte: new Date(now.getTime() - 60_000) } } }),
   ])
   return { spentMicro: spent._sum.costMicroUsd ?? 0, running, lastMinute }
+}
+
+/** 台灣時間的今天（YYYY-MM-DD）。 */
+function taipeiToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
 }
 
 function isDemoAccount(email: string): boolean {
@@ -96,12 +116,23 @@ export async function askPersonalAi(
   const controller = new AbortController()
   const deadline = setTimeout(() => controller.abort(), TURN_BUDGET_MS)
   try {
-    const messages = turns.map((t) => ({ role: t.role, content: [{ type: "text", text: t.content }] }) as unknown as MessageParam)
+    const scope = caller.data
+    const today = taipeiToday()
+    const corpus = scope
+      ? await loadPersonalCorpus({ workspaceId: scope.workspaceId, profileId: caller.profileId, seatKey: scope.seatKey, today })
+      : { viewer: "", seats: [], lines: [], dayTitles: {}, objects: [], activity: [] }
+    const tools = scope ? PERSONAL_TOOL_IDS.map((id) => TOOL_LIBRARY.find((t) => t.id === id)!) : []
+    const hydrateCtx = scope ? newHydrateContext(scope.workspaceId, [scope.seatKey]) : null
+    const messages = turns.map((t, i) => {
+      // 有資料時，這次的問題前面帶上今天的日期（問「這週」才查得對）；系統提示保持不變才吃得到快取
+      const prefix = scope && i === turns.length - 1 ? `（今天 ${today}）\n` : ""
+      return { role: t.role, content: [{ type: "text", text: prefix + t.content }] } as unknown as MessageParam
+    })
     const result = await runJournalAiTurn({
       provider,
-      corpus: { viewer: "", seats: [], lines: [], dayTitles: {}, objects: [], activity: [] },
-      tools: [],
-      system: personalSystemPrompt(mode, locale),
+      corpus,
+      tools,
+      system: personalSystemPrompt(mode, locale, !!scope),
       history: messages.slice(0, -1),
       user: messages[messages.length - 1],
       model,
@@ -109,8 +140,12 @@ export async function askPersonalAi(
       signal: controller.signal,
       shouldStop: async () => false,
       onEvent: () => {},
-      hydrate: async (m) => m,
+      hydrate: async (m) => (hydrateCtx ? hydrateMessages(m, hydrateCtx) : m),
     })
+    // 引用：只承認這一輪工具真的回傳過的，換成「［名稱］」；畫面不做跳轉
+    const allowed = citeLabels(result.sentRefs)
+    const labels = new Map([...allowed].map(([cite, info]) => [cite, info.label]))
+    result.text = citesToLabels(verifyCitations(result.text, allowed).text, labels).trim()
     const u = result.usage
     const finished = result.status === "done" && result.text.trim()
     await db.personalAiRun.update({

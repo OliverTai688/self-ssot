@@ -8,13 +8,7 @@ import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.se
 import { companyCommonStore } from "@/lib/services/operating-private-objects"
 import { corpusObjectsFromStore } from "@/lib/ai/object-registry"
 
-import {
-  blockRefs,
-  type ActivityEvent,
-  type JournalCorpus,
-  type JournalLine,
-  type RawBlock,
-} from "./corpus"
+import { linesFromJournalRows, type ActivityEvent, type JournalCorpus } from "./corpus"
 
 /**
  * 用 viewer 的權限載入日誌 AI 的語料（RES-037 §1「AI 看得到的 ＝ 你看得到的」）。
@@ -27,12 +21,6 @@ import {
  *
  * 刻意不載入（RES-037 D2）：薪資（payroll）、銀行對帳（bank）、報帳、收件匣。
  */
-
-const TEXTY = (t: unknown) => t !== "divider" && t !== "obj"
-
-function iso(value: Date | null | undefined): string {
-  return value ? value.toISOString().slice(0, 10) : ""
-}
 
 type Row = Record<string, unknown>
 const list = (store: Record<string, unknown>, key: string): Row[] => (Array.isArray(store[key]) ? (store[key] as Row[]) : [])
@@ -71,21 +59,7 @@ export async function loadJournalCorpus(params: {
     if (seat) seatByProfile.set(p.id, seat.actor)
   }
 
-  const lines: JournalLine[] = []
-  const dayTitles: Record<string, string> = {}
-  for (const row of journalRows) {
-    const day = iso(row.onDate)
-    const author = seatByProfile.get(row.authorId) ?? (row.authorId === viewerProfileId ? viewerKey : "member")
-    if (row.title && row.title !== day && !dayTitles[day]) dayTitles[day] = row.title
-    const blocks = Array.isArray(row.blocks) ? (row.blocks as RawBlock[]) : []
-    blocks.forEach((b, i) => {
-      if (!b || typeof b.id !== "string") return
-      const text = TEXTY(b.t) && typeof b.text === "string" ? b.text.trim() : ""
-      const refs = blockRefs(b)
-      if (!text && !refs.length) return
-      lines.push({ day, author, blockId: b.id, line: i + 1, text, refs })
-    })
-  }
+  const { lines, dayTitles } = linesFromJournalRows(journalRows, (id) => seatByProfile.get(id) ?? (id === viewerProfileId ? viewerKey : "member"))
 
   // 物件型別與「共享對話能不能帶」都在物件登錄（RES-046 ECO-2）；store 已依 viewer 過濾
   const objects = corpusObjectsFromStore(store, { companyOnly })

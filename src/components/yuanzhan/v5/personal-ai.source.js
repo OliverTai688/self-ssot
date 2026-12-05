@@ -3,7 +3,8 @@
 
    你自己的 AI，不是公司 AI（AIINPUT-LEGACY-1，RES-040 §3.1）：
    - 只在個人空間出現；圓展空間的側欄沒有它。
-   - 讀不到公司資料，也讀不到你的日誌：它只看得到這個對話裡你打的字。
+   - 只讀你自己的私人資料：私人日誌、私人日誌裡誕生的物件、個人空間的檔案與連結（AIINPUT-LEGACY-3）。
+     讀不到公司資料（團隊日誌、專案、金流），也讀不到別人的任何東西。答案裡的依據是「［名稱］」。
    - 對話只存在這個瀏覽器（localStorage，以席位分開），伺服器只記用量（personal_ai_runs）。
    - 額度、頻率、模型錯誤由伺服器照實回覆，畫面照實顯示。
    ================================================================== */
@@ -87,7 +88,7 @@ function paiThreadHtml() {
   const msgs = paiLoad();
   if (!msgs.length && !PAI.busy) {
     return `<div class="ja-start"><div class="ja-start-h">${svg('bot', 18)} 你的個人 AI</div>
-      <p class="pai-note">只有你看得到。它讀不到公司資料，也讀不到你的日誌。</p></div>`;
+      <p class="pai-note">只有你看得到。它讀得到你的私人日誌與個人檔案，讀不到公司資料。</p></div>`;
   }
   return msgs.map(paiMsgHtml).join('') + (PAI.busy ? '<div class="ja-msg ja-a"><div class="ja-think"><i></i><i></i><i></i> 想一下</div></div>' : '');
 }

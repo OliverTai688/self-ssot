@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### AIINPUT-LEGACY-3 — 個人 AI 只讀本人的私人資料
+
+- Owner：「要，只讀本人的」。個人 AI 接上本人的私人日誌、私人日誌裡誕生的物件、個人空間的檔案／連結／文件；五支唯讀工具、沒有提案；團隊日誌（含本人的）、專案、議題、交易與別人的資料都不帶。引用只承認工具回傳過的、換成「［名稱］」。
+- 驗證：tsc 0；eslint 0；`ops:personal-ai:check` 31/31；拋棄式 DB＋會呼叫工具的假 Claude 25/25（回給模型的工具結果只有本人的私人日誌行）；dev server 路由實測；`ops:check` 通過；journal-ai 90/90、project-tools 41/41、interview-tools 35/35；`next build --webpack` 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)
+
 ### AIINPUT-LEGACY-2 — 個人 AI 入口放個人空間
 
 - Owner：「放個人空間」。工作台個人空間側欄加「個人 AI」（私人日誌、工作之後），圓展空間的側欄與 ⌘K 沒有它；對話只存在這個瀏覽器、以席位分開、可清除；新路由 `POST /api/company/operating/personal-ai`（登入＋席位＋資料庫模式）。

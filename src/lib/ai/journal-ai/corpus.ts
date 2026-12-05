@@ -237,6 +237,32 @@ export function listActivity(corpus: JournalCorpus, opts: { from: string; to: st
 /** 日誌區塊 → 文字。obj 區塊沒有文字，以物件名稱代替，否則「上傳了一張截圖」那一行會是空的。 */
 export type RawBlock = { id?: unknown; t?: unknown; text?: unknown; obj?: unknown; refs?: unknown }
 
+/**
+ * 日誌列 → 語料的行。公司 AI（corpus-loader.ts）與個人 AI（personal-ai/corpus.ts）共用，
+ * 兩邊差在「查哪些列」，不差在怎麼拆。
+ */
+export function linesFromJournalRows(
+  rows: Array<{ onDate: Date; title: string | null; blocks: unknown; authorId: string }>,
+  authorOf: (authorId: string) => string,
+): { lines: JournalLine[]; dayTitles: Record<string, string> } {
+  const lines: JournalLine[] = []
+  const dayTitles: Record<string, string> = {}
+  for (const row of rows) {
+    const day = row.onDate.toISOString().slice(0, 10)
+    const author = authorOf(row.authorId)
+    if (row.title && row.title !== day && !dayTitles[day]) dayTitles[day] = row.title
+    const blocks = Array.isArray(row.blocks) ? (row.blocks as RawBlock[]) : []
+    blocks.forEach((b, i) => {
+      if (!b || typeof b.id !== "string") return
+      const text = b.t !== "divider" && b.t !== "obj" && typeof b.text === "string" ? b.text.trim() : ""
+      const refs = blockRefs(b)
+      if (!text && !refs.length) return
+      lines.push({ day, author, blockId: b.id, line: i + 1, text, refs })
+    })
+  }
+  return { lines, dayTitles }
+}
+
 export function blockRefs(b: RawBlock): ObjRef[] {
   const out: ObjRef[] = []
   const obj = b.obj as { ty?: unknown; rid?: unknown } | null | undefined

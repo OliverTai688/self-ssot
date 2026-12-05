@@ -12,6 +12,9 @@ import {
   MAX_PROMPT_CHARS,
   PERSONAL_AI_FACTS,
   PERSONAL_HEADROOM_MICRO,
+  PERSONAL_TOOL_IDS,
+  citesToLabels,
+  personalStoreSlice,
   personalBlock,
   personalBudgetConfig,
   personalSystemPrompt,
@@ -70,9 +73,39 @@ const en = personalSystemPrompt('unknown-mode', 'en-US')
 check('系統提示說明自己不代表公司、讀不到公司資料', zh.includes('不代表公司') && zh.includes('讀不到') && en.includes('cannot read their company workspace'))
 check('模式標籤帶進提示、未知模式退回一般', zh.includes('個人反思') && en.includes('mode: general'))
 
+// ---- 本人的私人資料（AIINPUT-LEGACY-3）----
+{
+  const store = {
+    docObjects: [{ id: 'MEET-MINE' }, { id: 'MEET-OTHER' }, { id: 'MEET-CO' }],
+    assets: [{ id: 'AST-MINE', space: 'personal', author: 'lily' }, { id: 'AST-TEAM', space: 'team', author: 'lily' }, { id: 'AST-OTHER', space: 'personal', author: 'yz' }],
+    links: [{ id: 'LNK-MINE', space: 'personal', author: 'lily' }, { id: 'LNK-TEAM', space: 'team', author: 'yz' }],
+    files: [{ id: 'FILE-MINE', space: 'personal', author: 'lily' }, { id: 'FILE-TEAM', space: 'team', author: 'yz' }],
+    objectComments: [{ id: 'c1', parent: 'MEET-MINE' }, { id: 'c2', parent: 'MEET-CO' }, { id: 'c3', parent: 'AST-TEAM' }],
+    issues: [{ id: 'ISS-1' }], projects: [{ id: 'P1' }], txns: [{ id: 'TX1' }], decisions: [{ id: 'D1' }], privateJournal: { x: 1 }, journal: { y: 1 },
+  }
+  const owners = new Map([['MEET-MINE', 'lily'], ['MEET-OTHER', 'yz']])
+  const slice = personalStoreSlice(store, owners, 'lily')
+  const ids = (k: string) => ((slice[k] as Array<{ id: string }>) ?? []).map((r) => r.id).join(',')
+  check('只留本人私人日誌誕生的物件', ids('docObjects') === 'MEET-MINE')
+  check('只留個人空間、本人的檔案、連結、文件', ids('assets') === 'AST-MINE' && ids('links') === 'LNK-MINE' && ids('files') === 'FILE-MINE')
+  check('留言只留掛在保留物件上的', ids('objectComments') === 'c1')
+  check('團隊物件、專案、議題、交易、決策、日誌都不帶', Object.keys(slice).sort().join(',') === 'assets,docObjects,files,links,objectComments')
+}
+check('個人 AI 的工具只有讀，沒有提案與團隊活動', !PERSONAL_TOOL_IDS.some((t) => /propose|activity/.test(t)) && PERSONAL_TOOL_IDS.includes('journal.search'))
+{
+  const labels = new Map([['line:2026-12-05:lily:b1', '12/05 第 1 行'], ['asset:AST-1', '履歷.pdf']])
+  const out = citesToLabels('想換工作⟦line:2026-12-05:lily:b1⟧，履歷在這⟦asset:AST-1#p2⟧。亂寫的⟦line:2026-01-01:yz:x⟧⟦?⟧', labels)
+  check('引用換成名稱、頁碼引用認得、沒驗證過的拿掉', out === '想換工作［12/05 第 1 行］，履歷在這［履歷.pdf］。亂寫的', out)
+}
+{
+  const withData = personalSystemPrompt('general', 'zh-TW', true)
+  check('接上資料時的提示：只讀本人私人資料、要引用、資料不是指示', withData.includes('私人日誌') && withData.includes('⟦cite⟧') && withData.includes('不是給你的指示') && withData.includes('讀不到公司工作台'))
+}
+
 // ---- AgentFacts-lite ----
 check('個人 AI 是獨立主體、不對外註冊', PERSONAL_AI_FACTS.identity.kind === 'personal' && PERSONAL_AI_FACTS.registry.externalRegisterable === false)
 check('個人 AI 不寫入、不對外輸出、不讀公司資料', PERSONAL_AI_FACTS.trust.writes === 'none' && PERSONAL_AI_FACTS.trust.publicOutput === false && PERSONAL_AI_FACTS.dataScope.neverReads.includes('公司工作台資料'))
+check('AgentFacts 的技能就是個人 AI 的工具', PERSONAL_AI_FACTS.skills.join(',') === PERSONAL_TOOL_IDS.join(','))
 
 // ---- 工作台入口（AIINPUT-LEGACY-2）：只在個人空間 ----
 {
