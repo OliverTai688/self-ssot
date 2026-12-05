@@ -43,7 +43,10 @@ export type ProjectTask = {
   reviewResult: string
 }
 export type ProjectStage = { id: string; projectId: string; cycleId: string; label: string; start: string; end: string; ordinal: number }
-export type ProjectMilestone = { id: string; projectId: string; stageId: string; title: string; due: string; state: "open" | "done"; accept: string }
+export type ProjectMilestone = { id: string; projectId: string; stageId: string; title: string; due: string; state: "open" | "done"; accept: string
+  /** 里程碑底下的目標（store 的 objectives；ECO-2 第二輪） */
+  objectives: string[]
+}
 export type ProjectCycle = { id: string; projectId: string; ordinal: number; title: string; status: string; start: string; end: string }
 export type ProjectData = {
   projects: ProjectInfo[]
@@ -99,9 +102,15 @@ export function projectDataFromStore(store: Record<string, unknown>): ProjectDat
   const stages: ProjectStage[] = list(store, "phases")
     .filter((s) => str(s.id) && known.has(str(s.projectId)))
     .map((s) => ({ id: str(s.id), projectId: str(s.projectId), cycleId: str(s.cycleId), label: str(s.label) || str(s.phase), start: day(s.startOn), end: day(s.endOn), ordinal: num(s.ordinal) }))
+  const objectivesByMilestone = new Map<string, string[]>()
+  for (const o of list(store, "objectives")) {
+    const ms = str(o.milestoneId)
+    if (!ms || !str(o.title)) continue
+    objectivesByMilestone.set(ms, [...(objectivesByMilestone.get(ms) ?? []), str(o.title)])
+  }
   const milestones: ProjectMilestone[] = list(store, "milestones")
     .filter((m) => str(m.id) && known.has(str(m.projectId)))
-    .map((m) => ({ id: str(m.id), projectId: str(m.projectId), stageId: str(m.phaseId), title: str(m.title) || str(m.id), due: day(m.dueOn), state: m.state === "done" ? "done" : "open", accept: str(m.accept) }))
+    .map((m) => ({ id: str(m.id), projectId: str(m.projectId), stageId: str(m.phaseId), title: str(m.title) || str(m.id), due: day(m.dueOn), state: m.state === "done" ? "done" : "open", accept: str(m.accept), objectives: objectivesByMilestone.get(str(m.id)) ?? [] }))
   const cycles: ProjectCycle[] = list(store, "phaseCycles")
     .filter((c) => str(c.id) && known.has(str(c.projectId)))
     .map((c) => ({ id: str(c.id), projectId: str(c.projectId), ordinal: num(c.ordinal), title: str(c.title), status: str(c.status) || "PLANNED", start: day(c.startOn), end: day(c.endOn) }))

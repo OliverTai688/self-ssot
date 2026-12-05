@@ -4898,3 +4898,29 @@ ECO-1 完成：建立 `OliverTai688/yz-ecosystem-kit`（私有），內含 READM
 - `check-store-scope` 17/17。
 
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-eco2-object-registry.md`。
+
+## 2026-12-05 — ECO-2b 補上還沒接的格子（第二輪）
+
+公司 AI 現在多讀得到四類資料：
+
+- **活動**（營運日曆）：日期、地點、參與者、專案、準備事項、注意事項、回顧。
+- **節律**：規則、時間、負責人、是否停用。
+- **文件庫**：最新版本內文的前 6000 字。私人文件只有作者看得到；共享對話只帶公司文件庫。
+- **里程碑底下的目標**：併進 `project.get` 的里程碑。
+
+前三類是只進語料的物件型別，沒有加進 `search_objects` 的型別清單，所以工具定義不變（TL1 雜湊照舊），快取和舊對話都不受影響。不指定型別搜尋時會找得到它們，`get_object` 也能用 cite 讀取。
+
+畫面與分享：
+- 引用膠囊認得這三種新型別：活動開活動表單，節律開節律表單，文件開文件庫抽屜。
+- 分享前清單會列出私人文件庫。
+- 物件彈窗的「問 AI」可以帶這三種型別。
+
+store 44 格目前的分類：物件 10、工具組 9、附在物件上 1、刻意不給 7、還沒接 17。
+
+驗證：
+- `tsc` 通過。
+- object-coverage 15/15。
+- journal-ai 90/90。
+- private-doc-objects 31/31。
+- store-scope 17/17。
+- operating-runtime 全分頁可渲染。

@@ -17,7 +17,8 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 
 import { flattenObject, OBJECT_TYPE_LABEL, OBJECT_TYPES, type CorpusObject, type ObjectType, type RawBlock } from '../src/lib/ai/journal-ai/corpus'
-import { corpusObjectsFromStore, coverageRows, coverageSummary, OBJECT_REGISTRY, OBJECT_TYPE_DEFS, STORE_COVERAGE } from '../src/lib/ai/object-registry/index'
+import { corpusObjectsFromStore, coverageRows, coverageSummary, EXTRA_OBJECT_TYPES, OBJECT_REGISTRY, OBJECT_TYPE_DEFS, STORE_COVERAGE } from '../src/lib/ai/object-registry/index'
+import { projectDataFromStore } from '../src/lib/ai/tool-library/project-data'
 
 const results: [string, string, string][] = []
 const ok = (name: string, cond: boolean, extra = '') => results.push([cond ? 'PASS' : 'FAIL', name, cond ? '' : extra])
@@ -57,7 +58,8 @@ for (const [key, c] of Object.entries(STORE_COVERAGE)) {
   if (c.use === 'object' && OBJECT_REGISTRY[c.type]?.storeKey !== key) mismatch.push(`${key} 標 object:${c.type} 但登錄表不是這一格`)
 }
 ok('C3 登錄表與分類一致', mismatch.length === 0, mismatch.join('；'))
-ok('C4 型別順序與 OBJECT_TYPES 一致', isDeepStrictEqual(OBJECT_TYPE_DEFS.map((d) => d.type), [...OBJECT_TYPES]))
+ok('C4 型別順序：先 OBJECT_TYPES（search_objects 的 enum），再接只進語料的型別', isDeepStrictEqual(OBJECT_TYPE_DEFS.map((d) => d.type), [...OBJECT_TYPES, ...EXTRA_OBJECT_TYPES]))
+ok('C4 只進語料的型別不在 enum 裡（工具定義不變）', EXTRA_OBJECT_TYPES.every((t) => !(OBJECT_TYPES as readonly string[]).includes(t)))
 
 /* ---------- C5：與 ECO-2 之前的寫法等價 ---------- */
 
@@ -124,15 +126,37 @@ const fixture: Record<string, unknown> = {
   ],
   objectComments: [{ parent: 'ISS-12', w: 'lily', x: '已寄', day: '2026-12-04' }, { parent: '', w: 'yz', x: '沒有 parent 的不收' }],
   goals: [{ id: 'G-1', t: '不在物件登錄裡的格子不進語料' }],
+  occasions: [{ id: 'OCC-1', title: '鑫判啟動會', cat: '客戶會議', onDate: '2026-12-10', endOn: '', place: '台北', actorIds: ['yz', 'lily'], projectId: 'PRJ-1', prep: [{ t: '準備收料清單' }, '帶合約'], guests: '鑫判兩位主管', cautions: '', recap: '' }],
+  rhythms: [{ id: 'RHY-1', title: '週一晨會', kind: 'meeting', scope: 'company', rrule: 'FREQ=WEEKLY;BYDAY=MO', timeOfDay: '09:30', dtstart: '2026-09-01', until: null, ownerIds: ['yz'], active: true }],
+  files: [
+    { id: 'FILE-1', name: '鑫判合約.pdf', category: 'contract', tags: '鑫判,合約', space: 'team', author: 'yz', versions: [{ text: '第一版' }, { text: '甲方鑫判，總價二十萬', at: '2026-12-02T10:00:00Z' }] },
+    { id: 'FILE-2', name: '私人草稿.docx', category: 'material', tags: '', space: 'personal', author: 'yz', versions: [] },
+  ],
+  objectives: [{ id: 'OBJ-1', milestoneId: 'MS-1', title: '客戶簽核收料清單' }, { id: 'OBJ-2', milestoneId: 'MS-1', title: '' }],
+  milestones: [{ id: 'MS-1', projectId: 'PRJ-1', phaseId: '', title: '啟動', dueOn: '2026-12-15', state: 'open', accept: '' }],
 }
 
 for (const companyOnly of [false, true]) {
-  const now = corpusObjectsFromStore(fixture, { companyOnly })
+  const legacyTypes = new Set<string>(OBJECT_TYPES)
+  const now = corpusObjectsFromStore(fixture, { companyOnly }).filter((o) => legacyTypes.has(o.ty))
   const before = legacyObjects(fixture, companyOnly)
   ok(`C5 與舊寫法等價（companyOnly=${companyOnly}）`, isDeepStrictEqual(now, before), JSON.stringify({ now, before }).slice(0, 600))
 }
 ok('C5 共享對話不帶私人檔案與連結', !corpusObjectsFromStore(fixture, { companyOnly: true }).some((o) => o.rid === 'AST-2' || o.rid === 'LNK-2'))
 ok('C5 空 store 不出錯', corpusObjectsFromStore({}).length === 0)
+
+/* ---------- C6：第二輪接上的格子 ---------- */
+
+const all = corpusObjectsFromStore(fixture)
+const occ = all.find((o) => o.ty === 'occasion' && o.rid === 'OCC-1')
+ok('C6 活動進語料，全文有日期、參與、準備', !!occ && occ.label === '活動' && occ.day === '2026-12-10' && occ.body.includes('參與：yz、lily') && occ.body.includes('準備：準備收料清單；帶合約'), JSON.stringify(occ))
+const rhy = all.find((o) => o.ty === 'rhythm')
+ok('C6 節律進語料', !!rhy && rhy.name === '週一晨會' && rhy.body.includes('FREQ=WEEKLY'), JSON.stringify(rhy))
+const lf = all.find((o) => o.ty === 'library_file' && o.rid === 'FILE-1')
+ok('C6 文件庫取最新版本內文', !!lf && lf.body.includes('總價二十萬') && !lf.body.includes('第一版') && lf.day === '2026-12-02', JSON.stringify(lf))
+ok('C6 共享對話不帶私人文件', !corpusObjectsFromStore(fixture, { companyOnly: true }).some((o) => o.rid === 'FILE-2') && all.some((o) => o.rid === 'FILE-2'))
+const pd = projectDataFromStore(fixture)
+ok('C6 里程碑帶上目標（空標題不收）', isDeepStrictEqual(pd.milestones.find((m) => m.id === 'MS-1')?.objectives, ['客戶簽核收料清單']), JSON.stringify(pd.milestones))
 
 /* ---------- 結果與覆蓋率表 ---------- */
 

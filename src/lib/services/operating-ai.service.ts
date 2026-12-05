@@ -417,7 +417,8 @@ export type TurnInput = { text: string; pins: Array<{ ty: string; rid: string }>
 
 export type PreparedTurn = { session: SessionRow; user: AiMessageView; assistantId: string }
 
-const PIN_TYPES = new Set(["doc_object", "issue", "project", "decision", "txn", "asset", "link", "line"])
+// occasion／rhythm／library_file：只進語料的型別（RES-046 ECO-2），物件彈窗的「問 AI」會帶它們
+const PIN_TYPES = new Set(["doc_object", "issue", "project", "decision", "txn", "asset", "link", "line", "occasion", "rhythm", "library_file"])
 const LINE_PIN = /^\d{4}-\d{2}-\d{2}:[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,80}$/
 
 export function sanitizeTurnInput(raw: unknown): TurnInput | null {
@@ -673,6 +674,7 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
   const lineDays = new Set<string>()
   const assetRefs: string[] = []
   const linkRefs: string[] = []
+  const libraryRefs: string[] = []
   let docRefs = 0
   for (const cite of refs.keys()) {
     if (cite.startsWith("doc_object:")) docRefs += 1
@@ -682,8 +684,10 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     if (asset) assetRefs.push(asset[1])
     const link = cite.match(/^link:(.+)$/)
     if (link) linkRefs.push(link[1])
+    const lib = cite.match(/^library_file:(.+)$/)
+    if (lib) libraryRefs.push(lib[1])
   }
-  const [privateDays, personalAssets, links, privateDocs] = await Promise.all([
+  const [privateDays, personalAssets, links, privateDocs, personalLibrary] = await Promise.all([
     lineDays.size
       ? db.operatingJournalEntry.findMany({
           where: { workspaceId: actor.workspaceId, authorId: session.ownerId, visibility: "private", onDate: { in: [...lineDays].map((d) => new Date(d)) } },
@@ -697,7 +701,11 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
       ? db.operatingDocObject.findMany({ where: { workspaceId: actor.workspaceId, workbenchRef: { in: linkRefs } }, select: { workbenchRef: true, payload: true } })
       : Promise.resolve([]),
     docRefs ? loadPrivateDocObjectOwners(actor.workspaceId) : Promise.resolve(new Map<string, string>()),
+    libraryRefs.length
+      ? db.operatingLibraryFile.findMany({ where: { workspaceId: actor.workspaceId, workbenchRef: { in: libraryRefs }, space: "personal" }, select: { workbenchRef: true } })
+      : Promise.resolve([]),
   ])
+  const personalFiles = new Set(personalLibrary.map((f) => f.workbenchRef))
   const days = new Set(privateDays.map((d) => d.onDate.toISOString().slice(0, 10)))
   const assets = new Set(personalAssets.map((a) => a.refCode))
   const personalLinks = new Set(links.filter((l) => (l.payload as { space?: string } | null)?.space === "personal").map((l) => l.workbenchRef))
@@ -708,7 +716,8 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
       (line && line[2] === session.ownerKey && days.has(line[1])) ||
       assets.has(cite.match(/^asset:([^#]+)/)?.[1] ?? "") ||
       personalLinks.has(cite.match(/^link:(.+)$/)?.[1] ?? "") ||
-      privateDocs.has(cite.match(/^doc_object:(.+)$/)?.[1] ?? "")
+      privateDocs.has(cite.match(/^doc_object:(.+)$/)?.[1] ?? "") ||
+      personalFiles.has(cite.match(/^library_file:(.+)$/)?.[1] ?? "")
     if (isPrivate) privateItems.push({ cite, label })
   }
   return { shared: !!session.sharedAt, privateItems }

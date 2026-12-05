@@ -49,8 +49,17 @@ export type ObjectDataClass = "company" | "private" | "financial"
 
 export type CorpusEntry = { rid: string; name: string; day: string; body: string; label?: string }
 
+/**
+ * 只進語料、不進 search_objects enum 的型別（RES-046 ECO-2 第二輪）。
+ * 工具定義被 TL1 釘住（快取、舊對話接得上），所以新型別不加進 enum：
+ * 不指定型別的搜尋找得到它們，get_object 用 cite 讀得到，引用照常驗證。
+ */
+export const EXTRA_OBJECT_TYPES = ["occasion", "rhythm", "library_file"] as const
+export type ExtraObjectType = (typeof EXTRA_OBJECT_TYPES)[number]
+export type RegistryType = ObjectType | ExtraObjectType
+
 export type ObjectTypeDef = {
-  type: ObjectType
+  type: RegistryType
   label: string
   module: WorkbenchModule
   /** 從 operating store 的哪一格來。 */
@@ -80,8 +89,15 @@ function docObjectText(d: Row): string {
 }
 
 const teamSpaceOnly = (row: Row) => str(row.space) === "team"
+const lines = (parts: Array<string | false>) => parts.filter((p): p is string => typeof p === "string" && p.length > 0).join("\n")
+const names = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x).join("、") : "")
+/** 活動的準備清單：字串或 {t, done} 都收。 */
+const flatPrep = (v: unknown) =>
+  Array.isArray(v) ? v.map((p) => (typeof p === "string" ? p : p && typeof p === "object" ? str((p as Row).t) || str((p as Row).text) : "")).filter(Boolean).join("；") : ""
+/** 文件庫只取最新版本內文的前段；全文由 files.read（檔案物件）或文件庫抽屜看。 */
+const LIBRARY_TEXT_CAP = 6000
 
-export const OBJECT_REGISTRY: Record<ObjectType, ObjectTypeDef> = {
+export const OBJECT_REGISTRY: Record<RegistryType, ObjectTypeDef> = {
   doc_object: {
     type: "doc_object",
     label: OBJECT_TYPE_LABEL.doc_object,
@@ -140,10 +156,72 @@ export const OBJECT_REGISTRY: Record<ObjectType, ObjectTypeDef> = {
     sharedOk: teamSpaceOnly,
     toCorpus: (x) => ({ rid: str(x.id), name: str(x.title), day: str(x.day), body: [str(x.title), str(x.url), str(x.note)].filter(Boolean).join("\n") }),
   },
+  occasion: {
+    type: "occasion",
+    label: "活動",
+    module: "營運日曆",
+    storeKey: "occasions",
+    dataClass: "company",
+    toCorpus: (x) => ({
+      rid: str(x.id),
+      name: str(x.title),
+      day: str(x.onDate),
+      body: lines([
+        str(x.title),
+        str(x.cat) && `類別：${str(x.cat)}`,
+        str(x.onDate) && `日期：${str(x.onDate)}${str(x.endOn) ? " → " + str(x.endOn) : ""}`,
+        str(x.place) && `地點：${str(x.place)}`,
+        names(x.actorIds) && `參與：${names(x.actorIds)}`,
+        str(x.projectId) && `專案：${str(x.projectId)}`,
+        str(x.guests) && `外部與會者：${str(x.guests)}`,
+        flatPrep(x.prep) && `準備：${flatPrep(x.prep)}`,
+        str(x.cautions) && `注意事項：${str(x.cautions)}`,
+        str(x.recap) && `回顧：${str(x.recap)}`,
+      ]),
+    }),
+  },
+  rhythm: {
+    type: "rhythm",
+    label: "節律",
+    module: "營運日曆",
+    storeKey: "rhythms",
+    dataClass: "company",
+    toCorpus: (x) => ({
+      rid: str(x.id),
+      name: str(x.title),
+      day: str(x.dtstart),
+      body: lines([
+        str(x.title),
+        `種類：${str(x.kind)}${str(x.scope) ? "（" + str(x.scope) + "）" : ""}${x.active === false ? "，已停用" : ""}`,
+        str(x.rrule) && `規則：${str(x.rrule)}${str(x.timeOfDay) ? " " + str(x.timeOfDay) : ""}`,
+        str(x.dtstart) && `開始：${str(x.dtstart)}${str(x.until) ? "，到 " + str(x.until) : ""}`,
+        names(x.ownerIds) && `負責：${names(x.ownerIds)}`,
+      ]),
+    }),
+  },
+  library_file: {
+    type: "library_file",
+    label: "文件庫",
+    module: "文件",
+    storeKey: "files",
+    dataClass: "private",
+    sharedOk: teamSpaceOnly,
+    toCorpus: (x) => {
+      const versions = Array.isArray(x.versions) ? (x.versions as Row[]) : []
+      const latest = versions.at(-1)
+      const text = latest ? str(latest.text).slice(0, LIBRARY_TEXT_CAP) : ""
+      return {
+        rid: str(x.id),
+        name: str(x.name),
+        day: latest && typeof latest.at === "string" ? latest.at.slice(0, 10) : "",
+        body: lines([str(x.name), str(x.category) && `分類：${str(x.category)}`, str(x.tags) && `標籤：${str(x.tags)}`, `版本：${versions.length}`, text]),
+      }
+    },
+  },
 }
 
-/** 依 OBJECT_TYPES 的順序（語料與搜尋結果的順序不變）。 */
-export const OBJECT_TYPE_DEFS: readonly ObjectTypeDef[] = OBJECT_TYPES.map((t) => OBJECT_REGISTRY[t])
+/** 先依 OBJECT_TYPES 的順序（原本 7 種的語料順序不變），再接只進語料的型別。 */
+export const OBJECT_TYPE_DEFS: readonly ObjectTypeDef[] = [...OBJECT_TYPES, ...EXTRA_OBJECT_TYPES].map((t) => OBJECT_REGISTRY[t])
 
 /**
  * 把（已依 viewer 過濾的）store 變成 AI 語料裡的物件。留言掛在物件上（objectComments），
@@ -174,7 +252,7 @@ export function corpusObjectsFromStore(store: Record<string, unknown>, opts: { c
 
 export type StoreCoverage =
   /** 當 AI 語料的物件（objects.search／objects.get、引用 <type>:<id>） */
-  | { use: "object"; module: WorkbenchModule; type: ObjectType; note?: string }
+  | { use: "object"; module: WorkbenchModule; type: RegistryType; note?: string }
   /** 由某個工具組讀（不是通用物件） */
   | { use: "toolset"; module: WorkbenchModule; toolset: "journal" | "project" | "cashflow"; note: string }
   /** 掛在物件上一起給（例如留言） */
@@ -203,17 +281,17 @@ export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   phases: { use: "toolset", module: "專案", toolset: "project", note: "project.get" },
   milestones: { use: "toolset", module: "專案", toolset: "project", note: "project.get、里程碑膠囊" },
   phaseCycles: { use: "toolset", module: "專案", toolset: "project", note: "project.get" },
-  objectives: { use: "not_yet", module: "專案", note: "里程碑底下的目標" },
+  objectives: { use: "toolset", module: "專案", toolset: "project", note: "project.get 的里程碑帶上目標（ECO-2 第二輪）" },
   folders: { use: "not_yet", module: "專案", note: "專案硬碟的資料夾結構" },
   // 營運日曆
-  rhythms: { use: "not_yet", module: "營運日曆", note: "節律" },
-  sessions: { use: "not_yet", module: "營運日曆", note: "節律場次" },
-  occasions: { use: "not_yet", module: "營運日曆", note: "活動" },
+  rhythms: { use: "object", module: "營運日曆", type: "rhythm", note: "引用開「節律」表單" },
+  sessions: { use: "not_yet", module: "營運日曆", note: "節律場次（沒有 id，之後併進節律的全文）" },
+  occasions: { use: "object", module: "營運日曆", type: "occasion", note: "引用開「活動」表單" },
   // 決策、承諾
   decisions: { use: "object", module: "決策", type: "decision" },
-  docs: { use: "not_yet", module: "承諾", note: "承諾的文件端（OperatingDocument）" },
-  commitments: { use: "not_yet", module: "承諾", note: "內部／外部承諾" },
-  threads: { use: "not_yet", module: "承諾", note: "議題串" },
+  docs: { use: "not_yet", module: "承諾", note: "承諾的文件端（OperatingDocument）；工作台還沒有可開啟的抽屜" },
+  commitments: { use: "not_yet", module: "承諾", note: "內部／外部承諾；工作台還沒有可開啟的抽屜，引用點不開" },
+  threads: { use: "not_yet", module: "承諾", note: "議題串；工作台還沒有可開啟的抽屜" },
   // 金流
   txns: { use: "object", module: "金流", type: "txn", note: "store 已依席位過濾；共享對話不帶（companyCommonStore）" },
   periods: { use: "toolset", module: "金流", toolset: "cashflow", note: "finance.*，只讀封帳快照，只給負責人" },
@@ -231,9 +309,9 @@ export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   timesheet: { use: "excluded", module: "容量與出勤", reason: "出勤紀錄是法遵文件，含個人工時（FIN-9）；專案工時由 FIN-5 進封帳快照" },
   // 文件
   assets: { use: "object", module: "文件", type: "asset", note: "files.read 可讀圖、PDF、Office 內文" },
-  files: { use: "not_yet", module: "文件", note: "文件庫（OperatingLibraryFile）的版本內文" },
+  files: { use: "object", module: "文件", type: "library_file", note: "最新版本內文前 6000 字；私人文件只有作者看得到，共享對話只帶公司文件庫" },
   // 其他
-  requests: { use: "not_yet", module: "回覆請求", note: "?@ 請求與回覆" },
+  requests: { use: "not_yet", module: "回覆請求", note: "?@ 請求與回覆；store 目前把所有人的請求都給每個席位，要先確認可見度再接" },
   chatChannels: { use: "not_yet", module: "專案對話", note: "專案聊天室；含 LINE 鏡像，要先定客戶訊息的邊界" },
   chatMessages: { use: "not_yet", module: "專案對話", note: "同上" },
   repos: { use: "not_yet", module: "證據庫", note: "Evidence Repo" },

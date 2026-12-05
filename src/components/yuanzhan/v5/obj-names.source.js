@@ -633,3 +633,53 @@ objJump = function (ty, rid) {
   S.pmBack = [];
   pmGo('plan', OBJ_PM_TYPES[ty].sub);
 };
+
+/* ---------- 只進 AI 語料的物件：活動、節律、文件庫（RES-046 ECO-2 第二輪）----------
+   公司 AI 的回答會引用 occasion:／rhythm:／library_file:。這裡讓膠囊認得名稱、型別與圖示，
+   彈出來看得到日期與重點，「開啟」打開該物件原本的表單或抽屜。
+   不進日誌的 @ 選單，也不改 search_objects 的型別清單（工具定義被釘住，見 object-registry）。 */
+const OBJ_AI_TYPES = {
+  occasion: {
+    label: '活動', icon: 'calendar', list: () => DB.occasions || [], name: o => o.title || o.id,
+    rows: o => [['日期', (o.onDate || '日期待補') + (o.endOn ? ' → ' + o.endOn : '')], ['類別', o.cat || ''], ['地點', o.place || ''], ['專案', (P(o.projectId) || {}).t || '']],
+    open: o => formOccasion(o.id),
+  },
+  rhythm: {
+    label: '節律', icon: 'refresh', list: () => DB.rhythms || [], name: o => o.title || o.id,
+    rows: o => [['開始', o.dtstart || ''], ['時間', o.timeOfDay || ''], ['負責', (o.ownerIds || []).map(person).join('、')], ['狀態', o.active === false ? '已停用' : '進行中']],
+    open: o => formRhythm(o.id),
+  },
+  library_file: {
+    label: '文件庫', icon: 'file', list: () => DB.files || [], name: o => o.name || o.id,
+    rows: o => [['分類', o.category || ''], ['標籤', o.tags || ''], ['版本', 'v' + ((o.versions || []).length || 0)], ['空間', o.space === 'team' ? '公司文件庫' : '私人文件']],
+    open: o => { space = o.space === 'team' ? 'team' : 'personal'; openDrawer('file', o.id); },
+  },
+};
+const objAiFind = (ty, rid) => (OBJ_AI_TYPES[ty] ? OBJ_AI_TYPES[ty].list().find(x => x.id === rid) || null : null);
+
+const objAiBaseFind = objFind;
+objFind = function (ty, rid) { return OBJ_AI_TYPES[ty] ? objAiFind(ty, rid) : objAiBaseFind(ty, rid); };
+const objAiBaseName = objRefName;
+objRefName = function (ty, rid) {
+  if (!OBJ_AI_TYPES[ty]) return objAiBaseName(ty, rid);
+  const o = objAiFind(ty, rid);
+  return o ? OBJ_AI_TYPES[ty].name(o) : '（物件已刪除）';
+};
+const objAiBaseLabel = objRefLabel;
+objRefLabel = function (ty, rid) { return OBJ_AI_TYPES[ty] ? OBJ_AI_TYPES[ty].label : objAiBaseLabel(ty, rid); };
+const objAiBaseIcon = objRefIcon;
+objRefIcon = function (ty, rid) { return OBJ_AI_TYPES[ty] ? OBJ_AI_TYPES[ty].icon : objAiBaseIcon(ty, rid); };
+const objAiBasePeekBody = objPeekBody;
+objPeekBody = function (ty, rid) {
+  if (!OBJ_AI_TYPES[ty]) return objAiBasePeekBody(ty, rid);
+  const o = objAiFind(ty, rid);
+  if (!o) return '<div class="obj-peek-empty">這個物件已經不存在（被刪除了），引用只剩名稱。</div>';
+  return OBJ_AI_TYPES[ty].rows(o).filter(([, v]) => v).map(([k, v]) => `<div class="obj-peek-sec"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('');
+};
+const objAiBaseJump = objJump;
+objJump = function (ty, rid) {
+  if (!OBJ_AI_TYPES[ty]) return objAiBaseJump(ty, rid);
+  const o = objAiFind(ty, rid);
+  if (!o) return toast('這個物件已經不存在');
+  OBJ_AI_TYPES[ty].open(o);
+};

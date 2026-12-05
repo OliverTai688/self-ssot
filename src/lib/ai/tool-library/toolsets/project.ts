@@ -278,7 +278,7 @@ const RUNS: Runs = {
     const milestones = data.milestones
       .filter((m) => m.projectId === p.id)
       .sort((a, b) => (a.due || "9").localeCompare(b.due || "9"))
-      .map((m) => ({ cite: milestoneCite(m), title: m.title, due: m.due || null, state: m.state, overdue: m.state !== "done" && !!m.due && m.due < today, accept: m.accept.slice(0, 300) }))
+      .map((m) => ({ cite: milestoneCite(m), title: m.title, due: m.due || null, state: m.state, overdue: m.state !== "done" && !!m.due && m.due < today, accept: m.accept.slice(0, 300), ...(m.objectives.length ? { objectives: m.objectives.slice(0, 20) } : {}) }))
     const all = data.tasks.filter((t) => t.projectId === p.id)
     const open = all
       .filter(isOpenTask)
