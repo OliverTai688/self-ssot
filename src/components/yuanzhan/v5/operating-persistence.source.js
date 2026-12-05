@@ -305,9 +305,11 @@ function opEnqueue(op, ent, label, before, detail, options) {
   // 從基準線比起，「推進基準線」與「送出差異」涵蓋的就是同一段，不會有列掉在中間。
   const from = OP_BASELINE || before;
 
-  let changes;
+  // 這一份快照同時是比對的終點與新的基準線：整份資料只序列化一次（原本比對一次、推進基準線再一次）。
+  let changes, now;
   try {
-    changes = diffCollections(from, opSnap());
+    now = opSnap();
+    changes = diffCollections(from, now);
   } catch (err) {
     console.error('[operating] diff failed', err);
     return;
@@ -347,7 +349,8 @@ function opEnqueue(op, ent, label, before, detail, options) {
   if (detail) command.detail = detail;
   OP_QUEUE.push(command);
   // 已經排進佇列的內容就是新的基準線，否則下一次比對會把同樣的變更再送一次。
-  OP_BASELINE = opSnap();
+  // 從比對到這裡沒有改過 DB，所以 now 就是現況。
+  OP_BASELINE = now;
   if (flush) opFlush();
 }
 

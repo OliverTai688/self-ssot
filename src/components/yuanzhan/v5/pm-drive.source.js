@@ -234,13 +234,25 @@ function pmFolderDelete(id) {
 }
 
 /* ---------- 檔案：上傳、歸檔、下載 ---------- */
-const PM_UP = { name: '', pct: 0, left: 0 };
+const PM_UP = { name: '', pct: 0, left: 0, cancelled: false };
+const PM_UP_XHR = 'pm-drive-upload';
 function pmUpPaint() {
   const el = getById('pmUpState');
   if (!el) return;
-  el.textContent = PM_UP.name ? '上傳中　' + PM_UP.name + '　' + PM_UP.pct + '%' + (PM_UP.left > 1 ? '　（還有 ' + (PM_UP.left - 1) + ' 個）' : '') : '';
   el.hidden = !PM_UP.name;
+  if (!PM_UP.name) { el.innerHTML = ''; return; }
+  const more = PM_UP.left > 1 ? '　（還有 ' + (PM_UP.left - 1) + ' 個）' : '';
+  el.innerHTML = `<span>上傳中　${esc(PM_UP.name)}　${PM_UP.pct}%${more}</span>
+    <button class="btn sm" type="button" onclick="pmUpCancel()" aria-label="取消上傳">${svg('x', 12)} 取消</button>`;
 }
+/** 取消：中止正在傳的那一個，同一批還沒開始的也不傳了。 */
+function pmUpCancel() {
+  if (!PM_UP.name) return;
+  PM_UP.cancelled = true;
+  const xhr = AST_XHR.get(PM_UP_XHR);
+  if (xhr) xhr.abort();
+}
+const pmUpCancelled = () => Error('已取消上傳');
 
 async function pmUploadOne(p, folderId, file) {
   const verdict = astClassify({ name: file.name, bytes: file.size, mimeType: file.type });
@@ -259,12 +271,15 @@ async function pmUploadOne(p, folderId, file) {
     // 目標資料夾可能才剛建、還在佇列裡；伺服器找不到它就會拒絕這次上傳。
     await pmSaved();
     const endpoint = '/api/company/operating/drive/uploads';
+    if (PM_UP.cancelled) throw pmUpCancelled();
     const signed = await pmApi(endpoint, {
       method: 'POST',
       body: { projectId: p.id, name: file.name, contentType: file.type || null, bytes: file.size, ...(filed ? { folderId: target.id } : {}) }
     });
     try {
-      await astPut(signed.uploadUrl, file, pct => { PM_UP.pct = pct; pmUpPaint(); });
+      // 取得上傳網址的這段時間內按了取消：不開始傳，直接走下面的「標成失敗」。
+      if (PM_UP.cancelled) throw pmUpCancelled();
+      await astPut(signed.uploadUrl, file, pct => { PM_UP.pct = pct; pmUpPaint(); }, { rid: PM_UP_XHR });
       await pmApi(endpoint, { method: 'PATCH', body: { projectId: p.id, assetId: signed.assetId } });
     } catch (e) {
       // 沒 finalize 的列會停在 uploading，24 小時後才被孤兒清理收走；失敗就直接回報。
@@ -284,18 +299,22 @@ async function pmUploadOne(p, folderId, file) {
 async function pmUploadFiles(p, folderId, files) {
   const done = [];
   PM_UP.left = files.length;
+  PM_UP.cancelled = false;
   for (const file of files) {
+    if (PM_UP.cancelled) break;
     PM_UP.name = file.name;
     PM_UP.pct = 0;
     pmUpPaint();
     try {
       done.push(await pmUploadOne(p, folderId, file));
     } catch (e) {
-      toast(`<b>${esc(file.name)}</b> 沒有上傳：${esc(e && e.message ? e.message : '上傳失敗')}`);
+      if (!PM_UP.cancelled) toast(`<b>${esc(file.name)}</b> 沒有上傳：${esc(e && e.message ? e.message : '上傳失敗')}`);
     }
     PM_UP.left -= 1;
   }
+  if (PM_UP.cancelled) toast(`已取消上傳` + (files.length - done.length > 1 ? `，${files.length - done.length} 個檔案沒有上傳` : ''));
   PM_UP.name = '';
+  PM_UP.cancelled = false;
   pmUpPaint();
   return done;
 }

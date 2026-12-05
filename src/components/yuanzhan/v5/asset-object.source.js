@@ -116,6 +116,8 @@ async function astAdd(file, verdict, anchor) {
  */
 async function astUpload(row, file, signed) {
   try {
+    // 重試時要網址的那段時間按了取消：還沒有請求可以中止，在這裡攔下。
+    if (row.cancel) { row.cancel = false; throw Error('已取消上傳'); }
     await astPut(signed.uploadUrl, file, pct => astPaintProgress(row.id, pct), {
       contentType: signed.contentType, rid: row.id
     });
@@ -568,7 +570,9 @@ function astRetry(rid) {
 /** 取消正在傳的那一個。卡片留著並變成「已取消」，可以重試或移除 —— 大影片選錯了不必等它傳完。 */
 function astCancel(rid) {
   const xhr = AST_XHR.get(rid);
-  if (xhr) xhr.abort();
+  if (xhr) return xhr.abort();
+  const row = astOf(rid);
+  if (row && row.status === 'uploading') row.cancel = true;
 }
 
 /** 只從日誌移除這一行；物件本身不動 —— 與既有「刪除區塊」的語意一致。 */

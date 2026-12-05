@@ -2,6 +2,15 @@
 
 ## 2026-12-05
 
+### Owner-directed 營運工作台精簡化 第 3 輪（PLN-077 · SSOT-5～7）
+
+- 命令交易化：`applyOperatingCommands` 每筆命令一個 `$transaction`（`AsyncLocalStorage` 提供 `q()`），稽核紀錄同交易；roundtrip 新增 4 條（第二個變更被拒時第一個也退回等），修正前那條會失敗。
+- 編輯少序列化：`opEnqueue` 比對快照即新基準線；`commit` 有基準線時不先拍快照。
+- 專案檔案上傳取消（`pm-drive`）＋日誌卡片取消涵蓋要網址期間；新檢查 `check-drive-upload-cancel` 11/11。
+- SSOT-7：runtime／canvas 改 `.mts`、斷言對齊 B2、日期相對化、收起分頁以 `polishShowHiddenTabs` 測、journal-ai 用量防呆、推播額度獨立一行。
+- `/work/[id]`：拋棄式 DB 實測新增任務寫入；紀錄空時不顯示篩選排序、交付物不重複新增鈕。
+- 驗證：tsc 0、`pnpm ops:check` exit 0、signal-inbox 92/92、journal-stickers 50/50、journal-ai 90/90、asset-object 73/73、roundtrip 39/39、`pnpm build` 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round3.md)。
+
 ### GD-6a — 資料庫每日加密備份到 R2（RES-043）
 
 - `.github/workflows/db-backup.yml`：每天 02:30。pg_dump public → 臨時 PG17 還原驗證（筆數落在 dump 前後之間）→ age 1.4 後量子公鑰加密 → R2 `backup/db/` → 讀回比對 sha256。repo 公開，所以紀錄只印摘要。

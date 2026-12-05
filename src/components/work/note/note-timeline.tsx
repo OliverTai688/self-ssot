@@ -289,7 +289,7 @@ export function NoteTimeline({ initialNotes, projectId, timeline }: NoteTimeline
       {/* Header */}
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted-foreground">
-          {formatCopy(noteCopy.summaryTemplate, { count: filtered.length })}
+          {notes.length > 0 && formatCopy(noteCopy.summaryTemplate, { count: filtered.length })}
         </span>
         <Button
           size="sm"
@@ -305,6 +305,9 @@ export function NoteTimeline({ initialNotes, projectId, timeline }: NoteTimeline
         </Button>
       </div>
 
+      {/* 篩選與排序只在有紀錄時出現：空的時候它們只是噪音 */}
+      {notes.length > 0 && (
+        <>
       {/* Origin filter tabs */}
       <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/30 p-0.5 w-fit">
         {(["all", "manual", "ai"] as const).map((o) => {
@@ -355,12 +358,13 @@ export function NoteTimeline({ initialNotes, projectId, timeline }: NoteTimeline
           ))}
         </div>
       </div>
+        </>
+      )}
 
       {/* Notes list */}
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-8 text-center">
           <p className="text-sm text-muted-foreground">{noteCopy.emptyTitle}</p>
-          <p className="text-xs text-muted-foreground/60 mt-1">{noteCopy.emptyBody}</p>
         </div>
       ) : sortMode === "phase" && timeline ? (
         <div className="flex flex-col gap-2">

@@ -434,7 +434,7 @@ function nowts() {
  * undo: 可選，回復用
  */
 function commit(op, ent, label, apply, undo) {
-  const __opBefore = opSnapshot();
+  const __opBefore = OP_BASELINE || opSnapshot();
   const eff = apply() || [];
   stampAuthors();
   saveJournalDraft();
@@ -15007,9 +15007,12 @@ function opEnqueue(op, ent, label, before, detail, options) {
   // stampAuthors() 順手改到的 projects／txns，請求那一列不在裡面，重新整理後決定不見。
   // 從基準線比起，「推進基準線」與「送出差異」涵蓋的就是同一段，不會有列掉在中間。
   const from = OP_BASELINE || before;
-  let changes;
+
+  // 這一份快照同時是比對的終點與新的基準線：整份資料只序列化一次（原本比對一次、推進基準線再一次）。
+  let changes, now;
   try {
-    changes = diffCollections(from, opSnap());
+    now = opSnap();
+    changes = diffCollections(from, now);
   } catch (err) {
     console.error('[operating] diff failed', err);
     return;
@@ -15051,7 +15054,8 @@ function opEnqueue(op, ent, label, before, detail, options) {
   if (detail) command.detail = detail;
   OP_QUEUE.push(command);
   // 已經排進佇列的內容就是新的基準線，否則下一次比對會把同樣的變更再送一次。
-  OP_BASELINE = opSnap();
+  // 從比對到這裡沒有改過 DB，所以 now 就是現況。
+  OP_BASELINE = now;
   if (flush) opFlush();
 }
 
@@ -19990,6 +19994,11 @@ async function astAdd(file, verdict, anchor) {
  */
 async function astUpload(row, file, signed) {
   try {
+    // 重試時要網址的那段時間按了取消：還沒有請求可以中止，在這裡攔下。
+    if (row.cancel) {
+      row.cancel = false;
+      throw Error('已取消上傳');
+    }
     await astPut(signed.uploadUrl, file, pct => astPaintProgress(row.id, pct), {
       contentType: signed.contentType,
       rid: row.id
@@ -20558,7 +20567,9 @@ function astRetry(rid) {
 /** 取消正在傳的那一個。卡片留著並變成「已取消」，可以重試或移除 —— 大影片選錯了不必等它傳完。 */
 function astCancel(rid) {
   const xhr = AST_XHR.get(rid);
-  if (xhr) xhr.abort();
+  if (xhr) return xhr.abort();
+  const row = astOf(rid);
+  if (row && row.status === 'uploading') row.cancel = true;
 }
 
 /** 只從日誌移除這一行；物件本身不動 —— 與既有「刪除區塊」的語意一致。 */
@@ -24185,14 +24196,32 @@ function pmFolderDelete(id) {
 const PM_UP = {
   name: '',
   pct: 0,
-  left: 0
+  left: 0,
+  cancelled: false
 };
+const PM_UP_XHR = 'pm-drive-upload';
 function pmUpPaint() {
   const el = getById('pmUpState');
   if (!el) return;
-  el.textContent = PM_UP.name ? '上傳中　' + PM_UP.name + '　' + PM_UP.pct + '%' + (PM_UP.left > 1 ? '　（還有 ' + (PM_UP.left - 1) + ' 個）' : '') : '';
   el.hidden = !PM_UP.name;
+  if (!PM_UP.name) {
+    el.innerHTML = '';
+    return;
+  }
+  const more = PM_UP.left > 1 ? '　（還有 ' + (PM_UP.left - 1) + ' 個）' : '';
+  el.innerHTML = `<span>上傳中　${esc(PM_UP.name)}　${PM_UP.pct}%${more}</span>
+    <button class="btn sm" type="button" ${bind("click", (event, element) => {
+    pmUpCancel();
+  })} aria-label="取消上傳">${svg('x', 12)} 取消</button>`;
 }
+/** 取消：中止正在傳的那一個，同一批還沒開始的也不傳了。 */
+function pmUpCancel() {
+  if (!PM_UP.name) return;
+  PM_UP.cancelled = true;
+  const xhr = AST_XHR.get(PM_UP_XHR);
+  if (xhr) xhr.abort();
+}
+const pmUpCancelled = () => Error('已取消上傳');
 async function pmUploadOne(p, folderId, file) {
   const verdict = astClassify({
     name: file.name,
@@ -24227,6 +24256,7 @@ async function pmUploadOne(p, folderId, file) {
     // 目標資料夾可能才剛建、還在佇列裡；伺服器找不到它就會拒絕這次上傳。
     await pmSaved();
     const endpoint = '/api/company/operating/drive/uploads';
+    if (PM_UP.cancelled) throw pmUpCancelled();
     const signed = await pmApi(endpoint, {
       method: 'POST',
       body: {
@@ -24240,9 +24270,13 @@ async function pmUploadOne(p, folderId, file) {
       }
     });
     try {
+      // 取得上傳網址的這段時間內按了取消：不開始傳，直接走下面的「標成失敗」。
+      if (PM_UP.cancelled) throw pmUpCancelled();
       await astPut(signed.uploadUrl, file, pct => {
         PM_UP.pct = pct;
         pmUpPaint();
+      }, {
+        rid: PM_UP_XHR
       });
       await pmApi(endpoint, {
         method: 'PATCH',
@@ -24280,18 +24314,22 @@ async function pmUploadOne(p, folderId, file) {
 async function pmUploadFiles(p, folderId, files) {
   const done = [];
   PM_UP.left = files.length;
+  PM_UP.cancelled = false;
   for (const file of files) {
+    if (PM_UP.cancelled) break;
     PM_UP.name = file.name;
     PM_UP.pct = 0;
     pmUpPaint();
     try {
       done.push(await pmUploadOne(p, folderId, file));
     } catch (e) {
-      toast(`<b>${esc(file.name)}</b> 沒有上傳：${esc(e && e.message ? e.message : '上傳失敗')}`);
+      if (!PM_UP.cancelled) toast(`<b>${esc(file.name)}</b> 沒有上傳：${esc(e && e.message ? e.message : '上傳失敗')}`);
     }
     PM_UP.left -= 1;
   }
+  if (PM_UP.cancelled) toast(`已取消上傳` + (files.length - done.length > 1 ? `，${files.length - done.length} 個檔案沒有上傳` : ''));
   PM_UP.name = '';
+  PM_UP.cancelled = false;
   pmUpPaint();
   return done;
 }

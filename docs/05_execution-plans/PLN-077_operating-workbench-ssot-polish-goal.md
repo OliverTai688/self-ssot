@@ -4,7 +4,7 @@
 - 依據：Owner 2026-12-05 指示（「觀察有在使用和沒有使用的介面，把奇怪多餘的介面刪掉，整體介面透過三提案實作方式實作優化，直到像專業的 AI SSOT SaaS 系統，不會有 nested card 或多餘的文字，超級簡約但明確；功能不能有 bug，像日誌儲存不完整或操作卡住」）
 - 範圍：`/company/operating`（圓展營運工作台 v5，含個人空間）；第 2 輪起 Owner 指示 Personal OS 的 `(dashboard)` 舊頁面一起納入
 - 三提案與選定方向：[`RES-045`](../07_research-and-design/RES-045_operating-workbench-ssot-polish-three-proposals.md)
-- 狀態：**進行中**（第 1 輪 A 外殼減法、第 2 輪 B2 一個工作台，皆已推上 main）
+- 狀態：**第 3 輪完成**（第 1 輪 A 外殼減法、第 2 輪 B2 一個工作台、第 3 輪收掉剩下的缺陷，皆已推上 main）。未完成：實際使用量只能從程式碼判斷（自動模式不允許從本機讀正式庫）
 
 ---
 
@@ -43,3 +43,4 @@
 |---|---|---|---|---|
 | 1 | 2026-12-05 | A（外殼減法） | 日誌保存 J1～J6、卡住 H1～H6、外殼減法（`RES-045` §3、§4.1） | tsc、build、persistence 與日誌檢查、拋棄式 DB 實測；[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round1.md) |
 | 2 | 2026-12-05 | B2（一個工作台） | 公司側欄 6 模組、共用元件規則、個人私人日誌保存、Next 舊站退場（`RES-045` §7） | tsc、build、persistence／欄位契約／日誌檢查、拋棄式 DB 實測私人日誌隔離；[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round2.md) |
+| 3 | 2026-12-05 | —（缺陷收尾） | 命令交易化、編輯少序列化、專案上傳取消、既有失敗檢查全綠、`/work/[id]` 實測（`RES-045` §8） | tsc、`ops:check` 全綠（含新 `check-drive-upload-cancel`）、roundtrip 39/39（新增交易回退 4 條，修正前會失敗）、build、拋棄式 DB 瀏覽器實測；[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round3.md) |

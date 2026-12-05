@@ -446,13 +446,8 @@ export function DeliverableTree({ initialDeliverables, projectId }: DeliverableT
 
       {roots.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-8 text-center">
-          <p className="text-sm text-muted-foreground mb-2">{deliverableCopy.tree.empty}</p>
-          <button
-            onClick={() => handleAdd(null, "folder")}
-            className="text-xs text-primary hover:underline"
-          >
-            {deliverableCopy.tree.addFolder}
-          </button>
+          {/* 新增的按鈕就在樹的下方，這裡不再重複一顆 */}
+          <p className="text-sm text-muted-foreground">{deliverableCopy.tree.empty}</p>
         </div>
       ) : (
         <div className="rounded-lg border border-border overflow-hidden divide-y divide-border/60">
