@@ -377,6 +377,18 @@ export async function runIncrementalSync(input: {
 }
 
 async function applyChange(ctx: SyncContext, fileId: string, file: DriveFileMeta | null) {
+  // 根資料夾自己的變動（例如被分享、改名）：它的上層是團隊帳號的「我的雲端硬碟」，本來就不在範圍裡。
+  // 不能拿去判斷範圍，否則整棵樹會被連鎖標成移除（2026-12-05 分享根目錄給 Lily 時發生過）。
+  if (fileId === ctx.rootFolderId) {
+    if (!file || file.trashed) {
+      // 根資料夾不見了是要人處理的事故：記錯誤、不動登記簿。
+      ctx.report.errors.push({ fileId, name: file?.name ?? "root", code: "root_folder_unavailable" })
+      ctx.log("! 根資料夾不見了或在垃圾桶：不標記任何移除")
+      return
+    }
+    await upsertFolder(ctx, file, null)
+    return
+  }
   if (!file || file.trashed) {
     await markRemoved(ctx, fileId)
     return

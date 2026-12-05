@@ -309,6 +309,22 @@ try {
   const tpl = await db.operatingAsset.findUniqueOrThrow({ where: { driveFileId: "d-tpl" }, include: { versions: true } })
   check("8 下一輪補上", tpl.versions.length === 2)
 
+  /* ── 8b. 根資料夾自己出現在變動裡（例如被分享）：不能把整棵樹標成移除 ── */
+  const rootNode = drive.nodes.get(ROOT)
+  if (rootNode) rootNode.parents = ["my-drive-root"]
+  drive.touch(ROOT, {})
+  const registeredBefore = await db.operatingAsset.count({ where: { workspaceId, driveRemovedAt: null } })
+  const rootChange = await svc.runIncrementalSync({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
+  check("8b 根資料夾的變動不標任何移除", rootChange.removed === 0 && rootChange.errors.length === 0, rootChange)
+  check("8b 登記中的檔數不變", (await db.operatingAsset.count({ where: { workspaceId, driveRemovedAt: null } })) === registeredBefore)
+  check("8b 根資料夾仍在範圍內", (await db.driveFolder.findFirst({ where: { workspaceId, driveFolderId: ROOT } }))?.removedAt === null)
+  drive.touch(ROOT, { trashed: true })
+  const rootGone = await svc.runIncrementalSync({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
+  check("8b 根資料夾被丟垃圾桶：記錯誤、不連鎖標記", rootGone.removed === 0 && rootGone.errors.some((e) => e.code === "root_folder_unavailable"), rootGone)
+  check("8b 登記中的檔數仍然不變", (await db.operatingAsset.count({ where: { workspaceId, driveRemovedAt: null } })) === registeredBefore)
+  drive.touch(ROOT, { trashed: false })
+  await svc.runIncrementalSync({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
+
   /* ── 9. 對帳 ─────────────────────────────────────────────────────── */
   const rec = await svc.reconcileVault({ workspaceId, store, sample: 50 })
   check("9 登記中（未移除）的數量", rec.registered === 8, rec)
