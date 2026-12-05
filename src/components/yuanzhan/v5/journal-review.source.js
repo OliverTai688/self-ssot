@@ -93,18 +93,19 @@ function jrSyncBar() {
 
 function jrFilters() {
   const members = jrMembers();
+  // 動作要傳函式：產生器把 onclick="${…}" 編成呼叫這個值，傳字串會變成「click is not a function」，三組切換全部失效。
   const chip = (on, label, click) =>
     `<button class="btn sm ${on ? 'pri' : ''}" onclick="${click}">${label}</button>`;
   const who = members.length > 1 ? `<span class="jr-fg"><span class="jr-k">成員</span>
-    ${chip(jrWho === 'all', '兩人', "jrSet('who','all')")}
-    ${members.map(w => chip(jrWho === w, rqAv(w) + ' ' + esc(person(w)), `jrSet('who','${w}')`)).join('')}</span>` : '';
+    ${chip(jrWho === 'all', '兩人', () => jrSet('who', 'all'))}
+    ${members.map(w => chip(jrWho === w, rqAv(w) + ' ' + esc(person(w)), () => jrSet('who', w))).join('')}</span>` : '';
   return `<div class="jr-filters">
     <span class="jr-fg"><span class="jr-k">期間</span>
-      ${JR_SPANS.map(([n, nm]) => chip(jrSpan === n, nm, `jrSet('span',${n})`)).join('')}</span>
+      ${JR_SPANS.map(([n, nm]) => chip(jrSpan === n, nm, () => jrSet('span', n))).join('')}</span>
     ${who}
     <span class="jr-gap"></span>
     <span class="jr-fg">${['flow', 'dual', 'task'].filter(v => v !== 'dual' || members.length > 1)
-      .map(v => chip(jrView === v, { flow: '敘事流', dual: '雙軌', task: '任務' }[v], `jrSet('view','${v}')`)).join('')}</span>
+      .map(v => chip(jrView === v, { flow: '敘事流', dual: '雙軌', task: '任務' }[v], () => jrSet('view', v))).join('')}</span>
   </div>`;
 }
 

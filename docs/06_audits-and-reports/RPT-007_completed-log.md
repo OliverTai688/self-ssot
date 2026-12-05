@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### SSOT-15 — 日誌回顧的切換鈕失效
+
+- 新版介面設計時實際點到：日誌 › 回顧的「敘事流／雙軌／任務」、期間、成員切換，按下去跳「操作未完成：click is not a function」，畫面不換。原因是 `chip()` 把動作當字串放進 `onclick="${…}"`，產生器把它編成呼叫這個值。改成傳函式（`journal-review.source.js`）。
+- 驗證：新的 `check-journal-review-switch` 11/11（換回舊程式 6 項失敗），已加進 `ops:check`；`ops:check` exit 0；tsc 0；build 通過；本機示範站實點三個檢視都能切換。
+
 ### SSOT-14 — 出勤鎖定與更正（審查決定 D18）
 
 - Owner：「D18 出勤鎖定也做」。`applyTimesheet` 加上 `guardTimesheetSettings`／`guardTimesheetWeeks`：
