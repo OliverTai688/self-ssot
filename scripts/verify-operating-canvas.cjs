@@ -90,18 +90,18 @@ const innerText = (page) => page.locator('#inner').innerText()
       results.push({ mode, test: `${workspaces.reduce((n, w) => n + w.tabs.length, 0)} 個分頁渲染、shell 度量不變`, shell })
 
       /* 3. 營運模組：左軌道與五種檢視 */
-      await navigate(page, 'operating', 1)
+      await navigate(page, 'operating', 2)
       assert.equal(await page.locator('.op-rail .op-trk').count(), 3, '左欄應該有三個軌道')
       assert(await page.locator('.cal .dc').count() >= 42, '日曆應該有 42 格')
-      await navigate(page, 'operating', 2)
-      assert(await page.locator('.op-hm .op-hc').count() > 0, '熱力圖應該有格子')
       await navigate(page, 'operating', 3)
+      assert(await page.locator('.op-hm .op-hc').count() > 0, '熱力圖應該有格子')
+      await navigate(page, 'operating', 4)
       assert(await page.locator('.op-gantt').count() > 0, '甘特應該渲染')
       results.push({ mode, test: '營運五檢視：日曆 42 格、熱力有格、甘特可畫' })
 
       if (mode === 'showcase') {
-        /* 4. 新增活動 → 日曆同步 */
-        await navigate(page, 'operating', 1)
+        /* 4. 新增活動 → 日曆同步（第 2 輪起日曆是分頁 2） */
+        await navigate(page, 'operating', 2)
         await page.locator('#inner .btn', { hasText: '新增' }).first().click()
         await page.locator('#drawer.on').waitFor()
         await page.locator('#f_kind button[data-value="oc"]').click()
@@ -115,10 +115,13 @@ const innerText = (page) => page.locator('#inner').innerText()
         await page.screenshot({ path: path.join(out, 'showcase-operating-created.png') })
 
         /* 5. 條文推導的紀錄不可編輯 */
-        await navigate(page, 'operating', 4)
-        const locked = page.locator('#inner .row', { hasText: '契約' }).first()
+        await navigate(page, 'operating', 0) // 總表（O-01）
+        const locked = page.locator('#inner tr.ssot-r', { hasText: '契約' }).first()
         if (await locked.count()) {
           await locked.click()
+          await page.waitForTimeout(150)
+          // 點列開右側檢查器；「開完整表單」才是原本那張表單，推導的里程碑在這裡被擋下。
+          await page.locator('#inner .ssot-insp button', { hasText: '開完整表單' }).first().click()
           await page.waitForTimeout(150)
           assert.equal(await page.locator('#drawer.on').count(), 0, '條文推導的紀錄不該開啟編輯表單')
           assert((await page.locator('#toasts').innerText()).includes('不可編輯或刪除'))

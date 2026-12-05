@@ -1,0 +1,64 @@
+
+/* ==================================================================
+   營運 › 總表（O-01）＋檢查器（O-02）。顏色只用 token，fallback 是黑佈景的值。
+   ================================================================== */
+
+/* 左樹：總表／存好的篩選／類型／人與時間 */
+.om-shell{grid-template-columns:196px 1fr}
+@media(max-width:1100px){.om-shell{grid-template-columns:1fr}}
+.om-tree{display:flex;flex-direction:column;gap:2px;padding:6px 4px}
+.om-th{margin:14px 10px 4px;font-size:11px;color:var(--text-3,#626b77)}
+.om-th:first-child{margin-top:2px}
+.om-sub{display:flex;flex-direction:column;gap:2px;padding-left:12px}
+.om-ti{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.om-ti:hover{background:var(--hover-overlay,rgba(255,255,255,.035))}
+.om-ti.on{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font-weight:500}
+.om-ti em{margin-left:auto;font-style:normal;font-size:12px;color:var(--text-3,#626b77);font-variant-numeric:tabular-nums}
+.om-ti em.warn{color:var(--danger,#ef8a82)}
+.om-tree .op-rail{margin-top:4px}
+
+/* 標題列 */
+.om-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
+.om-head .ssot-cap{margin:0 0 2px}
+.om-title{margin:0;font-size:20px;font-weight:600;color:var(--text,#e9ecf1)}
+
+/* 表格的勾選欄與類型欄 */
+.ssot-h-pick,.ssot-d-pick{width:28px;padding-right:0}
+.ssot-pick{width:15px;height:15px;margin:0;accent-color:var(--pri,#6cb6ff);cursor:pointer}
+.ssot-r.picked td{background:var(--pri-bg,#11212e)}
+.ssot-ic{display:inline-flex;align-items:center;gap:5px;color:var(--text-2,#99a2af);white-space:nowrap}
+.ssot-ic svg{width:13px;height:13px}
+
+/* 檢查器 */
+.om-insp .ssot-insp-crumb{flex-wrap:wrap}
+.om-insp .ssot-insp-crumb svg{width:12px;height:12px}
+.om-full{display:inline-flex;align-items:center;gap:2px;margin-left:auto;padding:0;border:0;background:none;color:var(--pri,#6cb6ff);font:inherit;font-size:12.5px;cursor:pointer}
+.om-full svg{width:12px;height:12px}
+.om-full:hover{text-decoration:underline}
+.om-insp .ssot-insp-crumb .om-full+button{margin-left:6px}
+.om-in{box-sizing:border-box;width:100%;max-width:220px;height:28px;padding:0 8px;border:0;border-radius:8px;background:var(--surface-2,#161a20);color:var(--text,#e9ecf1);font:inherit;font-size:13px;outline:none}
+.om-in:hover{background:var(--surface-3,#1d232b)}
+.om-in:focus{box-shadow:0 0 0 2px var(--pri-br,#2d5a7d)}
+.om-in:disabled{opacity:.6;cursor:not-allowed}
+.om-occs{display:flex;flex-direction:column;gap:4px}
+.om-occ{display:flex;align-items:center;gap:10px}
+.om-occ>span:first-child{min-width:40px;color:var(--text-2,#99a2af);font-variant-numeric:tabular-nums}
+.om-logs{display:flex;flex-direction:column;gap:4px}
+.om-log{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.om-log svg{width:12px;height:12px;flex-shrink:0}
+.om-log.ok svg{color:var(--ok,#5fd09a)}
+.om-log.bad svg{color:var(--danger,#ef8a82)}
+.om-log span:nth-child(2){min-width:36px;font-variant-numeric:tabular-nums}
+
+/* 備註串裡的變更紀錄：一行灰字 */
+.ssot-n.change{align-items:center;gap:8px;font-size:12px;color:var(--text-3,#626b77)}
+.ssot-n.change svg{width:12px;height:12px;flex-shrink:0}
+.ssot-n-cx{flex:1;min-width:0;overflow-wrap:anywhere}
+.ssot-n-cx b{font-weight:500;color:var(--text-2,#99a2af)}
+
+/* 批次修改 */
+.om-bf{display:flex;flex-direction:column;gap:10px;font-size:13px}
+.om-bf label{display:flex;flex-direction:column;gap:5px;color:var(--text-2,#99a2af);font-size:12.5px}
+.om-bf .om-in{max-width:none;height:32px}
+.om-bf .btn{align-self:flex-start}
+.om-bnote{font-size:12px}

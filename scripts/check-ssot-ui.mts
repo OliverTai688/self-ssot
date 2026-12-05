@@ -4,7 +4,7 @@
  *   npx tsx scripts/check-ssot-ui.mts
  *   npx tsx scripts/check-ssot-ui.mts --runtime <path-to-old-runtime.js>   # 換回舊程式，應該失敗
  *
- * 用營運 › 清單（第一個換上共用元件的畫面）走一遍：
+ * 用營運 › 總表（第 2 輪起：清單併進總表 O-01）走一遍：
  *   - 表格渲染：型別化欄位（項目／類型／負責／狀態／日期／最新備註）、無舊的 .rows 列表
  *   - J／K／方向鍵移動選取列，Enter 開右側檢查器（檢查器開著時收起次要欄）
  *   - 狀態浮層：數字鍵直選；選項＋原因 → 狀態與原因備註都走 commit()
@@ -57,19 +57,19 @@ const r = (await mountAll(
 const win = r.root.ownerDocument.defaultView as unknown as Window & typeof globalThis
 const key = (el: Element | null, k: string) => el?.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true }))
 const db = () => r.workbench.snapshot()
-const tbl = () => r.root.querySelector('[data-ssot-tbl="opList"]') as HTMLElement | null
-const rows = () => Array.from(r.root.querySelectorAll('[data-ssot-tbl="opList"] tr.ssot-r')) as HTMLElement[]
+const tbl = () => r.root.querySelector('[data-ssot-tbl="opMaster"]') as HTMLElement | null
+const rows = () => Array.from(r.root.querySelectorAll('[data-ssot-tbl="opMaster"] tr.ssot-r')) as HTMLElement[]
 const selectedIndex = () => rows().findIndex((x) => x.classList.contains('on'))
 const taskRow = () => rows().find((x) => (x.getAttribute('data-ssot-key') || '').includes(TASK))
 
-r.workbench.navigate('operating', 4)
+r.workbench.navigate('operating', 0)
 await tick(80)
 
 // ---- 表格渲染 ----
 check('清單換成共用的型別化表格', !!tbl())
 check('舊的 .rows 清單不在了', !r.root.querySelector('#inner .op-main .rows .row'))
-const heads = Array.from(r.root.querySelectorAll('[data-ssot-tbl="opList"] th')).map((th) => text(th))
-check('欄位：項目／類型／負責／狀態／日期／最新備註', JSON.stringify(heads) === JSON.stringify(['項目', '類型', '負責', '狀態', '日期', '最新備註']), heads)
+const heads = Array.from(r.root.querySelectorAll('[data-ssot-tbl="opMaster"] th')).map((th) => text(th))
+check('欄位：勾選／項目／類型／負責／狀態／日期／最新備註', JSON.stringify(heads) === JSON.stringify(['', '項目', '類型', '負責', '狀態', '日期', '最新備註']), heads)
 check('9 月有多列', rows().length >= 5, rows().length)
 const tr = taskRow()
 check('逾期的任務在表上', !!tr)
@@ -78,14 +78,20 @@ check('日期欄是 9/05、紅字', text(tr?.querySelector('.ssot-date')) === '9
 check('最新備註欄顯示人寫的最新一則（灰色筆記）與備註數', !!tr?.querySelector('.ssot-note:not(.ai)') && text(tr?.querySelector('.ssot-note-n')) === '2', tr?.innerHTML.slice(-400))
 check('推導的列有鎖與條文', rows().some((x) => !!x.querySelector('.ssot-lock')))
 
-// ---- 快速篩選（在改狀態之前：這時候 BA-031 還是逾期） ----
-const chip = (nm: string) => Array.from(r.root.querySelectorAll('.ssot-fc')).find((b) => text(b).startsWith(nm)) as HTMLElement | undefined
-chip('逾期')?.click()
+// ---- 狀態篩選（在改狀態之前：這時候 BA-031 還是逾期） ----
+const drop = (nm: string) => Array.from(r.root.querySelectorAll('.ssot-fd')).find((b) => text(b).startsWith(nm)) as HTMLElement | undefined
+const pickOpt = async (nm: string) => {
+  ;(Array.from(r.root.querySelectorAll('#ssotPop .ssot-po')).find((b) => text(b.querySelector('.ssot-st')) === nm) as HTMLElement | undefined)?.click()
+  await tick()
+}
+drop('狀態')?.click()
 await tick()
+await pickOpt('逾期')
 const lateLabels = rows().map((x) => text(x.querySelector('.ssot-st')))
-check('快速篩選「逾期」：只剩逾期／沒跑的列', lateLabels.length > 0 && lateLabels.every((l) => /逾期|沒跑/.test(l)), lateLabels)
-chip('全部')?.click()
+check('狀態篩選「逾期」：只剩逾期／沒跑／落後的列', lateLabels.length > 0 && lateLabels.every((l) => /逾期|沒跑|落後/.test(l)), lateLabels)
+drop('狀態')?.click()
 await tick()
+await pickOpt('全部')
 // ---- J／K 移動 ----
 key(tbl(), 'j')
 await tick()
@@ -103,8 +109,8 @@ check('移動不會開檢查器', !r.root.querySelector('.ssot-insp'))
 key(tbl(), 'Enter')
 await tick()
 check('Enter：開右側檢查器', !!r.root.querySelector('.ssot-insp'))
-check('檢查器開著時收起次要欄（類型、最新備註）', r.root.querySelectorAll('[data-ssot-tbl="opList"] th').length === 4)
-check('檢查器有「開完整表單」（原本點項目開表單的功能）', text(r.root.querySelector('.ssot-insp')).includes('開完整表單'))
+check('檢查器開著時收起次要欄（類型、最新備註）', r.root.querySelectorAll('[data-ssot-tbl="opMaster"] th').length === 5)
+check('檢查器有「開完整工作／表單」（原本點項目開表單的功能）', /開完整(工作|表單)/.test(text(r.root.querySelector('.ssot-insp'))))
 
 // ---- 點列 → 檢查器裡的備註串（人／AI） ----
 taskRow()?.click()
@@ -168,7 +174,7 @@ await tick()
 check('Enter：套用完成', db().issues.find((i) => i.id === TASK)?.st === 'Done' && !popOpen())
 const reasonNote = db().objectComments.find((n) => n.parent === TASK && String(n.x).includes('客戶已驗收'))
 check('原因存成這一項的備註', !!reasonNote && reasonNote.w === 'yz' && String(reasonNote.x).includes('完成'), reasonNote)
-check('原因備註也走 commit()', db().changelog.slice(0, 2).some((c) => c.ent === '備註') && db().changelog.slice(0, 2).some((c) => c.ent === 'Issue 狀態'))
+check('原因備註跟狀態同一筆 commit()（變更紀錄寫進備註串）', db().changelog[0]?.ent === 'Issue 狀態' && reasonNote?.kind === 'change', db().changelog[0])
 
 // ---- 備註輸入框：@ 提及與送出 ----
 taskRow()?.click()
@@ -195,18 +201,18 @@ check('送出走 commit()', db().changelog[0]?.ent === '備註')
 check('檢查器的備註串立刻出現這則', text(insp()).includes('週一前回覆設計稿'))
 
 // ---- 篩選列 ----
-;(insp()?.querySelector('.ssot-insp-crumb button') as HTMLElement | null)?.click()
+;(insp()?.querySelector('.ssot-insp-crumb button[aria-label="關閉檢查器"]') as HTMLElement | null)?.click()
 await tick()
 check('關閉檢查器', !insp())
 const all = rows().length
-;(r.root.querySelector('.ssot-fd') as HTMLElement | null)?.click()
+drop('類型')?.click()
 await tick()
 const taskOpt = Array.from(r.root.querySelectorAll('#ssotPop .ssot-po')).find((b) => text(b.querySelector('.ssot-st')) === '任務') as HTMLElement | undefined
 taskOpt?.click()
 await tick()
-const types = rows().map((x) => text(x.querySelector('.ssot-tag')))
+const types = rows().map((x) => text(x.querySelector('.ssot-ic')))
 check('下拉篩選「類型：任務」：只剩任務、篩選籤變藍', types.length > 0 && types.length < all && types.every((t) => t === '任務') && !!r.root.querySelector('.ssot-fd.on'), types)
-const search = r.root.querySelector('[data-ssot-search="opList"]') as HTMLInputElement | null
+const search = r.root.querySelector('[data-ssot-search="opMaster"]') as HTMLInputElement | null
 if (search) {
   search.value = '邀請函'
   search.dispatchEvent(new win.Event('input', { bubbles: true }))

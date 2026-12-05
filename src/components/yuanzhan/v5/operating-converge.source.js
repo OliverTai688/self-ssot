@@ -30,12 +30,15 @@ if (opConverged()) {
 /** 舊連結的去向。nav() 會先過這裡，避免 S.wb 指到已下架的模組而讓 render 爆掉。 */
 function opRedirect(wb, tab) {
   if (!opConverged()) return [wb, tab];
-  if (wb === 'timeline') return ['operating', 1];
+  // 新版介面第 2 輪：營運的分頁是 總表(0)／今天(1)／日曆(2)／熱力(3)／甘特(4)。
+  if (wb === 'timeline') return ['operating', 2];
   if (wb === 'desk') {
-    if (tab === 1) return ['capacity', 1];
+    // 流程健康原本轉到容量 · 流量指標；#21 移除那一頁（資料不動），改轉總表。
+    if (tab === 1) return ['operating', 0];
     if (tab === 2) return ['project', 0];
-    return ['operating', 0];
+    return ['operating', 1];
   }
+  if (wb === 'capacity' && (tab === 1 || tab === 2)) return ['operating', 0];
   if (!WB.some(w => w.id === wb)) return ['journal', 0];
   return [wb, tab];
 }

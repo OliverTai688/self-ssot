@@ -55,6 +55,17 @@ function toActorKeys(ids: string[], seatByProfile: Map<string, string>): string[
  * 重新產生（欄位還不在生成型別裡）時 T 會塌成約束本身，讓整個檔案的欄位存取全部報錯，
  * 把真正的錯誤埋在噪音裡。不加約束則推導保有完整的列型別。
  */
+/** AI 備註上的建議：只收 due／st／owner 三種欄位與短字串，其他一律丟掉。 */
+const AI_SUGGEST_FIELDS = new Set(["due", "st", "owner"])
+function aiSuggestion(value: unknown): { field: string; value: string; label: string } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const field = typeof v.field === "string" ? v.field : ""
+  const next = typeof v.value === "string" ? v.value.slice(0, 40) : ""
+  if (!AI_SUGGEST_FIELDS.has(field) || !next) return null
+  return { field, value: next, label: typeof v.label === "string" ? v.label.slice(0, 40) : "" }
+}
+
 function withRef<T>(rows: T[]): Array<T & { workbenchRef: string }> {
   return (rows as Array<T & { workbenchRef: string | null }>).filter(
     (row): row is T & { workbenchRef: string } => Boolean(row.workbenchRef),
@@ -380,8 +391,11 @@ export async function loadOperatingStoreWithPrivacy(
       ...(Array.isArray(meta.refs) && meta.refs.length ? { refs: meta.refs } : {}),
       // 備註串：AI 備註（只有伺服器的 AI 流程寫得進來）、來源、人對 AI 備註的套用／不要。
       ...(meta.aiNote === true ? { aiNote: true } : {}),
+      // AI 建議（O-02）：AI 流程寫的 { field, value, label }，人按「套用」才改資料。只讀回 AI 備註上的。
+      ...(meta.aiNote === true && aiSuggestion(meta.suggest) ? { suggest: aiSuggestion(meta.suggest) } : {}),
       ...(meta.source && typeof meta.source === "object" && !Array.isArray(meta.source) ? { source: meta.source } : {}),
       ...(typeof meta.aiRef === "string" && meta.aiRef ? { aiRef: meta.aiRef, verdict: meta.verdict ?? "" } : {}),
+      ...(meta.kind === "change" && meta.aiNote !== true ? { kind: "change" } : {}),
     })
   }
 

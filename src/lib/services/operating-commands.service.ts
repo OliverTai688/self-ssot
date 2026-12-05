@@ -1556,6 +1556,8 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
         lineAuthor: str(row.author) ?? null,
         ...(commentRefs(row.refs).length ? { refs: commentRefs(row.refs) } : {}),
         ...(commentSource(row.source) ? { source: commentSource(row.source) } : {}),
+        // 變更紀錄（O-02）：備註串裡顯示成一行灰字、不算最新備註。
+        ...(row.kind === "change" ? { kind: "change" } : {}),
         ...(typeof row.aiRef === "string" && row.aiRef && COMMENT_VERDICTS.has(String(row.verdict))
           ? { aiRef: row.aiRef.slice(0, 200), verdict: String(row.verdict) }
           : {}),

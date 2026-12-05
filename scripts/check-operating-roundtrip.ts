@@ -678,12 +678,12 @@ async function main() {
     }
     check("NOTE · a rejected AI note leaves no row", (await db.operatingComment.count({ where: { workspaceId, targetRef: `ISS-${N}` } })) === 0)
     const human = await run("lily", `rt-note-human-${ts}`, [
-      { collection: "objectComments", id: noteId("lily", "10:00:00"), op: "create", after: note("lily", "日誌 12/05 有寫到等設計稿", "10:00:00", { source: { ...src, junk: "x" } }) },
+      { collection: "objectComments", id: noteId("lily", "10:00:00"), op: "create", after: note("lily", "日誌 12/05 有寫到等設計稿", "10:00:00", { source: { ...src, junk: "x" }, suggest: { field: "due", value: "2026-12-31", label: "冒充的建議" } }) },
     ])
     check("NOTE · a member writes a note with a source", human.applied, JSON.stringify(human.rejected ?? ""))
     // 伺服器端 AI 流程直接寫進去的那種 AI 備註（模擬：不經命令管線）。
     await db.operatingComment.create({
-      data: { id: resolveWorkbenchRowId("objectComments", noteId("ai", "11:00:00")), workspaceId, authorKey: "ai", workbenchRef: noteId("ai", "11:00:00"), targetType: "object", targetRef: `ISS-${N}`, body: "AI：卡點是等設計稿", meta: { ts: "11:00:00", day: "2026-12-06", aiNote: true, source: src } },
+      data: { id: resolveWorkbenchRowId("objectComments", noteId("ai", "11:00:00")), workspaceId, authorKey: "ai", workbenchRef: noteId("ai", "11:00:00"), targetType: "object", targetRef: `ISS-${N}`, body: "AI：卡點是等設計稿", meta: { ts: "11:00:00", day: "2026-12-06", aiNote: true, source: src, suggest: { field: "due", value: "2026-12-09", label: "到期改 12/9", junk: "x" } } },
     })
     const verdict = await run("lily", `rt-note-verdict-${ts}`, [
       { collection: "objectComments", id: noteId("lily", "11:30:00"), op: "create", after: note("lily", "不採用這則 AI 備註", "11:30:00", { aiRef: noteId("ai", "11:00:00"), verdict: "dismissed" }) },
@@ -703,6 +703,13 @@ async function main() {
     check("NOTE · a human note is not flagged as AI", !!backHuman && !backHuman.aiNote, JSON.stringify(backHuman))
     const backAi = back.find((n) => n.w === "ai")
     check("NOTE · the AI note reads back with aiNote and its source, body intact", backAi?.aiNote === true && backAi?.x === "AI：卡點是等設計稿" && (backAi?.source as { line?: number } | undefined)?.line === 3, JSON.stringify(backAi))
+    // O-02（新版介面第 2 輪）：AI 備註的建議（field／value／label）讀得回來，人的備註帶的建議一律不算。
+    eq("NOTE · the AI note's suggestion reads back (junk keys dropped)", sorted(backAi?.suggest), sorted({ field: "due", value: "2026-12-09", label: "到期改 12/9" }))
+    check("NOTE · a suggestion riding on a human note is not read back", !!backHuman && !("suggest" in backHuman), JSON.stringify(backHuman))
+    // 變更紀錄（O-02）：kind:'change' 存在留言 meta、讀得回來；一般的人寫備註不帶。
+    const changeNote = await run("lily", `rt-note-change-${ts}`, [{ collection: "objectComments", id: noteId("lily", "12:00:00"), op: "create", after: note("lily", "狀態「進行中」→「審核中」", "12:00:00", { kind: "change" }) }])
+    const changeBack = ((await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>).objectComments?.find((n) => n.parent === `ISS-${N}` && n.ts === "12:00:00")
+    check("NOTE · a change-log note keeps kind:'change'; a plain note does not", changeNote.applied && changeBack?.kind === "change" && !("kind" in backHuman!), JSON.stringify(changeBack))
     const backVerdict = back.find((n) => n.ts === "11:30:00")
     check("NOTE · the verdict note reads back with aiRef and verdict", backVerdict?.aiRef === noteId("ai", "11:00:00") && backVerdict?.verdict === "dismissed", JSON.stringify(backVerdict))
     await db.operatingComment.deleteMany({ where: { workspaceId, targetRef: `ISS-${N}` } })

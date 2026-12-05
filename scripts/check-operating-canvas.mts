@@ -95,25 +95,28 @@ for (let i = 0; i < 5; i++) {
   const body = text(root)
   assert(body.length > 120, `營運第 ${i} 分頁幾乎沒有內容`)
   assert(!/\bNaN\b|\bInfinity\b/.test(body), `營運第 ${i} 分頁出現 NaN/Infinity`)
-  assert(/軌道/.test(body), `營運第 ${i} 分頁缺少左欄軌道`)
+  // 新版介面第 2 輪（O-01）：第一個分頁是總表（左樹＝存好的篩選與類型）；今天／日曆／熱力／甘特是「看法」，
+  // 左樹下方仍有原本的軌道／歸屬／對象／疊加層篩選。
+  assert(/總表.*待收尾.*日期待補.*類型/.test(text(root, '.om-tree')), `營運第 ${i} 分頁缺少左樹`)
+  if (i > 0) assert(/軌道/.test(body), `營運第 ${i} 分頁（看法）缺少左欄軌道`)
 }
 ok('五個分頁都渲染得出來且有左欄')
 
 /* 3. 軌道篩選 ----------------------------------------------------- */
-await openTab(root, '營運', 4)
+await openTab(root, '營運', 2)
 const before = text(root)
 const rhythmTrack = [...root.querySelectorAll('.op-trk')].find((b) => (b.textContent || '').includes('日常節奏'))
 assert(rhythmTrack, '找不到節奏軌道按鈕')
 rhythmTrack!.click()
 await tick()
 const after = text(root)
-assert.notEqual(before, after, '關掉節奏軌之後清單應該變短')
+assert.notEqual(before, after, '關掉節奏軌之後日曆應該變少')
 rhythmTrack!.click()
 await tick()
 ok('左欄軌道篩選會改變清單')
 
 /* 4. 新增活動（三軌 CRUD 走 openForm + commit） --------------------- */
-await openTab(root, '營運', 1)
+await openTab(root, '營運', 2)
 const beforeOcc = workbench.snapshot().occasions.length
 const newBtn = [...root.querySelectorAll('#inner .btn')].find((b) => (b.textContent || '').includes('新增'))
 assert(newBtn, '日曆工具列缺少「新增…」')
@@ -133,7 +136,7 @@ await saveForm(root)
 const afterOcc = workbench.snapshot().occasions
 assert.equal(afterOcc.length, beforeOcc + 1, '活動沒有被建立')
 assert(afterOcc.some((o) => o.title === '轉移測試活動'), '新活動的標題不對')
-await openTab(root, '營運', 1)
+await openTab(root, '營運', 2)
 assert(/轉移測試活動/.test(text(root)), '新建立的活動沒有出現在日曆上')
 ok('新增活動：表單 → commit → 日曆同步')
 
@@ -143,7 +146,7 @@ const derivedMilestone = snap.milestones.find((m) => m.derivedFrom)
 assert(derivedMilestone, 'showcase 應該有一筆由條文推導的里程碑')
 const msDate = String(derivedMilestone!.dueOn)
 // 在同一天再放一個 ★ 活動，就會有兩個關鍵節點
-await openTab(root, '營運', 1)
+await openTab(root, '營運', 2)
 ;[...root.querySelectorAll('#inner .btn')]
   .find((b) => (b.textContent || '').includes('新增'))!
   .click()
@@ -155,7 +158,7 @@ setField(root, 'onDate', msDate)
 setField(root, 'endOn', msDate)
 setField(root, 'star', '是')
 await saveForm(root)
-await openTab(root, '營運', 1)
+await openTab(root, '營運', 2)
 const calText = text(root)
 // showcase 那天原本可能已有其他關鍵節點；只要警示出現且點名到新加的活動即可。
 assert(/同日有 \d+ 個關鍵節點：[^。]*撞期測試活動/.test(calText), '同日兩個關鍵節點應該跳衝期警示：' + calText.slice(0, 200))
@@ -174,7 +177,7 @@ async function openFromList(title: string) {
   await tick()
   return true
 }
-await openTab(root, '營運', 4)
+await openTab(root, '營運', 0)
 assert(await openFromList(String(derivedMilestone!.title)), '清單裡找不到由條文推導的里程碑')
 assert(
   !drawerOpen(root),
@@ -189,7 +192,7 @@ assert(derivedRhythm, 'showcase 應該有由條文／法規推導的節奏（發
 ok('權限守衛：derivedFrom 跨三軌都存在')
 
 /* 7. 一般紀錄仍可編輯與刪除 ---------------------------------------- */
-await openTab(root, '營運', 4)
+await openTab(root, '營運', 0)
 assert(await openFromList('轉移測試活動'), '找不到剛建立的測試活動')
 assert(drawerOpen(root), '一般活動應該可以開啟編輯表單')
 const delBtn = [...root.querySelectorAll('#formModalWrap.on #fmFoot button, #drawer.on #drFoot button')].find((b) =>
@@ -207,7 +210,7 @@ const rhythmId = String(snap.rhythms.find((r) => (r.kind || 'ritual') === 'ritua
 const beforeSessions = workbench.snapshot().sessions.length
 const runtimeWindow = globalThis as unknown as Record<string, unknown>
 void runtimeWindow
-await openTab(root, '營運', 1)
+await openTab(root, '營運', 2)
 const rhythmChip = [...root.querySelectorAll('#inner .ev')].find((e) =>
   (e.getAttribute('title') || '').includes(String(snap.rhythms[0].title)),
 )

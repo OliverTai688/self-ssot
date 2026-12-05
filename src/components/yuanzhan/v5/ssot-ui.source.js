@@ -57,16 +57,22 @@ function ssotCell(col, row, tableId) {
     const nm = ids.length === 1 ? esc(person(ids[0])) : ids.length === 2 ? '兩人' : ids.length + ' 人';
     return `<span class="ssot-who"><span class="ssot-avs">${avs}</span>${nm}</span>`;
   }
+  if (t === 'icon') {
+    const x = v || {};
+    return `<span class="ssot-ic">${x.ic ? svg(x.ic, 13) : ''}${esc(x.label || '')}</span>`;
+  }
   if (t === 'status') {
     const s = v || { label: '—', tone: 'muted' };
     const pop = col.pop ? col.pop(row) : null;
     const chip = `<span class="ssot-st ${ssotTone(s.tone)}">${esc(s.label)}</span>`;
     if (!pop) return chip;
+    // pop.open：這一類的狀態有自己的浮層（例如審核任務的送審／通過），交給它開。
     return `<button class="ssot-stb" type="button" aria-haspopup="listbox" aria-label="改狀態：${esc(s.label)}" ${bind(
       'click',
       (event, element) => {
         event.stopPropagation();
-        ssotStatusPop(element, pop);
+        if (typeof pop.open === 'function') pop.open(element);
+        else ssotStatusPop(element, pop);
       }
     )}>${chip}${svg('chevronDown', 12)}</button>`;
   }
@@ -95,7 +101,8 @@ function ssotCell(col, row, tableId) {
 }
 
 /**
- * cfg: { id, cols, rows, groups, selected, onRow, keyNav=true, compact, empty, label }
+ * cfg: { id, cols, rows, groups, selected, onRow, keyNav=true, compact, empty, label, pick }
+ *   pick:   { has(key), toggle(key), all(keys, on) } —— 有給就在最前面多一欄勾選（多選批次改）。
  *   cols:   [{ k, label, type, w, get(row), sub(row), lock(row), tone(row), pop(row), opt }]
  *           opt:true 的欄在 compact（檢查器開著）時收起來。
  *   rows:   [{ key, group?, ... }]
@@ -114,15 +121,32 @@ function ssotTable(cfg) {
   sections.forEach(s => s.rows.forEach(r => ordered.push(r)));
   SSOT.tables[id] = { ...cfg, order: ordered.map(r => r.key), byKey: new Map(ordered.map(r => [r.key, r])) };
 
-  const head = `<thead><tr>${cols.map(c => `<th class="ssot-h-${esc(c.type || 'text')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}>${esc(c.label || '')}</th>`).join('')}</tr></thead>`;
-  const rowHtml = r => `<tr class="ssot-r${r.key === cfg.selected ? ' on' : ''}" data-ssot-key="${esc(r.key)}" aria-selected="${r.key === cfg.selected}" ${bind(
+  const pick = cfg.pick || null;
+  const allKeys = ordered.map(r => r.key);
+  const allOn = !!pick && allKeys.length > 0 && allKeys.every(k => pick.has(k));
+  const pickHead = pick
+    ? `<th class="ssot-h-pick"><input type="checkbox" class="ssot-pick" aria-label="全選" ${allOn ? 'checked' : ''} ${bind('click', (event, element) => {
+        event.stopPropagation();
+        pick.all(allKeys, element.checked);
+      })}></th>`
+    : '';
+  const pickCell = r =>
+    pick
+      ? `<td class="ssot-d-pick"><input type="checkbox" class="ssot-pick" aria-label="選取：${esc(String(r.title || r.key))}" ${pick.has(r.key) ? 'checked' : ''} ${bind('click', (event, element) => {
+          event.stopPropagation();
+          pick.toggle(r.key, element.checked);
+        })}></td>`
+      : '';
+  const span = cols.length + (pick ? 1 : 0);
+  const head = `<thead><tr>${pickHead}${cols.map(c => `<th class="ssot-h-${esc(c.type || 'text')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}>${esc(c.label || '')}</th>`).join('')}</tr></thead>`;
+  const rowHtml = r => `<tr class="ssot-r${r.key === cfg.selected ? ' on' : ''}${pick && pick.has(r.key) ? ' picked' : ''}" data-ssot-key="${esc(r.key)}" aria-selected="${r.key === cfg.selected}" ${bind(
     'click',
     (event, element) => ssotRowActivate(id, r.key, { open: true, via: 'click' }, element)
-  )}>${cols.map(c => `<td class="ssot-d-${esc(c.type || 'text')}">${ssotCell(c, r, id)}</td>`).join('')}</tr>`;
+  )}>${pickCell(r)}${cols.map(c => `<td class="ssot-d-${esc(c.type || 'text')}">${ssotCell(c, r, id)}</td>`).join('')}</tr>`;
   const body = sections
     .map(
       s =>
-        (s.g ? `<tr class="ssot-g"><td colspan="${cols.length}"><span>${esc(s.g.label)}</span><em>${s.rows.length}</em></td></tr>` : '') +
+        (s.g ? `<tr class="ssot-g"><td colspan="${span}"><span>${esc(s.g.label)}</span><em>${s.rows.length}</em></td></tr>` : '') +
         s.rows.map(rowHtml).join('')
     )
     .join('');
@@ -173,6 +197,12 @@ function ssotTableKey(id, e) {
   if (k === 'Enter' && at >= 0) {
     e.preventDefault();
     ssotRowActivate(id, t.order[at], { open: true, via: 'key' });
+    return;
+  }
+  if ((k === 'x' || k === 'X') && at >= 0 && t.pick) {
+    e.preventDefault();
+    t.pick.toggle(t.order[at], !t.pick.has(t.order[at]));
+    ssotRefocus(id, t.order[at]);
   }
 }
 
@@ -345,6 +375,9 @@ function ssotSearchInput(id, element, s) {
 DB.objectComments = DB.objectComments || [];
 
 const ssotNoteId = n => n.id || [n.parent, n.w, n.ts].join('|');
+/** 變更紀錄（狀態、負責、日期改了什麼）也寫成一則人的備註，帶 kind:'change'（伺服器存在留言 meta）：
+ *  串裡顯示成一行灰字，不算進「最新備註」與備註數。不靠文字開頭辨認，人寫的備註不會被誤認。 */
+const ssotIsChange = n => !!n && !n.aiNote && n.kind === 'change';
 const ssotNotesOf = parent => (DB.objectComments || []).filter(n => n && n.parent === parent);
 
 /** 一則 AI 備註目前有沒有人回應過（套用／不要）；有的話回傳那一則人的備註。 */
@@ -379,7 +412,7 @@ function ssotOpenSource(src) {
 
 /** 最新一則（排除已被回應掉的 AI 備註），給表格的「最新備註」欄。 */
 function ssotNoteSummary(parent) {
-  const list = ssotNotesOf(parent).filter(n => !n.aiRef);
+  const list = ssotNotesOf(parent).filter(n => !n.aiRef && !ssotIsChange(n));
   if (!list.length) return { text: '', ai: false, count: 0 };
   const last = list[list.length - 1];
   const src = last.aiNote ? ssotSourceLabel(last.source) : '';
@@ -433,7 +466,9 @@ function ssotNoteItem(n, target, opts) {
       ? `<span class="ssot-chip ${v.verdict === 'applied' ? 'ok' : 'muted'}">${v.verdict === 'applied' ? '已套用' : '已不要'}</span>`
       : opts.readOnly
         ? ''
-        : `<span class="ssot-n-acts"><button class="btn sm pri" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'applied', opts))}>套用</button><button class="btn sm" type="button" ${bind(
+        : `<span class="ssot-n-acts"><button class="btn sm pri" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'applied', opts))}>${
+            n.suggest && n.suggest.label ? '套用：' + esc(n.suggest.label) : '套用'
+          }</button><button class="btn sm" type="button" ${bind(
             'click',
             () => ssotVerdict(target.parent, ssotNoteId(n), 'dismissed', opts)
           )}>不要</button></span>`;
@@ -442,6 +477,11 @@ function ssotNoteItem(n, target, opts) {
       <div class="ssot-n-x">${esc(n.x || '')}</div>
       ${src ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(src)}</button>` : ''}
       ${acts}</div></div>`;
+  }
+  if (ssotIsChange(n)) {
+    return `<div class="ssot-n change" data-note-kind="change">${svg('refresh', 12)}<span class="ssot-n-cx"><b>${esc(person(n.w))}</b> ${esc(
+      String(n.x || '')
+    )}</span><span class="ssot-n-t">${esc(when)}</span></div>`;
   }
   const verdictLine = n.aiRef ? ' ssot-n-v' : '';
   return `<div class="ssot-n human${verdictLine}" data-note-kind="human">${typeof av === 'function' ? av(n.w) : ''}<div class="ssot-n-b">
@@ -460,7 +500,7 @@ function ssotNotes(target, opts) {
   const repaint = o.repaint || render;
   const all = ssotNotesOf(target.parent);
   const f = SSOT.noteFilter;
-  const list = all.filter(n => (f === 'ai' ? n.aiNote : f === 'human' ? !n.aiNote : true));
+  const list = all.filter(n => (f === 'ai' ? n.aiNote : f === 'human' ? !n.aiNote && !ssotIsChange(n) : true));
   const seg = [
     ['all', '全部'],
     ['human', '人'],
