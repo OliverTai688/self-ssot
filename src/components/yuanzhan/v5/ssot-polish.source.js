@@ -342,3 +342,21 @@ const polishBasePmFolderDelete = pmFolderDelete;
 pmFolderDelete = function (id) {
   return polishFolderWritable(pmFolder(id)) && polishBasePmFolderDelete.apply(this, arguments);
 };
+
+/* ---------- 成員看「系統發現」只列自己負責或參與的（Owner 2026-12-06 決定，SIG-05） ----------
+   工作類（逾期、停滯、Blocker、缺 Evidence）看負責人或審核人；承諾看負責人；討論串看是否是自己參與的專案；
+   缺憑證是記帳的事，成員不記帳（SSOT-10），不列。負責人看全部。 */
+const polishBaseBuildSignals = buildSignals;
+buildSignals = function () {
+  const all = polishBaseBuildSignals();
+  if (isOwner()) return all;
+  return all.filter(sg => {
+    const id = String(sg.id || '');
+    let m;
+    if (id === 'sig-vch') return false;
+    if ((m = id.match(/^sig-(?:due|age|blk|ev)-(.+)$/))) { const i = ISS(m[1]); return !!i && (i.owner === DB.me || i.reviewer === DB.me); }
+    if ((m = id.match(/^sig-cmt-(.+)$/))) { const c = (DB.commitments || []).find(x => x.id === m[1]); return !!c && c.owner === DB.me; }
+    if ((m = id.match(/^sig-thr-(.+)$/))) { const t = (DB.threads || []).find(x => x.id === m[1]); return !!t && myProjects().includes(t.p); }
+    return true;
+  });
+};

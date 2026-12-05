@@ -2938,7 +2938,7 @@ function formRel(id) {
         const ef = [`<b>${esc(i.t)}</b> 新增一條「${RELTY[r.ty][1]}」關聯`];
         if (!isDoc && (v.ty === 'block' || v.ty === 'wait')) {
           const o = ISS(tid);
-          if (o) {
+          if (o && pmCanWriteIssue(o)) {
             o.rel = o.rel || [];
             o.rel.push({
               ty: v.ty === 'block' ? 'wait' : 'block',
@@ -23125,6 +23125,34 @@ myProjects = function () {
   return ids;
 };
 
+/* ---------- 工作的寫入權限（與伺服器 applyIssue 同一條）＋關聯刪除連反向 ----------
+   伺服器（SSOT-10）：負責人全部；專案帶領人；工作的負責人、審核人；沒指派的誰都能改。 */
+function pmCanWriteIssue(i) {
+  if (!i) return false;
+  if (isOwner() || !i.owner || i.owner === DB.me || i.reviewer === DB.me) return true;
+  const p = P(i.p);
+  return !!p && p.owner === DB.me;
+}
+/* 刪關聯（Owner 2026-12-06 決定，P-08）：反向那一條一起刪；對方那一筆你改不了時，只刪自己這邊並說明。 */
+delRel = function (id, idx) {
+  const i = ISS(id);
+  if (!i || !pmCanWriteIssue(i)) return deny();
+  const r = i.rel[idx];
+  if (!r) return;
+  const o = r.ty === 'block' || r.ty === 'wait' || r.ty === 'rel' ? ISS(r.id) : null;
+  const back = o && pmCanWriteIssue(o) ? (o.rel || []).findIndex(x => x.id === i.id) : -1;
+  const backRow = back >= 0 ? o.rel[back] : null;
+  commit('delete', '關聯', `${i.t} ⇄ ${r.t}`, () => {
+    i.rel.splice(idx, 1);
+    if (backRow) o.rel.splice(back, 1);
+    return ['關聯移除', backRow ? `<b>${esc(o.t)}</b> 的反向關聯一起移除` : o ? '對方那一筆的反向關聯要由它的負責人移除' : ''].filter(Boolean);
+  }, () => {
+    i.rel.splice(idx, 0, r);
+    if (backRow) o.rel.splice(back, 0, backRow);
+  });
+  if (S.stack.length) paintDrawer();
+};
+
 /* ---------- 下一步・重要度・說明 ---------- */
 function pmBriefForm(pid) {
   const p = P(pid);
@@ -30145,7 +30173,7 @@ function jaView() {
         <span class="ja-agent">${svg('bot', 12)} ${esc(jaAgentName(s))}</span>
         <b title="${esc(s ? s.title : '新對話')}">${esc(s ? s.title : '新對話')}</b>
         ${s && s.shared ? `<span class="chip c-i">共享${s.isOwner ? '' : ' · ' + esc(person(s.ownerKey) || s.ownerKey) + ' 建立'}</span>` : ''}<span class="sp"></span>
-        ${s && s.isOwner && (JA.msgs[s.id] || []).length ? `<button class="btn sm" ${bind("click", (event, element) => {
+        ${s && s.isOwner && s.agent !== 'cashflow' && (JA.msgs[s.id] || []).length ? `<button class="btn sm" ${bind("click", (event, element) => {
     jaShareOpen();
   })}>${svg('layers', 12)} ${s.shared ? '共享中' : '分享'}</button>` : ''}
         <button class="btn sm ja-mob" ${bind("click", (event, element) => {
@@ -34231,6 +34259,33 @@ formPmFolderMove = function (id) {
 const polishBasePmFolderDelete = pmFolderDelete;
 pmFolderDelete = function (id) {
   return polishFolderWritable(pmFolder(id)) && polishBasePmFolderDelete.apply(this, arguments);
+};
+
+/* ---------- 成員看「系統發現」只列自己負責或參與的（Owner 2026-12-06 決定，SIG-05） ----------
+   工作類（逾期、停滯、Blocker、缺 Evidence）看負責人或審核人；承諾看負責人；討論串看是否是自己參與的專案；
+   缺憑證是記帳的事，成員不記帳（SSOT-10），不列。負責人看全部。 */
+const polishBaseBuildSignals = buildSignals;
+buildSignals = function () {
+  const all = polishBaseBuildSignals();
+  if (isOwner()) return all;
+  return all.filter(sg => {
+    const id = String(sg.id || '');
+    let m;
+    if (id === 'sig-vch') return false;
+    if (m = id.match(/^sig-(?:due|age|blk|ev)-(.+)$/)) {
+      const i = ISS(m[1]);
+      return !!i && (i.owner === DB.me || i.reviewer === DB.me);
+    }
+    if (m = id.match(/^sig-cmt-(.+)$/)) {
+      const c = (DB.commitments || []).find(x => x.id === m[1]);
+      return !!c && c.owner === DB.me;
+    }
+    if (m = id.match(/^sig-thr-(.+)$/)) {
+      const t = (DB.threads || []).find(x => x.id === m[1]);
+      return !!t && myProjects().includes(t.p);
+    }
+    return true;
+  });
 };
 paintUser();
 renderRail();

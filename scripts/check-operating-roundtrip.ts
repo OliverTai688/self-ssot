@@ -610,6 +610,73 @@ async function main() {
     const editStage = await run("lily", `rt-p03-stage-edit-${ts}`, [{ collection: "phases", id: `PH-${D}-E`, op: "create", after: { id: `PH-${D}-E`, projectId: PA, phase: "execution", label: "編輯者加的", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 3, stageKind: "" } }])
     check("PROJ-03 · an edit member can add a stage", editStage.applied, JSON.stringify(editStage.rejected ?? ""))
 
+    // JRN-12（Owner 2026-12-06 核准，比照 D19）：日誌物件、留言、請求、脈絡、今日議題只有作者能改刪。
+    const J = `J12-${ts}`
+    const cmt = (id: string, w: string, x: string) => ({ id, w, author: "yz", day: "2026-12-06", blockId: `B-${J}`, x, ts: "10:00" })
+    const req = (text: string, extra: Record<string, unknown> = {}) => ({ id: `REQ-${J}`, from: "yz", to: "lily", day: "2026-12-06", blockId: `B-${J}`, text, kind: "ask", options: [], sentAt: 1764900000000, seenAt: 0, replies: [], nudges: [], pinged: {}, ...extra })
+    const doc = (title: string, msgs: unknown[]) => ({ id: `DOC-${J}`, type: "agenda", title, titleAuto: false, author: "yz", day: "2026-12-06", space: "team", secs: [{ h: "說明", blocks: [] }], agenda: { owner: "lily", due: "2026-12-10", bornDay: "2026-12-06", carried: [], doneAt: 0, watcher: "", msgs, files: [], fileIds: [], issueId: "" } })
+    const dlog = { id: `DL-${J}`, day: "2026-12-06", w: "yz", t: "10:00", at: 1764900000000, kind: "act", text: "宇星的脈絡" }
+    const tday = (text: string) => ({ id: `TDY-${J}`, author: "yz", day: "2026-12-06", blockId: `B-${J}`, text, at: 1764900000000, doneAt: 0, deferred: 0 })
+    const jsetup = await run("yz", `rt-j12-setup-${ts}`, [
+      { collection: "lineComments", id: `CMT-${J}`, op: "create", after: cmt(`CMT-${J}`, "yz", "宇星的留言") },
+      { collection: "requests", id: `REQ-${J}`, op: "create", after: req("燈具預算可以到 15,000 嗎？") },
+      { collection: "docObjects", id: `DOC-${J}`, op: "create", after: doc("宇星的議題", []) },
+      { collection: "dayLogs", id: `DL-${J}`, op: "create", after: dlog },
+      { collection: "todayIssues", id: `TDY-${J}`, op: "create", after: tday("宇星的待辦") },
+    ])
+    check("JRN-12 setup: the owner writes journal objects of their own", jsetup.applied, JSON.stringify(jsetup.rejected ?? ""))
+    const jdenied: Array<[string, Change[]]> = [
+      ["a member cannot rewrite someone else's comment", [{ collection: "lineComments", id: `CMT-${J}`, op: "update", after: cmt(`CMT-${J}`, "yz", "被改掉的留言") }]],
+      ["a member cannot delete someone else's comment", [{ collection: "lineComments", id: `CMT-${J}`, op: "delete" }]],
+      ["a member cannot comment in someone else's name", [{ collection: "lineComments", id: `CMT-${J}-F`, op: "create", after: cmt(`CMT-${J}-F`, "yz", "冒名留言") }]],
+      ["the asked person cannot rewrite the question", [{ collection: "requests", id: `REQ-${J}`, op: "update", after: req("被改掉的問題") }]],
+      ["the asked person cannot delete the request", [{ collection: "requests", id: `REQ-${J}`, op: "delete" }]],
+      ["a member cannot send a request in someone else's name", [{ collection: "requests", id: `REQ-${J}-F`, op: "create", after: { ...req("冒名的問題"), id: `REQ-${J}-F` } }]],
+      ["a member cannot rename someone else's object", [{ collection: "docObjects", id: `DOC-${J}`, op: "update", after: doc("被改掉的標題", []) }]],
+      ["a member cannot delete someone else's object", [{ collection: "docObjects", id: `DOC-${J}`, op: "delete" }]],
+      ["a member cannot delete someone else's day log", [{ collection: "dayLogs", id: `DL-${J}`, op: "delete" }]],
+      ["a member cannot change someone else's today issue", [{ collection: "todayIssues", id: `TDY-${J}`, op: "update", after: tday("被改掉的待辦") }]],
+    ]
+    for (const [i, [name, changes]] of jdenied.entries()) {
+      const res = await run("lily", `rt-j12-deny-${i}-${ts}`, changes)
+      check(`JRN-12 · ${name}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+    const jallowed: Array<[string, Change[]]> = [
+      ["the asked person can reply (payload merge)", [{ collection: "requests", id: `REQ-${J}`, op: "update", after: req("燈具預算可以到 15,000 嗎？", { seenAt: 1764900100000, firstReplyAt: 1764900200000, replies: [{ w: "lily", x: "可以", at: 1764900200000 }] }) }]],
+      ["a member can join the discussion on an agenda object", [{ collection: "docObjects", id: `DOC-${J}`, op: "update", after: doc("宇星的議題", [{ w: "lily", x: "我週三前處理", at: 1764900300000 }]) }]],
+      ["a member can comment as themselves", [{ collection: "lineComments", id: `CMT-${J}-L`, op: "create", after: cmt(`CMT-${J}-L`, "lily", "Lily 的留言") }]],
+      ["someone else's unchanged comment riding along does not block", [
+        { collection: "lineComments", id: `CMT-${J}`, op: "update", after: cmt(`CMT-${J}`, "yz", "宇星的留言") },
+        { collection: "lineComments", id: `CMT-${J}-L2`, op: "create", after: cmt(`CMT-${J}-L2`, "lily", "第二則") },
+      ]],
+    ]
+    for (const [i, [name, changes]] of jallowed.entries()) {
+      const res = await run("lily", `rt-j12-allow-${i}-${ts}`, changes)
+      check(`JRN-12 · ${name}`, res.applied, JSON.stringify(res.rejected ?? ""))
+    }
+    const cRow = await db.operatingComment.findFirst({ where: { workspaceId, workbenchRef: `CMT-${J}` }, select: { body: true, deletedAt: true } })
+    check("JRN-12 · someone else's comment is intact", cRow?.body === "宇星的留言" && !cRow.deletedAt, JSON.stringify(cRow))
+    const rRow = await db.operatingRequest.findFirst({ where: { workspaceId, workbenchRef: `REQ-${J}` }, select: { text: true, payload: true } })
+    check("JRN-12 · the question is intact and the reply landed", rRow?.text === "燈具預算可以到 15,000 嗎？" && JSON.stringify(rRow.payload).includes("可以"), JSON.stringify(rRow))
+    const dRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: `DOC-${J}` }, select: { title: true, payload: true } })
+    check("JRN-12 · the object title is intact and the discussion landed", dRow?.title === "宇星的議題" && JSON.stringify(dRow.payload).includes("週三前"), JSON.stringify(dRow))
+    await db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: { in: [`CMT-${J}`, `CMT-${J}-L`, `CMT-${J}-L2`] } } })
+    await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: `REQ-${J}` } })
+    await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: `DOC-${J}` } })
+    await db.operatingDayLog.deleteMany({ where: { workspaceId, workbenchRef: `DL-${J}` } })
+    await db.operatingTodayIssue.deleteMany({ where: { workspaceId, workbenchRef: `TDY-${J}` } })
+
+    // AI-02（Owner 2026-12-06 核准）：金流對話一律不能分享；以前分享出去的，同事也讀不到。
+    const ai = await import("../src/lib/services/operating-ai.service")
+    const cash = await db.operatingAiSession.create({ data: { workspaceId, ownerId: yzProfile.id, ownerKey: "yz", title: "月結 2026-11", model: "claude-sonnet-5-5", agent: "cashflow" } })
+    let blocked = false
+    try { await ai.setShared({ profileId: yzProfile.id, seatKey: "yz", workspaceId }, cash.id, true, true) } catch (error) { blocked = error instanceof ai.AiStateError }
+    check("AI-02 · a cashflow conversation cannot be shared", blocked)
+    await db.operatingAiSession.update({ where: { id: cash.id }, data: { sharedAt: new Date(), sharedById: yzProfile.id } })
+    const lilyList = await ai.listSessions({ profileId: lilyProfile.id, seatKey: "lily", workspaceId })
+    check("AI-02 · a cashflow conversation shared in the past is not visible to colleagues", !lilyList.some((x) => x.id === cash.id))
+    await db.operatingAiSession.delete({ where: { id: cash.id } })
+
     // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
     await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })

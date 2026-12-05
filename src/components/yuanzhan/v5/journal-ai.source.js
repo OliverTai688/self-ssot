@@ -513,7 +513,7 @@ function jaView() {
         <span class="ja-agent">${svg('bot', 12)} ${esc(jaAgentName(s))}</span>
         <b title="${esc(s ? s.title : '新對話')}">${esc(s ? s.title : '新對話')}</b>
         ${s && s.shared ? `<span class="chip c-i">共享${s.isOwner ? '' : ' · ' + esc(person(s.ownerKey) || s.ownerKey) + ' 建立'}</span>` : ''}<span class="sp"></span>
-        ${s && s.isOwner && (JA.msgs[s.id] || []).length ? `<button class="btn sm" onclick="jaShareOpen()">${svg('layers', 12)} ${s.shared ? '共享中' : '分享'}</button>` : ''}
+        ${s && s.isOwner && s.agent !== 'cashflow' && (JA.msgs[s.id] || []).length ? `<button class="btn sm" onclick="jaShareOpen()">${svg('layers', 12)} ${s.shared ? '共享中' : '分享'}</button>` : ''}
         <button class="btn sm ja-mob" onclick="jaToggleSheet()">${svg('layers', 12)} 看過的資料</button>
       </div>
       ${jaSharePanel(s)}

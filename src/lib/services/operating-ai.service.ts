@@ -139,14 +139,21 @@ export function toMessageView(row: MessageRow): AiMessageView {
   }
 }
 
-/** 讀得到、問得了：自己的，或已分享的。 */
+/**
+ * 金流對話（含伺服器建立的「月結 YYYY-MM」）一律不能分享（AI-02，Owner 2026-12-06 核准）：
+ * 它們是負責人用完整帳務問出來的，分享後成員就讀得到原本拿不到的數字。
+ * 以前已經分享出去的，讀取端也一併收回，只剩建立者看得到。
+ */
+export const UNSHAREABLE_AGENTS = new Set(["cashflow"])
+
+/** 讀得到、問得了：自己的，或已分享的（金流對話除外）。 */
 async function visibleSession(actor: AiActor, sessionId: string): Promise<SessionRow> {
   const row = await db.operatingAiSession.findFirst({
     where: {
       id: sessionId,
       workspaceId: actor.workspaceId,
       deletedAt: null,
-      OR: [{ ownerId: actor.profileId }, { sharedAt: { not: null } }],
+      OR: [{ ownerId: actor.profileId }, { sharedAt: { not: null }, NOT: { agent: { in: [...UNSHAREABLE_AGENTS] } } }],
     },
   })
   if (!row) throw new AiNotFoundError("找不到這個對話。")
@@ -169,7 +176,7 @@ export async function listSessions(actor: AiActor): Promise<AiSessionView[]> {
     where: {
       workspaceId: actor.workspaceId,
       deletedAt: null,
-      OR: [{ ownerId: actor.profileId }, { sharedAt: { not: null } }],
+      OR: [{ ownerId: actor.profileId }, { sharedAt: { not: null }, NOT: { agent: { in: [...UNSHAREABLE_AGENTS] } } }],
     },
     orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     take: 300,
@@ -763,8 +770,9 @@ async function writeShareAudit(actor: AiActor, sessionId: string, shared: boolea
 
 /** 分享或取消分享。分享時要帶 confirm（建立者看過私人資料清單）。 */
 export async function setShared(actor: AiActor, sessionId: string, shared: boolean, confirm: boolean): Promise<AiSessionView> {
-  await ownedSession(actor, sessionId)
+  const owned = await ownedSession(actor, sessionId)
   let privateCount = 0
+  if (shared && UNSHAREABLE_AGENTS.has(owned.agent)) throw new AiStateError("金流對話（含月結）不能分享：裡面用的是只有負責人看得到的帳務資料。")
   if (shared) {
     const preview = await sharePreview(actor, sessionId)
     privateCount = preview.privateItems.length

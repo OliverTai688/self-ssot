@@ -1481,7 +1481,12 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
   const id = rowUuid(change.collection, change.id)
   const targetType = COMMENT_TARGET_TYPE[change.collection] ?? "object"
 
+  // JRN-12（Owner 2026-12-06 核准，比照 D19）：留言只能用自己的名義寫，只有留言的人能改或刪。
+  const existingComment = await q().operatingComment.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, body: true, targetRef: true, deletedAt: true } })
+  const commentMine = !existingComment || existingComment.authorKey === ctx.actorKey
+
   if (change.op === "delete") {
+    if (!commentMine) throw new ForbiddenChangeError("只能刪除自己的留言。")
     // 留言可能已被引用，引用的那一頭不該指向空白 —— 所以是軟刪除。
     await q().operatingComment.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
@@ -1492,6 +1497,12 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
 
   const row = (change.after ?? {}) as Record<string, unknown>
   const authorKey = str(row.w) ?? str(row.author)
+  if (!existingComment && authorKey !== ctx.actorKey) throw new ForbiddenChangeError("留言只能用自己的名義送出。")
+  if (existingComment && !commentMine) {
+    // 別人的留言跟著整批送回來、內容沒變：略過，不擋這次命令。
+    if (existingComment.body === (str(row.x) ?? "") && (existingComment.targetRef ?? "") === (str(row.parent) ?? str(row.blockId) ?? "") && !existingComment.deletedAt) return
+    throw new ForbiddenChangeError("只能修改自己的留言。")
+  }
   const data = {
     workspaceId: ctx.workspaceId,
     authorId: (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
@@ -1521,7 +1532,11 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
 async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("requests", change.id)
 
+  // JRN-12：請求只能用自己的名義送；雙方都能更新（回覆、已讀、延後走 payload 合併），
+  // 但問題本身（文字、種類、誰問誰）只有發問的人能改；只有發問的人能刪。
+  const existingReq = await q().operatingRequest.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { fromKey: true, toKey: true, text: true, kind: true } })
   if (change.op === "delete") {
+    if (existingReq && existingReq.fromKey !== ctx.actorKey) throw new ForbiddenChangeError("只有發問的人可以刪除這個請求。")
     await q().operatingRequest.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -1530,6 +1545,16 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
   const sentAt = Number(row.sentAt)
   const fromKey = str(row.from)
   const toKey = str(row.to)
+  if (!existingReq && fromKey !== ctx.actorKey) throw new ForbiddenChangeError("請求只能用自己的名義送出。")
+  if (existingReq) {
+    const party = existingReq.fromKey === ctx.actorKey || existingReq.toKey === ctx.actorKey
+    const questionChanged = existingReq.fromKey !== fromKey || existingReq.toKey !== toKey || existingReq.text !== (str(row.text) ?? "") || existingReq.kind !== (str(row.kind) ?? "ask")
+    if (!party) {
+      if (!questionChanged) return // 跟著送回來、自己不是當事人：略過
+      throw new ForbiddenChangeError("只有發問的人與被問的人可以更新這個請求。")
+    }
+    if (questionChanged && existingReq.fromKey !== ctx.actorKey) throw new ForbiddenChangeError("問題本身只有發問的人能改。")
+  }
 
   // 合併而不是覆蓋（規則見 operating-request-merge.ts）。這一列雙方都會整列寫回來，
   // 拿著舊副本的那一頁一寫，對方已經存進來的回覆就不見，隔天又變成逾期 —— 2026-10-21 回報。
@@ -1619,12 +1644,24 @@ async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<v
 
 async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("docObjects", change.id)
+  // JRN-12：文件物件只有作者能刪；內容（區段、種類）只有作者能改，標題作者或負責人能改（與畫面的改名規則一致）；
+  // 別人只能動議題的協作狀態（payload.agenda：討論、負責、到期、結案），那是議題物件本來的用途。
+  const existingDoc = await q().operatingDocObject.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, kind: true, subKind: true, title: true, payload: true } })
+  const docMine = !existingDoc || existingDoc.authorKey === ctx.actorKey
   if (change.op === "delete") {
+    if (!docMine) throw new ForbiddenChangeError("只有建立的人可以刪除這個物件。")
     await q().operatingDocObject.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
   const row = (change.after ?? {}) as Record<string, unknown>
+  if (!existingDoc && str(row.author) !== ctx.actorKey) throw new ForbiddenChangeError("物件只能用自己的名義建立。")
+  if (existingDoc && !docMine) {
+    const before = (existingDoc.payload ?? {}) as Record<string, unknown>
+    const sameContent = stableJson(before.secs ?? []) === stableJson(row.secs ?? []) && existingDoc.kind === (str(row.type) ?? "note") && (existingDoc.subKind ?? null) === (str(row.subType) ?? null) && existingDoc.authorKey === str(row.author)
+    const titleOk = existingDoc.title === (str(row.title) ?? "（未命名）") || isOwnerActor(ctx)
+    if (!sameContent || !titleOk) throw new ForbiddenChangeError("只有建立的人可以修改這個物件的內容。")
+  }
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -1719,6 +1756,8 @@ async function applyDayLog(change: RowChange, ctx: ApplyContext): Promise<void> 
   const id = rowUuid("dayLogs", change.id)
 
   if (change.op === "delete") {
+    const own = await q().operatingDayLog.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { actorKey: true } })
+    if (own && own.actorKey !== ctx.actorKey) throw new ForbiddenChangeError("只能刪除自己的脈絡。")
     await q().operatingDayLog.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -1728,6 +1767,10 @@ async function applyDayLog(change: RowChange, ctx: ApplyContext): Promise<void> 
   if (!onDate) throw new Error(`day log ${change.id} has no usable day`)
 
   const actorKey = str(row.w)
+  // JRN-12：脈絡只記自己做的事。別人的列跟著送回來就略過。
+  const existingLog = await q().operatingDayLog.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { actorKey: true } })
+  if (existingLog && existingLog.actorKey !== ctx.actorKey) return
+  if (!existingLog && actorKey !== ctx.actorKey) throw new ForbiddenChangeError("今日脈絡只能記自己的事。")
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -1748,12 +1791,21 @@ async function applyDayLog(change: RowChange, ctx: ApplyContext): Promise<void> 
 async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("todayIssues", change.id)
 
+  // JRN-12：今日議題是自己標的待辦，只有標的人能改或刪。
+  const existingIssue = await q().operatingTodayIssue.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, text: true, doneAt: true, deferred: true, onDate: true } })
   if (change.op === "delete") {
+    if (existingIssue && existingIssue.authorKey !== ctx.actorKey) throw new ForbiddenChangeError("只能刪除自己標的今日議題。")
     await q().operatingTodayIssue.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
   const row = (change.after ?? {}) as Record<string, unknown>
+  if (!existingIssue && str(row.author) !== ctx.actorKey) throw new ForbiddenChangeError("今日議題只能用自己的名義標。")
+  if (existingIssue && existingIssue.authorKey !== ctx.actorKey) {
+    const same = existingIssue.text === (str(row.text) ?? "") && (existingIssue.doneAt?.getTime() ?? null) === (toInstant(row.doneAt)?.getTime() ?? null) && existingIssue.deferred === (typeof row.deferred === "number" && row.deferred > 0 ? Math.floor(row.deferred) : 0)
+    if (same) return
+    throw new ForbiddenChangeError("只能修改自己標的今日議題。")
+  }
   // 延後會把議題往後搬，所以 day 是「目前掛在哪一天」，不是標記那天。
   const onDate = toDateOnly(row.day)
   if (!onDate) throw new Error(`today issue ${change.id} has no usable day`)
