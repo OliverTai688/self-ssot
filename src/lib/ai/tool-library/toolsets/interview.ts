@@ -280,6 +280,22 @@ export const INTERVIEW_AI_TOOLS = [
   },
 ] as const
 
+/**
+ * 訪談 AI 用量（RES-042 Q6／TL-8）：公司 AI 記呼叫次數，不記花費——問答花的是訪談 AI 自己的預算，由它的上限擋。
+ * 從每則回答存下的步驟數：asks＝成功的 ask_interviews（花訪談 AI 預算）；reads＝成功的清單與單場（不花 AI）。
+ */
+export function interviewCallsOf(steps: unknown): { asks: number; reads: number } {
+  const out = { asks: 0, reads: 0 }
+  if (!Array.isArray(steps)) return out
+  for (const s of steps) {
+    if (!s || typeof s !== "object" || (s as { failed?: unknown }).failed) continue
+    const tool = (s as { tool?: unknown }).tool
+    if (tool === "ask_interviews") out.asks++
+    else if (tool === "list_interviews" || tool === "get_interview") out.reads++
+  }
+  return out
+}
+
 const interviewCite = (id: number) => `interview:${id}`
 const quoteCite = (id: number, msg: number) => `interview:${id}#m${msg}`
 function capped(content: string): string {

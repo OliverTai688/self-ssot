@@ -13,7 +13,8 @@ import type { JournalCorpus } from "@/lib/ai/journal-ai/corpus"
 import type { InterviewClient } from "./toolsets/interview"
 
 export type SentRef = { cite: string; label: string; chars: number }
-export type ToolStep = { tool: string; label: string; hits: number }
+/** failed：這一步出錯（工具錯誤、外部服務拒絕）。用量統計（例如訪談 AI 問答次數，RES-042 TL-8）只算成功的。 */
+export type ToolStep = { tool: string; label: string; hits: number; failed?: true }
 /** 檔案記號：資料庫裡只存這個，送出前才由 attachments.ts 換成真的檔案區塊。 */
 export type AssetRefBlock = { type: "asset_ref"; ref: string; title: string }
 /** 狀態變更提案的對象（RES-042 TL-2）。與專案頁的狀態籤同一套值。 */
@@ -90,7 +91,7 @@ export type ToolDef = {
 }
 
 export function toolError(tool: string, message: string): ToolOutcome {
-  return { content: JSON.stringify({ error: message }), isError: true, refs: [], step: { tool, label: message, hits: 0 } }
+  return { content: JSON.stringify({ error: message }), isError: true, refs: [], step: { tool, label: message, hits: 0, failed: true } }
 }
 
 /** 用模型看到的名字找工具、驗參數、執行。工具只能從傳進來的這一組裡找：沒給的工具一律當不存在。 */

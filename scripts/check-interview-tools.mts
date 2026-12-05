@@ -10,7 +10,7 @@ import http from 'node:http'
 import type { JournalCorpus } from '../src/lib/ai/journal-ai/corpus'
 import { JOURNAL_AI_SYSTEM } from '../src/lib/ai/journal-ai/system-prompt'
 import { AI_PRESETS, presetFor, presetRuntime, toolDefinitions, toolsForPreset } from '../src/lib/ai/tool-library/registry'
-import { httpInterviewClient, interviewAvailability, interviewClientFromEnv, mockInterviewClient, type InterviewClient } from '../src/lib/ai/tool-library/toolsets/interview'
+import { httpInterviewClient, interviewAvailability, interviewCallsOf, interviewClientFromEnv, mockInterviewClient, type InterviewClient } from '../src/lib/ai/tool-library/toolsets/interview'
 import { runToolFrom } from '../src/lib/ai/tool-library/types'
 
 const results: [string, string, string][] = []
@@ -106,6 +106,21 @@ ok('H10 格式不對不硬吃', (await run(live, 'list_interviews', { query: '',
 server.close()
 const down = httpInterviewClient('http://127.0.0.1:1/', 'k')
 ok('H11 連不上時說連不上', (await run(down, 'list_interviews', { query: '', category: '' })).content.includes('連不上'))
+
+/* 用量：只記次數（RES-042 Q6／TL-8） */
+const budgetOut = await run(live, 'ask_interviews', { question: '問題', interviews: [], category: '' }) // 伺服器已關：連不上
+const steps = [
+  (await run(mockInterviewClient(), 'ask_interviews', { question: '共同痛點', interviews: [], category: '' })).step,
+  (await run(mockInterviewClient(), 'list_interviews', { query: '', category: '' })).step,
+  (await run(mockInterviewClient(), 'get_interview', { cite: 'interview:9001' })).step,
+  (await run(mockInterviewClient(), 'get_interview', { cite: 'interview:424242' })).step, // 找不到：失敗
+  budgetOut.step, // 失敗的問答
+  { tool: 'search_journal', label: '搜尋日誌', hits: 3 },
+]
+ok('B1 工具錯誤的步驟標成 failed', budgetOut.isError && budgetOut.step.failed === true && steps[3].failed === true)
+ok('B2 成功的步驟沒有 failed 欄位（舊資料與畫面不受影響）', !('failed' in steps[0]) && !('failed' in steps[1]))
+ok('B3 只算成功的：問答 1、讀取 2；其他工具不算', JSON.stringify(interviewCallsOf(steps)) === JSON.stringify({ asks: 1, reads: 2 }), JSON.stringify(interviewCallsOf(steps)))
+ok('B4 不是陣列、舊列、亂資料都當 0', JSON.stringify(interviewCallsOf(null)) === JSON.stringify({ asks: 0, reads: 0 }) && JSON.stringify(interviewCallsOf([null, 3, { tool: 1 }])) === JSON.stringify({ asks: 0, reads: 0 }))
 
 const failed = results.filter((r) => r[0] === 'FAIL')
 for (const [s, n, e] of results) console.log(`${s}  ${n}${e ? '  → ' + e.slice(0, 300) : ''}`)

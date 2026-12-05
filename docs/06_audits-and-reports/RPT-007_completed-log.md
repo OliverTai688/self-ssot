@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### TL-8 — 訪談 AI 用量只記次數（RES-042 Q6）
+
+- 從每則回答存下的步驟數：成功的 `ask_interviews`＝問答（花訪談 AI 的額度）、清單與單場＝讀取；工具錯誤的步驟加 `failed: true`，不算。不新增欄位、沒有 migration。
+- 本月用量面板多一行「訪談 AI 問答 N 次 · 讀取 M 次」（有呼叫才顯示）；每則回答的稽核附上次數。公司 AI 的金額與上限不變。
+- 驗證：`ops:interview-tools:check` 35/35（B1～B4）；project-tools 41/41、journal-ai 90/90、interview-redact 33/33、tool-library 7/7；tsc 0、eslint 0；拋棄式 DB＋mock 登入：用量 API 問答 2、讀取 2（失敗那次不算）、金額只有 Claude 的 US$0.06，面板顯示正確，主控台無錯誤。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-tool-library-tl8.md)
+
 ### TL-7 — 訪談撤回同步（RES-042 Q5 後續）
 
 - Owner 決定對話跟著存訪談原始資料（Q5），並要求受訪者撤回後清掉：interview-ai `POST /api/m2m/interviews/status`（只回 id 與分享程度）；Personal OS `interview-redact.ts`（純函式）、`interview-redaction.service.ts`、每小時 `/api/cron/interview-redact`。

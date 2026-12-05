@@ -1,7 +1,7 @@
 {
   "schema": "personal-os.agentfacts-lite",
-  "version": "0.1.0",
-  "generatedAt": "2026-12-04",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-05",
   "note": "Runtime agent. Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry (and scripts/check-agent-registry.mjs) only admits governance-only ARC-020 agents.",
   "manifest": {
     "id": "personal-os:project-assistant",
@@ -235,7 +235,9 @@
         "local disposable-DB + fake Claude endpoint UI proof: project assistant drafted a project task and a status change; both applied via the workbench (task row with milestone, status Doing with started date, SYSTEM status message in project channel, two audit rows) 2026-12-04",
         "production proof 2026-12-04 (535ce206c6): real Sonnet 5.5 via federation called project_risks and answered with verified project citations; no proposal or write",
         "scripts/check-interview-tools.mts (26/26, incl. fake interview-ai HTTP) + local mock-mode UI proof 2026-12-04",
-        "scripts/check-interview-tools.mts (29/29, Q2 research exclusion incl. fail-closed on missing field) 2026-12-04"
+        "scripts/check-interview-tools.mts (29/29, Q2 research exclusion incl. fail-closed on missing field) 2026-12-04",
+        "scripts/check-interview-tools.mts (35/35, B1-B4 interview call counting) + local disposable-DB UI proof of the usage panel 2026-12-05",
+        "scripts/check-interview-redact.mts (33/33) + disposable-DB service proof (12/12) 2026-12-05"
       ]
     },
     "observability": {
@@ -245,14 +247,18 @@
         "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261118-journal-ai-s3.md",
         "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261120-ai-team-s4.md",
         "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261124-ai-provider-switch-s5.md",
-        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md"
+        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-claude-federation-budget-s6.md",
+        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-tool-library-tl7.md",
+        "docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-tool-library-tl8.md"
       ],
-      "lastVerification": "2026-12-04",
+      "lastVerification": "2026-12-05",
       "telemetryClaims": [
         "per-message sentRefs (what was sent to the model)",
         "per-message usage and cost estimate",
         "monthly cap JOURNAL_AI_MONTHLY_CAP_USD (Taiwan months) with owner reserve JOURNAL_AI_OWNER_RESERVE_USD; one audit row per month when a share runs out",
-        "per-answer audit row in operating_command_logs (counts and cost only, no content)"
+        "per-answer audit row in operating_command_logs (counts and cost only, no content)",
+        "interview-ai call counts per month (asks spend interview-ai's own budget, reads are free; failed steps excluded) in the usage panel and per-answer audit row; no cost added to the company AI cap (RES-042 Q6, TL-8)",
+        "hourly withdrawal sync: stored conversations lose interview text the interviewee withdrew or asked to delete; reasoning blocks stripped in affected conversations; one count-only audit row per conversation (RES-042 TL-7)"
       ]
     },
     "registry": {

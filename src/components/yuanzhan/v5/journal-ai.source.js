@@ -1054,10 +1054,13 @@ function jaUsageHtml() {
       + (u.nearCap ? `<div class="ja-usage-s ja-usage-w">${svg('warn', 11)} 這個月和上個月都超過上限的 80%：考慮調高上限，或把常用的對話換成 Sonnet／Haiku</div>` : '')
     : '';
   const blocked = u.blocked ? `<div class="ja-usage-s ja-usage-w">${esc(u.blocked)}</div>` : '';
+  // 訪談 AI（RES-042 TL-8）：只記次數；問答花的是訪談 AI 的額度，不在上面的金額裡
+  const iv = u.interviewAsks || u.interviewReads
+    ? `<div class="ja-usage-s" title="本月全公司。問答花的是訪談 AI 的額度，不算進上面的金額">訪談 AI 問答 ${Number(u.interviewAsks) || 0} 次 · 讀取 ${Number(u.interviewReads) || 0} 次</div>` : '';
   return `<div class="ja-usage ${pct >= 90 || u.blocked ? 'hot' : ''}" id="jaUsage" title="本月（台灣時間）全公司 AI 用量；到上限後要等下個月 1 號才能再問">
     <div class="ja-usage-h"><span>本月用量</span><b>US$${usd(u.spentUsd)} / ${u.capUsd}</b></div>
     <div class="ja-usage-bar"><i style="width:${pct}%"></i></div>
-    <div class="ja-usage-s">你用了 US$${usd(u.mineUsd)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${blocked}</div>`;
+    <div class="ja-usage-s">你用了 US$${usd(u.mineUsd)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${iv}${blocked}</div>`;
 }
 
 VIEWS.ai = tab => (tab === 1 ? jaTeamView() : jaView());

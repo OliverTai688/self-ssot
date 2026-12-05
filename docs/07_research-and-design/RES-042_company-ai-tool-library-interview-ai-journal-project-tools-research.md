@@ -211,7 +211,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 | 4 | TL-5 | self-stucture | 工具庫頁 | 要先有 REF-003 UI ID 與核准 | TL-1、Owner 指定畫面 |
 | 5 | TL-6 | 兩邊 | AI 協助產生受訪者邀請（Q3）：公司 AI 草擬題綱與邀請、出提案卡，owner 按下才由 interview-ai 產生連結 | 待做。interview-ai 要新增 `invite` scope 與建立邀請的 m2m 端點（IA-M2M-2）；專案助理已用滿 16 個 union 參數，新工具一律用空字串／空陣列，或放進另一個預設 | IA-M2M-1 |
 | 5 | TL-7 | 兩邊 | 撤回同步（Q5 的後續）：受訪者撤回或要求刪除後，已存對話裡那場訪談或那幾段的內容換成說明 | **完成 2026-12-05**（Owner：「要，做 TL-7」）：interview-ai `POST /api/m2m/interviews/status`（`tests/test_m2m.py` 5/5）；Personal OS `interview-redact.ts`＋`interview-redaction.service.ts`＋`/api/cron/interview-redact`（每小時）；`ops:interview-redact:check` 33/33；拋棄式 Postgres 跑真的服務 12/12；本機真的 interview-ai 撤回前後的 `status` 對得上。見 §4.2b | TL-3、IA-M2M-1 |
-| 5 | TL-8 | self-stucture | 訪談工具呼叫記進公司 AI 用量（Q6）：記次數，花費由 interview-ai 上限擋 | 待做 | TL-3 |
+| 5 | TL-8 | self-stucture | 訪談工具呼叫記進公司 AI 用量（Q6）：記次數，花費由 interview-ai 上限擋 | **完成 2026-12-05**：從每則回答存下的步驟數（不新增欄位）——成功的 `ask_interviews` 算「問答」（花訪談 AI 的額度）、清單與單場算「讀取」；工具錯誤的步驟標 `failed` 不算。本月用量面板多一行「訪談 AI 問答 N 次 · 讀取 M 次」（有才顯示），每則回答的稽核附上次數；公司 AI 的金額與上限不變。`ops:interview-tools:check` 35/35；拋棄式 DB 畫面實測 | TL-3 |
 
 TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以先用 mock 做，不必等 interview-ai。
 

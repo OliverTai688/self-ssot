@@ -14,7 +14,7 @@ import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider
 import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
 import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
 import { livePresetIds, presetFor, presetRuntime } from "@/lib/ai/tool-library/registry"
-import { interviewClientFromEnv } from "@/lib/ai/tool-library/toolsets/interview"
+import { interviewCallsOf, interviewClientFromEnv } from "@/lib/ai/tool-library/toolsets/interview"
 import {
   addSpend,
   BUDGET_TEXT,
@@ -258,12 +258,14 @@ export function aiBudgetConfig() {
 }
 
 /** 一段期間內每則回答的費用，依「誰問的」分進負責人／同事兩份（共享對話裡同事接著問，花的是同事那一份）。 */
-async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise<{ spend: MonthSpend; bySeat: Record<string, { micro: number; answers: number }> }> {
+async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise<{ spend: MonthSpend; bySeat: Record<string, { micro: number; answers: number }>; interview: { asks: number; reads: number } }> {
   const rows = await db.operatingAiMessage.findMany({
     where: { role: "assistant", createdAt: to ? { gte: from, lt: to } : { gte: from }, session: { workspaceId } },
-    select: { usage: true, authorKey: true, session: { select: { ownerKey: true } } },
+    select: { usage: true, steps: true, authorKey: true, session: { select: { ownerKey: true } } },
   })
   const spend = emptySpend()
+  // 訪談 AI 只記次數（RES-042 Q6）：花費在訪談 AI 那邊，不加進這裡的金額
+  const interview = { asks: 0, reads: 0 }
   const bySeat: Record<string, { micro: number; answers: number }> = {}
   for (const r of rows) {
     const micro = Number((r.usage as { costMicroUsd?: number } | null)?.costMicroUsd) || 0
@@ -272,8 +274,11 @@ async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise
     const seat = (bySeat[seatKey] ??= { micro: 0, answers: 0 })
     seat.micro += micro
     seat.answers += 1
+    const calls = interviewCallsOf(r.steps)
+    interview.asks += calls.asks
+    interview.reads += calls.reads
   }
-  return { spend, bySeat }
+  return { spend, bySeat, interview }
 }
 
 const BUDGET_NOTICE_LABEL: Record<BudgetBlock, string> = {
@@ -327,7 +332,7 @@ async function assertBudget(actor: AiActor) {
 export async function usageSummary(actor: AiActor, now = new Date()) {
   const since = taipeiMonthStart(now)
   const c = aiBudgetConfig()
-  const [{ spend, bySeat }, last] = await Promise.all([
+  const [{ spend, bySeat, interview }, last] = await Promise.all([
     spendBetween(actor.workspaceId, since),
     spendBetween(actor.workspaceId, taipeiMonthStart(now, -1), since),
   ])
@@ -353,6 +358,9 @@ export async function usageSummary(actor: AiActor, now = new Date()) {
     blocked: block ? BUDGET_TEXT[block] : null,
     teamCapUsd: toUsd(teamCapMicro(c)),
     teamSpentUsd: toUsd(spend.teamMicro),
+    // 本月全公司呼叫訪談 AI 的次數（只有次數；問答花的是訪談 AI 的額度，不在上面的金額裡）
+    interviewAsks: interview.asks,
+    interviewReads: interview.reads,
     // 只有負責人席位看得到別人的用量（只有金額與次數，沒有內容）、保留額度與上個月
     ...(pool === "owner"
       ? {
@@ -380,6 +388,8 @@ async function writeAiAudit(actor: AiActor, sessionId: string, message: AiMessag
   const objects = new Set(sent.filter((r) => !r.cite.startsWith("line:") && !r.cite.startsWith("asset:")).map((r) => r.cite)).size
   const chars = sent.reduce((s, r) => s + (r.chars || 0), 0)
   const cost = (Number(usage.costMicroUsd) || 0) / 1_000_000
+  const calls = interviewCallsOf(message.steps)
+  const interview = calls.asks || calls.reads ? ` · 訪談 AI 問答 ${calls.asks} 次、讀取 ${calls.reads} 次` : ""
   await db.operatingCommandLog.create({
     data: {
       workspaceId: actor.workspaceId,
@@ -390,7 +400,7 @@ async function writeAiAudit(actor: AiActor, sessionId: string, message: AiMessag
       entity: "日誌 AI",
       // 分類維持「日誌 AI」（預算提示也照這個查）；不是日誌助理時，標籤寫明是哪個入口
       label: (agent === "journal" ? "" : presetFor(agent).label + " · ") + "對話 " + sessionId.slice(0, 8),
-      detail: `${message.status === "done" ? "回答" : "未完成（" + message.status + "）"} · 送出日誌 ${lines} 行、物件 ${objects} 個、檔案 ${files} 份、約 ${chars} 字 · US$${cost.toFixed(4)} · ${usage.model ?? ""}`,
+      detail: `${message.status === "done" ? "回答" : "未完成（" + message.status + "）"} · 送出日誌 ${lines} 行、物件 ${objects} 個、檔案 ${files} 份、約 ${chars} 字 · US$${cost.toFixed(4)} · ${usage.model ?? ""}${interview}`,
       collections: ["aiMessages"],
       changeCount: 1,
       riskLevel: "low",
