@@ -98,7 +98,8 @@ function ntOpen(kind,ref){
 /* 讀過就是讀過：只標記背後有 seenAt 可存的那兩類，留言沒有逐人已讀欄位，不假裝有。 */
 function ntMarkAllSeen(){
  let n=0;
- for(const r of DB.requests)if(r.to===DB.me&&!r.seenAt&&(r.kind==='notice'||rqPending(r))){r.seenAt=Date.now();n++}
+ // 只有通知（kind:'notice'）打開通知匣就算讀過；等你回覆的請求要打開那一筆才算（D1）。
+ for(const r of DB.requests)if(r.to===DB.me&&!r.seenAt&&r.kind==='notice'){r.seenAt=Date.now();n++}
  n+=agMarkAssignSeen();
  n+=agMarkCloseSeen();
  if(n)opTouch();

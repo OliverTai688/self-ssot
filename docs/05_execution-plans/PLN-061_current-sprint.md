@@ -16,6 +16,10 @@ Owner：「個人區 AI 應該會是另外一個獨立的 AI」。`ai-input/acti
 
 Owner 核准 CAI-PRIV-2。`operating_doc_objects` 新增可空的 `visibility`；工作台召喚時帶下所在空間，寫入端存成 private／company（只有作者能改）；migration 以 SQL 回填推得出來的 private，其餘維持空值由讀取端推導。作者刪掉私人日誌那一行後也不再外洩。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)
 
+## Owner-directed 遷移清單的決定先落地三項（PLN-077 · SSOT-12）— 2026-12-05
+
+Owner 回覆「原型遷移問題清單」要他決定的 10 項（4「可以，看有沒有第三方 opensource 可以幫助公式計算，安裝使用」；5～10「按照建議」）。可以直接在現行工作台做的三項先上線：帳本公式只算本列（`evaluateRowFormula`，函數交給 `@formulajs/formulajs`；舊的跨列公式載入後不重算，金額保持資料庫的值，下次編輯改成固定金額；表單拿掉沒有存進資料庫的數量、單價欄）；請求打開那一筆才算已讀（點那一筆、回覆、延後、跳到那一行；看到今天的日誌、訊號頁、打開通知匣都不算）；日誌用 !任務 建的任務逾期進確定訊號（`sig-ag-`）。其餘決定（參與者管理、確認文件同步獎金與預算、AI 訪談判斷實況等）另列。
+
 ## Owner-directed 畫面的寫入入口對齊伺服器（PLN-077 · SSOT-11）— 2026-12-05
 
 Owner：「對齊畫面」。根因是併回伺服器現況時，`stampAuthors()` 把每一列的作者蓋成目前的人，成員因此對所有列都看得到編輯入口。現在合併時用載入時同一條規則補作者；權限或月結被拒時，換回伺服器上的內容並說明原因；成員沒有記帳入口；期限專案負責人；階段、專案硬碟限參與者；客戶可見限專案負責人；報帳申請人與專案主要執行者，成員只能選自己。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot11-ui-permissions.md)

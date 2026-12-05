@@ -983,6 +983,30 @@ function agReviewHtml() {
 // 回顧分頁由 journal-review.source.js 統一擁有（同步列／篩選／三種檢視），
 // 這裡只負責提供任務那一段的內容，不自己掛 VIEWS.journal —— 兩邊都包會疊出兩份。
 
+/* ---------- 逾期的任務進訊號（Owner 2026-12-05 決定，原型遷移清單 SIG-04） ----------
+   日誌用 !任務 建的議題物件不在 DB.issues 裡，原本逾期只出現在收工檢查，
+   「待我處理」清零了其實還有逾期的。這裡把它們接進確定訊號，id 用 sig-ag-<物件 id>。
+   範圍：指派給我或我建的；負責人看得到全部（與工作項的逾期訊號一致）。 */
+const agBaseBuildSignals = buildSignals;
+buildSignals = function () {
+  const out = agBaseBuildSignals();
+  for (const d of agTasks()) {
+    if (!agOverdue(d) || !(agOwned(d) || isOwner())) continue;
+    const st = agState(d), k = 'sig-ag-' + d.id;
+    // 側欄徽章每次重畫都會呼叫這裡：一筆壞資料不能讓整個工作台畫不出來
+    let name = '任務';
+    try { name = docObjectName(d) || name; } catch (err) { console.warn('[signal] agenda name', d.id, err); }
+    out.push({
+      id: k, ty: 'overdue',
+      ti: `${name} 已逾期`,
+      ds: `到期日 ${st.due}，已過 ${ddiff(st.due, TODAY)} 天。負責 ${person(st.owner)}`,
+      jump: () => openDocPage(d.id),
+      done: DB.signalDone && DB.signalDone[k]
+    });
+  }
+  return out;
+};
+
 /* ---------- 收工檢查 ---------- */
 
 /** 收工列：沒排期或到期在今天以前的議題物件，收工時要逐件決定。 */

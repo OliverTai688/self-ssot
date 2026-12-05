@@ -23,7 +23,7 @@ export function patchSource(source) {
  rep("const PH={p:'寫點什麼：# 召喚 component、@ 引用既有物件'","const PH={p:'寫點什麼…　# 物件　@ 提及　/ 貼紙'");
  rep("{k:'amt',label:'金額（未稅）',type:'number',req:true,step:'1',hint:'支出請填負數，例如 −28000'}","{k:'amt',label:'金額（未稅）',type:'text',req:true,hint:'支出負數；支援 =SUM(D1:D3)、算術及固定列號公式'}");
  rep("values:e?{...e,pass:e.pass?'是':'否'}","values:e?{...e,amt:e.formula??e.amt,pass:e.pass?'是':'否'}");
- rep('const amt=Number(v.amt)||0;','const formula=String(v.amt), result=evaluateFormula(formula,ledgerCells()); if(result.error)throw Error(result.error); const amt=result.value??0;');
+ rep('const amt=Number(v.amt)||0;','const formula=String(v.amt), result=evaluateRowFormula(formula); if(result.error)throw Error(result.error); const amt=result.value??0;');
  rep('Object.assign(e,{d:v.d,cat:v.cat,t:v.t,amt,p:v.p','Object.assign(e,{d:v.d,cat:v.cat,t:v.t,amt,formula,p:v.p');
  rep("const t={id:nid('TXN'),d:v.d,t:v.t,p:v.p,cat:v.cat,amt,pass:","const t={id:nid('TXN'),d:v.d,t:v.t,p:v.p,cat:v.cat,amt,formula,pass:");
  // Correct stale v4 tab indexes in v5 links.

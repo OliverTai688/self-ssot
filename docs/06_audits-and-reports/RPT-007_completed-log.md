@@ -2,6 +2,14 @@
 
 ## 2026-12-05
 
+### SSOT-12 — 遷移清單的決定先落地三項
+
+- Owner 回覆遷移清單 10 項決定，其中三項現在就能做：
+  - 帳本公式只算本列（CASH-05）：新的 `evaluateRowFormula()`，白名單解析器不執行程式碼，函數用 `@formulajs/formulajs` 4.6.1（MIT）。舊的跨列公式（例如 `=D2*2`）載入後不重算，金額維持資料庫值；原本列號每次載入現編，重算會悄悄改掉金額（修改前的 runtime 實測把這筆改成 0）。不選 HyperFormula（GPLv3／商業）、expr-eval（CVE-2025-12735）、fast-formula-parser（2023 後無維護）、mathjs（非 Excel 語法）。
+  - 已讀＝打開那一筆（JRN-17，審查 D1）：點那一筆、回覆、延後、跳到那一行才寫 `seenAt`；打開通知匣只清一般通知。
+  - 日誌任務逾期進訊號（SIG-04）：`sig-ag-<物件 id>`，指派給我或我建的，負責人看全部。
+- 驗證：新的 `check-owner-decisions` 14/14（換回舊 runtime 7 項失敗），已加進 `ops:check`；`check-yuanzhan-v5` 加 18 條公式斷言；`ops:check` exit 0；tsc 0；build 通過。
+
 ### SSOT-11 — 畫面的寫入入口對齊伺服器
 
 - Owner：「對齊畫面」。`operating-persistence.source.js`：合併換進來的工作、專案、交易等列，改用載入時同一條規則補作者（原本由 `stampAuthors()` 蓋成目前的人，成員因此對每一列都有編輯入口）；權限或月結拒絕時，送完就併回伺服器現況，把被拒的列換回去並顯示「已還原」。`ssot-polish.source.js`：成員沒有交易的 # 召喚與新增；期限專案負責人；階段、專案硬碟限參與者；客戶可見選項與完整預設樹限專案負責人。`source-patches.mjs`：報帳申請人、專案主要執行者，成員只能選自己。無 migration。

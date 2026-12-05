@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createV5State } from '../src/lib/ui-data/yuanzhan/v5-state'
-import { evaluateFormula } from '../src/lib/ui-data/yuanzhan/formulas'
+import { evaluateFormula, evaluateRowFormula, formulaHasCellReference, ROW_FORMULA_REF_ERROR } from '../src/lib/ui-data/yuanzhan/formulas'
 const empty=createV5State('empty'),showcase=createV5State('showcase')
 for(const value of Object.values(empty.data))if(Array.isArray(value))assert.equal(value.length,0)
 assert.deepEqual(empty.data.journal,{})
@@ -16,4 +16,24 @@ showcase.data.projects[0].t='changed'
 assert.notEqual(createV5State('showcase').data.projects[0].t,'changed')
 assert.equal(evaluateFormula('=SUM(D1:D2)',{D1:10,D2:20}).value,30)
 assert.equal(evaluateFormula('=D1',{D1:'=D1'}).error,'#CYCLE!')
-console.log('PASS v5 empty all collections, source fixture cardinality, deterministic isolated factories, formula safety')
+// 帳本公式只算本列（Owner 2026-12-05，CASH-05）：參照其他列一律拒絕，函數走 formulajs 的 Excel 算法
+assert.equal(evaluateRowFormula('=1200*3+500').value,4100)
+assert.equal(evaluateRowFormula('=ROUND(1234.565,2)').value,1234.57)
+assert.equal(evaluateRowFormula('=ROUND(-2.5,0)').value,-3)
+assert.equal(evaluateRowFormula('=ROUNDUP(10.01,0)').value,11)
+assert.equal(evaluateRowFormula('=SUM(100,200,300)*5%').value,30)
+assert.equal(evaluateRowFormula('=2^10').value,1024)
+assert.equal(evaluateRowFormula('-12,000').value,-12000)
+assert.equal(evaluateRowFormula('=D3').error,ROW_FORMULA_REF_ERROR)
+assert.equal(evaluateRowFormula('=B5*C5').error,ROW_FORMULA_REF_ERROR)
+assert.equal(evaluateRowFormula('=SUM(D1:D2)').error,ROW_FORMULA_REF_ERROR)
+assert.equal(evaluateRowFormula('=2/0').error,'#DIV/0!')
+assert.equal(evaluateRowFormula('=MOD(5,0)').error,'#DIV/0!')
+assert.equal(evaluateRowFormula('=FOO(1)').error,'#NAME?')
+assert(evaluateRowFormula('=alert("x")').error)
+assert(evaluateRowFormula('=constructor(1)').error)
+assert.equal(evaluateRowFormula('').value,null)
+assert.equal(formulaHasCellReference('=D3+1'),true)
+assert.equal(formulaHasCellReference('=SUM(1,2)'),false)
+assert.equal(formulaHasCellReference('1200'),false)
+console.log('PASS v5 empty all collections, source fixture cardinality, deterministic isolated factories, formula safety, same-row ledger formulas')

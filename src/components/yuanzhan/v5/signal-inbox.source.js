@@ -24,7 +24,7 @@ const SG_KIND = { question: ['對方提問未回', 'message'], commitment: ['承
 const SG_SIDES = [['us', '我方'], ['client', '客戶'], ['vendor', '廠商'], ['other', '其他']];
 const SG_IGNORE = ['不是請求', '已處理', '與專案無關', '判讀錯誤'];
 const SG_TYPE_NAME = { overdue: '逾期', stale: '停滯 / Blocker', writeback: '未回寫', evidence: '缺 Evidence', commit: '契約與紀錄' };
-const SG_SOURCE = [['sig-due-', '任務'], ['sig-age-', '任務'], ['sig-blk-', '任務'], ['sig-dec-', '日誌'], ['sig-thr-', '討論串'], ['sig-ev-', '任務'], ['sig-cmt-', '承諾'], ['sig-vch', '金流'], ['sig-ts-', '出勤']];
+const SG_SOURCE = [['sig-due-', '任務'], ['sig-ag-', '任務'], ['sig-age-', '任務'], ['sig-blk-', '任務'], ['sig-dec-', '日誌'], ['sig-thr-', '討論串'], ['sig-ev-', '任務'], ['sig-cmt-', '承諾'], ['sig-vch', '金流'], ['sig-ts-', '出勤']];
 
 WB.find(w => w.id === 'signal').tabs = ['待處理', '對話分析', '已處理', '來源與推播'];
 

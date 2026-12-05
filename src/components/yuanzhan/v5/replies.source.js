@@ -97,7 +97,10 @@ function rqTodayOpen(who=DB.me){return DB.todayIssues.filter(t=>t.author===who&&
    不能只查 t.day 那一天；原行真的被刪掉時才退回快照。 */
 function rqTodayBlock(t){const days=journals.team[t.author]||{};for(const k of Object.keys(days)){const b=(days[k].blocks||[]).find(x=>x.id===t.blockId);if(b)return b}return null}
 function rqTodayText(t){const b=rqTodayBlock(t);return (b&&b.text.trim())||t.text}
-function rqSeen(r){if(r.to===DB.me&&!r.seenAt)r.seenAt=Date.now()}
+/* 已讀＝真的打開了那一筆（Owner 2026-12-05 決定 D1）：點了、開始回覆、跳到那一行、延後。
+   只是畫面上看得到（今天的日誌、訊號頁、通知匣、右側情境）不算 —— 否則對方會看到從沒點開過的請求顯示已讀。 */
+function rqSeen(r){if(r.to===DB.me&&!r.seenAt){r.seenAt=Date.now();if(typeof opTouch==='function')opTouch()}}
+function rqSeenId(id){const r=rqFind(id);if(r)rqSeen(r)}
 function rqAv(w,cls='xs'){const p=DB.people[w];return `<span class="av rq-av ${cls} ${p.cls}">${p.s}</span>`}
 function rqClock(r,suffix=''){
  const s=rqState(r),tail=suffix?' · '+suffix:'';
@@ -216,12 +219,12 @@ function rqFlagToday(b){
 }
 
 /* ---- 回覆、收到、追蹤、結案、延後 ---- */
-function rqToggleReply(id){if(rqOpenReply.has(id))rqOpenReply.delete(id);else{rqOpenReply.add(id);runtime._afterRender=()=>root.querySelector('[data-rq-input="'+id+'"]')?.focus()}render()}
+function rqToggleReply(id){rqSeenId(id);if(rqOpenReply.has(id))rqOpenReply.delete(id);else{rqOpenReply.add(id);runtime._afterRender=()=>root.querySelector('[data-rq-input="'+id+'"]')?.focus()}render()}
 /* 這三個動作改的都是請求那一列，而且一律寫在 apply() 裡面、不是 commit() 之前。
    commit() 是「先取快照、再 apply()、再比對」；在它之前就改好的列，兩份快照長得一樣，
    這一筆命令裡就不會有它。畫面當下是對的，所以看不出來 —— 要到重新整理才發現決定不見了。 */
 function rqReply(id,choice){
- const r=rqFind(id);if(!r)return;if(!rqInvolves(r))return deny();if(r.resolvedAt)return toast('這個請求已結案');
+ const r=rqFind(id);if(!r)return;if(!rqInvolves(r))return deny();if(r.resolvedAt)return toast('這個請求已結案');rqSeen(r);
  const x=(rqDrafts.get(id)||'').trim();
  const refs=choice==null?orRefsOf(rqRefKey(id)):[];
  if(choice==null&&!x&&!refs.length)return toast('請先輸入回覆或引用一個物件');
@@ -294,7 +297,7 @@ function rqDeferToday(id){
  t.day=dadd(TODAY,1);t.deferred=(t.deferred||0)+1;toast('延到明天：'+esc(t.text));render();
 }
 function rqDefer(id){
- const r=rqFind(id);if(!r||r.to!==DB.me)return deny();if(r.deferReason)return toast('每個請求只能延後一次');
+ const r=rqFind(id);if(!r||r.to!==DB.me)return deny();rqSeen(r);if(r.deferReason)return toast('每個請求只能延後一次');
  const why=(rqDeferDrafts.get(id)||'').trim();if(!why)return toast('請寫下延後的理由');
  r.deferReason=why;r.deferredAt=Date.now();r.replies.push({w:DB.me,x:'延後：'+why,defer:true,at:r.deferredAt,ts:nowts()});
  rqDeferDrafts.delete(id);toast('已記錄延後理由；逾期紀錄保留，仍需回覆');render();rqOpenClose();
@@ -435,7 +438,7 @@ function rqIncomingHtml(){
  // 還沒回的只收在「今天」；做過的決定留在做決定的那一天，回頭翻那一天還看得到。
  return (S.jday!==TODAY?'':rqToMe().map(r=>{
   const late=rqState(r)==='late';
-  return `<div class="rq-in ${late?'late':'ask'}" data-rq-in="${r.id}" contenteditable="false"><div class="rq-in-line"><span class="rq-in-ic">${svg('arrowin',12)}</span>${rqAv(r.from)}<span class="rq-in-t">${esc(person(r.from))} 問：${esc(rqText(r))}</span>${r.kind==='decision'?'<span class="rq-pill dec">'+svg('diamond',11)+' 決策</span>':''}${rqClock(r,'需要你回覆')}<button class="rq-src" onclick="rqJump('${r.id}')">${esc(rqSource(r))}</button></div>
+  return `<div class="rq-in ${late?'late':'ask'}" data-rq-in="${r.id}" contenteditable="false" onclick="rqSeenId('${r.id}')" onfocusin="rqSeenId('${r.id}')"><div class="rq-in-line"><span class="rq-in-ic">${svg('arrowin',12)}</span>${rqAv(r.from)}<span class="rq-in-t">${esc(person(r.from))} 問：${esc(rqText(r))}</span>${r.kind==='decision'?'<span class="rq-pill dec">'+svg('diamond',11)+' 決策</span>':''}${rqClock(r,'需要你回覆')}<button class="rq-src" onclick="rqJump('${r.id}')">${esc(rqSource(r))}</button></div>
    <div class="rq-thread ${late?'late':rqState(r)}">${rqMsgs(r)}${rqReplyBox(r)}${rqActions(r,{incoming:true})}</div></div>`;
  }).join(''))+rqDecidedHtml(DB.me,S.jday);
 }
@@ -499,10 +502,7 @@ const rqBaseEnhance=enhanceView;
 enhanceView=function(){
  rqBaseEnhance();
  if(space==='team'&&S.tab===0){
-  // 通知（kind:'notice'）不在這裡自動標已讀：它的去處是右上角的通知匣，
-  // 在這裡清掉的話，走過一次那天的日誌就等於整匣被讀完了。
-  if(S.wb==='journal')DB.requests.forEach(r=>{if(r.to===DB.me&&r.kind!=='notice'&&(r.from===journalAuthor&&r.day===S.jday||journalAuthor===DB.me&&S.jday===TODAY))rqSeen(r)});
-  if(S.wb==='signal')rqToMe().forEach(rqSeen);
+  // 不再因為「看到」就標已讀（D1）：已讀只在 rqSeen() 的那幾個動作寫入。
  }
  if(!rqAlarmEl||!rqAlarmEl.isConnected){rqAlarmEl=doc.createElement('div');rqAlarmEl.id='rqAlarm';$('.main').prepend(rqAlarmEl)}
  rqAlarmEl.innerHTML=rqAlarmHtml();
