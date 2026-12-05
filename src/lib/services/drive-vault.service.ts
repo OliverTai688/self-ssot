@@ -51,7 +51,7 @@ export const DEFAULT_DRIVE_ACCOUNT_EMAIL = "team.yzedtech@gmail.com"
 export const DEFAULT_DRIVE_ROOT_FOLDER_ID = "1TsFfzrD9e5LQR3baCLW8w9fuuOty5TXQ"
 
 export type DriveSyncReport = {
-  mode: "full" | "incremental"
+  mode: "full" | "incremental" | "sweep"
   foldersSeen: number
   filesSeen: number
   captured: number
@@ -372,6 +372,111 @@ export async function runIncrementalSync(input: {
       lastSyncResult: report,
       lastError: report.errors.length > 0 ? `sync_errors:${report.errors.length}` : null,
     },
+  })
+  return report
+}
+
+/**
+ * 每日版本比對：逐一列出雲端每個資料夾，拿每個檔案目前的版本（一般檔另外比 md5）和登記簿比，
+ * 有新版就補存，沒變的不下載。用來補增量同步漏掉的編輯（2026-12-05 發現：別人擁有的 Google 文件被編輯時，
+ * 變動不一定出現在團隊帳號的 changes 裡）。
+ *
+ * 不動 changes 游標、不做「沒看到就標移除」（那是完整抓取的事）。時間到就停，下次從頭再比。
+ */
+export async function runVersionSweep(input: {
+  connection: ConnectionRow
+  api: DriveApi
+  store: VaultStore
+  budgetMs: number
+  concurrency?: number
+  log?: (line: string) => void
+}): Promise<DriveSyncReport> {
+  const started = Date.now()
+  const report = emptyReport("sweep")
+  const ctx: SyncContext = {
+    workspaceId: input.connection.workspaceId,
+    rootFolderId: input.connection.rootFolderId,
+    api: input.api,
+    store: input.store,
+    report,
+    deadline: started + input.budgetMs,
+    log: input.log ?? (() => {}),
+  }
+  const [assets, folders] = await Promise.all([
+    db.operatingAsset.findMany({
+      where: { workspaceId: ctx.workspaceId, origin: "drive", driveFileId: { not: null } },
+      select: {
+        driveFileId: true,
+        driveVersion: true,
+        driveRemovedAt: true,
+        versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, driveMd5: true, sha256: true } },
+      },
+    }),
+    db.driveFolder.findMany({ where: { workspaceId: ctx.workspaceId, removedAt: null }, select: { driveFolderId: true } }),
+  ])
+  const known = new Map(assets.map((asset) => [asset.driveFileId as string, asset]))
+  const knownFolders = new Set(folders.map((folder) => folder.driveFolderId))
+
+  const queue: string[] = [ctx.rootFolderId]
+  let active = 0
+  let stopped = false
+  const visit = async (folderId: string) => {
+    const children = await ctx.api.listChildren(folderId)
+    for (const child of children) {
+      if (child.mimeType === FOLDER_MIME) {
+        if (knownFolders.has(child.id)) report.foldersSeen += 1
+        else {
+          await upsertFolder(ctx, child, folderId)
+          knownFolders.add(child.id)
+        }
+        queue.push(child.id)
+        continue
+      }
+      const asset = known.get(child.id)
+      const latestRow = asset?.versions[0]
+      const latest = latestRow ? { status: latestRow.status, driveVersion: asset?.driveVersion ?? null, driveMd5: latestRow.driveMd5, sha256: latestRow.sha256 } : null
+      if (asset && !asset.driveRemovedAt && !shouldFetch(child, latest)) {
+        report.filesSeen += 1
+        report.unchanged += 1
+        continue
+      }
+      ctx.log(`~ ${child.name}`)
+      await captureSafely(ctx, child, folderId)
+    }
+  }
+  const worker = async () => {
+    for (;;) {
+      if (Date.now() >= ctx.deadline) {
+        stopped = true
+        return
+      }
+      const folderId = queue.shift()
+      if (!folderId) {
+        if (active === 0) return
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        continue
+      }
+      active += 1
+      try {
+        await visit(folderId)
+      } catch (error) {
+        const code = error instanceof DriveApiError ? `${error.status}_${error.reason}` : (error as Error)?.message ?? "unknown"
+        report.errors.push({ fileId: folderId, name: "(資料夾)", code })
+      } finally {
+        active -= 1
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: input.concurrency ?? 4 }, worker))
+
+  report.complete = !stopped && queue.length === 0 && report.errors.length === 0
+  if (report.captured + report.sameContent > 0) {
+    report.classified = (await applySensitivityRules({ workspaceId: ctx.workspaceId, apply: true })).changed
+  }
+  report.durationMs = Date.now() - started
+  await db.driveConnection.update({
+    where: { id: input.connection.id },
+    data: { lastSyncAt: new Date(), lastSyncResult: report, lastError: report.errors.length > 0 ? `sweep_errors:${report.errors.length}` : null },
   })
   return report
 }

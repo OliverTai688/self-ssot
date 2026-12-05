@@ -5,6 +5,7 @@
  *   pnpm ops:drive-vault -- --dry-run             走訪雲端、列出會存什麼（不寫任何東西）
  *   pnpm ops:drive-vault -- --full --apply        第一次完整抓取（寫正式庫與 R2）
  *   pnpm ops:drive-vault -- --incremental --apply 手動跑一輪增量同步
+ *   pnpm ops:drive-vault -- --sweep --apply       手動跑一次每日版本比對（逐一核對版本，補存漏掉的新版）
  *   pnpm ops:drive-vault -- --reconcile [--sample 20]  對帳：雲端數量 vs 登記 vs 保險庫，抽驗 sha256
  *   pnpm ops:drive-vault -- --classify [--apply]       依資料夾與檔名重新判斷機密等級（GD-2）
  *   pnpm ops:drive-vault -- --propose-links [--apply]  比對系統專案 ↔ 雲端資料夾，寫成 PROPOSED
@@ -27,6 +28,7 @@ import {
   releaseSyncLease,
   runFullCrawl,
   runIncrementalSync,
+  runVersionSweep,
 } from "../src/lib/services/drive-vault.service"
 import {
   addProjectLink,
@@ -131,8 +133,8 @@ async function main() {
     return
   }
 
-  const mode = has("--full") ? "full" : has("--incremental") ? "incremental" : null
-  if (!mode) throw new Error("要指定 --status、--dry-run、--full、--incremental 或 --reconcile")
+  const mode = has("--full") ? "full" : has("--incremental") ? "incremental" : has("--sweep") ? "sweep" : null
+  if (!mode) throw new Error("要指定 --status、--dry-run、--full、--incremental、--sweep 或 --reconcile")
   if (!has("--apply")) throw new Error(`--${mode} 會寫入正式資料庫與 R2，請加上 --apply`)
 
   if (!(await acquireSyncLease(connection.id, 6 * 60 * 60 * 1000))) {
@@ -144,7 +146,9 @@ async function main() {
     const report =
       mode === "full"
         ? await runFullCrawl({ connection, api, store, log })
-        : await runIncrementalSync({ connection, api, store, budgetMs: 30 * 60 * 1000, log })
+        : mode === "sweep"
+          ? await runVersionSweep({ connection, api, store, budgetMs: 30 * 60 * 1000, log })
+          : await runIncrementalSync({ connection, api, store, budgetMs: 30 * 60 * 1000, log })
     console.log(JSON.stringify(report, null, 2))
     if (report.errors.length > 0) process.exitCode = 1
   } finally {

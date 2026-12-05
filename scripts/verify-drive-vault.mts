@@ -325,6 +325,28 @@ try {
   drive.touch(ROOT, { trashed: false })
   await svc.runIncrementalSync({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
 
+  /* ── 8c. 每日版本比對：變動沒出現在 changes 裡也補得到 ───────────── */
+  const silent = drive.nodes.get("d-tpl")
+  if (silent) {
+    silent.content = bytes("sheet v3 silent")
+    silent.md5Checksum = createHash("md5").update(silent.content).digest("hex")
+    silent.size = String(silent.content.length)
+    silent.version = String(Number(silent.version) + 1)
+  }
+  const missed = await svc.runIncrementalSync({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
+  check("8c 增量同步收不到沒進 changes 的編輯", missed.captured === 0, missed)
+  const downloadsBeforeSweep = drive.downloads
+  const sweep = await svc.runVersionSweep({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
+  check("8c 每日比對補存這一版", sweep.captured === 1 && sweep.errors.length === 0 && sweep.complete, sweep)
+  check("8c 沒變的不下載（只下載那一個）", drive.downloads === downloadsBeforeSweep + 1, drive.downloads - downloadsBeforeSweep)
+  check("8c 比對不標任何移除", sweep.removed === 0)
+  const tplNow = await db.operatingAsset.findUniqueOrThrow({ where: { driveFileId: "d-tpl" }, include: { versions: true } })
+  check("8c 版本列多一列", tplNow.versions.length === 3, tplNow.versions.length)
+  const again2 = await svc.runVersionSweep({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 30_000 })
+  check("8c 再比一次什麼都不補", again2.captured === 0 && again2.unchanged > 0, again2)
+  const starvedSweep = await svc.runVersionSweep({ connection: await db.driveConnection.findUniqueOrThrow({ where: { workspaceId } }), api: drive, store, budgetMs: 0 })
+  check("8c 沒時間就停、標未完成", !starvedSweep.complete, starvedSweep)
+
   /* ── 9. 對帳 ─────────────────────────────────────────────────────── */
   const rec = await svc.reconcileVault({ workspaceId, store, sample: 50 })
   check("9 登記中（未移除）的數量", rec.registered === 8, rec)
