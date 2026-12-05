@@ -222,6 +222,12 @@ try {
   const req = await db.driveAction.findFirst({ where: { batchId: batch, targetId: "d-req" } })
   check("3 保留副檔名", req?.newName === "20261201_需求書_網站改版（商會 SSOT）.docx", req?.newName)
 
+  /* ── 3b. 同資料夾重名：加 -2 ───────────────────────────────────── */
+  await svc.proposeNames({ workspaceId, batchId: "naming-dup", candidates: candidates.filter((c) => c.name === "新文件.pdf" || c.name === "別人的檔.pdf"), namer: async () => s("20261201_提案書_網站改版（商會 SSOT）"), loadContent: async () => null })
+  const dupNames = (await db.driveAction.findMany({ where: { batchId: "naming-dup" }, orderBy: { seq: "asc" } })).map((r) => r.newName).sort()
+  check("3b 同資料夾重名時第二個加 -2", dupNames.length === 2 && dupNames.includes("20261201_提案書_網站改版（商會 SSOT）.pdf") && dupNames.includes("20261201_提案書_網站改版（商會 SSOT）-2.pdf"), dupNames)
+  await db.driveAction.deleteMany({ where: { batchId: "naming-dup" } })
+
   /* ── 4. 試跑 ────────────────────────────────────────────────────── */
   const status = async (id: string) => (await db.driveAction.findFirst({ where: { batchId: batch, targetId: id } }))?.status
   await svc.checkRenameBatch({ workspaceId, batchId: batch, api: drive })

@@ -238,7 +238,7 @@ export async function proposeNames(input: {
   const existing = await db.driveAction.findMany({ where: { batchId: input.batchId }, select: { targetId: true, seq: true } })
   const done = new Set(existing.map((row) => row.targetId))
   let seq = existing.reduce((max, row) => Math.max(max, row.seq), 0)
-  const summary = { proposed: 0, kept: 0, failed: 0, refused: 0, skippedExisting: done.size }
+  const summary = { proposed: 0, kept: 0, failed: 0, refused: 0, skippedExisting: done.size, renamedForDuplicates: 0 }
   const queue = input.candidates.filter((c) => !done.has(c.fileId))
 
   const worker = async () => {
@@ -276,7 +276,43 @@ export async function proposeNames(input: {
     }
   }
   await Promise.all(Array.from({ length: input.concurrency ?? 4 }, worker))
+  summary.renamedForDuplicates = await dedupeProposals({ workspaceId: input.workspaceId, batchId: input.batchId })
   return summary
+}
+
+/** 同一個資料夾裡不能出現兩個一樣的新檔名（含沒有要改名的現有檔）：重複的依序加 -2、-3。 */
+export async function dedupeProposals(input: { workspaceId: string; batchId: string }): Promise<number> {
+  const rows = await db.driveAction.findMany({
+    where: { workspaceId: input.workspaceId, batchId: input.batchId, kind: "rename_file", status: { notIn: ["done", "undone"] } },
+    orderBy: { seq: "asc" },
+  })
+  const renaming = new Set(rows.map((r) => r.targetId))
+  const siblings = await db.operatingAsset.findMany({
+    where: { workspaceId: input.workspaceId, origin: "drive", driveRemovedAt: null, driveParentId: { in: [...new Set(rows.map((r) => r.fromParentId as string))] } },
+    select: { driveFileId: true, driveParentId: true, displayName: true },
+  })
+  const taken = new Map<string, Set<string>>()
+  for (const file of siblings) {
+    if (renaming.has(file.driveFileId)) continue
+    const set = taken.get(file.driveParentId as string) ?? new Set<string>()
+    set.add(file.displayName)
+    taken.set(file.driveParentId as string, set)
+  }
+  let changed = 0
+  for (const row of rows) {
+    const set = taken.get(row.fromParentId as string) ?? new Set<string>()
+    let name = row.newName as string
+    const ext = name.match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? ""
+    const base = ext ? name.slice(0, -ext.length) : name
+    for (let n = 2; set.has(name); n += 1) name = `${base}-${n}${ext}`
+    set.add(name)
+    taken.set(row.fromParentId as string, set)
+    if (name !== row.newName) {
+      await db.driveAction.update({ where: { id: row.id }, data: { newName: name } })
+      changed += 1
+    }
+  }
+  return changed
 }
 
 /* ------------------------------------------------------------------ */
