@@ -35,7 +35,7 @@ export default function RootLayout({
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme')||'system';if(t==='system')t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(t);var c=localStorage.getItem('company-theme');if(['white','orange','black','brand'].indexOf(c)<0)c='black';document.documentElement.setAttribute('data-company-theme',c);}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('theme')||'system';if(t==='system')t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.remove('light','dark');document.documentElement.classList.add(t);var c=localStorage.getItem('company-theme-v2');if(['glow','white','orange','black','brand'].indexOf(c)<0)c='glow';document.documentElement.setAttribute('data-company-theme',c);}catch(e){}})();`,
           }}
         />
       </head>

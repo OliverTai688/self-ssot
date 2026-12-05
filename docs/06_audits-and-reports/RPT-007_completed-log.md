@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### Owner-directed 營運工作台 第 4 輪：柔光佈景（PLN-077 · RES-045 §9）
+
+- 新佈景 `glow` 設為預設（localStorage `company-theme-v2`、設定目錄 `ui.theme` 預設 glow）；外殼只在 glow 底下改為 Google 式側欄、建立鈕、圓角搜尋列與霧面主區；Google Sans Flex＋Noto Sans TC。
+- AGENTS.md §12.2：前端開發依 Modern Web Guidance（search／retrieve、Baseline Widely available、Newly available 需退路）。
+- 驗證：tsc 0、`pnpm ops:check` exit 0、signal-inbox 92/92、journal-ai 90/90、stickers 50/50、close-assistant 28/28、`pnpm build` 通過；瀏覽器看過日誌、專案、金流、訊號、手機寬度與黑色佈景。
+
 ### TL-8 — 訪談 AI 用量只記次數（RES-042 Q6）
 
 - 從每則回答存下的步驟數：成功的 `ask_interviews`＝問答（花訪談 AI 的額度）、清單與單場＝讀取；工具錯誤的步驟加 `failed: true`，不算。不新增欄位、沒有 migration。

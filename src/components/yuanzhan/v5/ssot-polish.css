@@ -99,3 +99,7 @@
 .panel .op-card:last-child{border-bottom:0}
 .panel .op-card:hover{background:var(--surface-2)}
 .panel .jr-entry{background:transparent}
+
+/* 金流三面的切換拿掉副標之後，未處理數的紅點改成跟在名稱後面，不再疊在字上。 */
+.cf-face{display:inline-flex;align-items:center;gap:6px}
+.cf-face .cf-bdg{position:static;transform:none;margin:0}

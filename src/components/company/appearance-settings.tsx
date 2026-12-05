@@ -4,9 +4,10 @@ import { COMPANY_THEME_LIST, type CompanyTheme } from "@/lib/theme/company-theme
 import { useCompanyTheme } from "@/lib/theme/company-theme-context"
 
 const descriptions: Record<CompanyTheme, string> = {
+  glow: "亮色霧面加柔和光暈（預設）。",
   white: "中性亮色，適合白天與投影。",
   orange: "暖米底加橘色強調，長時間閱讀不刺眼。",
-  black: "現行深色工作台樣貌（預設）。",
+  black: "原本的深色工作台樣貌。",
   brand: "圓展教育科技 CI：深藍底＋橘色強調。",
 }
 

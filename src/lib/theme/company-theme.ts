@@ -1,24 +1,26 @@
 /**
  * Company / Operating 佈景主題。
  *
- * 四種佈景共用同一組語意 token，只換值：
+ * 五種佈景共用同一組語意 token，只換值：
+ * - glow   柔光（預設）：Google 式亮色＋背景柔和光暈、主區霧面（RES-045 第 4 輪，Owner 2026-12-05 選 C）
  * - white  中性亮色
  * - orange 暖米底加橘色強調
- * - black  沿用現行 v5 深色（預設）
+ * - black  原本的 v5 深色
  * - brand  圓展教育科技 CI 手冊 v1.0：深藍底＋橘強調
  *
  * 這裡是唯一的色值來源：globals.css 的 .company-scope 覆蓋層與
  * v5 Shadow DOM 的 :host([data-theme]) 都對應同一組值。
  */
 
-export const COMPANY_THEMES = ["white", "orange", "black", "brand"] as const
+export const COMPANY_THEMES = ["glow", "white", "orange", "black", "brand"] as const
 
 export type CompanyTheme = (typeof COMPANY_THEMES)[number]
 
-export const DEFAULT_COMPANY_THEME: CompanyTheme = "black"
+export const DEFAULT_COMPANY_THEME: CompanyTheme = "glow"
 
-/** localStorage key；與 personalOS 的 `theme`（light/dark/system）分開存。 */
-export const COMPANY_THEME_STORAGE_KEY = "company-theme"
+/** localStorage key；與 personalOS 的 `theme`（light/dark/system）分開存。
+ *  v2：預設改成柔光時換 key，讓每個人都先看到新佈景一次，之後仍可自己切回。 */
+export const COMPANY_THEME_STORAGE_KEY = "company-theme-v2"
 
 /** 寫在 <html> 上的屬性名稱。 */
 export const COMPANY_THEME_ATTRIBUTE = "data-company-theme"
@@ -37,6 +39,13 @@ export interface CompanyThemeMeta {
 }
 
 export const COMPANY_THEME_META: Record<CompanyTheme, CompanyThemeMeta> = {
+  glow: {
+    id: "glow",
+    label: "柔光",
+    labelEn: "Glow",
+    swatch: { base: "#f6f4f1", accent: "#1a73e8" },
+    scheme: "light",
+  },
   white: {
     id: "white",
     label: "白",
@@ -283,6 +292,52 @@ const WHITE: V5Palette = {
   "--ag-done-ink": "#15803d",
 }
 
+/**
+ * 柔光（預設）：Google Workspace 的互動與配色基準（#1a73e8、淺藍選取、#1f1f1f 字），
+ * 底下鋪四團柔和光暈，主區是半透明霧面。光暈與霧面只用在外殼；表單、抽屜、彈窗維持不透明。
+ * `--host-bg` 是整個工作台的底，`--glass*` 是主區霧面；不支援 backdrop-filter 時改用 `--glass-solid`。
+ */
+const GLOW: V5Palette = {
+  ...WHITE,
+  "--bg": "#fbfaf9",
+  "--surface": "#ffffff",
+  "--surface-2": "#f6f5f3",
+  "--surface-3": "#eeedeb",
+  "--surface-4": "#e6e4e1",
+  "--border": "#ebe9e6",
+  "--border-2": "#dcdad6",
+  "--border-3": "#b9b6b1",
+  "--text": "#1f1f1f",
+  "--text-2": "#5f6368",
+  "--text-3": "#80868b",
+  "--pri": "#1a73e8",
+  "--pri-bg": "#e8f0fe",
+  "--pri-br": "#c6dafc",
+  "--pri-hover": "#d2e3fc",
+  "--v1": "#1a73e8",
+  "--hover-overlay": "rgba(31, 31, 31, 0.04)",
+  "--shadow": "0 12px 32px rgba(60, 40, 80, 0.12), 0 2px 8px rgba(60, 40, 80, 0.06)",
+  "--scrim": "rgba(32, 33, 36, 0.32)",
+  "--sans": '"Google Sans Flex", "Google Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif',
+  "--r": "12px",
+  "--host-bg":
+    "radial-gradient(42% 52% at 12% 8%, rgba(255, 186, 210, 0.55), transparent 70%), " +
+    "radial-gradient(40% 50% at 92% 4%, rgba(160, 196, 255, 0.6), transparent 70%), " +
+    "radial-gradient(45% 55% at 78% 100%, rgba(170, 232, 205, 0.55), transparent 70%), " +
+    "radial-gradient(35% 45% at 30% 95%, rgba(255, 214, 165, 0.45), transparent 70%), #f6f4f1",
+  "--glass": "rgba(255, 255, 255, 0.64)",
+  "--glass-solid": "rgba(255, 255, 255, 0.94)",
+  "--glass-br": "rgba(255, 255, 255, 0.75)",
+  "--glass-shadow": "0 0 0 1px rgba(255, 255, 255, 0.7), 0 8px 30px rgba(60, 40, 80, 0.08)",
+  "--nav-on-bg": "#e8f0fe",
+  "--nav-on-fg": "#174ea6",
+  "--brand-mk": "linear-gradient(135deg, #ff8fb1, #8fb4ff)",
+  "--field": "rgba(255, 255, 255, 0.6)",
+  "--elev-1": "0 1px 2px rgba(31, 31, 31, 0.08)",
+  "--elev-2": "0 2px 6px rgba(31, 31, 31, 0.06)",
+  "--elev-3": "0 4px 12px rgba(31, 31, 31, 0.1)",
+}
+
 const ORANGE: V5Palette = {
   ...WHITE,
   "--bg": "#fff8f1",
@@ -386,13 +441,14 @@ const BRAND: V5Palette = {
 }
 
 export const V5_PALETTES: Record<CompanyTheme, V5Palette> = {
+  glow: GLOW,
   white: WHITE,
   orange: ORANGE,
   black: BLACK,
   brand: BRAND,
 }
 
-/** 頁面尚未掛載 React 前，host 元素要用的底色。 */
+/** 頁面尚未掛載 React 前，host 元素要用的底（柔光是漸層光暈，其他是純色）。 */
 export function companyThemeBackground(theme: CompanyTheme): string {
-  return V5_PALETTES[theme]["--bg"]
+  return V5_PALETTES[theme]["--host-bg"] ?? V5_PALETTES[theme]["--bg"]
 }

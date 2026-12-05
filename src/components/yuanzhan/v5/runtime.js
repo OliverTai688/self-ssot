@@ -8122,9 +8122,12 @@ const DEFAULT_CATALOG = [{
   section: 'basic',
   kind: 'enum',
   label: '佈景主題',
-  help: '工作台視覺主題。白色為清爽中性亮色，橘色為暖米亮色，黑色為經典深色，品牌為圓展企業 CI。',
-  defaultValue: 'black',
+  help: '工作台視覺主題。柔光為預設的亮色霧面，白色為清爽中性亮色，橘色為暖米亮色，黑色為經典深色，品牌為圓展企業 CI。',
+  defaultValue: 'glow',
   options: [{
+    value: 'glow',
+    label: '柔光'
+  }, {
     value: 'white',
     label: '白'
   }, {
@@ -8215,12 +8218,22 @@ const DEFAULT_CATALOG = [{
     label: '同步全部事件'
   }]
 }];
+/* 佈景：與 lib/theme/company-theme.ts 同一組 id 與 localStorage key（v2：柔光成為預設時換 key）。 */
+const THEME_KEY = 'company-theme-v2';
+const THEME_CHOICES = [['glow', '柔光'], ['white', '白'], ['orange', '橘'], ['black', '黑'], ['brand', '品牌']];
+/* host 的底：柔光用 :host 上的 --host-bg（光暈漸層），其他佈景用 --bg；都從佈景 token 來，不寫死色碼。 */
+function paintThemeHost(value) {
+  const host = root.getRootNode()?.host;
+  if (!host) return;
+  host.dataset.theme = value;
+  host.style.background = value === 'glow' ? 'var(--host-bg, var(--bg))' : 'var(--bg)';
+}
 const settingsCatalog = () => SETTINGS && SETTINGS.catalog && SETTINGS.catalog.length ? SETTINGS.catalog : DEFAULT_CATALOG;
 const settingField = key => settingsCatalog().find(f => f.key === key) || null;
 function settingValue(key) {
   if (key === 'ui.theme') {
     try {
-      const t = localStorage.getItem('company-theme');
+      const t = localStorage.getItem(THEME_KEY);
       if (t) return t;
     } catch (e) {}
   }
@@ -8234,8 +8247,8 @@ const settingsSections = () => ['basic', 'personal'].concat(canSeeOrgSettings() 
 function accountMenuHtml() {
   const owner = isOwner(),
     who = VIEWER ? VIEWER.email : '介面示例（未登入）';
-  const curTheme = settingValue('ui.theme') || 'black';
-  const themeItem = `<div class="acct-theme-row" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)"><span style="font-size:12px;color:var(--text-2);font-weight:500">佈景主題</span><div class="seg">${[['white', '白'], ['orange', '橘'], ['black', '黑'], ['brand', '品牌']].map(([t, l]) => `<button class="${curTheme === t ? 'on' : ''}" ${bind("click", (event, element) => {
+  const curTheme = settingValue('ui.theme') || 'glow';
+  const themeItem = `<div class="acct-theme-row" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)"><span style="font-size:12px;color:var(--text-2);font-weight:500">佈景主題</span><div class="seg">${THEME_CHOICES.map(([t, l]) => `<button class="${curTheme === t ? 'on' : ''}" ${bind("click", (event, element) => {
     saveSetting('ui.theme', t);
   })}>${l}</button>`).join('')}</div></div>`;
   const item = sec => `<button class="acct-i" ${bind("click", (event, element) => {
@@ -8305,15 +8318,11 @@ function saveSettingFromInput(key) {
 function applySetting(key, value) {
   if (key === 'ui.theme') {
     try {
-      localStorage.setItem('company-theme', value);
+      localStorage.setItem(THEME_KEY, value);
     } catch (e) {}
-    const host = root.getRootNode()?.host;
-    if (host) {
-      host.dataset.theme = value;
-      host.style.background = value === 'white' ? '#ffffff' : value === 'orange' ? '#fff8f1' : value === 'brand' ? '#0b1f3a' : '#0a0c0f';
-    }
+    paintThemeHost(value);
     window.dispatchEvent(new StorageEvent('storage', {
-      key: 'company-theme',
+      key: THEME_KEY,
       newValue: value
     }));
     window.dispatchEvent(new CustomEvent('yz:themechange', {
@@ -8435,16 +8444,21 @@ enhanceView = function () {
 };
 /* 已存的設定在第一次繪製前就套用，避免畫面先閃一下預設值。 */
 function applyStoredSettings() {
-  const th = settingValue('ui.theme');
-  if (th && ['white', 'orange', 'black', 'brand'].includes(th)) {
+  // 柔光上線後的第一次：這台裝置還沒有 v2 的選擇，就先用柔光，不套伺服器上舊的佈景；之後自己切換的才算數。
+  let fresh = false;
+  try {
+    fresh = !localStorage.getItem(THEME_KEY);
+  } catch (e) {}
+  const th = fresh ? 'glow' : settingValue('ui.theme');
+  if (th && THEME_CHOICES.some(([t]) => t === th)) {
     try {
-      localStorage.setItem('company-theme', th);
+      localStorage.setItem(THEME_KEY, th);
     } catch (e) {}
-    const host = root.getRootNode()?.host;
-    if (host) {
-      host.dataset.theme = th;
-      host.style.background = th === 'white' ? '#ffffff' : th === 'orange' ? '#fff8f1' : th === 'brand' ? '#0b1f3a' : '#0a0c0f';
-    }
+    paintThemeHost(th);
+    if (fresh) window.dispatchEvent(new StorageEvent('storage', {
+      key: THEME_KEY,
+      newValue: th
+    }));
   }
   if (!SETTINGS) return;
   if (settingValue('ui.density') === 'compact') {
@@ -32705,9 +32719,21 @@ enhanceView = function () {
     rule.textContent = start ? start + ' 開始' : '';
   }
 };
+function polishCreate() {
+  openCmdk();
+  const input = $('#cmdkInput');
+  if (!input) return;
+  input.value = '新增';
+  filterCmdk('新增');
+}
 const polishBaseRenderRail = renderRail;
 renderRail = function () {
   polishBaseRenderRail();
+  // 柔光佈景的「建立」（Google 式主要動作）：打開 ⌘K 並先篩出新增類的指令。其他佈景用 CSS 藏起來。
+  const rail = root.querySelector('#rail');
+  if (rail && !rail.querySelector('.rail-create')) rail.insertAdjacentHTML('afterbegin', `<button type="button" class="rail-create" ${bind("click", (event, element) => {
+    polishCreate();
+  })}>${svg('plus', 18)}<span>建立</span></button>`);
   // 正式資料下「介面示例」是錯的；示例模式由頁面上方的橫幅說明，不必在側欄再講一次。
   root.querySelectorAll('#rail .mode-label').forEach(el => el.remove());
   if (space !== 'team') {

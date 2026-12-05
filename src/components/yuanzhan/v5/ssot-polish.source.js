@@ -45,9 +45,20 @@ enhanceView = function () {
   }
 };
 
+function polishCreate() {
+  openCmdk();
+  const input = $('#cmdkInput');
+  if (!input) return;
+  input.value = '新增';
+  filterCmdk('新增');
+}
+
 const polishBaseRenderRail = renderRail;
 renderRail = function () {
   polishBaseRenderRail();
+  // 柔光佈景的「建立」（Google 式主要動作）：打開 ⌘K 並先篩出新增類的指令。其他佈景用 CSS 藏起來。
+  const rail = root.querySelector('#rail');
+  if (rail && !rail.querySelector('.rail-create')) rail.insertAdjacentHTML('afterbegin', `<button type="button" class="rail-create" onclick="polishCreate()">${svg('plus', 18)}<span>建立</span></button>`);
   // 正式資料下「介面示例」是錯的；示例模式由頁面上方的橫幅說明，不必在側欄再講一次。
   root.querySelectorAll('#rail .mode-label').forEach(el => el.remove());
   if (space !== 'team') {

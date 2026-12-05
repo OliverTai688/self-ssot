@@ -395,6 +395,23 @@ component going forward (React or the v5 Shadow-DOM workbench).
   (`#[0-9a-fA-F]{3,8}`) and emoji outside of `var(...)` fallbacks/content strings — either should
   have a reason documented in the PR/commit if it's intentional.
 
+### 12.2 Modern Web Guidance (Owner directive, 2026-12-05)
+
+Front-end work (HTML, CSS, browser APIs, accessibility, performance) follows Google Chrome's
+Modern Web Guidance (`modern-web-guidance` on npm, https://developer.chrome.com/docs/modern-web-guidance).
+
+- Before writing or restyling UI, look up the relevant guide and follow its MANDATORY steps:
+  `DISABLE_TELEMETRY=1 npx -y modern-web-guidance@latest search "<task>"`, then
+  `DISABLE_TELEMETRY=1 npx -y modern-web-guidance@latest retrieve <guide-id>`.
+  Run these from a scratch directory, not the repo root, so no `.mwgrc` lands in the repo.
+- Baseline target: **Baseline Widely available**. A feature that is only "Newly available"
+  (for example `backdrop-filter`, `font-size-adjust`) may be used only with the guide's fallback
+  (`@supports` with a readable non-supporting style, vendor prefix where needed).
+- The interactive installer (`npx modern-web-guidance@latest install`) and the Claude Code plugin
+  (`claude plugin install modern-web-guidance@googlechrome`) change the Owner's local agent setup;
+  the Owner runs those, agents do not.
+- Record which guides were applied in the evidence report.
+
 ## 13. Testing and Verification Rules
 
 Run the smallest useful verification:

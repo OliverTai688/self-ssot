@@ -38,9 +38,10 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     section: "basic",
     kind: "enum",
     label: "佈景主題",
-    help: "工作台視覺主題。白色為清爽中性亮色，橘色為暖米亮色，黑色為經典深色，品牌為圓展企業 CI。",
-    defaultValue: "black",
+    help: "工作台視覺主題。柔光為預設的亮色霧面，白色為清爽中性亮色，橘色為暖米亮色，黑色為經典深色，品牌為圓展企業 CI。",
+    defaultValue: "glow",
     options: [
+      { value: "glow", label: "柔光" },
       { value: "white", label: "白" },
       { value: "orange", label: "橘" },
       { value: "black", label: "黑" },

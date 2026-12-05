@@ -360,18 +360,28 @@ paintUser=function(){seatPaintUser();const btn=$('#userBtn');if(!btn)return;
 let SETTINGS=initialState.settings?structuredClone(initialState.settings):null;
 const SECTION_META={basic:{t:'基礎設定',s:'這台工作台怎麼呈現。只影響你自己。',i:'bolt'},personal:{t:'個人設定',s:'你的工作習慣。只影響你自己。',i:'journal'},org:{t:'組織設定',s:'全公司共用一份，只有負責人改得動。',i:'lock'}};
 const DEFAULT_CATALOG=[
- {key:'ui.theme',section:'basic',kind:'enum',label:'佈景主題',help:'工作台視覺主題。白色為清爽中性亮色，橘色為暖米亮色，黑色為經典深色，品牌為圓展企業 CI。',defaultValue:'black',options:[{value:'white',label:'白'},{value:'orange',label:'橘'},{value:'black',label:'黑'},{value:'brand',label:'品牌'}]},
+ {key:'ui.theme',section:'basic',kind:'enum',label:'佈景主題',help:'工作台視覺主題。柔光為預設的亮色霧面，白色為清爽中性亮色，橘色為暖米亮色，黑色為經典深色，品牌為圓展企業 CI。',defaultValue:'glow',options:[{value:'glow',label:'柔光'},{value:'white',label:'白'},{value:'orange',label:'橘'},{value:'black',label:'黑'},{value:'brand',label:'品牌'}]},
  {key:'ui.density',section:'basic',kind:'enum',label:'介面密度',help:'同一畫面要放多少資訊。密集適合對帳與表格，寬鬆適合長時間書寫。',defaultValue:'comfortable',options:[{value:'comfortable',label:'寬鬆'},{value:'compact',label:'密集'}]},
  {key:'ui.landingWorkbench',section:'basic',kind:'enum',label:'登入後先到哪裡',help:'每天打開系統時的第一個畫面。',defaultValue:'journal',options:[{value:'journal',label:'日誌'},{value:'desk',label:'工作台'},{value:'project',label:'專案'},{value:'money',label:'金流'},{value:'capacity',label:'容量'},{value:'commit',label:'承諾'}]},
  {key:'profile.displayName',section:'personal',kind:'text',label:'工作台顯示名稱',help:'留空就用預設名稱。這個名字會出現在右上角、留言與稽核軌跡上。',defaultValue:'',maxLength:40,placeholder:'例如：宇星'},
  {key:'journal.defaultSpace',section:'personal',kind:'enum',label:'日誌預設空間',help:'個人空間只有自己看得到；圓展空間是輸入即讓團隊看見。',defaultValue:'team',options:[{value:'team',label:'圓展空間'},{value:'personal',label:'個人空間'}]},
  {key:'calendar.googleSyncScope',section:'personal',kind:'enum',label:'Google 行事曆同步範圍',help:'之後接上 Google 行事曆時，只同步標題或說明裡 @提及你、或完全沒有標記任何人（全體）的事件；對方專屬的事件不會帶出去。',defaultValue:'mine',options:[{value:'mine',label:'只同步與我相關'},{value:'all',label:'同步全部事件'}]}
 ];
+/* 佈景：與 lib/theme/company-theme.ts 同一組 id 與 localStorage key（v2：柔光成為預設時換 key）。 */
+const THEME_KEY='company-theme-v2';
+const THEME_CHOICES=[['glow','柔光'],['white','白'],['orange','橘'],['black','黑'],['brand','品牌']];
+/* host 的底：柔光用 :host 上的 --host-bg（光暈漸層），其他佈景用 --bg；都從佈景 token 來，不寫死色碼。 */
+function paintThemeHost(value){
+ const host=root.getRootNode()?.host;
+ if(!host)return;
+ host.dataset.theme=value;
+ host.style.background=value==='glow'?'var(--host-bg, var(--bg))':'var(--bg)';
+}
 const settingsCatalog=()=>(SETTINGS&&SETTINGS.catalog&&SETTINGS.catalog.length)?SETTINGS.catalog:DEFAULT_CATALOG;
 const settingField=key=>settingsCatalog().find(f=>f.key===key)||null;
 function settingValue(key){
  if(key==='ui.theme'){
-  try{const t=localStorage.getItem('company-theme');if(t)return t}catch(e){}
+  try{const t=localStorage.getItem(THEME_KEY);if(t)return t}catch(e){}
  }
  const f=settingField(key);if(!f)return undefined;
  const bag=SETTINGS?SETTINGS[f.section]:null;
@@ -381,8 +391,8 @@ const canSeeOrgSettings=()=>!!(SETTINGS&&SETTINGS.orgEditable);
 const settingsSections=()=>['basic','personal'].concat(canSeeOrgSettings()?['org']:[]);
 function accountMenuHtml(){
  const owner=isOwner(),who=VIEWER?VIEWER.email:'介面示例（未登入）';
- const curTheme=settingValue('ui.theme')||'black';
- const themeItem=`<div class="acct-theme-row" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)"><span style="font-size:12px;color:var(--text-2);font-weight:500">佈景主題</span><div class="seg">${[['white','白'],['orange','橘'],['black','黑'],['brand','品牌']].map(([t,l])=>`<button class="${curTheme===t?'on':''}" onclick="saveSetting('ui.theme','${t}')">${l}</button>`).join('')}</div></div>`;
+ const curTheme=settingValue('ui.theme')||'glow';
+ const themeItem=`<div class="acct-theme-row" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)"><span style="font-size:12px;color:var(--text-2);font-weight:500">佈景主題</span><div class="seg">${THEME_CHOICES.map(([t,l])=>`<button class="${curTheme===t?'on':''}" onclick="saveSetting('ui.theme','${t}')">${l}</button>`).join('')}</div></div>`;
  const item=(sec)=>`<button class="acct-i" onclick="openSettings('${sec}')">${svg(SECTION_META[sec].i,15)}<span><b>${SECTION_META[sec].t}</b><em>${esc(SECTION_META[sec].s)}</em></span></button>`;
  return `<div class="acct-h"><span class="av ${ME().cls}">${ME().s}</span><span class="acct-id"><b>${esc(person(DB.me))}</b><em>${esc(who)}</em></span><span class="chip ${owner?'c-o':'c-i'}">${owner?'負責人':'員工'}</span></div>
  ${themeItem}
@@ -418,13 +428,9 @@ function settingRow(field){
 function saveSettingFromInput(key){const el=$('#set_'+cssKey(key));if(el)saveSetting(key,el.value)}
 function applySetting(key,value){
  if(key==='ui.theme'){
-  try{localStorage.setItem('company-theme',value)}catch(e){}
-  const host=root.getRootNode()?.host;
-  if(host){
-   host.dataset.theme=value;
-   host.style.background=value==='white'?'#ffffff':value==='orange'?'#fff8f1':value==='brand'?'#0b1f3a':'#0a0c0f';
-  }
-  window.dispatchEvent(new StorageEvent('storage',{key:'company-theme',newValue:value}));
+  try{localStorage.setItem(THEME_KEY,value)}catch(e){}
+  paintThemeHost(value);
+  window.dispatchEvent(new StorageEvent('storage',{key:THEME_KEY,newValue:value}));
   window.dispatchEvent(new CustomEvent('yz:themechange',{detail:{theme:value}}));
  }
  if(key==='ui.density'){S.compact=value==='compact';root.classList.toggle('compact',S.compact);const b=$('#densBtn');if(b)b.classList.toggle('on',S.compact)}
@@ -492,14 +498,13 @@ enhanceView=function(){settingsEnhance();
 };
 /* 已存的設定在第一次繪製前就套用，避免畫面先閃一下預設值。 */
 function applyStoredSettings(){
- const th=settingValue('ui.theme');
- if(th&&['white','orange','black','brand'].includes(th)){
-  try{localStorage.setItem('company-theme',th)}catch(e){}
-  const host=root.getRootNode()?.host;
-  if(host){
-   host.dataset.theme=th;
-   host.style.background=th==='white'?'#ffffff':th==='orange'?'#fff8f1':th==='brand'?'#0b1f3a':'#0a0c0f';
-  }
+ // 柔光上線後的第一次：這台裝置還沒有 v2 的選擇，就先用柔光，不套伺服器上舊的佈景；之後自己切換的才算數。
+ let fresh=false;try{fresh=!localStorage.getItem(THEME_KEY)}catch(e){}
+ const th=fresh?'glow':settingValue('ui.theme');
+ if(th&&THEME_CHOICES.some(([t])=>t===th)){
+  try{localStorage.setItem(THEME_KEY,th)}catch(e){}
+  paintThemeHost(th);
+  if(fresh)window.dispatchEvent(new StorageEvent('storage',{key:THEME_KEY,newValue:th}));
  }
  if(!SETTINGS)return;
  if(settingValue('ui.density')==='compact'){S.compact=true;root.classList.add('compact');const b=$('#densBtn');if(b)b.classList.add('on')}

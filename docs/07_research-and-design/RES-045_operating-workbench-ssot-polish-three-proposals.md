@@ -196,3 +196,17 @@ Owner：「剩下的也都做完，直接推 main」。這一輪沒有介面結�
 | `/work/[id]` 沒在瀏覽器開過 | 拋棄式 DB 實測新增任務寫入 `project_tasks`；空的時候不顯示紀錄篩選／排序、交付物空狀態不重複新增鈕 | — |
 
 順手修的：推播額度原本附在被收起的說明句後面一起被藏，拆成獨立一行；`syncSurface` 在沒有 `innerText` 的環境退回 `textContent`（檢查裡的雜訊）。
+
+## 9. 第 4 輪（2026-12-05）：外觀改成 Google 互動＋Luma 質感（柔光）
+
+Owner 看過三輪提案圖後的決定順序：Google 外觀 → 參考 Linear／Notion 的操作 → Discord 沉浸感（否決）→ 回到 Google，質感參考 luma.com → 三種強度選 **C 柔光**。
+
+本輪只做「底」，頁面結構留給下一個三提案：
+
+- 新佈景 `glow`（柔光）成為預設：`company-theme.ts` 的 `GLOW` token（Google 藍 #1a73e8、淺藍選取、#1f1f1f 字、四團柔和光暈 `--host-bg`、主區霧面 `--glass`）。localStorage key 換成 `company-theme-v2`，每台裝置先看到柔光一次，之後仍可切回其他四種。
+- 柔光的外殼只寫在 `:host([data-theme="glow"])` 底下（`theme-styles.ts`）：有文字的側欄與「建立」鈕（打開 ⌘K 並篩出新增類指令）、圓角搜尋列、主區霧面圓角、分頁列貼合內容、逾期警示改淡紅；手機寬度維持原本排法。其他四種佈景不變（瀏覽器確認黑色佈景與以前相同）。
+- 字體：Google Sans Flex＋Noto Sans TC（Google Fonts，`display=swap`），`font-size-adjust: from-font` 處理中英混排。
+- 修正：金流三面切換的紅點不再壓在名稱上。
+- 依 AGENTS.md §12.2 Modern Web Guidance：`backdrop-filter`、`font-size-adjust` 只是 Baseline Newly available，皆有 `@supports` 退路。
+
+**下一步**：Owner 指出畫面仍是卡片與隔線的組合，要求「一次只浮上一個焦點、除了表格沒有隔線、層級像 Mac 一樣順滑切換」，每個頁面各三提案；提案原型用 GSAP Flip 做轉場（浮現／縮放／聚光燈）。

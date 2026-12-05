@@ -169,6 +169,46 @@
   color-scheme: light;
 }
 
+[data-company-theme="glow"] .company-scope {
+  --background: #f6f4f1;
+  --foreground: #1f1f1f;
+  --card: #ffffff;
+  --card-foreground: #1f1f1f;
+  --popover: #ffffff;
+  --popover-foreground: #1f1f1f;
+  --primary: #1a73e8;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f5f3;
+  --secondary-foreground: #1f1f1f;
+  --muted: #f6f5f3;
+  --muted-foreground: #5f6368;
+  --accent: #e8f0fe;
+  --accent-foreground: #174ea6;
+  --destructive: #dc2626;
+  --border: #ebe9e6;
+  --input: #dcdad6;
+  --ring: #1a73e8;
+  --chart-1: #1a73e8;
+  --chart-2: #c2410c;
+  --chart-3: #15803d;
+  --chart-4: #a16207;
+  --chart-5: #6d3fd4;
+  --sidebar: #f6f4f1;
+  --sidebar-foreground: #1f1f1f;
+  --sidebar-primary: #1a73e8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8f0fe;
+  --sidebar-accent-foreground: #174ea6;
+  --sidebar-border: #ebe9e6;
+  --sidebar-ring: #1a73e8;
+  --av-yz-bg: #dbeafe;
+  --av-yz-fg: #1d4ed8;
+  --av-yz-br: #bfdbfe;
+  --av-lily-bg: #f3e8ff;
+  --av-lily-fg: #7e22ce;
+  --av-lily-br: #e9d5ff;
+}
+
 [data-company-theme="white"] .company-scope {
   --background: #ffffff;
   --foreground: #16181c;

@@ -46,6 +46,14 @@ export function V5Desktop({ initialState }: { initialState: V5State }) {
 
   return (
     <div className="flex flex-col" style={{ height: '100dvh' }}>
+      {/* 柔光佈景的字體：英文 Google Sans Flex、中文 Noto Sans TC。@font-face 是整份文件共用，Shadow DOM 裡也吃得到；
+          display=swap 讓字還沒到時先用系統字，不會卡住畫面（Modern Web Guidance · visually-stable-font-fallbacks）。 */}
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+      <link
+        rel="stylesheet"
+        precedence="default"
+        href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..600&family=Noto+Sans+TC:wght@400;500;700&display=swap"
+      />
       {isPrototype ? <PrototypeDataBanner /> : null}
       <div
         ref={host}

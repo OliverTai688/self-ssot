@@ -1,6 +1,6 @@
 // 由 lib/theme/company-theme.ts 的 token 表產生 Shadow DOM 的佈景覆蓋。
-// styles.ts 本身的 :host{} 仍是黑色預設值，這裡只追加其他三種佈景。
-import { V5_PALETTES, type CompanyTheme } from "@/lib/theme/company-theme"
+// styles.ts 本身的 :host{} 仍是黑色的基底值，這裡依 COMPANY_THEMES 為每一種佈景追加覆蓋。
+import { COMPANY_THEMES, COMPANY_THEME_META, V5_PALETTES, type CompanyTheme } from "@/lib/theme/company-theme"
 
 function block(selector: string, theme: CompanyTheme): string {
   const palette = V5_PALETTES[theme]
@@ -10,14 +10,65 @@ function block(selector: string, theme: CompanyTheme): string {
   return `${selector} {\n${body}\n}`
 }
 
+const sel = (theme: CompanyTheme) => `:host([data-theme="${theme}"])`
+
+/**
+ * 柔光佈景的外殼（RES-045 第 4 輪：Google 互動＋Luma 質感，Owner 2026-12-05 選 C）。
+ * 只掛在 :host([data-theme="glow"]) 底下，其他四種佈景完全不受影響。
+ * 依 Modern Web Guidance（AGENTS.md §12.2）：
+ * - styling-web-components：主題值全走 :host 上的自訂屬性。
+ * - backdrop-filter 只是 Baseline Newly available：預設用不透明的 --glass-solid，
+ *   @supports 通過才換成半透明霧面（含 -webkit- 前綴）。
+ * - visually-stable-mixed-fonts：英文 Google Sans Flex 與中文 Noto Sans TC 混排，用 font-size-adjust: from-font，
+ *   不支援時維持原本字級與行高。
+ */
+const G = sel("glow")
+const glowShell = `
+${G} .v5-root{background:var(--host-bg, var(--bg));font-size-adjust:from-font}
+@supports not (font-size-adjust: from-font){${G} .v5-root{line-height:1.6}}
+${G} .topbar{background:transparent;border-bottom:0}
+${G} .brand .mk{background:var(--brand-mk, var(--pri));width:30px;height:30px;border-radius:9px}
+${G} .brand b{font-size:16px;font-weight:500;letter-spacing:0}
+${G} .omni{background:var(--field, var(--surface-2));border:1px solid var(--glass-br, var(--border))}
+${G} .omni:hover{background:var(--surface)}
+${G} .rail{background:transparent;border:0}
+${G} .rail-i:hover{background:var(--hover-overlay)}
+${G} .rail-i.on{background:var(--nav-on-bg, var(--pri-bg));color:var(--nav-on-fg, var(--pri))}
+${G} .rail-i.on em{font-weight:600}
+${G} .main{background:var(--glass-solid, var(--bg));box-shadow:var(--glass-shadow, none)}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))){
+  ${G} .main{background:var(--glass, var(--bg));-webkit-backdrop-filter:blur(24px) saturate(1.15);backdrop-filter:blur(24px) saturate(1.15)}
+}
+${G} .wbhead{background:transparent}
+${G} .tabs{background:var(--hover-overlay);border:0;border-radius:10px;padding:3px;align-self:flex-start;width:max-content;max-width:100%}
+${G} .tab{border-radius:8px;padding:5px 14px;font-size:13px}
+${G} .tab.on{background:var(--surface);box-shadow:var(--elev-1, none)}
+/* 逾期警示在柔光裡不再是整條大紅：淡紅底、紅字，仍然在主區最上方。 */
+${G} .rq-alarm{background:var(--danger-bg);color:var(--danger);border-bottom:1px solid var(--danger-br);animation:none}
+${G} .rq-alarm-ic{color:var(--danger)}
+${G} .rail-i.rq-late:not(.on), ${G} .rail-i.rq-late:not(.on) em, ${G} .rail-i.rq-late:not(.on) svg{background:transparent!important;color:var(--text-2)!important}
+.rail-create{display:none}
+@media (min-width: 761px){
+  ${G} .app{grid-template-columns:232px 1fr;grid-template-rows:60px 1fr}
+  ${G} .topbar{padding:0 20px 0 18px}
+  ${G} .omni{height:40px;max-width:640px;border-radius:20px;font-size:14px;padding:0 16px}
+  ${G} .main{margin:0 16px 16px 0;border-radius:20px;overflow:hidden}
+  ${G} .rail{padding:4px 12px 12px;gap:2px}
+  ${G} .rail-i{flex-direction:row;justify-content:flex-start;gap:14px;height:38px;padding:0 14px;margin:0;border-radius:19px;color:var(--text-2)}
+  ${G} .rail-i svg{width:19px;height:19px}
+  ${G} .rail-i em{font-size:14px;font-weight:500;letter-spacing:0}
+  ${G} .rail-i .bdg{position:static;margin-left:auto}
+  ${G} .rail-create{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;height:46px;padding:0 20px 0 14px;margin:2px 0 14px;border-radius:14px;background:var(--surface);color:var(--text);font-size:14px;font-weight:500;box-shadow:0 0 0 1px var(--border), var(--elev-2, none)}
+  ${G} .rail-create:hover{box-shadow:0 0 0 1px var(--border-2), var(--elev-3, none)}
+  ${G} .rail-create svg{width:18px;height:18px}
+}
+`
+
 export const v5ThemeStyles = [
-  block(':host([data-theme="white"])', "white"),
-  block(':host([data-theme="orange"])', "orange"),
-  block(':host([data-theme="black"])', "black"),
-  block(':host([data-theme="brand"])', "brand"),
+  ...COMPANY_THEMES.map((theme) => block(sel(theme), theme)),
   // 亮底佈景下，原本為深色設計的陰影與捲軸要跟著轉。
-  ':host([data-theme="white"]), :host([data-theme="orange"]) { color-scheme: light; }',
-  ':host([data-theme="black"]), :host([data-theme="brand"]) { color-scheme: dark; }',
+  ...COMPANY_THEMES.map((theme) => `${sel(theme)} { color-scheme: ${COMPANY_THEME_META[theme].scheme}; }`),
+  glowShell,
   `
   /* ── 四種佈景主題一致性：頭像配色 ── */
   .avatar {
