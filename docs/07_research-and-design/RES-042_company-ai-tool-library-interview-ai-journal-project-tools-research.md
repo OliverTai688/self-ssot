@@ -144,7 +144,7 @@ type ToolDef<I, Ctx> = {
 ```
 
 - 沒設 env：`availability` 回 `mock`，用固定 fixture（兩場假訪談）跑，對齊日誌 AI 的「示範模式」。
-- **不存副本**：結果只活在那一輪對話的 tool_result 裡。對話保存時，`interview.get` 的原文要截短或只存引用（決策 Q5）。
+- **不同步副本**：不把訪談資料整批同步進 Personal OS；結果只出現在那一輪對話的 tool_result 裡，並隨對話原樣保存（Q5，Owner 2026-12-05 決定存原始資料；撤回後的處理見 TL-7）。
 - 引用：新增 `interview:<iid>`、`interview:<iid>#m<msgId>` 進 `citations.ts` 的允許集合；UI 上點了開 interview-ai 的研究者頁（新分頁）。
 
 ### 4.2b 開放條件與合約（TL-3 定案）
@@ -201,7 +201,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 | 4 | TL-4 | self-stucture | 訪談成為可 `@` 的物件 | 情境 4 | TL-3 |
 | 4 | TL-5 | self-stucture | 工具庫頁 | 要先有 REF-003 UI ID 與核准 | TL-1、Owner 指定畫面 |
 | 5 | TL-6 | 兩邊 | AI 協助產生受訪者邀請（Q3）：公司 AI 草擬題綱與邀請、出提案卡，owner 按下才由 interview-ai 產生連結 | 待做。interview-ai 要新增 `invite` scope 與建立邀請的 m2m 端點（IA-M2M-2）；專案助理已用滿 16 個 union 參數，新工具一律用空字串／空陣列，或放進另一個預設 | IA-M2M-1 |
-| 5 | TL-7 | self-stucture | 對話保存時訪談內容截短（Q5）：只存 `interview:` 引用與 300 字內摘錄 | 待做。要先確認目前對話保存是否連 tool_result 一起存 | TL-3 |
+| 5 | TL-7 | 兩邊 | 撤回同步（Q5 的後續，建議）：受訪者撤回或刪除時，把已存對話裡那場訪談的 tool_result 換成「此訪談已撤回」 | 待 Owner 決定要不要做。可行做法：interview-ai 提供「哪些場次已撤回」的 m2m 查詢，Personal OS 排程比對 `interview:<id>` 引用後改寫 | TL-3 |
 | 5 | TL-8 | self-stucture | 訪談工具呼叫記進公司 AI 用量（Q6）：記次數，花費由 interview-ai 上限擋 | 待做 | TL-3 |
 
 TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以先用 mock 做，不必等 interview-ai。
@@ -220,7 +220,7 @@ TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以�
 | Q2 | 哪些訪談類型可給公司 AI？研究（IRB）類是否一律 `none`？ | **已採納（Owner 2026-12-04）**：研究類一律不給。**2026-12-05 確認**：內部員工月訪談、官網白名單搜集、使用者研究、專家訪談四類都是 `full`（§5） |
 | Q3 | 公司 AI 可以「提案」產生受訪者邀請連結嗎（人按下才產生）？ | **已採納（Owner 2026-12-05）**：AI 可以協助產生——草擬題綱與邀請、出提案卡，owner 座位按下才真的產生連結（TL-6） |
 | Q4 | interview-ai 正式環境用哪個（Cloud Run／Vercel），D1／R2 是否已開？ | **已採納（2026-12-05）**：Cloud Run，D1／R2 已開；Vercel 舊站只做轉址 |
-| Q5 | 對話保存時，訪談內容存多少？ | **已採納（Owner 2026-12-05）**：只存引用與 300 字內摘錄，不存整段逐字稿（TL-7） |
+| Q5 | 對話保存時，訪談內容存多少？ | **Owner 2026-12-05 決定：跟著存原始資料**（不採原建議的 300 字摘錄）。現況本來就是這樣：一輪對話的 `turn`（含 tool_result）原樣存進資料庫、下次原樣送回模型。代價：受訪者撤回或刪除後，已存的對話裡仍有原文——見 TL-7 |
 | Q6 | `interview.ask` 花的是 interview-ai 的預算，公司 AI 預算要不要也記一筆？ | **已採納（Owner 2026-12-05）**：兩邊都記，公司 AI 記工具呼叫次數，花費由 interview-ai 的上限擋（TL-8） |
 
 ## 10. 不採用的做法
