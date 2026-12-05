@@ -1,0 +1,186 @@
+/**
+ * 私人日誌裡誕生的文件物件（會議紀錄、議題、Standup…）只有作者讀得到（契約 §18）。
+ *
+ * 文件物件那張表（operating_doc_objects）沒有可見度欄位：物件本身不知道自己生在哪一本日誌。
+ * 但「誕生」這件事在既有欄位裡留下了完整的痕跡，不必加欄位就推得回來：
+ *
+ *   - 工作台在日誌裡召喚物件時，物件的 author ＝ 當下的席位、day ＝ 當下的日誌日期（createDocObject）；
+ *   - 同時在那一本日誌插一個 obj 區塊 { t: 'obj', obj: { ty: 'doc_object', rid } } 指回它；
+ *   - 那一本日誌的列有 visibility（company／private）與作者。
+ *
+ * 所以「私人誕生」＝ 被嵌在某一本私人日誌裡，而且物件的作者與日期正好就是那一本的作者與日期。
+ * 物件區段裡再召喚的子物件（會議紀錄裡開的議題）用同一條規則往下傳。
+ *
+ * 只認 obj 區塊（嵌入），不認行內提及（refs）：在私人日誌裡提到一個公司物件，不會讓它變私人。
+ * 也要求作者與日期都對得上：把一個早就存在的公司物件嵌進自己的私人日誌，不會把它藏起來。
+ *
+ * 反過來，只要物件被嵌在任何一本團隊日誌、或任何一個公司可見的物件裡，它就是公司的 ——
+ * 作者自己把它搬到團隊日誌，就是公開它。
+ *
+ * 推不出來的情況（作者在私人日誌刪掉了那一行、物件變成孤兒）照舊當公司物件。
+ * 要根治得在物件上存可見度欄位，那需要 migration 與舊資料回填，另案由 Owner 核准。
+ *
+ * 純函式、不碰資料庫，方便用腳本檢查（scripts/check-private-doc-objects.mts）。
+ */
+
+import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
+
+type Row = Record<string, unknown>
+
+export type JournalForPrivacy = {
+  /** 日誌作者的席位代號；對不到席位時給一個不會撞到席位的字串 */
+  author: string
+  /** YYYY-MM-DD */
+  day: string
+  visibility: string
+  blocks: unknown
+}
+
+export type DocObjectForPrivacy = {
+  ref: string
+  author: string
+  day: string
+  /** payload.secs */
+  secs: unknown
+}
+
+const arr = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : [])
+const str = (value: unknown): string => (typeof value === "string" ? value : "")
+
+/** 嵌在這串區塊裡的物件（obj 區塊）。行內提及不算。 */
+export function embeddedRefs(blocks: unknown): string[] {
+  const out: string[] = []
+  for (const b of arr(blocks)) {
+    if (b.t !== "obj") continue
+    const obj = (b.obj ?? null) as Row | null
+    if (!obj || typeof obj.rid !== "string") continue
+    if (obj.ty != null && obj.ty !== "doc_object") continue
+    out.push(obj.rid)
+  }
+  return out
+}
+
+/** 文件物件區段裡所有的區塊。 */
+function secBlocks(secs: unknown): Row[] {
+  return arr(secs).flatMap((sec) => arr(sec.blocks))
+}
+
+/** 這串區塊裡每一個區塊的 id（行內留言、今日議題用 blockId 掛回這一行）。 */
+export function blockIds(blocks: unknown): string[] {
+  return arr(blocks).map((b) => str(b.id)).filter(Boolean)
+}
+
+export function docObjectBlockIds(secs: unknown): string[] {
+  return blockIds(secBlocks(secs))
+}
+
+/**
+ * 回傳私人誕生的物件 → 它的主人（席位代號）。不在表裡的就是公司物件。
+ */
+export function classifyPrivateDocObjects(journals: JournalForPrivacy[], docObjects: DocObjectForPrivacy[]): Map<string, string> {
+  const byRef = new Map(docObjects.filter((d) => d.ref).map((d) => [d.ref, d]))
+  const born = (ref: string, author: string, day: string) => {
+    const d = byRef.get(ref)
+    return Boolean(d && author && d.author === author && d.day === day)
+  }
+
+  // 1. 候選：嵌在私人日誌裡、作者與日期對得上的；再往下傳給它區段裡同作者同日誕生的子物件
+  const candidates = new Map<string, string>()
+  const queue: string[] = []
+  for (const j of journals) {
+    if (j.visibility !== "private") continue
+    for (const ref of embeddedRefs(j.blocks)) {
+      if (!candidates.has(ref) && born(ref, j.author, j.day)) {
+        candidates.set(ref, j.author)
+        queue.push(ref)
+      }
+    }
+  }
+  while (queue.length) {
+    const parent = byRef.get(queue.shift() as string)
+    if (!parent) continue
+    for (const ref of embeddedRefs(secBlocks(parent.secs))) {
+      if (!candidates.has(ref) && born(ref, parent.author, parent.day)) {
+        candidates.set(ref, candidates.get(parent.ref) as string)
+        queue.push(ref)
+      }
+    }
+  }
+
+  // 2. 公司可見的閉包：團隊日誌嵌入的，加上所有非候選物件，再沿區段往下
+  const company = new Set<string>()
+  const walk: string[] = []
+  const reach = (ref: string) => {
+    if (company.has(ref) || !byRef.has(ref)) return
+    company.add(ref)
+    walk.push(ref)
+  }
+  for (const j of journals) if (j.visibility !== "private") for (const ref of embeddedRefs(j.blocks)) reach(ref)
+  for (const d of docObjects) if (!candidates.has(d.ref)) reach(d.ref)
+  while (walk.length) {
+    const d = byRef.get(walk.shift() as string)
+    if (d) for (const ref of embeddedRefs(secBlocks(d.secs))) reach(ref)
+  }
+
+  const out = new Map<string, string>()
+  for (const [ref, owner] of candidates) if (!company.has(ref)) out.set(ref, owner)
+  return out
+}
+
+/**
+ * 把檢視者看不到的私人內容從工作台資料裡拿掉：別人私人誕生的物件、掛在它們上面的留言，
+ * 以及指向別人私人日誌行或那些物件裡某一行的行內留言與今日議題。
+ *
+ * `hiddenBlockIds` 是別人私人日誌的區塊 id（呼叫端從那幾本日誌收集；那幾本本身不會送進 store）。
+ * 負責人也一樣套用：私人日誌連負責人都讀不到，從裡面長出來的物件也是。
+ */
+export function hidePrivateDocObjects<T extends Record<string, unknown>>(
+  store: T,
+  privateOwners: Map<string, string>,
+  viewerSeatKeys: string[],
+  hiddenBlockIds: Iterable<string> = [],
+): T {
+  const mine = new Set(viewerSeatKeys)
+  const hiddenRefs = new Set<string>()
+  for (const [ref, owner] of privateOwners) if (!mine.has(owner)) hiddenRefs.add(ref)
+  const hiddenBlocks = new Set(hiddenBlockIds)
+  if (!hiddenRefs.size && !hiddenBlocks.size) return store
+
+  const out: Record<string, unknown> = { ...store }
+  if ("docObjects" in store) {
+    out.docObjects = arr(store.docObjects).filter((d) => {
+      if (!hiddenRefs.has(str(d.id))) return true
+      for (const id of docObjectBlockIds(d.secs)) hiddenBlocks.add(id)
+      return false
+    })
+  }
+  if ("objectComments" in store) out.objectComments = arr(store.objectComments).filter((c) => !hiddenRefs.has(str(c.parent)))
+  if ("lineComments" in store) out.lineComments = arr(store.lineComments).filter((c) => !hiddenBlocks.has(str(c.blockId)) && !hiddenRefs.has(str(c.parent)))
+  if ("todayIssues" in store) out.todayIssues = arr(store.todayIssues).filter((t) => !hiddenBlocks.has(str(t.blockId)))
+  return out as T
+}
+
+/**
+ * AI 共享對話（RES-038 §4）用的那一份：每個席位都看得到的部分。
+ *
+ * 共享對話的答案公司裡每個席位都讀得到，所以語料只能是所有人的交集：
+ *   - 金流照「沒有參與任何專案的成員」過濾（operating-store-scope.ts）—— 交易全部不帶，專案拿掉預算、獎金率、上限；
+ *   - 私人日誌裡誕生的文件物件與掛在上面的留言一律拿掉，連提問者自己的也不留。
+ * 負責人在共享對話裡問也一樣：問的人看得到，不代表讀答案的人看得到。
+ */
+export function companyCommonStore<T extends Record<string, unknown>>(store: T, privateDocOwners: Map<string, string>): T {
+  const common: Record<string, unknown> = scopeOperatingStore(store, { full: false, seatKeys: [] })
+  if ("docObjects" in common) common.docObjects = arr(common.docObjects).filter((d) => !privateDocOwners.has(str(d.id)))
+  if ("objectComments" in common) common.objectComments = arr(common.objectComments).filter((c) => !privateDocOwners.has(str(c.parent)))
+  return common as T
+}
+
+/** 文件物件參考碼 `{TYPE}-JRNL-{SEQ:6}-{DATE}` 裡用過的最大序號（與 template-objects.source.js 同一條 regex）。 */
+export function docRefFloor(refs: string[]): number {
+  let max = 0
+  for (const ref of refs) {
+    const m = /^[A-Z0-9]+-JRNL-(\d{6})-/.exec(ref)
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return max
+}

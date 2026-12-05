@@ -2,6 +2,14 @@
 
 ## 2026-12-05
 
+### CAI-PRIV-1 — 公司 AI 私人物件外洩修復（三個 AI 結合度盤點的修復計畫）
+
+- 私人日誌裡召喚的會議紀錄、議題、Standup，原本其他席位的頁面、/store、AI 語料（含共享對話）都讀得到。改由「嵌在哪一本日誌、物件作者與日期對得上」推導可見度（`operating-private-objects.ts`，無 migration），在 `loadOperatingStore` 讀取端拿掉別人的私人物件、掛在上面的留言、今日議題；負責人也一樣。
+- 共享對話（`companyOnly`）改用每個席位都看得到的那一份：不帶交易、專案不帶預算／獎金率／上限、不帶任何私人物件（連提問者自己的）；負責人在共享對話問時原本會帶公司層級交易，已修。分享前清單認得私人物件。
+- 連帶修：store 給 `docRefFloor`，成員新建物件不會撞號蓋掉看不到的私人物件（`template-objects.source.js`，已重新產生 v5 runtime）。
+- 驗證：tsc 0；`ops:private-doc-objects:check` 26/26；拋棄式 Postgres 兩席位 15/15（origin/main 對照 7/14）；dev server 兩席位 /store 與頁面 HTML 交叉比對；`ops:check` 通過；journal-ai 90/90；`next build --webpack` 通過。
+- 未做：孤兒物件根治（`visibility` 欄位，CAI-PRIV-2，待 Owner 核准）；`ai-input/actions.ts` 舊路徑（AIINPUT-LEGACY-1）。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects.md)
+
 ### Owner-directed 營運工作台 第 4 輪：柔光佈景（PLN-077 · RES-045 §9）
 
 - 新佈景 `glow` 設為預設（localStorage `company-theme-v2`、設定目錄 `ui.theme` 預設 glow）；外殼只在 glow 底下改為 Google 式側欄、建立鈕、圓角搜尋列與霧面主區；Google Sans Flex＋Noto Sans TC。

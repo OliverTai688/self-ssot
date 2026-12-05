@@ -9,6 +9,7 @@ import { db } from "@/lib/db"
 import { verifyCitations, type Citation } from "@/lib/ai/journal-ai/citations"
 import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
 import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
+import { loadPrivateDocObjectOwners } from "@/lib/services/operating-store.service"
 import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
 import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
@@ -655,7 +656,8 @@ export type SharePrivateItem = { cite: string; label: string }
 
 /**
  * 分享前要給建立者看的清單：這個對話用過、同事原本看不到的資料。
- * 判斷依據與畫面上的可見性一致：私人日誌（visibility=private）、私人檔案與私人連結（space=personal）。
+ * 判斷依據與畫面上的可見性一致：私人日誌（visibility=private）、私人檔案與私人連結（space=personal），
+ * 以及私人日誌裡誕生的文件物件（operating-private-objects.ts）。
  */
 export async function sharePreview(actor: AiActor, sessionId: string): Promise<{ shared: boolean; privateItems: SharePrivateItem[] }> {
   const session = await ownedSession(actor, sessionId)
@@ -671,7 +673,9 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
   const lineDays = new Set<string>()
   const assetRefs: string[] = []
   const linkRefs: string[] = []
+  let docRefs = 0
   for (const cite of refs.keys()) {
+    if (cite.startsWith("doc_object:")) docRefs += 1
     const line = cite.match(/^line:(\d{4}-\d{2}-\d{2}):([^:]+):/)
     if (line && line[2] === session.ownerKey) lineDays.add(line[1])
     const asset = cite.match(/^asset:([^#]+)/)
@@ -679,7 +683,7 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     const link = cite.match(/^link:(.+)$/)
     if (link) linkRefs.push(link[1])
   }
-  const [privateDays, personalAssets, links] = await Promise.all([
+  const [privateDays, personalAssets, links, privateDocs] = await Promise.all([
     lineDays.size
       ? db.operatingJournalEntry.findMany({
           where: { workspaceId: actor.workspaceId, authorId: session.ownerId, visibility: "private", onDate: { in: [...lineDays].map((d) => new Date(d)) } },
@@ -692,6 +696,7 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     linkRefs.length
       ? db.operatingDocObject.findMany({ where: { workspaceId: actor.workspaceId, workbenchRef: { in: linkRefs } }, select: { workbenchRef: true, payload: true } })
       : Promise.resolve([]),
+    docRefs ? loadPrivateDocObjectOwners(actor.workspaceId) : Promise.resolve(new Map<string, string>()),
   ])
   const days = new Set(privateDays.map((d) => d.onDate.toISOString().slice(0, 10)))
   const assets = new Set(personalAssets.map((a) => a.refCode))
@@ -702,7 +707,8 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     const isPrivate =
       (line && line[2] === session.ownerKey && days.has(line[1])) ||
       assets.has(cite.match(/^asset:([^#]+)/)?.[1] ?? "") ||
-      personalLinks.has(cite.match(/^link:(.+)$/)?.[1] ?? "")
+      personalLinks.has(cite.match(/^link:(.+)$/)?.[1] ?? "") ||
+      privateDocs.has(cite.match(/^doc_object:(.+)$/)?.[1] ?? "")
     if (isPrivate) privateItems.push({ cite, label })
   }
   return { shared: !!session.sharedAt, privateItems }

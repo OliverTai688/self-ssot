@@ -1,5 +1,9 @@
 # Current Sprint
 
+## Owner-directed 公司 AI 私人物件外洩修復（CAI-PRIV-1）— 2026-12-05
+
+私人日誌裡召喚的會議紀錄、議題原本對其他席位與 AI 語料（含共享對話）都讀得到。改由「嵌在哪一本日誌、作者與日期對得上」推導可見度，在 `loadOperatingStore` 讀取端過濾（畫面、/store、AI 語料同一份），無 migration；共享對話改用每個席位都看得到的那一份（不帶交易、專案金額與私人物件，負責人問也一樣）。拋棄式 DB 兩席位 15/15（origin/main 對照 7/14）。孤兒物件的根治（`visibility` 欄位，CAI-PRIV-2）待 Owner 核准；`ai-input/actions.ts` 舊路徑記為 AIINPUT-LEGACY-1。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects.md)
+
 ## Owner-directed 營運工作台精簡化 第 3 輪（PLN-077 · SSOT-5～7 收尾）— 2026-12-05
 
 Owner：「剩下的也都做完，直接推 main」。一筆命令一個資料庫交易（失敗整筆退回）；編輯時整份資料只序列化一次；專案檔案上傳可以取消；在 main 上就失敗的檢查全部修好、`ops:check` 全綠；`/work/[id]` 拋棄式 DB 實測並收斂空狀態。未完成：實際使用量（正式庫唯讀查詢在自動模式被擋）、手機 Safari 實機。

@@ -4,7 +4,8 @@ import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { projectDataFromStore } from "@/lib/ai/tool-library/project-data"
 import { financeDataFromStore } from "@/lib/ai/tool-library/toolsets/finance"
-import { loadOperatingStore } from "@/lib/services/operating-store.service"
+import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.service"
+import { companyCommonStore } from "@/lib/services/operating-private-objects"
 
 import {
   blockRefs,
@@ -56,8 +57,12 @@ function docObjectText(d: Row): string {
 const DOC_SUBTYPE_LABEL: Record<string, string> = { agenda: "議題", meeting: "會議紀錄", interview: "訪談稿", standup: "Standup", review: "回顧" }
 
 /**
- * companyOnly：共享對話（RES-038 §4）。只用公司看得到的資料 —— 不含任何人的私人日誌、私人檔案、私人連結，
- * 連提問者自己的也不含，否則他的私人資料會出現在大家都看得到的答案裡。
+ * companyOnly：共享對話（RES-038 §4）。只用公司看得到的資料 —— 不含任何人的私人日誌、私人檔案、私人連結、
+ * 私人日誌裡誕生的文件物件，連提問者自己的也不含，否則他的私人資料會出現在大家都看得到的答案裡。
+ *
+ * 金流同理：交易、專案預算與獎金率是依席位給的（operating-store-scope.ts），
+ * 共享對話的答案每個席位都讀得到，所以這裡改用「沒有參與任何專案的成員」那一份 ——
+ * 交易全部不帶、專案只留清單，負責人在共享對話裡問也一樣（FIN-10 的邊界延伸到共享對話）。
  */
 export async function loadJournalCorpus(params: {
   workspaceId: string
@@ -69,14 +74,15 @@ export async function loadJournalCorpus(params: {
 }): Promise<JournalCorpus> {
   const { workspaceId, viewerProfileId, viewerKey, companyOnly, today } = params
   const seats = getYuanzhanSeats()
-  const [store, journalRows, profiles] = await Promise.all([
-    loadOperatingStore(workspaceId, viewerProfileId),
+  const [loaded, journalRows, profiles] = await Promise.all([
+    loadOperatingStoreWithPrivacy(workspaceId, viewerProfileId),
     db.operatingJournalEntry.findMany({
       where: companyOnly ? { workspaceId, visibility: "company" } : { workspaceId, OR: [{ visibility: "company" }, { authorId: viewerProfileId }] },
       orderBy: { onDate: "asc" },
     }),
     db.profile.findMany({ where: { email: { in: seats.map((s) => s.email) } }, select: { id: true, email: true } }),
   ])
+  const store = companyOnly ? companyCommonStore(loaded.store, loaded.privateDocOwners) : loaded.store
   const seatByProfile = new Map<string, string>()
   for (const p of profiles) {
     const seat = seats.find((s) => s.email.toLowerCase() === p.email.toLowerCase())

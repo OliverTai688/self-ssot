@@ -2,6 +2,7 @@ import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
+import { blockIds, classifyPrivateDocObjects, docRefFloor, hidePrivateDocObjects } from "@/lib/services/operating-private-objects"
 import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
 
 /**
@@ -91,7 +92,46 @@ export async function findOperatingWorkspaceId(slug: string): Promise<string | n
   return workspace?.id ?? null
 }
 
+/**
+ * 整個工作區裡私人誕生的文件物件 → 主人。給分享前的私人資料清單用（operating-ai.service.ts 的 sharePreview）。
+ * 只回傳物件代號與主人，日誌內容不出這個函式。
+ */
+export async function loadPrivateDocObjectOwners(workspaceId: string): Promise<Map<string, string>> {
+  const seats = getYuanzhanSeats()
+  const [profiles, journals, docs] = await Promise.all([
+    db.profile.findMany({ where: { email: { in: seats.map((seat) => seat.email) } }, select: { id: true, email: true } }),
+    db.operatingJournalEntry.findMany({ where: { workspaceId }, select: { authorId: true, onDate: true, visibility: true, blocks: true } }),
+    db.operatingDocObject.findMany({ where: { workspaceId, kind: { not: LINK_KIND } } }),
+  ])
+  const seatByProfile = seatKeyMap(profiles)
+  return classifyPrivateDocObjects(
+    journals.map((row) => ({
+      author: seatByProfile.get(row.authorId) ?? `profile:${row.authorId}`,
+      day: iso(row.onDate),
+      visibility: row.visibility,
+      blocks: row.blocks,
+    })),
+    withRef(docs).map((row) => ({
+      ref: row.workbenchRef,
+      author: row.authorKey ?? "",
+      day: iso(row.onDate),
+      secs: ((row.payload ?? {}) as Record<string, unknown>).secs,
+    })),
+  )
+}
+
 export async function loadOperatingStore(workspaceId: string, viewerProfileId: string): Promise<OperatingStore> {
+  return (await loadOperatingStoreWithPrivacy(workspaceId, viewerProfileId)).store
+}
+
+/**
+ * 同 loadOperatingStore，另外回傳「私人誕生的文件物件 → 主人」（operating-private-objects.ts）。
+ * AI 的共享對話要用它把連提問者自己的私人物件都排除（RES-038 §4）。
+ */
+export async function loadOperatingStoreWithPrivacy(
+  workspaceId: string,
+  viewerProfileId: string,
+): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string> }> {
   const seats = getYuanzhanSeats()
   const profiles = await db.profile.findMany({
     where: { email: { in: seats.map((seat) => seat.email) } },
@@ -132,6 +172,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
     payrollRows,
     fileRows,
     docObjectRows,
+    peerPrivateJournalRows,
     dayLogRows,
     todayIssueRows,
     intakeRows,
@@ -179,6 +220,11 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       where: { workspaceId, OR: [{ space: "team" }, { authorKey: { in: viewerSeatKeys } }] },
     }),
     db.operatingDocObject.findMany({ where: { workspaceId } }),
+    // 別人的私人日誌：只拿來判斷哪些物件是在私人日誌裡誕生的（契約 §18），內容不進 store。
+    db.operatingJournalEntry.findMany({
+      where: { workspaceId, visibility: "private", authorId: { not: viewerProfileId } },
+      select: { authorId: true, onDate: true, blocks: true },
+    }),
     db.operatingDayLog.findMany({
       where: { workspaceId, onDate: { gte: dayStateSince() } },
       orderBy: [{ onDate: "asc" }, { atTime: "asc" }, { createdAt: "asc" }],
@@ -855,5 +901,25 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
       ...(row.deferred > 0 ? { deferred: row.deferred } : {}),
     })),
   }
-  return scopeOperatingStore(store, viewerScope)
+  // 私人日誌裡誕生的物件只有作者讀得到，負責人也一樣（與日誌同一條界線）。先拿掉，再做席位過濾。
+  const journalAuthor = (authorId: string) => seatByProfile.get(authorId) ?? `profile:${authorId}`
+  const privateDocOwners = classifyPrivateDocObjects(
+    [...journalRows, ...peerPrivateJournalRows.map((row) => ({ ...row, visibility: "private" }))].map((row) => ({
+      author: journalAuthor(row.authorId),
+      day: iso(row.onDate),
+      visibility: row.visibility,
+      blocks: row.blocks,
+    })),
+    withRef(docObjectRows.filter((row) => row.kind !== LINK_KIND)).map((row) => ({
+      ref: row.workbenchRef,
+      author: row.authorKey ?? "",
+      day: iso(row.onDate),
+      secs: ((row.payload ?? {}) as Record<string, unknown>).secs,
+    })),
+  )
+  const peerPrivateBlocks = peerPrivateJournalRows.flatMap((row) => blockIds(row.blocks))
+  // 文件物件的續號下限要算上看不到的物件，否則成員新建的物件會撞到別人私人物件的代號（template-objects.source.js）
+  store.docRefFloor = docRefFloor(docObjectRows.map((row) => row.workbenchRef ?? ""))
+  const visible = hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks)
+  return { store: scopeOperatingStore(visible, viewerScope), privateDocOwners }
 }

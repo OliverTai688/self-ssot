@@ -100,9 +100,13 @@ function blankSecBlocks() { return [{ id: newBid(), t: 'p', ind: 0, text: '' }];
  * 殘留缺口：兩個席位在各自載入之後、都還沒看到對方新列時同時建立，仍可能撞號。
  * 要根治得把號碼改由伺服器指派；在那之前由 renderDocSectionBody 的循環保護兜底，
  * 讓撞號最多變成資料錯亂，不會再讓整頁掛掉。
+ *
+ * 別人私人日誌裡誕生的物件不會送進這個瀏覽器（operating-private-objects.ts），
+ * 只看 DB.docObjects 的話，續號會落在那些看不到的號碼上，存檔時把別人的私人物件蓋掉。
+ * 所以伺服器另外給一個 DB.docRefFloor：整個工作區（含看不到的）用過的最大序號，只是一個數字。
  */
 function docObjectSeqFloor() {
-  let max = 0;
+  let max = Number(DB.docRefFloor) || 0;
   for (const d of DB.docObjects || []) {
     const m = /^[A-Z0-9]+-JRNL-(\d{6})-/.exec(String(d.id || ''));
     if (m) max = Math.max(max, Number(m[1]));
