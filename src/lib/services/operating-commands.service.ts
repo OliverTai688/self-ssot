@@ -926,6 +926,10 @@ async function applyEvidenceRepo(change: RowChange, ctx: ApplyContext): Promise<
 
 /** capacity / timesheet 以席位字串為鍵，一人一列。 */
 async function applyCapacity(change: RowChange, ctx: ApplyContext): Promise<void> {
+  // 週配置只有本人能調整（畫面 formAlloc 也是 who === DB.me）；伺服器要守同一條，畫面規則才繞不過。
+  if (change.id !== ctx.actorKey) {
+    throw new ForbiddenChangeError("週配置只能由本人調整。")
+  }
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
   if (change.op === "delete") {
     await q().operatingCapacityPlan.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
@@ -945,7 +949,8 @@ async function applyTimesheet(change: RowChange, ctx: ApplyContext): Promise<voi
   if (reserved && ctx.actorKey !== OWNER_ACTOR) {
     throw new ForbiddenChangeError("出勤設定由負責人處理。")
   }
-  if (!reserved && change.id !== ctx.actorKey && ctx.actorKey !== OWNER_ACTOR) {
+  // 出勤紀錄連負責人也不能代填（勞動事件法 §38 推定的是本人確認的紀錄）；負責人只管上面的保留鍵。
+  if (!reserved && change.id !== ctx.actorKey) {
     throw new ForbiddenChangeError("出勤紀錄只能由本人填寫。")
   }
   if (change.op !== "delete") {

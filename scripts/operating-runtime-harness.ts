@@ -85,6 +85,8 @@ export async function mountAll(
   runtimeModule?: string,
   /** 掛載前改寫初始狀態（例如換成 database 模式並塞一份 store），預設不動。 */
   prepare?: (state: Record<string, unknown>) => Record<string, unknown> | void,
+  /** walk:false 只掛載、不逐頁走訪（走訪會開到訊號頁，把請求標成已讀）。 */
+  options: { walk?: boolean } = {},
 ): Promise<MountResult> {
   const dom = new JSDOM('<!doctype html><html><body></body></html>')
   installGlobals(dom)
@@ -107,7 +109,7 @@ export async function mountAll(
 
   const pages: PageSnapshot[] = []
   const seen = new Set<string>()
-  const railCount = root.querySelectorAll('.rail-i').length
+  const railCount = options.walk === false ? 0 : root.querySelectorAll('.rail-i').length
   for (let r = 0; r < railCount; r++) {
     const rail = root.querySelectorAll('.rail-i')[r] as HTMLElement | undefined
     if (!rail) continue

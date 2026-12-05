@@ -455,6 +455,27 @@ async function main() {
     check("a rejected command leaves no audit row, so a retry is not swallowed by idempotency", !atomLog)
     check("a fully rejected batch does not bump the version", atomic.version === autosaved.version, `${autosaved.version} → ${atomic.version}`)
 
+    // 出勤與週配置只能本人寫：負責人也不能代填別人的（2026-12-05 既有問題修正）。
+    const capBefore = await db.operatingCapacityPlan.findFirst({ where: { workspaceId, actorKey: "yz" }, select: { allocations: true } })
+    const lilyBefore = JSON.stringify([await db.operatingTimesheet.findFirst({ where: { workspaceId, actorKey: "lily" }, select: { weeks: true } }), await db.operatingCapacityPlan.findFirst({ where: { workspaceId, actorKey: "lily" }, select: { allocations: true } })])
+    const REF_TS_OTHER = `rt-ts-other-${ts}`
+    const REF_CAP_OTHER = `rt-cap-other-${ts}`
+    const REF_CAP_SELF = `rt-cap-self-${ts}`
+    extraRefs.push(REF_TS_OTHER, REF_CAP_OTHER, REF_CAP_SELF)
+    const guarded = await applyOperatingCommands(user, seat, atomic.version, [
+      { clientRef: REF_TS_OTHER, op: "update", ent: "出勤", label: "lily", changes: [{ collection: "timesheet", id: "lily", op: "update", after: [] as unknown as Record<string, unknown> }] },
+      { clientRef: REF_CAP_OTHER, op: "update", ent: "週配置", label: "lily", changes: [{ collection: "capacity", id: "lily", op: "update", after: [] as unknown as Record<string, unknown> }] },
+      { clientRef: REF_CAP_SELF, op: "update", ent: "週配置", label: "yz", changes: [{ collection: "capacity", id: "yz", op: "update", after: [{ p: "PRJ-RT", h: 4 }] as unknown as Record<string, unknown> }] },
+    ])
+    const rejectedRefs = guarded.rejected.map((r) => r.clientRef)
+    check("the owner cannot fill in someone else's timesheet", rejectedRefs.includes(REF_TS_OTHER), JSON.stringify(guarded.rejected))
+    check("the owner cannot change someone else's weekly allocation", rejectedRefs.includes(REF_CAP_OTHER), JSON.stringify(guarded.rejected))
+    check("anyone can change their own weekly allocation", guarded.applied.includes(REF_CAP_SELF), JSON.stringify(guarded))
+    const lilyAfter = JSON.stringify([await db.operatingTimesheet.findFirst({ where: { workspaceId, actorKey: "lily" }, select: { weeks: true } }), await db.operatingCapacityPlan.findFirst({ where: { workspaceId, actorKey: "lily" }, select: { allocations: true } })])
+    check("nothing was written for the other person", lilyAfter === lilyBefore)
+    if (capBefore) await db.operatingCapacityPlan.update({ where: { workspaceId_actorKey: { workspaceId, actorKey: "yz" } }, data: { allocations: capBefore.allocations ?? [] } })
+    else await db.operatingCapacityPlan.deleteMany({ where: { workspaceId, actorKey: "yz" } })
+
     // 分頁：游標往更舊的方向走，不重複、不漏。
     const first = await listOperatingAuditLog({ limit: 2 })
     check("a short page reports that older rows exist", first.rows.length === 2 && Boolean(first.nextBefore))

@@ -482,7 +482,7 @@ function orgSourcesHtml(){
 DRAWERS.settings=section=>{
  const sec=settingsSections().includes(section)?section:'basic';
  const meta=SECTION_META[sec];
- const fields=settingsCatalog().filter(f=>f.section===sec);
+ const fields=settingsCatalog().filter(f=>f.section===sec&&!f.hidden);
  const tabs=`<div class="seg" style="margin-bottom:12px">${settingsSections().map(s=>`<button class="${s===sec?'on':''}" onclick="openSettings('${s}')">${SECTION_META[s].t}</button>`).join('')}</div>`;
  const warn=!SETTINGS?`<div class="permbar">${svg('lock',13)}<div>介面示例沒有登入帳號，這裡的設定只是唯讀展示。</div></div>`:SETTINGS.degraded?`<div class="permbar">${svg('lock',13)}<div>現在顯示的是預設值：設定資料表還沒建立或資料庫讀不到。在專案根目錄執行 <b>pnpm db:migrate</b> 之後就會存得住。</div></div>`:'';
  const body=tabs+warn+`<div class="setlist">${fields.map(settingRow).join('')}</div>`+

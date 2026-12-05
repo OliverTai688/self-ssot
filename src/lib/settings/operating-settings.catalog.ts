@@ -23,6 +23,8 @@ type BaseField = {
   help?: string
   /** 對應的契約條款，會顯示在設定旁邊，讓限制看得見來源。 */
   clause?: string
+  /** 不在設定畫面出現、由工作台自己讀寫的個人狀態（例如已處理的訊號）。 */
+  hidden?: boolean
 }
 
 export type SettingField = BaseField &
@@ -109,6 +111,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
       { value: "mine", label: "只同步與我相關" },
       { value: "all", label: "同步全部事件" },
     ],
+  },
+  {
+    key: "signal.done",
+    section: "personal",
+    kind: "text",
+    label: "已處理的訊號",
+    help: "訊號頁「標記已處理」的紀錄（每個人各自一份），重新整理後仍然記得。",
+    defaultValue: "",
+    maxLength: 4000,
+    hidden: true,
   },
   {
     key: "org.displayName",

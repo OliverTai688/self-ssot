@@ -8418,7 +8418,7 @@ function orgSourcesHtml() {
 DRAWERS.settings = section => {
   const sec = settingsSections().includes(section) ? section : 'basic';
   const meta = SECTION_META[sec];
-  const fields = settingsCatalog().filter(f => f.section === sec);
+  const fields = settingsCatalog().filter(f => f.section === sec && !f.hidden);
   const tabs = `<div class="seg" style="margin-bottom:12px">${settingsSections().map(s => `<button class="${s === sec ? 'on' : ''}" ${bind("click", (event, element) => {
     openSettings(s);
   })}>${SECTION_META[s].t}</button>`).join('')}</div>`;
@@ -31086,8 +31086,8 @@ function finFindings(m) {
     });
   const tx = finTx(m),
     bank = DB.bank.filter(b => finMonthOf(b.d) === m);
-  const amber = typeof ccCfg === 'function' ? ccCfg('overdueAmberDays') : 14,
-    red = typeof ccCfg === 'function' ? ccCfg('overdueRedDays') : 30;
+  const amber = typeof ccCfg === 'function' ? ccCfg('overdueAmber') : 14,
+    red = typeof ccCfg === 'function' ? ccCfg('overdueRed') : 30;
   // A1：銀行與內帳對不上（有匯入銀行明細的月份才問）
   if (bank.length) {
     bank.filter(b => !b.m).forEach(b => push({
@@ -31181,10 +31181,10 @@ function finFindings(m) {
   // A7：現金能撐的月數低於門檻
   if (typeof ccHasAccount === 'function' && ccHasAccount()) {
     const runway = ccCashNow() / ccBurn();
-    if (runway < ccCfg('runwayGreenMonths')) push({
+    if (runway < ccCfg('runwayGreen')) push({
       rule: 'A7',
       ref: 'runway',
-      sev: runway < ccCfg('runwayAmberMonths') ? 'high' : 'mid',
+      sev: runway < ccCfg('runwayAmber') ? 'high' : 'mid',
       title: `現金只夠撐 ${runway.toFixed(1)} 個月`,
       amount: ccCashNow(),
       go: 'contract'
@@ -33092,6 +33092,45 @@ function polishCreate() {
   input.value = '新增';
   filterCmdk('新增');
 }
+
+/* ---------- 確定訊號的「標記已處理」要記住 ----------
+   原本只放在記憶體（DB.signalDone），重新整理就全部回來。存成個人設定 signal.done（逗號分隔的訊號 id），
+   不新增資料表；只保留目前還存在的訊號，避免越存越長。 */
+const SIGNAL_DONE_KEY = 'signal.done';
+(function polishLoadSignalDone() {
+  const raw = SETTINGS && SETTINGS.personal && SETTINGS.personal[SIGNAL_DONE_KEY];
+  if (typeof raw === 'string' && raw) raw.split(',').forEach(id => {
+    if (id) DB.signalDone[id] = true;
+  });
+})();
+function polishSaveSignalDone() {
+  if (!SETTINGS || !SETTINGS.personal) return;
+  const live = new Set(buildSignals().map(s => s.id));
+  const ids = Object.keys(DB.signalDone).filter(id => DB.signalDone[id] && live.has(id));
+  let value = ids.join(',');
+  while (value.length > 4000 && ids.length) {
+    ids.shift();
+    value = ids.join(',');
+  }
+  SETTINGS.personal[SIGNAL_DONE_KEY] = value;
+  fetch('/api/company/settings', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      key: SIGNAL_DONE_KEY,
+      value
+    })
+  }).then(res => {
+    if (!res.ok) throw new Error(String(res.status));
+  }).catch(() => toast('「已處理」沒有存起來，重新整理後這則訊號會再出現'));
+}
+const polishBaseDoneSignal = doneSignal;
+doneSignal = function (id) {
+  polishBaseDoneSignal(id);
+  polishSaveSignalDone();
+};
 const polishBaseRenderRail = renderRail;
 renderRail = function () {
   polishBaseRenderRail();
@@ -33115,7 +33154,8 @@ renderRail = function () {
   if (host) btn(WB.find(w => w.id === host)?.nm)?.classList.add('on');
   // 通知併進訊號：鈴鐺的未讀數加到訊號的徽章上。
   const sig = btn('訊號');
-  const unread = typeof ntUnread === 'function' ? ntUnread() : 0;
+  // 「請你回覆／做決定」已經算在回覆追蹤的徽章裡，通知未讀只加其他種類，同一件事不算兩次。
+  const unread = typeof ntItems === 'function' ? ntItems().filter(i => !i.seen && i.kind !== 'ask').length : 0;
   if (sig && unread) {
     const b = sig.querySelector('.bdg');
     const n = (b ? parseInt(b.textContent, 10) || 0 : 0) + unread;

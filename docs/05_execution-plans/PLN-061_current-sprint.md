@@ -16,6 +16,10 @@ Owner：「個人區 AI 應該會是另外一個獨立的 AI」。`ai-input/acti
 
 Owner 核准 CAI-PRIV-2。`operating_doc_objects` 新增可空的 `visibility`；工作台召喚時帶下所在空間，寫入端存成 private／company（只有作者能改）；migration 以 SQL 回填推得出來的 private，其餘維持空值由讀取端推導。作者刪掉私人日誌那一行後也不再外洩。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)
 
+## Owner-directed 改版前先修的既有問題（PLN-077 · SSOT-9）— 2026-12-05
+
+Owner：「那幾個現有問題先另外修掉」。改版提案的模組子 agent 盤點時找到四個現在就存在的缺陷：訊號「標記已處理」重整就消失（改存個人設定 `signal.done`，設定畫面不列出）；側欄訊號徽章可能把「請你回覆」算兩次（改成只加其他種類的未讀；實測回覆追蹤會整個覆寫徽章，目前重現不出，修正保留當防護）；金流月結 A6／A7 讀錯設定名稱永遠不觸發；出勤與週配置伺服器端沒有守「只能本人寫」。無 migration。Owner 同意每個模組右側都放 AI 分段（改版提案採納）。
+
 ## Owner-directed 公司 AI 私人物件外洩修復（CAI-PRIV-1）— 2026-12-05
 
 私人日誌裡召喚的會議紀錄、議題原本對其他席位與 AI 語料（含共享對話）都讀得到。改由「嵌在哪一本日誌、作者與日期對得上」推導可見度，在 `loadOperatingStore` 讀取端過濾（畫面、/store、AI 語料同一份），無 migration；共享對話改用每個席位都看得到的那一份（不帶交易、專案金額與私人物件，負責人問也一樣）。拋棄式 DB 兩席位 15/15（origin/main 對照 7/14）。孤兒物件的根治（`visibility` 欄位，CAI-PRIV-2）待 Owner 核准；`ai-input/actions.ts` 舊路徑記為 AIINPUT-LEGACY-1。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects.md)

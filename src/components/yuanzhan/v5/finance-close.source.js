@@ -51,7 +51,7 @@ function finEditPeriod(m, label, mutate, effects) {
 function finFindings(m) {
   const out = [], push = f => out.push({ ...f, id: f.rule + ':' + f.ref });
   const tx = finTx(m), bank = DB.bank.filter(b => finMonthOf(b.d) === m);
-  const amber = typeof ccCfg === 'function' ? ccCfg('overdueAmberDays') : 14, red = typeof ccCfg === 'function' ? ccCfg('overdueRedDays') : 30;
+  const amber = typeof ccCfg === 'function' ? ccCfg('overdueAmber') : 14, red = typeof ccCfg === 'function' ? ccCfg('overdueRed') : 30;
   // A1：銀行與內帳對不上（有匯入銀行明細的月份才問）
   if (bank.length) {
     bank.filter(b => !b.m).forEach(b => push({ rule: 'A1', ref: b.id, sev: 'high', title: `銀行有、內帳無：${b.t}`, amount: b.amt, go: 'recon' }));
@@ -89,7 +89,7 @@ function finFindings(m) {
   // A7：現金能撐的月數低於門檻
   if (typeof ccHasAccount === 'function' && ccHasAccount()) {
     const runway = ccCashNow() / ccBurn();
-    if (runway < ccCfg('runwayGreenMonths')) push({ rule: 'A7', ref: 'runway', sev: runway < ccCfg('runwayAmberMonths') ? 'high' : 'mid', title: `現金只夠撐 ${runway.toFixed(1)} 個月`, amount: ccCashNow(), go: 'contract' });
+    if (runway < ccCfg('runwayGreen')) push({ rule: 'A7', ref: 'runway', sev: runway < ccCfg('runwayAmber') ? 'high' : 'mid', title: `現金只夠撐 ${runway.toFixed(1)} 個月`, amount: ccCashNow(), go: 'contract' });
   }
   // A8／A9：專案成本超過預算、成本跑得比完成度快
   if (typeof finProjectBars === 'function') DB.projects.forEach(p => {
