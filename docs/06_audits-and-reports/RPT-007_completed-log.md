@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### ECO-5 第一刀 — 鑫判底座與修改確認機制（RES-046）
+
+- Owner：「開鑫判 repo」。新私有 repo `OliverTai688/xinpan-ai-ops`（`bcb801e`）：提案書模組二 2-1 底座（專案、任務、事件、人員對照表，沿用既有編號）與 2-5 修改確認機制。權限與修改紀錄放在資料庫：連線在交易裡 `SET LOCAL ROLE xp_member／xp_ai` 並帶入代表的人；RLS 暫定經營層與同仁兩級（待鑫判權限表 C11）；修改紀錄觸發器記前後值、是誰、從哪裡、提案編號，只有經營層看得到、沒人能改刪；AI 只能新增白名單欄位的提案、沒有刪除；`xp_confirm_proposal` 鎖定、冪等、檢查權限、版本不同標 stale、寫入帶提案編號。AI 層用 kit `object-registry`（每張表分類）與 `tool-library`（2 讀 4 提案）。示範資料全部虛構。
+- 驗證：`tsc` 0；`check:kit-vendor` 4/4；本機拋棄式 Postgres `verify:base` 43/43；放寬任務權限的突變測試 7 項失敗，還原後 43/43。
+- 沿用比例（`docs/REUSE.md`）：kit 約占執行期 18%，因為 kit 還沒有寫入協定（主幹 ③）；新寫部分約六成通用，建議抽成 kit `write-protocol`。
+- 未做：Discord 確認按鈕與判判串接（等判判盤點 A1）、真實人員名單與權限表、模型執行器、網站（2-7）。
+
 ### SSOT-10 — 伺服器寫入權限守門（審查決定 D19，Owner 核准）
 
 - Owner：「補 D19」。`operating-commands.service.ts` 補上角色與作者檢查：`txns`／`bank`／`payroll` 只限負責人；`reimb` 只能本人送、改、撤回，核准後不能改；`projects` 只有帶領人能改、只有負責人能刪或轉移，對不到席位的負責人不再被存的人覆蓋；`issues` 只有負責人、審核人、帶領人（或未指派）能改，刪除限負責與帶領；`phases` 要參與、`phaseCycles` 要帶領；`folders` 個人空間限作者、團隊空間限參與者、客戶可見限帶領人、系統資料夾不能刪；`chatMessages` 只能改刪自己的、不能冒名，別人的訊息只能動 meta（連到任務）；`occasions`／`rhythms`／`milestones` 的推導列不能刪或改內容、成員不能造推導列。沒有權限但內容與資料庫現值相同的列略過不擋。工作、階段、期、資料夾補工作區範圍。無 migration。
