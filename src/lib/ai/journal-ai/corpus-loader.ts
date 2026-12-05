@@ -6,16 +6,13 @@ import { projectDataFromStore } from "@/lib/ai/tool-library/project-data"
 import { financeDataFromStore } from "@/lib/ai/tool-library/toolsets/finance"
 import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.service"
 import { companyCommonStore } from "@/lib/services/operating-private-objects"
+import { corpusObjectsFromStore } from "@/lib/ai/object-registry"
 
 import {
   blockRefs,
-  flattenObject,
-  OBJECT_TYPE_LABEL,
   type ActivityEvent,
-  type CorpusObject,
   type JournalCorpus,
   type JournalLine,
-  type ObjectType,
   type RawBlock,
 } from "./corpus"
 
@@ -40,21 +37,6 @@ function iso(value: Date | null | undefined): string {
 type Row = Record<string, unknown>
 const list = (store: Record<string, unknown>, key: string): Row[] => (Array.isArray(store[key]) ? (store[key] as Row[]) : [])
 const str = (v: unknown) => (typeof v === "string" ? v : "")
-
-function docObjectText(d: Row): string {
-  const parts: string[] = []
-  const secs = Array.isArray(d.secs) ? (d.secs as Row[]) : []
-  for (const sec of secs) {
-    if (str(sec.title)) parts.push(`## ${str(sec.title)}`)
-    const blocks = Array.isArray(sec.blocks) ? (sec.blocks as RawBlock[]) : []
-    if (blocks.length) for (const b of blocks) { if (TEXTY(b.t) && typeof b.text === "string" && b.text.trim()) parts.push(b.text) }
-    else if (str(sec.text)) parts.push(str(sec.text))
-  }
-  if (d.agenda) parts.push(flattenObject(d.agenda, 4000))
-  return parts.join("\n")
-}
-
-const DOC_SUBTYPE_LABEL: Record<string, string> = { agenda: "議題", meeting: "會議紀錄", interview: "訪談稿", standup: "Standup", review: "回顧" }
 
 /**
  * companyOnly：共享對話（RES-038 §4）。只用公司看得到的資料 —— 不含任何人的私人日誌、私人檔案、私人連結、
@@ -105,29 +87,8 @@ export async function loadJournalCorpus(params: {
     })
   }
 
-  const commentsByParent = new Map<string, CorpusObject["comments"]>()
-  for (const c of list(store, "objectComments")) {
-    const parent = str(c.parent)
-    if (!parent) continue
-    const bucket = commentsByParent.get(parent) ?? []
-    bucket.push({ who: str(c.w), text: str(c.x), day: str(c.day) })
-    commentsByParent.set(parent, bucket)
-  }
-
-  const objects: CorpusObject[] = []
-  const add = (ty: ObjectType, rid: string, name: string, day: string, body: string, label?: string) => {
-    if (!rid) return
-    objects.push({ ty, rid, label: label ?? OBJECT_TYPE_LABEL[ty], name: name || rid, day, body, comments: commentsByParent.get(rid) ?? [] })
-  }
-  for (const d of list(store, "docObjects")) {
-    add("doc_object", str(d.id), str(d.title), str(d.day), docObjectText(d), DOC_SUBTYPE_LABEL[str(d.type)] ?? OBJECT_TYPE_LABEL.doc_object)
-  }
-  for (const x of list(store, "issues")) add("issue", str(x.id), str(x.t), str(x.created), flattenObject(x))
-  for (const x of list(store, "projects")) add("project", str(x.id), str(x.t), "", flattenObject(x))
-  for (const x of list(store, "decisions")) add("decision", str(x.id), str(x.t), str(x.d), flattenObject(x))
-  for (const x of list(store, "txns")) add("txn", str(x.id), str(x.t), str(x.d), flattenObject(x))
-  for (const x of list(store, "assets")) if (!companyOnly || str(x.space) === "team") add("asset", str(x.id), str(x.name), str(x.day), [str(x.name), `kind: ${str(x.kind)}`, str(x.text)].filter(Boolean).join("\n"))
-  for (const x of list(store, "links")) if (!companyOnly || str(x.space) === "team") add("link", str(x.id), str(x.title), str(x.day), [str(x.title), str(x.url), str(x.note)].filter(Boolean).join("\n"))
+  // 物件型別與「共享對話能不能帶」都在物件登錄（RES-046 ECO-2）；store 已依 viewer 過濾
+  const objects = corpusObjectsFromStore(store, { companyOnly })
 
   const activity: ActivityEvent[] = list(store, "dayLogs").map((e) => ({ day: str(e.day), at: str(e.t), who: str(e.w), text: str(e.text) }))
 

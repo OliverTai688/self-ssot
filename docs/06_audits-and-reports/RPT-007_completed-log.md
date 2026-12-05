@@ -4866,3 +4866,28 @@ Owner 採納 D1～D4：
 ECO-1 完成：建立 `OliverTai688/yz-ecosystem-kit`（私有），內含 README、工作規則，以及物件登錄與技能規格草稿。
 
 純文件，無程式變更。
+
+## 2026-12-05 — ECO-2 物件登錄與覆蓋率檢查（RES-046 §6）
+
+新增 `src/lib/ai/object-registry/index.ts`，裡面有兩份表：
+
+- `OBJECT_REGISTRY`：AI 語料裡的 7 種物件型別，分別記錄它們從 store 的哪一格來、怎麼變成全文，以及共享對話能不能帶。`corpus-loader.ts` 改成從這份表產生物件，原本寫死的七段迴圈拿掉了。
+- `STORE_COVERAGE`：把 operating store 的 44 格逐一分類：
+  - 物件 7 格
+  - 由工具組讀 8 格
+  - 附在物件上 1 格
+  - 刻意不給 AI 7 格（各附理由）
+  - 還沒接 21 格（各附說明）
+
+`ops:object-coverage:check` 會從原始碼讀出 store 的欄位。只要有新欄位沒分類，檢查就失敗。這項檢查已加進 `ops:check`，AGENTS.md §9 也補上「沒分類不算完工」的規則。
+
+行為不變：檢查裡保留了舊寫法當對照，一般對話和共享對話兩種情況的輸出完全相同。
+
+驗證：
+- `tsc` 通過。
+- `ops:object-coverage:check` 9/9，含一次突變測試：加一個沒分類的欄位，檢查會失敗。
+- `check-journal-ai` 90/90。
+- `check-private-doc-objects` 26/26。
+- `check-store-scope` 17/17。
+
+證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-eco2-object-registry.md`。

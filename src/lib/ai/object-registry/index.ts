@@ -1,0 +1,252 @@
+/**
+ * 物件登錄（RES-046 §6 · ECO-2）：網站上每一類資料，AI 是怎麼用的，只在這裡登記一次。
+ *
+ *   OBJECT_REGISTRY   AI 語料裡的物件型別：從 store 哪一格來、怎麼變成可搜尋的全文、共享對話能不能帶。
+ *                     `objects.search`／`objects.get` 與引用 `<type>:<id>` 都由這裡來。
+ *   STORE_COVERAGE    operating store 的**每一格**都要在這裡分類：當物件給 AI、由某個工具組讀、
+ *                     刻意不給（附理由）、或還沒接（附說明）。新增 store 欄位卻沒分類，
+ *                     `pnpm ops:object-coverage:check` 會失敗 —— 這就是「模組要登記才算完工」。
+ *
+ * 這一檔是純函式，不碰資料庫：store 已由 loadOperatingStore 依 viewer 席位過濾（FIN-10、CAI-PRIV-1），
+ * 這裡不再判斷權限，只決定「看得到的資料怎麼交給 AI」。
+ *
+ * 物件型別的順序與 OBJECT_TYPES（corpus.ts）一致；那份清單也是 `search_objects` 工具的 enum，
+ * 上線後不改順序與名稱（改了會讓工具定義變動、快取失效、舊對話接不上）。
+ */
+import {
+  flattenObject,
+  OBJECT_TYPE_LABEL,
+  OBJECT_TYPES,
+  type CorpusObject,
+  type ObjectType,
+  type RawBlock,
+} from "../journal-ai/corpus"
+
+type Row = Record<string, unknown>
+const list = (store: Record<string, unknown>, key: string): Row[] => (Array.isArray(store[key]) ? (store[key] as Row[]) : [])
+const str = (v: unknown) => (typeof v === "string" ? v : "")
+const TEXTY = (t: unknown) => t !== "divider" && t !== "obj"
+
+/** 營運工作台的模組（rail／分頁）。覆蓋率報表依這個分組。 */
+export type WorkbenchModule =
+  | "日誌"
+  | "專案"
+  | "營運日曆"
+  | "決策"
+  | "承諾"
+  | "金流"
+  | "容量與出勤"
+  | "文件"
+  | "回覆請求"
+  | "專案對話"
+  | "證據庫"
+
+/**
+ * company：公司資料；private：可能是某人的私人資料（store 已只留 viewer 自己的）；
+ * financial：金額與帳務，store 已依席位過濾（FIN-10），共享對話另有邊界。
+ */
+export type ObjectDataClass = "company" | "private" | "financial"
+
+export type CorpusEntry = { rid: string; name: string; day: string; body: string; label?: string }
+
+export type ObjectTypeDef = {
+  type: ObjectType
+  label: string
+  module: WorkbenchModule
+  /** 從 operating store 的哪一格來。 */
+  storeKey: string
+  dataClass: ObjectDataClass
+  /**
+   * 共享對話（companyOnly，RES-038 §4）時這一列能不能帶。多數型別由 companyCommonStore 先濾好，
+   * 這裡只放 store 濾不到的（檔案與連結的 space）。
+   */
+  sharedOk?: (row: Row) => boolean
+  toCorpus: (row: Row) => CorpusEntry
+}
+
+const DOC_SUBTYPE_LABEL: Record<string, string> = { agenda: "議題", meeting: "會議紀錄", interview: "訪談稿", standup: "Standup", review: "回顧" }
+
+function docObjectText(d: Row): string {
+  const parts: string[] = []
+  const secs = Array.isArray(d.secs) ? (d.secs as Row[]) : []
+  for (const sec of secs) {
+    if (str(sec.title)) parts.push(`## ${str(sec.title)}`)
+    const blocks = Array.isArray(sec.blocks) ? (sec.blocks as RawBlock[]) : []
+    if (blocks.length) for (const b of blocks) { if (TEXTY(b.t) && typeof b.text === "string" && b.text.trim()) parts.push(b.text) }
+    else if (str(sec.text)) parts.push(str(sec.text))
+  }
+  if (d.agenda) parts.push(flattenObject(d.agenda, 4000))
+  return parts.join("\n")
+}
+
+const teamSpaceOnly = (row: Row) => str(row.space) === "team"
+
+export const OBJECT_REGISTRY: Record<ObjectType, ObjectTypeDef> = {
+  doc_object: {
+    type: "doc_object",
+    label: OBJECT_TYPE_LABEL.doc_object,
+    module: "日誌",
+    storeKey: "docObjects",
+    dataClass: "private",
+    toCorpus: (d) => ({ rid: str(d.id), name: str(d.title), day: str(d.day), body: docObjectText(d), label: DOC_SUBTYPE_LABEL[str(d.type)] ?? OBJECT_TYPE_LABEL.doc_object }),
+  },
+  issue: {
+    type: "issue",
+    label: OBJECT_TYPE_LABEL.issue,
+    module: "專案",
+    storeKey: "issues",
+    dataClass: "company",
+    toCorpus: (x) => ({ rid: str(x.id), name: str(x.t), day: str(x.created), body: flattenObject(x) }),
+  },
+  project: {
+    type: "project",
+    label: OBJECT_TYPE_LABEL.project,
+    module: "專案",
+    storeKey: "projects",
+    dataClass: "company",
+    toCorpus: (x) => ({ rid: str(x.id), name: str(x.t), day: "", body: flattenObject(x) }),
+  },
+  decision: {
+    type: "decision",
+    label: OBJECT_TYPE_LABEL.decision,
+    module: "決策",
+    storeKey: "decisions",
+    dataClass: "company",
+    toCorpus: (x) => ({ rid: str(x.id), name: str(x.t), day: str(x.d), body: flattenObject(x) }),
+  },
+  txn: {
+    type: "txn",
+    label: OBJECT_TYPE_LABEL.txn,
+    module: "金流",
+    storeKey: "txns",
+    dataClass: "financial",
+    toCorpus: (x) => ({ rid: str(x.id), name: str(x.t), day: str(x.d), body: flattenObject(x) }),
+  },
+  asset: {
+    type: "asset",
+    label: OBJECT_TYPE_LABEL.asset,
+    module: "文件",
+    storeKey: "assets",
+    dataClass: "private",
+    sharedOk: teamSpaceOnly,
+    toCorpus: (x) => ({ rid: str(x.id), name: str(x.name), day: str(x.day), body: [str(x.name), `kind: ${str(x.kind)}`, str(x.text)].filter(Boolean).join("\n") }),
+  },
+  link: {
+    type: "link",
+    label: OBJECT_TYPE_LABEL.link,
+    module: "日誌",
+    storeKey: "links",
+    dataClass: "private",
+    sharedOk: teamSpaceOnly,
+    toCorpus: (x) => ({ rid: str(x.id), name: str(x.title), day: str(x.day), body: [str(x.title), str(x.url), str(x.note)].filter(Boolean).join("\n") }),
+  },
+}
+
+/** 依 OBJECT_TYPES 的順序（語料與搜尋結果的順序不變）。 */
+export const OBJECT_TYPE_DEFS: readonly ObjectTypeDef[] = OBJECT_TYPES.map((t) => OBJECT_REGISTRY[t])
+
+/**
+ * 把（已依 viewer 過濾的）store 變成 AI 語料裡的物件。留言掛在物件上（objectComments），
+ * 共享對話時套用各型別的 sharedOk。
+ */
+export function corpusObjectsFromStore(store: Record<string, unknown>, opts: { companyOnly?: boolean } = {}): CorpusObject[] {
+  const commentsByParent = new Map<string, CorpusObject["comments"]>()
+  for (const c of list(store, "objectComments")) {
+    const parent = str(c.parent)
+    if (!parent) continue
+    const bucket = commentsByParent.get(parent) ?? []
+    bucket.push({ who: str(c.w), text: str(c.x), day: str(c.day) })
+    commentsByParent.set(parent, bucket)
+  }
+  const objects: CorpusObject[] = []
+  for (const def of OBJECT_TYPE_DEFS) {
+    for (const row of list(store, def.storeKey)) {
+      if (opts.companyOnly && def.sharedOk && !def.sharedOk(row)) continue
+      const e = def.toCorpus(row)
+      if (!e.rid) continue
+      objects.push({ ty: def.type, rid: e.rid, label: e.label ?? def.label, name: e.name || e.rid, day: e.day, body: e.body, comments: commentsByParent.get(e.rid) ?? [] })
+    }
+  }
+  return objects
+}
+
+/* ---------- 覆蓋率：store 的每一格都要分類 ---------- */
+
+export type StoreCoverage =
+  /** 當 AI 語料的物件（objects.search／objects.get、引用 <type>:<id>） */
+  | { use: "object"; module: WorkbenchModule; type: ObjectType; note?: string }
+  /** 由某個工具組讀（不是通用物件） */
+  | { use: "toolset"; module: WorkbenchModule; toolset: "journal" | "project" | "cashflow"; note: string }
+  /** 掛在物件上一起給（例如留言） */
+  | { use: "attached"; module: WorkbenchModule; to: string; note: string }
+  /** 刻意不給 AI */
+  | { use: "excluded"; module: WorkbenchModule; reason: string }
+  /** 還沒接，之後要接 */
+  | { use: "not_yet"; module: WorkbenchModule; note: string }
+
+export const STORE_COVERAGE: Record<string, StoreCoverage> = {
+  // 日誌
+  journal: { use: "toolset", module: "日誌", toolset: "journal", note: "日誌行由 corpus-loader 另查資料庫（同 store 條件），journal.search／read_day" },
+  journalPeer: { use: "toolset", module: "日誌", toolset: "journal", note: "同上；store 的 peer 會互相蓋掉，AI 不用這一格" },
+  privateJournal: { use: "toolset", module: "日誌", toolset: "journal", note: "同上；只有作者本人的私人日誌" },
+  docObjects: { use: "object", module: "日誌", type: "doc_object", note: "私人日誌誕生的只有作者看得到（CAI-PRIV-1）" },
+  links: { use: "object", module: "日誌", type: "link" },
+  dayLogs: { use: "toolset", module: "日誌", toolset: "journal", note: "journal.activity" },
+  objectComments: { use: "attached", module: "日誌", to: "OBJECT_REGISTRY 的每個物件", note: "物件上的留言" },
+  lineComments: { use: "not_yet", module: "日誌", note: "日誌行上的留言還沒進語料" },
+  journalComments: { use: "not_yet", module: "日誌", note: "整篇日誌的留言還沒進語料" },
+  todayIssues: { use: "not_yet", module: "日誌", note: "今日議題（日誌右側）還沒進語料" },
+  // 專案
+  goals: { use: "not_yet", module: "專案", note: "公司目標；專案只帶 goal 代號" },
+  projects: { use: "object", module: "專案", type: "project", note: "另由 project.* 讀完整結構" },
+  issues: { use: "object", module: "專案", type: "issue", note: "ProjectTask；另由 project.* 依里程碑讀" },
+  phases: { use: "toolset", module: "專案", toolset: "project", note: "project.get" },
+  milestones: { use: "toolset", module: "專案", toolset: "project", note: "project.get、里程碑膠囊" },
+  phaseCycles: { use: "toolset", module: "專案", toolset: "project", note: "project.get" },
+  objectives: { use: "not_yet", module: "專案", note: "里程碑底下的目標" },
+  folders: { use: "not_yet", module: "專案", note: "專案硬碟的資料夾結構" },
+  // 營運日曆
+  rhythms: { use: "not_yet", module: "營運日曆", note: "節律" },
+  sessions: { use: "not_yet", module: "營運日曆", note: "節律場次" },
+  occasions: { use: "not_yet", module: "營運日曆", note: "活動" },
+  // 決策、承諾
+  decisions: { use: "object", module: "決策", type: "decision" },
+  docs: { use: "not_yet", module: "承諾", note: "承諾的文件端（OperatingDocument）" },
+  commitments: { use: "not_yet", module: "承諾", note: "內部／外部承諾" },
+  threads: { use: "not_yet", module: "承諾", note: "議題串" },
+  // 金流
+  txns: { use: "object", module: "金流", type: "txn", note: "store 已依席位過濾；共享對話不帶（companyCommonStore）" },
+  periods: { use: "toolset", module: "金流", toolset: "cashflow", note: "finance.*，只讀封帳快照，只給負責人" },
+  contracts: { use: "not_yet", module: "金流", note: "合約與期款；目前只經封帳快照間接讀到" },
+  terms: { use: "not_yet", module: "金流", note: "合約期款" },
+  accounts: { use: "excluded", module: "金流", reason: "現金帳戶（只給負責人，RES-037 D2 不給 AI）" },
+  cashConfig: { use: "excluded", module: "金流", reason: "支出假設與設定" },
+  invoices: { use: "not_yet", module: "金流", note: "發票；目前只經封帳快照間接讀到" },
+  intake: { use: "excluded", module: "金流", reason: "收件匣（RES-037 D2）" },
+  reimb: { use: "excluded", module: "金流", reason: "報帳（RES-037 D2）" },
+  bank: { use: "excluded", module: "金流", reason: "銀行對帳（RES-037 D2）" },
+  payroll: { use: "excluded", module: "金流", reason: "薪資（RES-037 D2）" },
+  // 容量與出勤
+  capacity: { use: "not_yet", module: "容量與出勤", note: "週配置" },
+  timesheet: { use: "excluded", module: "容量與出勤", reason: "出勤紀錄是法遵文件，含個人工時（FIN-9）；專案工時由 FIN-5 進封帳快照" },
+  // 文件
+  assets: { use: "object", module: "文件", type: "asset", note: "files.read 可讀圖、PDF、Office 內文" },
+  files: { use: "not_yet", module: "文件", note: "文件庫（OperatingLibraryFile）的版本內文" },
+  // 其他
+  requests: { use: "not_yet", module: "回覆請求", note: "?@ 請求與回覆" },
+  chatChannels: { use: "not_yet", module: "專案對話", note: "專案聊天室；含 LINE 鏡像，要先定客戶訊息的邊界" },
+  chatMessages: { use: "not_yet", module: "專案對話", note: "同上" },
+  repos: { use: "not_yet", module: "證據庫", note: "Evidence Repo" },
+}
+
+export type CoverageRow = { storeKey: string } & StoreCoverage
+
+export function coverageRows(): CoverageRow[] {
+  return Object.entries(STORE_COVERAGE).map(([storeKey, c]) => ({ storeKey, ...c }))
+}
+
+export function coverageSummary(): Record<StoreCoverage["use"], number> {
+  const out: Record<StoreCoverage["use"], number> = { object: 0, toolset: 0, attached: 0, excluded: 0, not_yet: 0 }
+  for (const c of Object.values(STORE_COVERAGE)) out[c.use] += 1
+  return out
+}
