@@ -594,6 +594,22 @@ async function main() {
     const ownerDelete = await run("yz", `rt-d19-owner-delete-${ts}`, [{ collection: "txns", id: `T-${D}`, op: "delete" }])
     check("D19 · the owner can still delete a ledger transaction", ownerDelete.applied, JSON.stringify(ownerDelete.rejected ?? ""))
 
+    // PROJ-03：專案參與者與權限（Owner 2026-12-05）。只有負責人能改；設成「檢視」的人就算有工作也不能整理。
+    const memberAccessOf = async (ref: string) =>
+      JSON.stringify((await db.operatingProjectProfile.findFirst({ where: { workbenchRef: ref }, select: { memberAccess: true } }))?.memberAccess ?? null)
+    const setView = await run("yz", `rt-p03-view-${ts}`, [{ collection: "projects", id: PA, op: "update", after: { ...project(PA, "yz", "D19 專案 A"), members: { lily: "view", ghost: "admin" } } }])
+    check("PROJ-03 · the owner can set project members", setView.applied, JSON.stringify(setView.rejected ?? ""))
+    eq("PROJ-03 · members are stored, junk entries dropped", await memberAccessOf(PA), JSON.stringify({ lily: "view" }))
+    const leadTries = await run("lily", `rt-p03-lead-${ts}`, [{ collection: "projects", id: PL, op: "update", after: { ...project(PL, "lily", "D19 專案 L（改名）"), members: { lily: "edit" } } }])
+    check("PROJ-03 · a lead's project edit still goes through", leadTries.applied, JSON.stringify(leadTries.rejected ?? ""))
+    eq("PROJ-03 · but members sent by a non-owner are ignored", await memberAccessOf(PL), JSON.stringify({}))
+    const viewStage = await run("lily", `rt-p03-stage-view-${ts}`, [{ collection: "phases", id: `PH-${D}-V`, op: "create", after: { id: `PH-${D}-V`, projectId: PA, phase: "execution", label: "檢視者加的", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 2, stageKind: "" } }])
+    check("PROJ-03 · a view-only member cannot add a stage, even with a task in the project", !viewStage.applied && viewStage.rejected?.code === "forbidden", JSON.stringify(viewStage.rejected ?? "applied"))
+    const setEdit = await run("yz", `rt-p03-edit-${ts}`, [{ collection: "projects", id: PA, op: "update", after: { ...project(PA, "yz", "D19 專案 A"), members: { lily: "edit" } } }])
+    check("PROJ-03 · the owner can raise a member to edit", setEdit.applied && (await memberAccessOf(PA)) === JSON.stringify({ lily: "edit" }), JSON.stringify(setEdit.rejected ?? ""))
+    const editStage = await run("lily", `rt-p03-stage-edit-${ts}`, [{ collection: "phases", id: `PH-${D}-E`, op: "create", after: { id: `PH-${D}-E`, projectId: PA, phase: "execution", label: "編輯者加的", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 3, stageKind: "" } }])
+    check("PROJ-03 · an edit member can add a stage", editStage.applied, JSON.stringify(editStage.rejected ?? ""))
+
     // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
     await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })

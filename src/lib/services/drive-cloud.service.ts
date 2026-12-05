@@ -134,12 +134,20 @@ const KIND_LABEL: [RegExp, string][] = [
 ]
 const kindLabel = (mime: string | null) => KIND_LABEL.find(([re]) => re.test(mime ?? ""))?.[1] ?? "檔案"
 
-export async function getProjectCloudView(input: { workspaceId: string; projectId: string }) {
+export async function getProjectCloudView(input: { workspaceId: string; projectId: string; includeConfidential?: boolean }) {
   const scope = await loadCloudScope(input)
   const connection = await db.driveConnection.findUnique({ where: { workspaceId: input.workspaceId }, select: { lastSyncAt: true, lastError: true } })
   const assets = scope.folders.size
     ? await db.operatingAsset.findMany({
-        where: { workspaceId: input.workspaceId, origin: "drive", deletedAt: null, driveRemovedAt: null, driveParentId: { in: [...scope.folders.keys()] } },
+        where: {
+          workspaceId: input.workspaceId,
+          origin: "drive",
+          deletedAt: null,
+          driveRemovedAt: null,
+          driveParentId: { in: [...scope.folders.keys()] },
+          // 機密檔只給負責人與帶領人（PROJ-03）；沒傳就照舊全給（只有路由會呼叫，路由一定會傳）
+          ...(input.includeConfidential === false ? { OR: [{ sensitivity: null }, { sensitivity: { not: "confidential" } }] } : {}),
+        },
         select: {
           refCode: true,
           driveFileId: true,
@@ -192,13 +200,14 @@ export async function getProjectCloudView(input: { workspaceId: string; projectI
 }
 
 /** 右側面板：一個檔案的備份版本與處理紀錄。 */
-export async function getCloudFileHistory(input: { workspaceId: string; projectId: string; fileId: string }) {
+export async function getCloudFileHistory(input: { workspaceId: string; projectId: string; fileId: string; includeConfidential?: boolean }) {
   const scope = await loadCloudScope(input)
   const asset = await db.operatingAsset.findFirst({
     where: { workspaceId: input.workspaceId, driveFileId: input.fileId, origin: "drive" },
-    select: { driveParentId: true, versions: { orderBy: { seq: "desc" }, take: 10, select: { seq: true, status: true, capturedAt: true, nameAtCapture: true } } },
+    select: { driveParentId: true, sensitivity: true, versions: { orderBy: { seq: "desc" }, take: 10, select: { seq: true, status: true, capturedAt: true, nameAtCapture: true } } },
   })
   if (!asset || !inScope(scope, asset.driveParentId)) throw new CloudScopeError("not_found", "找不到這個檔案。")
+  if (input.includeConfidential === false && asset.sensitivity === "confidential") throw new CloudScopeError("not_found", "找不到這個檔案。")
   const actions = await db.driveAction.findMany({
     where: { workspaceId: input.workspaceId, targetId: input.fileId, status: { in: ["done", "undone"] } },
     orderBy: { doneAt: "desc" },

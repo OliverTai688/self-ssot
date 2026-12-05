@@ -2,6 +2,16 @@
 
 ## 2026-12-05
 
+### SSOT-13 — 專案參與者與權限（PROJ-03）
+
+- Owner：「1 可以，但是要確有一個地方負責人可以隨時調整參與專案的人和權限」。
+- 規則（`project-member-access.ts`，伺服器、讀取過濾、檢查共用）：負責人全部；帶領人全部；明確設定照設定（view／edit）；沒設定但有自己負責的工作＝edit；其他＝none。機密檔只給負責人與帶領人。
+- 資料：`operating_project_profiles.member_access JSONB NOT NULL DEFAULT '{}'`（migration `20261205220000_project_member_access`，只新增欄位，既有專案行為不變）。只有負責人寫得進去，成員送來的一律不理。
+- 畫面：專案頁標題列「成員」（只有負責人），標題列的資訊列顯示「成員　Lily（檢視）」；雲端資料夾對檢視者不出現整理按鈕；`myProjects()` 與參與判斷算進明確加入的人。
+- 路由：`/api/company/operating/drive/cloud` 沒參與回 403、檢視者寫入回 403、機密檔不列也查不到紀錄。
+- 驗證：`check-project-members` 27/27（規則、讀取過濾、負責人存檔、成員看不到入口、檢視不能動階段、編輯可以）；拋棄式 Postgres `ops:roundtrip` 91/91（新增 7 項，換回舊寫入程式 3 項失敗）；`ops:check` exit 0；tsc 0；build 通過。
+- 未做：雲端資料夾路由沒有自動化測試（需要 Google 雲端連線），規則與寫入守門共用同一個純函式。
+
 ### SSOT-12 — 遷移清單的決定先落地三項
 
 - Owner 回覆遷移清單 10 項決定，其中三項現在就能做：

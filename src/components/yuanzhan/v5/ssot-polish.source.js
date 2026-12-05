@@ -254,7 +254,11 @@ function polishLeads(pid) {
   return isOwner() || (!!p && p.owner === DB.me);
 }
 function polishJoins(pid) {
-  return polishLeads(pid) || DB.issues.some(t => t.p === pid && t.owner === DB.me);
+  // 參與＝可以整理（PROJ-03）：負責人在「成員」設成檢視的人不行；沒設定的照舊看有沒有自己負責的工作
+  if (polishLeads(pid)) return true;
+  const level = pmMemberLevel(P(pid), DB.me);
+  if (level) return level === 'edit';
+  return DB.issues.some(t => t.p === pid && t.owner === DB.me);
 }
 function polishRefuse(message) {
   toast(message);

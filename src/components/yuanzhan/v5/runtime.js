@@ -23022,7 +23022,7 @@ function pmSwitcher(p) {
 }
 function pmProjectHead(p) {
   if (!p) return '';
-  const meta = [p.client ? '客戶　' + p.client : '', DB.people[p.owner] ? '負責　' + DB.people[p.owner].n : '', p.type && p.type !== '未確認' ? p.type : '類型未確認', p.start && p.start !== '—' ? '開始　' + p.start : ''].filter(Boolean);
+  const meta = [p.client ? '客戶　' + p.client : '', DB.people[p.owner] ? '負責　' + DB.people[p.owner].n : '', p.type && p.type !== '未確認' ? p.type : '類型未確認', p.start && p.start !== '—' ? '開始　' + p.start : '', pmMembersLine(p)].filter(Boolean);
   return `<header class="pm-ph">
     <button type="button" class="pm-ph-back" ${bind("click", (event, element) => {
     pmList();
@@ -23034,6 +23034,9 @@ function pmProjectHead(p) {
       </div>
       <div class="pm-ph-act">
         ${pmSwitcher(p)}
+        ${isOwner() ? `<button type="button" class="btn sm" ${bind("click", (event, element) => {
+    pmMembersForm(S.proj);
+  })}>${svg('users')} 成員</button>` : ''}
         <button type="button" class="btn sm" ${bind("click", (event, element) => {
     formProject(S.proj);
   })}>${svg('pen')} 編輯</button>
@@ -23041,6 +23044,85 @@ function pmProjectHead(p) {
     </div>
   </header>`;
 }
+
+/* ---------- 成員：參與這個專案的人與權限（Owner 2026-12-05 決定，PROJ-03） ----------
+   Owner：「雲端資料夾限參與專案的人，但是要確有一個地方負責人可以隨時調整參與專案的人和權限」。
+   存在 projects.members（{ 席位: view|edit }），只有負責人能改，伺服器同樣只收負責人送的。
+   沒列在這裡的人照舊推導：專案負責人（帶領）、有自己負責的工作＝可以整理。 */
+const PM_MEMBER_LABEL = {
+  edit: '編輯',
+  view: '檢視'
+};
+function pmMemberLevel(p, who) {
+  const m = p && p.members && typeof p.members === 'object' ? p.members[who] : '';
+  return m === 'edit' || m === 'view' ? m : '';
+}
+/** 這個人為什麼自動算參與（沒有明確設定時）。 */
+function pmMemberAuto(p, who) {
+  if (!p) return '';
+  if (p.owner === who) return '帶領這個專案';
+  if (DB.issues.some(t => t.p === p.id && t.owner === who)) return '有負責的工作';
+  return '';
+}
+function pmMembersLine(p) {
+  const rows = Object.keys(DB.people).filter(w => w !== 'yz' && w !== p.owner).map(w => {
+    const level = pmMemberLevel(p, w) || (pmMemberAuto(p, w) ? 'edit' : '');
+    return level ? `${DB.people[w].n}（${PM_MEMBER_LABEL[level]}）` : '';
+  }).filter(Boolean);
+  return rows.length ? '成員　' + rows.join('、') : '';
+}
+function pmMembersForm(pid) {
+  const p = P(pid);
+  if (!p) return;
+  if (!isOwner()) return toast('專案成員由負責人調整。');
+  const seats = Object.keys(DB.people).filter(w => w !== 'yz' && w !== p.owner);
+  if (!seats.length) return toast('目前沒有其他成員可以加入。');
+  openForm({
+    crumb: p.id,
+    title: '成員',
+    sub: p.t,
+    fields: seats.map(w => {
+      const auto = pmMemberAuto(p, w);
+      return {
+        k: w,
+        label: DB.people[w].n,
+        type: 'select',
+        half: true,
+        opts: [['', auto ? '自動（' + auto + '，可以整理）' : '不參與'], ['view', '檢視：看得到，不能整理'], ['edit', '編輯：可以整理檔案與階段']]
+      };
+    }),
+    values: Object.fromEntries(seats.map(w => [w, pmMemberLevel(p, w)])),
+    effects: ['雲端資料夾與專案硬碟誰看得到、誰能整理', '成員看得到這個專案的財務'],
+    onSave: v => {
+      const before = p.members;
+      const next = {};
+      seats.forEach(w => {
+        if (v[w] === 'view' || v[w] === 'edit') next[w] = v[w];
+      });
+      Object.entries(before || {}).forEach(([w, level]) => {
+        if (!seats.includes(w) && (level === 'view' || level === 'edit')) next[w] = level;
+      });
+      commit('update', '專案成員', p.t, () => {
+        p.members = next;
+        const names = Object.entries(next).map(([w, level]) => person(w) + '（' + PM_MEMBER_LABEL[level] + '）');
+        return [names.length ? '成員：' + names.join('、') : '沒有另外加入的成員'];
+      }, () => {
+        p.members = before;
+      });
+    }
+  });
+}
+
+/* 讀取與畫面判斷的「我參與的專案」也算進明確加入的（與伺服器 memberProjectIds 同一條）。 */
+const pmBaseMyProjects = myProjects;
+myProjects = function () {
+  const ids = pmBaseMyProjects();
+  if (isOwner()) return ids;
+  DB.projects.forEach(p => {
+    if (pmMemberLevel(p, DB.me) && !ids.includes(p.id)) ids.push(p.id);
+  });
+  return ids;
+};
 
 /* ---------- 下一步・重要度・說明 ---------- */
 function pmBriefForm(pid) {
@@ -24767,6 +24849,12 @@ const PMC_LEVEL = {
   general: ['一般', '']
 };
 PMV.driveSystem = PMV.drive;
+
+/** 伺服器回的參與層級（PROJ-03）：「檢視」只能看，整理的按鈕不出現；伺服器同樣會擋。 */
+function pmcCanEdit(pid) {
+  const a = PMC[pid]?.data?.access;
+  return !a || a === 'owner' || a === 'lead' || a === 'edit';
+}
 function pmcState(pid) {
   return PMC[pid] ||= {
     st: 'idle',
@@ -24948,12 +25036,12 @@ function pmcMain(pid, c, cur) {
   const head = `<div class="pmc-h">
       <div class="pmc-title"><h3>${esc(cur.name)}</h3>${cur.shared ? `<span class="pm-chip pri">${svg('users', 11)} 客戶看得到</span>` : ''}</div>
       <div class="pm-bar tight">
-        <button class="btn" ${bind("click", (event, element) => {
+        ${pmcCanEdit(pid) ? `<button class="btn" ${bind("click", (event, element) => {
     pmcNewFolder(pid, cur.id);
   })}>${svg('folderPlus')} 資料夾</button>
         <button class="btn" ${bind("click", (event, element) => {
     pmcUploadPick(pid, cur.id);
-  })}>${svg('upload')} 上傳</button>
+  })}>${svg('upload')} 上傳</button>` : ''}
         ${cur.link ? `<a class="btn pri" href="${esc(cur.link)}" target="_blank" rel="noopener">${svg('external')} 在雲端開啟</a>` : ''}
       </div>
     </div>
@@ -25004,7 +25092,7 @@ function pmcSide(pid, c) {
       </dl>
       <div class="pm-bar tight">
         ${f.link ? `<a class="btn pri" href="${esc(f.link)}" target="_blank" rel="noopener">${svg('external')} 在雲端開啟</a>` : ''}
-        <button class="btn" ${bind("click", (event, element) => {
+        ${pmcCanEdit(pid) ? `<button class="btn" ${bind("click", (event, element) => {
     pmcRename(pid, f.id);
   })}>${svg('pen')} 改名</button>
         <button class="btn" ${bind("click", (event, element) => {
@@ -25012,7 +25100,7 @@ function pmcSide(pid, c) {
   })}>${svg('arrowin')} 搬移</button>
         <button class="btn" ${bind("click", (event, element) => {
     pmcArchive(pid, f.id);
-  })}>${svg('archive')} 封存</button>
+  })}>${svg('archive')} 封存</button>` : ''}
       </div>
       <section class="pmc-hist" aria-label="備份與處理紀錄"><h5>備份與處理紀錄</h5><ul>${events}</ul></section>
     </aside>`;
@@ -33918,7 +34006,11 @@ function polishLeads(pid) {
   return isOwner() || !!p && p.owner === DB.me;
 }
 function polishJoins(pid) {
-  return polishLeads(pid) || DB.issues.some(t => t.p === pid && t.owner === DB.me);
+  // 參與＝可以整理（PROJ-03）：負責人在「成員」設成檢視的人不行；沒設定的照舊看有沒有自己負責的工作
+  if (polishLeads(pid)) return true;
+  const level = pmMemberLevel(P(pid), DB.me);
+  if (level) return level === 'edit';
+  return DB.issues.some(t => t.p === pid && t.owner === DB.me);
 }
 function polishRefuse(message) {
   toast(message);

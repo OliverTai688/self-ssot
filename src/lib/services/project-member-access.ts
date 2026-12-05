@@ -1,0 +1,51 @@
+/**
+ * 專案參與者與權限（Owner 2026-12-05 決定，原型遷移清單 PROJ-03）。
+ *
+ * Owner：「雲端資料夾限參與專案的人，但是要確有一個地方負責人可以隨時調整參與專案的人和權限」。
+ *
+ * 在這之前，「參與」只能推導：專案負責人（帶領人），或專案裡有自己負責的工作。負責人沒有地方
+ * 直接把人加進來或拿掉。現在專案設定多一份對照 `memberAccess`（席位 → view｜edit），只有負責人能改：
+ *
+ *   - owner：負責人席位（yz），所有專案。
+ *   - lead：這個專案的帶領人（Project.ownerId）。
+ *   - 明確設定的：照設定（view 只能看；edit 可以整理專案硬碟、雲端資料夾、階段）。
+ *   - 沒設定、但有自己負責的工作：edit（沿用原本的推導，不因為多了這份表就把人擋在外面）。
+ *   - 其他：none。
+ *
+ * 純函式，伺服器（寫入守門、雲端資料夾路由、讀取過濾）與檢查腳本共用同一條。
+ */
+
+export type MemberLevel = "view" | "edit"
+export type ProjectAccessLevel = "owner" | "lead" | "edit" | "view" | "none"
+
+const LEVELS = new Set<MemberLevel>(["view", "edit"])
+
+/** 只留 { 席位: view|edit }，其他鍵與值一律丟掉。席位清單有給就只留清單裡的。 */
+export function normalizeMemberAccess(value: unknown, seats?: readonly string[]): Record<string, MemberLevel> {
+  const out: Record<string, MemberLevel> = {}
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out
+  for (const [seat, level] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(seat)) continue
+    if (seats && !seats.includes(seat)) continue
+    if (typeof level === "string" && LEVELS.has(level as MemberLevel)) out[seat] = level as MemberLevel
+  }
+  return out
+}
+
+export function projectAccessLevel(input: {
+  isOwner: boolean
+  lead: boolean
+  hasTask: boolean
+  explicit?: MemberLevel | null
+}): ProjectAccessLevel {
+  if (input.isOwner) return "owner"
+  if (input.lead) return "lead"
+  if (input.explicit) return input.explicit
+  if (input.hasTask) return "edit"
+  return "none"
+}
+
+export const canViewProject = (level: ProjectAccessLevel) => level !== "none"
+export const canEditProjectFiles = (level: ProjectAccessLevel) => level === "owner" || level === "lead" || level === "edit"
+/** 機密檔（sensitivity=confidential）只給負責人與這個專案的帶領人。 */
+export const canSeeConfidential = (level: ProjectAccessLevel) => level === "owner" || level === "lead"

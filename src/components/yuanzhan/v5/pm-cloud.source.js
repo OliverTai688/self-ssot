@@ -17,6 +17,9 @@ const PMC_LEVEL = { confidential: ['機密', 'crit'], internal: ['內部', 'warn
 
 PMV.driveSystem = PMV.drive;
 
+/** 伺服器回的參與層級（PROJ-03）：「檢視」只能看，整理的按鈕不出現；伺服器同樣會擋。 */
+function pmcCanEdit(pid) { const a = PMC[pid]?.data?.access; return !a || a === 'owner' || a === 'lead' || a === 'edit'; }
+
 function pmcState(pid) {
   return (PMC[pid] ||= { st: 'idle', data: null, err: '', folder: null, file: null, mode: 'cloud', hist: {}, busy: false });
 }
@@ -170,8 +173,8 @@ function pmcMain(pid, c, cur) {
   const head = `<div class="pmc-h">
       <div class="pmc-title"><h3>${esc(cur.name)}</h3>${cur.shared ? `<span class="pm-chip pri">${svg('users', 11)} 客戶看得到</span>` : ''}</div>
       <div class="pm-bar tight">
-        <button class="btn" onclick="pmcNewFolder('${pid}','${cur.id}')">${svg('folderPlus')} 資料夾</button>
-        <button class="btn" onclick="pmcUploadPick('${pid}','${cur.id}')">${svg('upload')} 上傳</button>
+        ${pmcCanEdit(pid) ? `<button class="btn" onclick="pmcNewFolder('${pid}','${cur.id}')">${svg('folderPlus')} 資料夾</button>
+        <button class="btn" onclick="pmcUploadPick('${pid}','${cur.id}')">${svg('upload')} 上傳</button>` : ''}
         ${cur.link ? `<a class="btn pri" href="${esc(cur.link)}" target="_blank" rel="noopener">${svg('external')} 在雲端開啟</a>` : ''}
       </div>
     </div>
@@ -216,9 +219,9 @@ function pmcSide(pid, c) {
       </dl>
       <div class="pm-bar tight">
         ${f.link ? `<a class="btn pri" href="${esc(f.link)}" target="_blank" rel="noopener">${svg('external')} 在雲端開啟</a>` : ''}
-        <button class="btn" onclick="pmcRename('${pid}','${f.id}')">${svg('pen')} 改名</button>
+        ${pmcCanEdit(pid) ? `<button class="btn" onclick="pmcRename('${pid}','${f.id}')">${svg('pen')} 改名</button>
         <button class="btn" onclick="pmcMove('${pid}','${f.id}')">${svg('arrowin')} 搬移</button>
-        <button class="btn" onclick="pmcArchive('${pid}','${f.id}')">${svg('archive')} 封存</button>
+        <button class="btn" onclick="pmcArchive('${pid}','${f.id}')">${svg('archive')} 封存</button>` : ''}
       </div>
       <section class="pmc-hist" aria-label="備份與處理紀錄"><h5>備份與處理紀錄</h5><ul>${events}</ul></section>
     </aside>`;

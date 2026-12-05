@@ -7,6 +7,8 @@ import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
 import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
+import { normalizeMemberAccess, projectAccessLevel, type ProjectAccessLevel } from "@/lib/services/project-member-access"
+import { db } from "@/lib/db"
 
 export const noStoreHeaders = { "Cache-Control": "private, no-store, max-age=0" }
 
@@ -62,4 +64,23 @@ export async function resolveDriveMember(): Promise<DriveMemberActor | NextRespo
   const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
   if (!workspaceId) return driveErrorResponse(404, "no_workspace", "找不到營運工作區。")
   return { profileId: user.id, workspaceId, seat: seat.actor }
+}
+
+/**
+ * 這個席位在這個專案的雲端資料夾能做什麼（Owner 2026-12-05 決定，PROJ-03）。
+ * 規則與寫入守門、讀取過濾同一條（project-member-access.ts）：負責人全部；帶領人全部；
+ * 負責人在專案頁「成員」設定的照設定；沒設定但有自己負責的工作＝可以整理；其餘看不到。
+ */
+export async function projectDriveAccess(actor: DriveMemberActor, projectId: string): Promise<ProjectAccessLevel> {
+  if (actor.seat === "yz") return "owner"
+  const project = await db.project.findUnique({
+    where: { id: projectId },
+    select: { ownerId: true, workspaceId: true, operatingProfile: { select: { memberAccess: true } } },
+  })
+  if (!project || (project.workspaceId && project.workspaceId !== actor.workspaceId)) return "none"
+  const lead = project.ownerId === actor.profileId
+  const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[actor.seat] ?? null
+  const hasTask =
+    !lead && !explicit && !!(await db.projectTask.findFirst({ where: { projectId, ownerKey: actor.seat }, select: { id: true } }))
+  return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
 }

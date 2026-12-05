@@ -4,6 +4,7 @@ import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects } from "@/lib/services/operating-private-objects"
 import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
+import { normalizeMemberAccess } from "@/lib/services/project-member-access"
 
 /**
  * 讀取路徑（PLN-074 M5）。
@@ -410,6 +411,8 @@ export async function loadOperatingStoreWithPrivacy(
       tier: row.project.priorityTier ?? 0,
       next: row.project.nextAction ?? "",
       desc: row.project.description ?? "",
+      // 專案參與者與權限（PROJ-03）：{ 席位: view|edit }，負責人在專案頁「成員」調整
+      members: normalizeMemberAccess(row.memberAccess),
     })),
 
     issues: withRef(taskRows).map((row) => ({

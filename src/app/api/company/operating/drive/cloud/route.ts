@@ -12,7 +12,8 @@ import {
   renameCloudItem,
   startCloudUpload,
 } from "@/lib/services/drive-cloud.service"
-import { driveErrorResponse, noStoreHeaders, resolveDriveMember } from "@/lib/services/drive-route-actor"
+import { driveErrorResponse, noStoreHeaders, projectDriveAccess, resolveDriveMember } from "@/lib/services/drive-route-actor"
+import { canEditProjectFiles, canSeeConfidential, canViewProject } from "@/lib/services/project-member-access"
 import { driveOrganizerForConnection } from "@/lib/services/drive-reorg.service"
 import { resolveWorkbenchRowId } from "@/lib/services/operating-commands.service"
 import { createR2VaultStore } from "@/lib/storage/r2-vault-store"
@@ -30,6 +31,7 @@ export const maxDuration = 300
  *   POST { action, projectId, … }    create_folder｜rename｜move｜archive｜upload_start｜upload_finish
  *
  * projectId 可以是工作台編號（PRJ-…），伺服器換成主鍵。範圍一律伺服器算；不在範圍裡的 id 回 404。
+ * 參與（PROJ-03）：沒參與這個專案回 403；「檢視」只能看、不能整理；機密檔只給負責人與帶領人。
  * 對客戶共用資料夾的寫入要帶 confirmShared: true，否則回 409 needs_shared_confirmation。
  */
 
@@ -54,10 +56,13 @@ export async function GET(request: NextRequest) {
   const projectId = projectKey(request.nextUrl.searchParams.get("projectId"))
   if (!projectId) return driveErrorResponse(400, "invalid", "缺少 projectId。")
   try {
+    const level = await projectDriveAccess(actor, projectId)
+    if (!canViewProject(level)) return driveErrorResponse(403, "not_participant", "你沒有參與這個專案，看不到它的雲端資料夾。")
+    const includeConfidential = canSeeConfidential(level)
     const fileId = request.nextUrl.searchParams.get("fileId")
     const body = fileId
-      ? { events: await getCloudFileHistory({ workspaceId: actor.workspaceId, projectId, fileId }) }
-      : await getProjectCloudView({ workspaceId: actor.workspaceId, projectId })
+      ? { events: await getCloudFileHistory({ workspaceId: actor.workspaceId, projectId, fileId, includeConfidential }) }
+      : { ...(await getProjectCloudView({ workspaceId: actor.workspaceId, projectId, includeConfidential })), access: level }
     return NextResponse.json(body, { headers: noStoreHeaders })
   } catch (error) {
     return fail(error)
@@ -73,6 +78,10 @@ export async function POST(request: NextRequest) {
   const str = (key: string) => (typeof body[key] === "string" ? (body[key] as string) : "")
   const projectId = projectKey(str("projectId"))
   if (!projectId) return driveErrorResponse(400, "invalid", "缺少 projectId。")
+  const level = await projectDriveAccess(actor, projectId).catch(() => "none" as const)
+  if (!canEditProjectFiles(level)) {
+    return driveErrorResponse(403, "not_participant", level === "view" ? "你在這個專案只能檢視，不能整理檔案。" : "你沒有參與這個專案，不能整理它的雲端資料夾。")
+  }
   const api = await organizer(actor.workspaceId)
   if (!api) return driveErrorResponse(409, "drive_not_connected", "公司雲端沒有連線。")
   const ctx = { workspaceId: actor.workspaceId, projectId, seat: actor.seat, api, confirmShared: body.confirmShared === true }

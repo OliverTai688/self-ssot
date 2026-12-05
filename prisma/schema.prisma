@@ -1812,6 +1812,9 @@ model OperatingProjectProfile {
   productLine     String?        @map("product_line")
   evidenceRepoTag String?        @map("evidence_repo_tag")
   startedOn       DateTime?      @map("started_on") @db.Date
+  /// 專案參與者與權限（PROJ-03，Owner 2026-12-05）：{ 席位: "view" | "edit" }，只有負責人能改。
+  /// 沒列在這裡的人照舊推導（帶領人、有自己負責的工作）。見 src/lib/services/project-member-access.ts。
+  memberAccess    Json           @default("{}") @map("member_access")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   @@index([goalId], map: "operating_project_profiles_goal_idx")

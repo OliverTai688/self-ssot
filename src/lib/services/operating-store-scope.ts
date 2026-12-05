@@ -38,6 +38,11 @@ export function memberProjectIds(store: Record<string, unknown>, seatKeys: strin
   const ids = new Set<string>()
   for (const p of arr(store.projects)) if (mine.has(str(p.owner)) && str(p.id)) ids.add(str(p.id))
   for (const i of arr(store.issues)) if (mine.has(str(i.owner)) && str(i.p)) ids.add(str(i.p))
+  // 負責人在專案頁「成員」明確加進來的（PROJ-03）：檢視或編輯都算參與
+  for (const p of arr(store.projects)) {
+    const members = p.members && typeof p.members === "object" ? (p.members as Record<string, unknown>) : {}
+    if (str(p.id) && [...mine].some((seat) => members[seat] === "view" || members[seat] === "edit")) ids.add(str(p.id))
+  }
   return ids
 }
 

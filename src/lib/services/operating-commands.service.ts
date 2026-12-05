@@ -11,6 +11,7 @@ import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/services/operating-spine.service"
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
+import { canEditProjectFiles, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
 import {
   HIGH_RISK_COLLECTIONS,
   MAX_COMMAND_DETAIL,
@@ -318,14 +319,19 @@ type ProjectAccess = { inWorkspace: boolean; lead: boolean; participant: boolean
  * 不快取：同一批命令裡剛建好的工作也要算進去。
  */
 async function projectAccess(ctx: ApplyContext, projectId: string): Promise<ProjectAccess> {
-  const project = await q().project.findUnique({ where: { id: projectId }, select: { ownerId: true, workspaceId: true } })
+  const project = await q().project.findUnique({
+    where: { id: projectId },
+    select: { ownerId: true, workspaceId: true, operatingProfile: { select: { memberAccess: true } } },
+  })
   if (!project || (project.workspaceId && project.workspaceId !== ctx.workspaceId)) {
     return { inWorkspace: false, lead: false, participant: false }
   }
   if (isOwnerActor(ctx)) return { inWorkspace: true, lead: true, participant: true }
   const lead = project.ownerId === actorProfileId(ctx)
-  const participant =
-    lead || !!(await q().projectTask.findFirst({ where: { projectId, ownerKey: ctx.actorKey }, select: { id: true } }))
+  // 參與＝可以整理（PROJ-03）：負責人明確設成「檢視」的人不能寫；沒設定的照舊看有沒有自己負責的工作。
+  const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[ctx.actorKey] ?? null
+  const hasTask = !lead && !explicit && !!(await q().projectTask.findFirst({ where: { projectId, ownerKey: ctx.actorKey }, select: { id: true } }))
+  const participant = canEditProjectFiles(projectAccessLevel({ isOwner: false, lead, hasTask, explicit }))
   return { inWorkspace: true, lead, participant }
 }
 
@@ -614,7 +620,10 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
     if ("cap" in row) money.bonusCapPct = int(row.cap)
     if ("budget" in row) money.budgetAmount = int(row.budget)
   }
-  const profile = { ...profileCore, ...money }
+  // 參與者與權限（PROJ-03）：只有負責人寫得進去；成員送來的一律不理，列裡沒帶就不動。
+  const access: { memberAccess?: Prisma.InputJsonValue } = {}
+  if (isOwnerActor(ctx) && "members" in row) access.memberAccess = normalizeMemberAccess(row.members, [...ctx.actors.keys()])
+  const profile = { ...profileCore, ...money, ...access }
 
   await q().operatingProjectProfile.upsert({
     where: { projectId: id },
