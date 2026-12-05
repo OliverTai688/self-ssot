@@ -150,6 +150,8 @@
     "ops:drive-vault:check": "tsx scripts/check-drive-vault.mts",
     "ops:drive-vault:proof": "NODE_OPTIONS='--conditions react-server' tsx scripts/verify-drive-vault.mts",
     "ops:drive-vault": "NODE_OPTIONS='--conditions react-server' tsx scripts/drive-vault-sync.ts",
+    "ops:drive-reorg": "NODE_OPTIONS='--conditions react-server' tsx scripts/drive-reorg.ts",
+    "ops:drive-reorg:proof": "NODE_OPTIONS='--conditions react-server' tsx scripts/verify-drive-reorg.mts",
     "ops:assets:check": "node scripts/verify-asset-pipeline.mjs",
     "ops:assets:object:check": "node scripts/verify-asset-object.mjs",
     "ops:assets:cleanup": "NODE_OPTIONS='--conditions react-server' tsx scripts/cleanup-orphan-assets.ts",

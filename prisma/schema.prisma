@@ -2579,6 +2579,42 @@ model DriveFolder {
   @@map("drive_folders")
 }
 
+/// RES-043 GD-4：雲端重組的每一步（建資料夾、搬移、改名）。一批一個 batchId，依 seq 執行。
+/// 記下原本的位置與名稱，整批或單筆都能復原。只新增、不刪；復原是另一個狀態，不是刪掉這一列。
+model DriveAction {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  batchId       String    @map("batch_id")
+  seq           Int
+  /// create_folder | move_folder | move_file
+  kind          String
+  /// 要動的雲端 ID。create_folder 在執行後才填。
+  targetId      String?   @map("target_id")
+  /// 這一步要放到哪裡：重組後的路徑（2_2026 Projects 底下）。
+  toPath        String    @map("to_path")
+  fromParentId  String?   @map("from_parent_id")
+  toParentId    String?   @map("to_parent_id")
+  oldName       String?   @map("old_name")
+  /// 有值才改名（只有整個搬的資料夾會用到；檔名這一輪不改）。
+  newName       String?   @map("new_name")
+  /// 涉及的檔案數（整個搬的資料夾算整棵樹）。
+  fileCount     Int       @default(0) @map("file_count")
+  /// planned | ready | blocked | needs_owner | done | failed | undone
+  status        String    @default("planned")
+  /// 試跑的結論：為什麼不能做，或要 Owner 決定什麼。
+  checkNote     String?   @map("check_note")
+  error         String?
+  checkedAt     DateTime? @map("checked_at")
+  doneAt        DateTime? @map("done_at")
+  undoneAt      DateTime? @map("undone_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@unique([batchId, seq], map: "drive_actions_batch_seq_unique")
+  @@index([workspaceId, batchId], map: "drive_actions_workspace_batch_idx")
+  @@map("drive_actions")
+}
+
 /// 日誌裡召喚出來的結構化文件物件（會議紀錄、訪談稿之類）。
 model OperatingDocObject {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

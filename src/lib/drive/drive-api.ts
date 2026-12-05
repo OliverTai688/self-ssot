@@ -5,7 +5,8 @@
  * 同步服務只認 `DriveApi` 介面：正式環境用 `createGoogleDriveApi()`，驗證腳本用假的雲端樹，
  * 所以抓取、版本、刪除標記這些邏輯不用連 Google 也驗得到。
  *
- * 這一層**只讀**：GD-1 不寫雲端。改名、搬移在 GD-4 才會加，而且要經過人核准。
+ * `DriveApi` 只讀，同步服務只用它。GD-4 的重組另外用 `DriveOrganizerApi`（建資料夾、搬移、改名、讀權限），
+ * 只有 `drive-reorg.service.ts` 拿得到，而且每一批都要 Owner 核准。永遠沒有刪除或改共用設定的方法。
  */
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
@@ -52,6 +53,39 @@ export interface DriveApi {
   exportFile(fileId: string, mimeType: string): Promise<Buffer>
   getStartPageToken(): Promise<string>
   listChanges(pageToken: string): Promise<DriveChangesPage>
+}
+
+/** 試跑時要知道的：這個帳號能不能搬它、現在在哪裡、內容是哪一版。 */
+export type DriveAccess = {
+  id: string
+  name: string
+  mimeType: string
+  parents: string[]
+  trashed: boolean
+  version?: string
+  md5Checksum?: string
+  ownedByMe: boolean
+  /** capabilities.canMoveItemWithinDrive；沒回傳時當作可以，交給實際呼叫判斷。 */
+  canMove: boolean
+  canRename: boolean
+  canAddChildren: boolean
+}
+
+export type DrivePermission = {
+  id: string
+  type: "user" | "group" | "domain" | "anyone"
+  role: string
+  emailAddress?: string
+  domain?: string
+}
+
+/** GD-4 重組用的寫入方法。刻意沒有 delete、trash、permissions.create／update。 */
+export interface DriveOrganizerApi {
+  getAccess(id: string): Promise<DriveAccess | null>
+  listPermissions(id: string): Promise<DrivePermission[]>
+  findChildFolder(parentId: string, name: string): Promise<string | null>
+  createFolder(name: string, parentId: string): Promise<DriveFileMeta>
+  moveItem(input: { id: string; addParent: string; removeParent: string; newName?: string | null }): Promise<DriveFileMeta>
 }
 
 export class DriveApiError extends Error {
@@ -148,7 +182,7 @@ export function createGoogleDriveApi(input: {
   clientId: string
   clientSecret: string
   refreshToken: string
-}): DriveApi {
+}): DriveApi & DriveOrganizerApi {
   let cached: { accessToken: string; expiresAt: number } | null = null
 
   async function token(): Promise<string> {
@@ -158,14 +192,22 @@ export function createGoogleDriveApi(input: {
     return cached.accessToken
   }
 
-  async function call(path: string, params: Record<string, string>, as: "json" | "bytes"): Promise<unknown> {
+  async function call(
+    path: string,
+    params: Record<string, string>,
+    as: "json" | "bytes",
+    init?: { method: "POST" | "PATCH"; body: unknown },
+  ): Promise<unknown> {
     const url = API + path + "?" + new URLSearchParams(params).toString()
     for (let attempt = 0; ; attempt += 1) {
-      const response = await fetch(url, { headers: { Authorization: "Bearer " + (await token()) } })
+      const headers: Record<string, string> = { Authorization: "Bearer " + (await token()) }
+      if (init) headers["Content-Type"] = "application/json"
+      const response = await fetch(url, init ? { method: init.method, headers, body: JSON.stringify(init.body) } : { headers })
       if (response.ok) {
         return as === "json" ? response.json() : Buffer.from(await response.arrayBuffer())
       }
-      if (RETRYABLE.has(response.status) && attempt < 3) {
+      // POST（建資料夾）不自動重試：第一次可能其實成功了，重試會多建一個同名資料夾。呼叫端先查再建。
+      if (RETRYABLE.has(response.status) && attempt < 3 && init?.method !== "POST") {
         await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt))
         continue
       }
@@ -178,6 +220,7 @@ export function createGoogleDriveApi(input: {
   }
 
   const shared = { supportsAllDrives: "true" }
+  const quote = (value: string) => "'" + value.replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'"
 
   return {
     async about() {
@@ -237,6 +280,83 @@ export function createGoogleDriveApi(input: {
         },
         "json",
       )) as DriveChangesPage
+    },
+
+    /* ── GD-4 重組 ─────────────────────────────────────────────────── */
+    async getAccess(id) {
+      try {
+        const body = (await call(
+          "/files/" + encodeURIComponent(id),
+          {
+            ...shared,
+            fields:
+              "id,name,mimeType,parents,trashed,version,md5Checksum,ownedByMe,capabilities(canMoveItemWithinDrive,canRename,canAddChildren)",
+          },
+          "json",
+        )) as DriveFileMeta & {
+          ownedByMe?: boolean
+          capabilities?: { canMoveItemWithinDrive?: boolean; canRename?: boolean; canAddChildren?: boolean }
+        }
+        return {
+          id: body.id,
+          name: body.name,
+          mimeType: body.mimeType,
+          parents: body.parents ?? [],
+          trashed: Boolean(body.trashed),
+          version: body.version,
+          md5Checksum: body.md5Checksum,
+          ownedByMe: Boolean(body.ownedByMe),
+          canMove: body.capabilities?.canMoveItemWithinDrive !== false,
+          canRename: body.capabilities?.canRename !== false,
+          canAddChildren: body.capabilities?.canAddChildren !== false,
+        }
+      } catch (error) {
+        if (error instanceof DriveApiError && error.status === 404) return null
+        throw error
+      }
+    },
+    async listPermissions(id) {
+      const out: DrivePermission[] = []
+      let pageToken: string | undefined
+      do {
+        const params: Record<string, string> = { ...shared, fields: "nextPageToken,permissions(id,type,role,emailAddress,domain)", pageSize: "100" }
+        if (pageToken) params.pageToken = pageToken
+        const body = (await call("/files/" + encodeURIComponent(id) + "/permissions", params, "json")) as {
+          permissions?: DrivePermission[]
+          nextPageToken?: string
+        }
+        out.push(...(body.permissions ?? []))
+        pageToken = body.nextPageToken
+      } while (pageToken)
+      return out
+    },
+    async findChildFolder(parentId, name) {
+      const body = (await call(
+        "/files",
+        {
+          ...shared,
+          includeItemsFromAllDrives: "true",
+          q: `${quote(parentId)} in parents and name = ${quote(name)} and mimeType = '${FOLDER_MIME}' and trashed = false`,
+          fields: "files(id)",
+          pageSize: "10",
+        },
+        "json",
+      )) as { files?: { id: string }[] }
+      return body.files?.[0]?.id ?? null
+    },
+    async createFolder(name, parentId) {
+      return (await call("/files", { ...shared, fields: FILE_FIELDS }, "json", {
+        method: "POST",
+        body: { name, mimeType: FOLDER_MIME, parents: [parentId] },
+      })) as DriveFileMeta
+    },
+    async moveItem(input) {
+      return (await call(
+        "/files/" + encodeURIComponent(input.id),
+        { ...shared, addParents: input.addParent, removeParents: input.removeParent, fields: FILE_FIELDS },
+        "json",
+        { method: "PATCH", body: input.newName ? { name: input.newName } : {} },
+      )) as DriveFileMeta
     },
   }
 }

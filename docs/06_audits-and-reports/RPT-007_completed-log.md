@@ -17,6 +17,16 @@
 - `/work/[id]`：拋棄式 DB 實測新增任務寫入；紀錄空時不顯示篩選排序、交付物不重複新增鈕。
 - 驗證：tsc 0、`pnpm ops:check` exit 0、signal-inbox 92/92、journal-stickers 50/50、journal-ai 90/90、asset-object 73/73、roundtrip 39/39、`pnpm build` 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot-polish-round3.md)。
 
+### GD-4 — 雲端重組執行引擎（RES-043）
+
+- 依 11/19 日誌整理專案基準：刪除 5 個示範專案、補建 6 個專案、更新 5 個專案的階段；專案 ↔ 資料夾對應 26 筆確認、2 筆待確認。
+- Owner 核准重組結構。新增 `drive_actions`（migration `20261205130000_drive_actions`，純新增），以及 `ops:drive-reorg` 的編譯、試跑、執行、復原。
+- 驗證：
+  - `ops:drive-reorg:proof` 57/57（本機拋棄式 PG）
+  - `ops:drive-vault:proof` 67/67、`check` 77/77
+  - `tsc` 0、`pnpm build` 通過
+- 整理計畫有客戶名稱，不進 repo。[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-drive-reorg-engine.md)
+
 ### GD-6a — 資料庫每日加密備份到 R2（RES-043）
 
 - `.github/workflows/db-backup.yml`：每天 02:30。pg_dump public → 臨時 PG17 還原驗證（筆數落在 dump 前後之間）→ age 1.4 後量子公鑰加密 → R2 `backup/db/` → 讀回比對 sha256。repo 公開，所以紀錄只印摘要。
