@@ -161,6 +161,15 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 | `GET /api/m2m/interviews?status=completed&q=&category=` | `{ interviews: [{ id, title, category, interviewee, status, research, date, one_liner, tags }] }`，只含 `ai_share` 允許的類型；`research` 是布林，研究類一律不該出現（出現了這一端也會丟掉） |
 | `GET /api/m2m/interviews/{id}` | 上面欄位＋`summary: { points: [{ text, cites: [msgId] }], quotes: [{ text, msg_id }] }`＋`messages: [{ id, speaker, content, kind, topic, delete_requested }]`；不給、撤回或不存在回 404 |
 | `POST /api/m2m/ask` `{ question, ids, category }` | `{ answer, sources: [{ interview_id, msg_id, interviewee, text }] }` |
+| `POST /api/m2m/interviews/status` `{ items: [{ id, msg_ids }] }`（TL-7，最多 100 場） | `{ items: [{ id, share: none｜metadata｜full, gone_msg_ids }] }`；只回 id，不回內容；撤回、刪除、研究類、找不到一律 `none` |
+
+**撤回同步（TL-7，2026-12-05）**：`/api/cron/interview-redact` 每小時第 17 分跑（`CRON_SECRET`；沒接上訪談 AI 或只是示範資料就不做）。找出內容裡有 `interview:` 引用的訊息列，只送 id 問 `status`，再由 `src/lib/ai/tool-library/interview-redact.ts` 改寫：
+- `share = none` → 整場的工具結果換成說明、清單裡那一行拿掉、引用它的回答句子換成說明；`metadata` → 單場內容與原話拿掉，清單那一行留著；`gone_msg_ids` → 那幾段原話、引述、只從它整理出來的摘要重點、引用它的句子拿掉。
+- 跨訪談問答的結果只要有一個來源不能給，答案整段換掉（答案可能轉述了），留下還能給的來源。
+- 引用與「送出了什麼」的標籤換成「訪談 · 已撤回」（標籤裡有受訪者原話的前 24 字）；來源被撤回的草稿，說明換掉。
+- **受影響的對話拿掉所有推理區塊**（Claude thinking、OpenAI 推理項目與 `_oa` 原始輸出）：Claude 的 preserved thinking 會檢查之前的對話一字不差，改了工具結果，之後的 thinking 就失效；全部拿掉是 API 允許的做法，對話之後還能接著問。
+- 正在回答中的對話這一輪跳過；`status` 查不到（interview-ai 出錯）的場次不動。每改一個對話記一筆稽核（只記數量）。
+- 已知限制：模型沒附引用就轉述的話認不出來；從「全部」改成「只給清單」時，以整場引用寫的回答句子會留著（撤回不受影響，撤回是 `none`）。
 
 ### 4.3 interview-ai 要補的（在那個 repo 做）
 
@@ -201,7 +210,7 @@ IA-M2M-1 要提供的端點（`Authorization: Bearer <key>`）：
 | 4 | TL-4 | self-stucture | 訪談成為可 `@` 的物件 | 情境 4 | TL-3 |
 | 4 | TL-5 | self-stucture | 工具庫頁 | 要先有 REF-003 UI ID 與核准 | TL-1、Owner 指定畫面 |
 | 5 | TL-6 | 兩邊 | AI 協助產生受訪者邀請（Q3）：公司 AI 草擬題綱與邀請、出提案卡，owner 按下才由 interview-ai 產生連結 | 待做。interview-ai 要新增 `invite` scope 與建立邀請的 m2m 端點（IA-M2M-2）；專案助理已用滿 16 個 union 參數，新工具一律用空字串／空陣列，或放進另一個預設 | IA-M2M-1 |
-| 5 | TL-7 | 兩邊 | 撤回同步（Q5 的後續，建議）：受訪者撤回或刪除時，把已存對話裡那場訪談的 tool_result 換成「此訪談已撤回」 | 待 Owner 決定要不要做。可行做法：interview-ai 提供「哪些場次已撤回」的 m2m 查詢，Personal OS 排程比對 `interview:<id>` 引用後改寫 | TL-3 |
+| 5 | TL-7 | 兩邊 | 撤回同步（Q5 的後續）：受訪者撤回或要求刪除後，已存對話裡那場訪談或那幾段的內容換成說明 | **完成 2026-12-05**（Owner：「要，做 TL-7」）：interview-ai `POST /api/m2m/interviews/status`（`tests/test_m2m.py` 5/5）；Personal OS `interview-redact.ts`＋`interview-redaction.service.ts`＋`/api/cron/interview-redact`（每小時）；`ops:interview-redact:check` 33/33；拋棄式 Postgres 跑真的服務 12/12；本機真的 interview-ai 撤回前後的 `status` 對得上。見 §4.2b | TL-3、IA-M2M-1 |
 | 5 | TL-8 | self-stucture | 訪談工具呼叫記進公司 AI 用量（Q6）：記次數，花費由 interview-ai 上限擋 | 待做 | TL-3 |
 
 TL-1 與 IA-PRIV-1、IA-M2M-1 在不同 repo，可以同時進行；TL-3 可以先用 mock 做，不必等 interview-ai。

@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### TL-7 — 訪談撤回同步（RES-042 Q5 後續）
+
+- Owner 決定對話跟著存訪談原始資料（Q5），並要求受訪者撤回後清掉：interview-ai `POST /api/m2m/interviews/status`（只回 id 與分享程度）；Personal OS `interview-redact.ts`（純函式）、`interview-redaction.service.ts`、每小時 `/api/cron/interview-redact`。
+- 改寫：撤回場次的工具結果整段換掉、清單那一行拿掉；要求刪除的段落、引述、只從它整理出來的重點拿掉；引用到的回答句子、引用標籤、草稿說明換成說明；受影響對話拿掉 thinking 與 OpenAI 推理（preserved thinking 會擋改過的歷史）。回答中的對話跳過，查不到的場次不動，每個對話一筆只記數量的稽核。
+- 驗證：interview-ai `tests/test_m2m.py` 5/5；`ops:interview-redact:check` 33/33；拋棄式 Postgres 跑真服務 12/12（含冪等、回答中跳過、連不上不改）；本機真的 interview-ai 撤回前後 `status` 對得上；tsc 0、eslint 0、`next build --webpack` 通過；interview-tools 31/31、project-tools 41/41、journal-ai 90/90、tool-library 7/7。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-tool-library-tl7.md)
+
 ### Owner-directed 營運工作台精簡化 第 3 輪（PLN-077 · SSOT-5～7）
 
 - 命令交易化：`applyOperatingCommands` 每筆命令一個 `$transaction`（`AsyncLocalStorage` 提供 `q()`），稽核紀錄同交易；roundtrip 新增 4 條（第二個變更被拒時第一個也退回等），修正前那條會失敗。

@@ -56,15 +56,25 @@ const AskSchema = z.object({
   sources: z.array(z.object({ interview_id: z.number().int(), msg_id: z.number().int().nullable().default(null), interviewee: z.string().default(""), text: z.string() })).default([]),
 })
 
+const StatusSchema = z.object({
+  items: z.array(z.object({ id: z.number().int(), share: z.enum(["none", "metadata", "full"]), gone_msg_ids: z.array(z.number().int()).default([]) })),
+})
+
 export type InterviewSummary = z.infer<typeof SummarySchema>
 export type InterviewDetail = z.infer<typeof DetailSchema>
 export type InterviewAnswer = z.infer<typeof AskSchema>
+/** 撤回同步（RES-042 TL-7）：存下來的對話引用過的場次，現在還能給多少；gone_msg_ids 是送去的段落裡已不能給的。 */
+export type InterviewShareStatus = z.infer<typeof StatusSchema>["items"][number]
+/** interview-ai 一次最多收 100 場 */
+export const STATUS_BATCH = 100
 
 export interface InterviewClient {
   mode: "live" | "mock"
   list(params: { q: string | null; category: string | null }): Promise<InterviewSummary[]>
   get(id: number): Promise<InterviewDetail | null>
   ask(params: { question: string; ids: number[] | null; category: string | null }): Promise<InterviewAnswer>
+  /** 最多 STATUS_BATCH 場。只回 id 與分享程度，不回內容。 */
+  status(items: Array<{ id: number; msg_ids: number[] }>): Promise<InterviewShareStatus[]>
 }
 
 export class InterviewServiceError extends Error {}
@@ -142,6 +152,12 @@ export function httpInterviewClient(baseUrl: string, apiKey: string, fetchImpl: 
     async ask({ question, ids, category }) {
       return (await call("/api/m2m/ask", AskSchema, { method: "POST", body: { question, ids, category } })) ?? { answer: "", sources: [] }
     },
+    async status(items) {
+      const out = await call("/api/m2m/interviews/status", StatusSchema, { method: "POST", body: { items: items.slice(0, STATUS_BATCH) } })
+      // 404＝對方還沒有這個端點：當成查不到，不能當成「都還在」——呼叫端看到少了就不動那幾場
+      if (!out) throw new InterviewServiceError("訪談 AI 還不支援撤回同步。")
+      return out.items
+    },
   }
 }
 
@@ -195,6 +211,14 @@ export function mockInterviewClient(): InterviewClient {
       const pool = visible().filter((x) => !ids || ids.includes(x.id))
       const sources = pool.flatMap((x) => x.messages.filter((m) => m.speaker === "interviewee" && !m.delete_requested).map((m) => ({ interview_id: x.id, msg_id: m.id, interviewee: x.interviewee, text: m.content }))).slice(0, 4)
       return { answer: `（示範）就「${question.slice(0, 40)}」：受訪者共同提到人工對帳與溝通往返花時間，資料散在 LINE 與電話裡。`, sources }
+    },
+    async status(items) {
+      return items.slice(0, STATUS_BATCH).map(({ id, msg_ids }) => {
+        const d = MOCK.find((x) => x.id === id)
+        const full = !!d && shareable(d) && d.status === "completed"
+        const ok = new Set(full ? d.messages.filter((m) => !m.delete_requested).map((m) => m.id) : [])
+        return { id, share: full ? ("full" as const) : ("none" as const), gone_msg_ids: msg_ids.filter((m) => !ok.has(m)) }
+      })
     },
   }
 }
