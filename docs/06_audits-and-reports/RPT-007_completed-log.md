@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### ECO-3 第二批 — 寫入協定抽進 kit（RES-046 主幹 ③）
+
+- Owner：「抽寫入協定」。kit 新套件 `write-protocol`（`76d1796`、`3b93b2e`）：`writeProtocolSql／writeProtocolBlock(prefix)` 產生每家共通的 SQL（兩個角色、目前是誰、版本 +1 與修改紀錄觸發器、`<p>_track()`、提案檢查觸發器、`<p>_confirm_proposal`／`<p>_reject_proposal`），以帶 sha256 標記的區塊放進使用方 migration；`inspectWriteProtocolBlock` 檢查沒被手改；TS 的 `actorRunner`（SET LOCAL ROLE＋參數化 set_config）與 `decideProposal`；`WRITE_PROTOCOL_ACCEPTANCE` 驗收清單。每家只寫表格、RLS policy 與 5 個 hook。
+- 鑫判改用（`xinpan-ai-ops` `ef37d93`）：自己的 SQL 從約 310 行降到 186 行；新增 `check:write-protocol` 3/3。
+- 驗證：kit 測試 8/8、型別檢查；鑫判 `check` 全過；拋棄式 Postgres `verify:base` 43/43；三個突變（AI 能呼叫確認、過期檢查失效、白名單放寬）各自被抓到，還原後 43/43。
+- 沿用比例：18% → 約 40%（扣掉表格約 50%）。圓展未改用（圓展的寫入走自己的 server action，不受影響）。
+
 ### ECO-5 第一刀 — 鑫判底座與修改確認機制（RES-046）
 
 - Owner：「開鑫判 repo」。新私有 repo `OliverTai688/xinpan-ai-ops`（`bcb801e`）：提案書模組二 2-1 底座（專案、任務、事件、人員對照表，沿用既有編號）與 2-5 修改確認機制。權限與修改紀錄放在資料庫：連線在交易裡 `SET LOCAL ROLE xp_member／xp_ai` 並帶入代表的人；RLS 暫定經營層與同仁兩級（待鑫判權限表 C11）；修改紀錄觸發器記前後值、是誰、從哪裡、提案編號，只有經營層看得到、沒人能改刪；AI 只能新增白名單欄位的提案、沒有刪除；`xp_confirm_proposal` 鎖定、冪等、檢查權限、版本不同標 stale、寫入帶提案編號。AI 層用 kit `object-registry`（每張表分類）與 `tool-library`（2 讀 4 提案）。示範資料全部虛構。
