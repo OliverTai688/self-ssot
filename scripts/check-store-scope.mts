@@ -161,7 +161,7 @@ const FULL: Record<string, unknown> = {
   cashConfig: { monthlyBurn: 200000 },
   invoices: [{ id: 'INV1', dir: 'purchase', no: 'AB12345678', d: d(1), party: 'x', net: 1, tax: 0, total: 1, st: 'valid', m: '', usage: '' }],
   periods: [{ id: '2026-11', st: 'closed', by: 'yz', at: 1, checklist: [{ l: 'x' }], log: [{ action: 'reopen', reason: '機密原因' }], findings: [{ answer: '機密說明' }], snapshots: [{ v: 1, data: { kpi: { income: 1 } } }], mailing: { batches: [] }, vat: { sales: 1 }, reports: [{ id: 'RPT1' }] }],
-  timesheet: { yz: [{ wk: 'w', from: d(1), days: [60, 0, 0, 0, 0, 0, 0] }], lily: [{ wk: 'w', from: d(1), days: [120, 0, 0, 0, 0, 0, 0] }], __settings: { published: true, publishedAt: d(1), publishedBy: 'yz', normal: { lily: 130, yz: 160 } } },
+  timesheet: { yz: [{ wk: 'w', from: d(1), days: [60, 0, 0, 0, 0, 0, 0] }], lily: [{ wk: 'w', from: d(1), days: [120, 0, 0, 0, 0, 0, 0] }], __settings: { published: true, publishedAt: d(1), publishedBy: 'yz', normal: { lily: 130, yz: 160 }, locks: { '2026-09': { at: d(1), by: 'yz' } }, lockLog: [{ month: '2026-09', action: 'lock', at: d(1), by: 'yz' }] } },
 }
 
 async function main() {
@@ -183,7 +183,7 @@ async function main() {
   check('月結只留鎖帳狀態', p.id === '2026-11' && p.st === 'closed' && !JSON.stringify(p).includes('機密') && (p.snapshots as unknown[]).length === 0)
   const ts = m.timesheet as Record<string, unknown>
   check('出勤只有自己的', Object.keys(ts).sort().join(',') === '__settings,lily')
-  check('出勤設定只留發布狀態與自己的約定工時', JSON.stringify(ts.__settings) === JSON.stringify({ published: true, publishedAt: d(1), normal: { lily: 130 } }))
+  check('出勤設定只留發布狀態、自己的約定工時與哪些月份已鎖定（不給鎖定紀錄）', JSON.stringify(ts.__settings) === JSON.stringify({ published: true, publishedAt: d(1), normal: { lily: 130 }, locks: { '2026-09': { at: d(1), by: 'yz' } } }), JSON.stringify(ts.__settings))
   check('原本的 store 沒被改到', (FULL.txns as Row[]).length === 4 && Object.keys(FULL.timesheet as object).length === 3)
   const nobody = scopeOperatingStore(FULL, { full: false, seatKeys: [] }) as Record<string, unknown>
   check('沒有席位的人什麼金流都拿不到', (nobody.txns as unknown[]).length === 0 && (nobody.payroll as unknown[]).length === 0 && Object.keys(nobody.timesheet as object).join(',') === '__settings' && JSON.stringify((nobody.timesheet as Row).__settings).includes('"normal":{}'))

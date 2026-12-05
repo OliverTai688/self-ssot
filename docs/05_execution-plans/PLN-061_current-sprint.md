@@ -19,6 +19,9 @@ Owner 核准 CAI-PRIV-2。`operating_doc_objects` 新增可空的 `visibility`�
 ## Owner-directed 確認文件與實況訪談研究（RES-048）— 2026-12-05
 
 Owner：「接著規劃一下 Artifacts 文件產製和訪談的設計，這才是真正去更新系統各種細節，降低管理時間的方法，也是系統與真實情境同步的方式」。研究完成：管理數字分成「已確認／系統試算（參考）／沒有資料」，確認文件管線與每週實況訪談管線共用一個確認層（提案 B）。下一步等 Owner 決定 RES-048 §9 的 Q1～Q8（含資料表核准、AI-02 與 JRN-12 權限修正、獎金單與預算單的範本 Word 檔）。
+## Owner-directed 出勤鎖定與更正（PLN-077 · SSOT-14，D18）— 2026-12-05
+
+Owner：「D18 出勤鎖定也做」。負責人發薪後在出勤頁按「鎖定 X 月」，解鎖要寫原因，兩者都留下只能新增的紀錄。鎖定月份的時間、分配、刪週都由伺服器拒絕；已確認的週要先「更正」並寫理由才能改，理由連同更正前的時間保存在那一週。成員讀得到哪些月份已鎖定，讀不到解鎖原因。無 migration。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot14-attendance-lock.md)
 
 ## Owner-directed 專案參與者與權限（PLN-077 · SSOT-13，PROJ-03）— 2026-12-05
 

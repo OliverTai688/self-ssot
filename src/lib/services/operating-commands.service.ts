@@ -1099,6 +1099,119 @@ async function applyCapacity(change: RowChange, ctx: ApplyContext): Promise<void
   })
 }
 
+/*
+ * 出勤鎖定與更正（PLN-077 · SSOT-14，審查決定 D18）。
+ *
+ * 出勤是法遵文件（勞動事件法 §38 推定本人確認的紀錄為工作時間），所以伺服器保證：
+ *   - 負責人發薪後鎖定月份（存在保留鍵 `__settings.locks`）。鎖定月份裡每一天的分鐘數、
+ *     以及碰到鎖定月份的那一週的專案分配，都不能再改；碰到鎖定月份的週也不能刪。
+ *   - 本人確認過的週，分鐘數不能直接改；要先「更正」（`amends` 多一筆、理由必填）退回填寫中。
+ *   - 更正紀錄與鎖定紀錄（`__settings.lockLog`）只能新增，不能改寫或刪除；解鎖要寫原因。
+ *   - 週的狀態不能被設成 locked：鎖定是負責人按月做的事，不是本人能宣告的。
+ * 不需要 migration：週與設定原本就是 JSON。
+ */
+type TimesheetWeek = { from?: unknown; days?: unknown; st?: unknown; alloc?: unknown; amends?: unknown }
+const TS_MONTH = /^\d{4}-\d{2}$/
+const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+
+/** 新的清單必須以舊的清單開頭（只能往後加）。回傳新加的那幾筆，不合規則回 null。 */
+function appendedOnly(before: unknown[], after: unknown[]): unknown[] | null {
+  if (after.length < before.length) return null
+  for (let i = 0; i < before.length; i++) if (stableJson(before[i]) !== stableJson(after[i])) return null
+  return after.slice(before.length)
+}
+
+function guardTimesheetSettings(existing: unknown, next: unknown): void {
+  const before = asRecord(existing)
+  const beforeLog = asArray(before.lockLog)
+  if (next === null) {
+    if (beforeLog.length || Object.keys(asRecord(before.locks)).length) throw new ForbiddenChangeError("出勤設定有鎖定紀錄，不能刪除。")
+    return
+  }
+  const after = asRecord(next)
+  const added = appendedOnly(beforeLog, asArray(after.lockLog))
+  if (!added) throw new ForbiddenChangeError("出勤的鎖定紀錄只能新增，不能修改或刪除。")
+  const prevLocks = asRecord(before.locks)
+  const nextLocks = asRecord(after.locks)
+  for (const month of new Set([...Object.keys(prevLocks), ...Object.keys(nextLocks)])) {
+    if (!TS_MONTH.test(month)) throw new ForbiddenChangeError("出勤鎖定的月份格式不正確。")
+    const was = !!prevLocks[month]
+    const now = !!nextLocks[month]
+    if (was === now) continue
+    const entry = added.map(asRecord).find((e) => e.month === month && e.action === (now ? "lock" : "unlock"))
+    if (!entry) throw new ForbiddenChangeError("鎖定或解鎖出勤要留下紀錄。")
+    if (!now && String(entry.why ?? "").trim().length < 2) throw new ForbiddenChangeError("解鎖出勤需要填寫原因。")
+  }
+}
+
+async function lockedTimesheetMonths(ctx: ApplyContext): Promise<Set<string>> {
+  const row = await q().operatingTimesheet.findUnique({
+    where: { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: "__settings" } },
+    select: { weeks: true },
+  })
+  const locks = asRecord(asRecord(row?.weeks).locks)
+  return new Set(Object.keys(locks).filter((month) => locks[month]))
+}
+
+/** 這一週的第 di 天落在哪個月（YYYY-MM）。週一日期不合法回 null。 */
+function weekDayMonth(from: unknown, di: number): string | null {
+  if (typeof from !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return null
+  const date = new Date(`${from}T00:00:00Z`)
+  if (Number.isNaN(date.getTime())) return null
+  date.setUTCDate(date.getUTCDate() + di)
+  return date.toISOString().slice(0, 7)
+}
+
+async function guardTimesheetWeeks(ctx: ApplyContext, existing: unknown, next: unknown): Promise<void> {
+  const locked = await lockedTimesheetMonths(ctx)
+  const touchesLock = (w: TimesheetWeek) => [0, 1, 2, 3, 4, 5, 6].some((di) => locked.has(weekDayMonth(w.from, di) ?? ""))
+  const before = asArray(existing).map((w) => asRecord(w) as TimesheetWeek)
+  const after = next === null ? [] : asArray(next).map((w) => asRecord(w) as TimesheetWeek)
+  const afterByFrom = new Map(after.map((w) => [String(w.from), w]))
+  const beforeByFrom = new Map(before.map((w) => [String(w.from), w]))
+
+  for (const w of before) {
+    if (afterByFrom.has(String(w.from))) continue
+    if (w.st === "confirmed" || w.st === "locked" || touchesLock(w)) {
+      throw new ForbiddenChangeError("已確認或已鎖定的出勤週不能刪除。")
+    }
+  }
+
+  for (const w of after) {
+    const prev = beforeByFrom.get(String(w.from))
+    const days = asArray(w.days)
+    const prevDays = asArray(prev?.days)
+    for (let di = 0; di < 7; di++) {
+      const month = weekDayMonth(w.from, di)
+      if (month && locked.has(month) && (Number(prevDays[di]) || 0) !== (Number(days[di]) || 0)) {
+        throw new ForbiddenChangeError(`${month} 的出勤已鎖定（發薪後），不能修改。`)
+      }
+    }
+    if (touchesLock(w) && stableJson(asRecord(prev?.alloc)) !== stableJson(asRecord(w.alloc))) {
+      throw new ForbiddenChangeError("碰到已鎖定月份的週，專案分配不能再改。")
+    }
+    const amended = appendedOnly(asArray(prev?.amends), asArray(w.amends))
+    if (!amended) throw new ForbiddenChangeError("出勤的更正紀錄只能新增，不能修改或刪除。")
+    if (amended.some((a) => String(asRecord(a).why ?? "").trim().length < 2)) {
+      throw new ForbiddenChangeError("更正出勤需要填寫理由。")
+    }
+    if (w.st === "locked" && prev?.st !== "locked") throw new ForbiddenChangeError("出勤的鎖定由負責人按月處理。")
+    // 整週都在鎖定月份：連狀態（確認、退回更正）都不能動。
+    const fullyLocked = [0, 1, 2, 3, 4, 5, 6].every((di) => locked.has(weekDayMonth(w.from, di) ?? ""))
+    if (fullyLocked && prev && prev.st !== w.st) throw new ForbiddenChangeError("這一週在已鎖定的月份裡，不能確認或更正；需要時請負責人先解鎖。")
+    if (prev?.st === "locked" && stableJson(prev) !== stableJson(w)) throw new ForbiddenChangeError("這一週已鎖定，不能修改。")
+    if (prev?.st === "confirmed") {
+      const daysChanged = stableJson(prevDays) !== stableJson(days)
+      const reopened = w.st !== "confirmed"
+      if ((daysChanged || reopened) && !amended.length) {
+        throw new ForbiddenChangeError("已確認的週要先按「更正」並填寫理由，才能修改。")
+      }
+    }
+  }
+}
+
 async function applyTimesheet(change: RowChange, ctx: ApplyContext): Promise<void> {
   // 出勤紀錄是法遵文件：每個人只能寫自己的；`__` 開頭的保留鍵（發布開關、約定工時，RES-044 FIN-9）只有負責人能寫。
   const reserved = change.id.startsWith("__")
@@ -1117,6 +1230,9 @@ async function applyTimesheet(change: RowChange, ctx: ApplyContext): Promise<voi
     if (!shapeOk) throw new ForbiddenChangeError("出勤資料格式不正確。")
   }
   const key = { workspaceId_actorKey: { workspaceId: ctx.workspaceId, actorKey: change.id } }
+  const existing = await q().operatingTimesheet.findUnique({ where: key, select: { weeks: true } })
+  if (reserved) guardTimesheetSettings(existing?.weeks, change.op === "delete" ? null : change.after)
+  else await guardTimesheetWeeks(ctx, existing?.weeks, change.op === "delete" ? null : change.after)
   if (change.op === "delete") {
     await q().operatingTimesheet.deleteMany({ where: { workspaceId: ctx.workspaceId, actorKey: change.id } })
     return

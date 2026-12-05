@@ -8,7 +8,7 @@
  * 規則跟畫面的判斷一致（runtime 的 myProjects()、canSeeTxn()、can()）：
  *   - 專案：清單照給，但非參與專案的預算、獎金率、上限拿掉（寫入端只讓負責人改這三欄）。
  *   - 交易：只有「參與的專案」的交易（專案負責人，或專案裡有自己負責的工作）。公司層級的交易不給。
- *   - 薪資試算、出勤：只有自己的。出勤設定只留「有沒有發布」與自己的約定工時。
+ *   - 薪資試算、出勤：只有自己的。出勤設定只留「有沒有發布」、自己的約定工時與哪些月份已鎖定。
  *   - 報帳、收件匣：只有自己送的。
  *   - 合約、期款：只有參與的專案。
  *   - 銀行明細、現金帳戶、支出假設、發票：不給（對帳、現金燈、發票都是負責人的頁面）。
@@ -98,6 +98,8 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
         published: s.published === true,
         publishedAt: str(s.publishedAt),
         normal: Object.fromEntries(scope.seatKeys.filter((k) => k in normal).map((k) => [k, normal[k]])),
+        // 哪些月份已鎖定（發薪後）成員要知道，畫面才會把那幾天畫成唯讀；鎖定紀錄（含解鎖原因）不給。
+        ...(s.locks && typeof s.locks === "object" ? { locks: s.locks } : {}),
       }
     }
     out.timesheet = scoped

@@ -79,6 +79,79 @@ function tsSettingsForm() {
   });
 }
 
+/* ---------- 鎖定與更正（PLN-077 · SSOT-14，審查決定 D18） ----------
+   負責人發薪後鎖定月份（__settings.locks，伺服器只讓負責人寫、鎖定與解鎖都記在 lockLog）。
+   鎖定月份裡的每一天都唯讀；碰到鎖定月份的週不能再分配、整週都在鎖定月份就不能更正。
+   本人確認過的週要先「更正」（理由必填，記在 w.amends）才能改。伺服器擋同一套規則。 */
+const TS_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+function tsLocks() { return tsCfg().locks || {}; }
+function tsMonthLocked(ym) { return !!tsLocks()[ym]; }
+function tsDayLocked(w, di) { return tsMonthLocked(dadd(w.from, di).slice(0, 7)); }
+function tsTouchesLock(w) { return TS_WEEKDAYS.some(di => tsDayLocked(w, di)); }
+function tsFullyLocked(w) { return w.st === 'locked' || TS_WEEKDAYS.every(di => tsDayLocked(w, di)); }
+const TS_LOCKED_NOTE = '這個月的出勤已在發薪後鎖定，不能再改；需要時請負責人先解鎖。';
+
+function tsLockMonth(ym) {
+  if (!isOwner()) return deny();
+  const open = tsSeats().reduce((n, k) => n + tsWeeks(k).filter(w => tsWeekInMonth(w, ym) && w.st === 'draft').length, 0);
+  openModal(`鎖定${tsYmLabel(ym)}出勤`, `鎖定後，${tsYmLabel(ym)}每一天的出勤時間都不能再改，也不能更正。發薪後再鎖定。` +
+    (open ? `<br><b style="color:var(--warn)">還有 ${open} 週沒有確認</b>，鎖定後這幾週的時間也會一起凍結。` : ''), '',
+    `<button class="btn" ${bind('click', () => closeModal())}>取消</button>
+     <button class="btn pri" ${bind('click', () => {
+      closeModal();
+      tsSaveCfg(`鎖定${tsYmLabel(ym)}`, c => {
+        c.locks = { ...(c.locks || {}), [ym]: { at: TODAY, by: DB.me } };
+        c.lockLog = [...(c.lockLog || []), { month: ym, action: 'lock', at: new Date().toISOString(), by: DB.me }];
+      }, [`${tsYmLabel(ym)}出勤改為唯讀`, '解鎖要填原因，會留下紀錄']);
+    })}>${svg('lock', 12)} 鎖定</button>`);
+}
+function tsUnlockForm(ym) {
+  if (!isOwner()) return deny();
+  openForm({
+    crumb: '出勤', title: `解鎖${tsYmLabel(ym)}出勤`, sub: '解鎖原因會和鎖定紀錄一起保存',
+    fields: [{ k: 'why', label: '解鎖原因', req: true, ph: '例如：發薪後發現 9/23 漏登加班，需要本人更正' }],
+    values: { why: '' },
+    onSave: v => {
+      const why = String(v.why || '').trim();
+      if (why.length < 2) throw Error('請寫解鎖原因');
+      tsSaveCfg(`解鎖${tsYmLabel(ym)}`, c => {
+        const locks = { ...(c.locks || {}) };
+        delete locks[ym];
+        c.locks = locks;
+        c.lockLog = [...(c.lockLog || []), { month: ym, action: 'unlock', at: new Date().toISOString(), by: DB.me, why }];
+      }, [`${tsYmLabel(ym)}出勤可以再更正`, '解鎖原因已記錄']);
+    }
+  });
+}
+
+const tsBaseSetDay = setDay;
+setDay = function (who, wi, di, v) {
+  const w = tsWeeks(who)[wi];
+  if (w && tsDayLocked(w, di)) { toast(TS_LOCKED_NOTE); render(); return false; }
+  return tsBaseSetDay(who, wi, di, v);
+};
+amendWeek = function (who, wi) {
+  if (who !== DB.me) return deny();
+  const w = tsWeeks(who)[wi];
+  if (!w) return;
+  if (tsFullyLocked(w)) return toast(TS_LOCKED_NOTE);
+  openForm({
+    crumb: '更正', title: '更正出勤紀錄', sub: `${w.wk}　理由會和更正前的時間一起保存`,
+    fields: [{ k: 'why', label: '更正理由', req: true, ph: '例如：週三實際到 19:30，原紀錄漏登' }],
+    values: { why: '' },
+    onSave: v => {
+      const why = String(v.why || '').trim();
+      if (why.length < 2) throw Error('請寫更正理由');
+      const before = { st: w.st, amends: (w.amends || []).slice() };
+      commit('update', '出勤紀錄', w.wk + ' 更正', () => {
+        w.amends = [...before.amends, { at: new Date().toISOString(), by: DB.me, why, days: w.days.slice() }];
+        w.st = 'draft';
+        return ['退回填寫中，改完再確認一次', '更正理由與更正前的時間已保存'];
+      }, () => { w.st = before.st; w.amends = before.amends; });
+    }
+  });
+}
+
 /* ---------- 週次與分配（只有本人） ---------- */
 newAttendanceWeek = function (who) {
   if (who !== DB.me) return deny();
@@ -104,6 +177,7 @@ function tsAllocForm(who, wi) {
   if (who !== DB.me) return deny();
   const w = tsWeeks(who)[wi];
   if (!w || w.st === 'locked') return deny();
+  if (tsTouchesLock(w)) return toast(TS_LOCKED_NOTE);
   const total = tsTotal(w);
   if (!total) return toast('請先填這週每天的時間，再分配到專案');
   const ids = myProjects();
@@ -163,11 +237,13 @@ timesheetView = function () {
   const ownerBar = isOwner() ? `<div class="panel" style="margin-bottom:12px"><div class="panel-h" style="border-bottom:0">
       <h3>${svg(tsPublished() ? 'check' : 'lock', 13)} ${tsPublished() ? `已發布給成員${cfg.publishedAt ? ' · ' + cfg.publishedAt : ''}` : '尚未發布：成員目前看不到這個分頁'}</h3>
       <span class="sp"></span><span style="display:flex;gap:6px"><button class="btn sm" ${bind('click', () => tsSettingsForm())}>${svg('pen', 12)} 工時設定</button>
+      ${tsMonthLocked(ym) ? `<button class="btn sm" ${bind('click', () => tsUnlockForm(ym))}>解鎖 ${+ym.slice(5)} 月</button>` : `<button class="btn sm" ${bind('click', () => tsLockMonth(ym))}>${svg('lock', 12)} 鎖定 ${+ym.slice(5)} 月</button>`}
       ${tsPublished() ? `<button class="btn sm" ${bind('click', () => tsPublish(false))}>撤回發布</button>` : `<button class="btn sm pri" ${bind('click', () => tsPublish(true))}>發布給成員</button>`}</span>
     </div></div>` : '';
   const seg = isOwner() ? `<div class="seg" style="margin-bottom:12px">${tsSeats().map(k => `<button class="${who === k ? 'on' : ''}" ${bind('click', () => { S.tsWho = k; render(); })}>${person(k)}</button>`).join('')}</div>` : '';
   const monthNav = `<span style="display:inline-flex;align-items:center;margin-right:8px"><button class="btn sm" aria-label="上個月" ${bind('click', () => tsShiftYm(-1))}>${svg('chevronLeft', 12)}</button>
-      <b style="padding:0 8px">${tsYmLabel(ym)}</b><button class="btn sm" aria-label="下個月" ${bind('click', () => tsShiftYm(1))}>${svg('chevronRight', 12)}</button></span>`;
+      <b style="padding:0 8px">${tsYmLabel(ym)}</b><button class="btn sm" aria-label="下個月" ${bind('click', () => tsShiftYm(1))}>${svg('chevronRight', 12)}</button>
+      ${tsMonthLocked(ym) ? `<span class="masked" style="margin-left:8px">${svg('lock', 11)} 已鎖定 · ${esc(tsLocks()[ym].at || '')}</span>` : ''}</span>`;
   const kpis = `<div class="kpis" style="margin-bottom:12px">
       <div class="kpi"><div class="lb">${tsYmLabel(ym)}累計</div><div class="v">${(mo / 60).toFixed(1)}<span style="font-size:12px;color:var(--text-3)"> / ${normal ? (normal / 60).toFixed(1) : '—'} h</span></div>
         ${normal ? `<div class="meter"><i style="width:${Math.min(100, mo / normal * 100)}%;background:${mo > warn ? 'var(--warn)' : 'var(--ok)'}"></i></div>` : ''}
@@ -179,16 +255,18 @@ timesheetView = function () {
         <div class="s">${mo ? `公司層級 ${hm(alloc['公司層級'] || 0)}` : '本月尚無時間'}</div></div>
     </div>`;
   const rows = ws.map(({ w, wi }) => {
-    const edit = mine && w.st === 'draft', canAlloc = mine && w.st !== 'locked';
+    const edit = mine && w.st === 'draft', canAlloc = mine && w.st !== 'locked' && !tsTouchesLock(w);
+    const shut = tsFullyLocked(w), amends = w.amends || [];
     const at = tsAllocText(w);
     return `<tr class="${w.st === 'locked' ? 'locked' : ''}">
       <td class="k">${w.wk}<span style="display:block;font-size:10.5px;color:var(--text-3);font-family:var(--mono)">${w.from.slice(5)}起</span>
         ${at ? `<span style="display:block;font-size:10.5px;color:var(--text-3)">${at}</span>` : ''}</td>
-      ${w.days.map((m, di) => `<td class="num">${edit ? `<input type="text" inputmode="decimal" aria-label="${w.wk} 週${WDAY[di]}" value="${m ? hm(m) : ''}" placeholder="—" ${bind('change', (event, element) => { setDay(who, wi, di, element.value); })}>` : m ? hm(m) : '—'}</td>`).join('')}
+      ${w.days.map((m, di) => `<td class="num">${edit && !tsDayLocked(w, di) ? `<input type="text" inputmode="decimal" aria-label="${w.wk} 週${WDAY[di]}" value="${m ? hm(m) : ''}" placeholder="—" ${bind('change', (event, element) => { setDay(who, wi, di, element.value); })}>` : m ? hm(m) : '—'}</td>`).join('')}
       <td class="num" style="color:var(--text)">${(tsTotal(w) / 60).toFixed(1)}h</td>
-      <td><span class="tsbadge ts-${w.st === 'draft' ? 'draft' : w.st === 'confirmed' ? 'conf' : 'lock'}">${w.st === 'draft' ? '填寫中' : w.st === 'confirmed' ? '本人已確認' : '已鎖定'}</span>
-        ${w.conf ? `<span style="display:block;font-size:10px;color:var(--text-3);font-family:var(--mono)">${w.conf}</span>` : ''}</td>
-      <td style="white-space:nowrap">${canAlloc ? `<button class="btn sm" ${bind('click', () => tsAllocForm(who, wi))}>分配</button> ` : ''}${!mine ? '' : w.st === 'draft' ? `<button class="btn sm pri" ${bind('click', () => confirmWeek(who, wi))}>確認</button>` : w.st === 'confirmed' ? `<button class="btn sm" ${bind('click', () => amendWeek(who, wi))}>更正</button>` : `<span class="masked">${svg('lock', 11)} 發薪後鎖定</span>`}</td></tr>`;
+      <td><span class="tsbadge ts-${shut ? 'lock' : w.st === 'draft' ? 'draft' : 'conf'}">${shut ? '已鎖定' : w.st === 'draft' ? '填寫中' : '本人已確認'}</span>
+        ${w.conf ? `<span style="display:block;font-size:10px;color:var(--text-3);font-family:var(--mono)">${w.conf}</span>` : ''}
+        ${amends.length ? `<span style="display:block;font-size:10px;color:var(--text-3)" title="${esc(amends[amends.length - 1].why || '')}">更正 ${amends.length} 次</span>` : ''}</td>
+      <td style="white-space:nowrap">${canAlloc ? `<button class="btn sm" ${bind('click', () => tsAllocForm(who, wi))}>分配</button> ` : ''}${!mine ? '' : shut ? `<span class="masked">${svg('lock', 11)} 發薪後鎖定</span>` : w.st === 'draft' ? `<button class="btn sm pri" ${bind('click', () => confirmWeek(who, wi))}>確認</button>` : `<button class="btn sm" ${bind('click', () => amendWeek(who, wi))}>更正</button>`}</td></tr>`;
   }).join('');
   const table = ws.length ? `<div class="tsheet"><table class="ts">
       <thead><tr><th>週次</th>${WDAY.map(d => `<th>週${d}</th>`).join('')}<th class="num">合計</th><th>狀態</th><th></th></tr></thead>

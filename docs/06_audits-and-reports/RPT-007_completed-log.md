@@ -2,6 +2,16 @@
 
 ## 2026-12-05
 
+### SSOT-14 — 出勤鎖定與更正（審查決定 D18）
+
+- Owner：「D18 出勤鎖定也做」。`applyTimesheet` 加上 `guardTimesheetSettings`／`guardTimesheetWeeks`：
+  - 鎖定與解鎖都要在 `__settings.lockLog` 多一筆（只能新增），解鎖原因必填。
+  - 鎖定月份裡每一天的時間不能改；碰到鎖定月份的週，分配不能改、也不能刪；整週都在鎖定月份的週，狀態不能動。
+  - 已確認的週要在 `amends` 多一筆（理由至少 2 字，只能新增）才能改時間或退回；本人不能把週設成 `locked`。
+  - 讀取端讓成員拿到 `locks`，拿不到 `lockLog`。
+  - 出勤頁新增「鎖定 X 月／解鎖 X 月」，鎖定月份的那幾天唯讀，「更正」的理由存進那一週並顯示次數；PBK-002 步驟同步更新。無 migration。
+- 驗證：tsc 0；拋棄式 Postgres `ops:roundtrip` 111/111（新增 20 項），換回 `origin/main` 的 service 時 11 項失敗；`check-write-permissions-ui` 19/19（新增 7 項），換回舊 runtime 時 3 項失敗；`check-store-scope` 17/17；`ops:check` exit 0；build 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ssot14-attendance-lock.md)
+
 ### SSOT-13 — 專案參與者與權限（PROJ-03）
 
 - Owner：「1 可以，但是要確有一個地方負責人可以隨時調整參與專案的人和權限」。

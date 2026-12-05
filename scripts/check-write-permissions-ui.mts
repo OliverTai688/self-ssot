@@ -8,8 +8,10 @@
  *   A. # 選單：成員看不到「交易」（帳本只有負責人記），負責人看得到。
  *   B. 不參與的專案：期與階段的狀態、新增階段、整理專案硬碟都直接說明原因。
  *   C. 自己帶的專案：期的狀態照常可以改。
+ *   D. 出勤（SSOT-14，D18）：負責人看得到「鎖定本月」；鎖定的月份裡成員沒有輸入框、也沒有「更正」。
  * 被拒之後換回伺服器內容、合併不把別人的列算成自己的，由 check-operating-persistence 驗。
  */
+import { operatingToday } from '../src/lib/ui-data/yuanzhan/v5-state'
 import { mountAll } from './operating-runtime-harness'
 
 let pass = 0
@@ -151,6 +153,51 @@ async function projectAsMember(leads: boolean) {
   check('C · 自己帶的專案：期的狀態照常打開選單', !!r.root.querySelector('.pm-pop-o') && !/只有專案負責人/.test(toasts(r.root)), toasts(r.root))
   check('C · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
+}
+
+/* ------------------------------------------------------------------ */
+/* D. 出勤鎖定                                                         */
+/* ------------------------------------------------------------------ */
+async function timesheetAs(me: 'yz' | 'lily', lockedMonth: boolean) {
+  // showcase 的「今天」是固定的示範日（state.referenceDate），出勤頁預設看那個月。
+  const today = String((await import('../src/lib/ui-data/yuanzhan/v5-state')).createV5State('showcase').referenceDate || operatingToday())
+  const ym = today.slice(0, 7)
+  // 這個月 15 日所在那一週的週一：整週都在這個月裡。
+  const mid = new Date(`${ym}-15T00:00:00Z`)
+  mid.setUTCDate(mid.getUTCDate() - ((mid.getUTCDay() + 6) % 7))
+  const from = mid.toISOString().slice(0, 10)
+  const r = (await mountAll('showcase', process.env.UI_RUNTIME || undefined, (state) => {
+    polyfill()
+    const data = state.data as Record<string, unknown>
+    data.me = me
+    data.timesheet = {
+      lily: [
+        { wk: 'W-confirmed', from, days: [480, 480, 0, 0, 0, 0, 0], est: Array(7).fill(0), st: 'confirmed', conf: today, alloc: {} },
+      ],
+      __settings: { published: true, publishedAt: today, normal: { lily: 130 }, ...(lockedMonth ? { locks: { [ym]: { at: today, by: 'yz' } } } : {}) },
+    }
+  }, { walk: false })) as unknown as Mounted
+  r.workbench.navigate('capacity', 3)
+  await tick(10)
+  return r
+}
+{
+  const owner = await timesheetAs('yz', false)
+  check('D · 負責人在出勤頁看得到「鎖定」', all(owner.root, '#inner button').some((b) => /^鎖定 \d+ 月$/.test(text(b))), all(owner.root, '#inner button').map(text).slice(0, 12))
+  check('D · 全程沒有 runtime 錯誤（負責人）', owner.errors.length === 0, owner.errors.slice(0, 3))
+  owner.workbench.destroy()
+
+  const open = await timesheetAs('lily', false)
+  check('D · 沒鎖定時，成員已確認的週有「更正」', all(open.root, '#inner button').some((b) => text(b) === '更正'), all(open.root, '#inner button').map(text).slice(0, 12))
+  open.workbench.destroy()
+
+  const shut = await timesheetAs('lily', true)
+  const body = text(shut.root.querySelector('#inner'))
+  check('D · 鎖定的月份：成員看到「已鎖定」', /已鎖定/.test(body), body.slice(0, 200))
+  check('D · 鎖定的月份：沒有「更正」', !all(shut.root, '#inner button').some((b) => text(b) === '更正'), all(shut.root, '#inner button').map(text).slice(0, 12))
+  check('D · 鎖定的月份：沒有可以輸入的時間格', all(shut.root, '#inner table input').length === 0)
+  check('D · 全程沒有 runtime 錯誤（成員）', shut.errors.length + open.errors.length === 0, [...open.errors, ...shut.errors].slice(0, 3))
+  shut.workbench.destroy()
 }
 
 console.log(`\n${pass}/${pass + fail} passed`)

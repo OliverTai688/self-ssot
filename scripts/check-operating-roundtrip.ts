@@ -615,6 +615,84 @@ async function main() {
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })
     await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PA, PL] } } } })
 
+    // ---- 出勤鎖定與更正（PLN-077 · SSOT-14，審查決定 D18）----
+    // 用 2031 年的週，避免碰到真的資料；結束後把 lily 的出勤與出勤設定還原。
+    const tsRow = (actorKey: string) =>
+      db.operatingTimesheet.findUnique({ where: { workspaceId_actorKey: { workspaceId, actorKey } }, select: { weeks: true } })
+    const lilyWeeksBefore = (await tsRow("lily"))?.weeks
+    const settingsBefore = (await tsRow("__settings"))?.weeks
+    const baseWeeks = (Array.isArray(lilyWeeksBefore) ? lilyWeeksBefore : []) as Record<string, unknown>[]
+    const baseSettings = (settingsBefore && typeof settingsBefore === "object" && !Array.isArray(settingsBefore) ? settingsBefore : {}) as Record<string, unknown>
+    const LOCK_MONTH = "2031-03"
+    type Week = { wk: string; from: string; days: number[]; est: number[]; st: string; conf: string; alloc: Record<string, number>; amends?: Array<Record<string, unknown>> }
+    const week = (from: string, st: string, days = [480, 480, 0, 0, 0, 0, 0], extra: Partial<Week> = {}): Week => ({
+      wk: "W " + from, from, days, est: Array(7).fill(0), st, conf: st === "confirmed" ? "2031-01-01" : "", alloc: {}, ...extra,
+    })
+    let A = week("2031-03-03", "confirmed") // 整週在 3 月（之後鎖定）
+    let B = week("2031-04-07", "confirmed") // 4 月，沒有鎖定
+    const sheet = (...weeks: Week[]) => [...baseWeeks, ...weeks] as unknown as Record<string, unknown>
+    const writeSheet = (who: "yz" | "lily", ref: string, weeks: Record<string, unknown>) =>
+      run(who, ref, [{ collection: "timesheet", id: "lily", op: "update", after: weeks }])
+    const writeSettings = (ref: string, settings: Record<string, unknown>) =>
+      run("yz", ref, [{ collection: "timesheet", id: "__settings", op: "update", after: settings }])
+    const lockLog = Array.isArray(baseSettings.lockLog) ? (baseSettings.lockLog as unknown[]) : []
+    const baseLocks = (baseSettings.locks && typeof baseSettings.locks === "object" ? baseSettings.locks : {}) as Record<string, unknown>
+    const lockEntry = { month: LOCK_MONTH, action: "lock", at: "2031-04-05T00:00:00Z", by: "yz" }
+    const lockedSettings = { ...baseSettings, locks: { ...baseLocks, [LOCK_MONTH]: { at: "2031-04-05", by: "yz" } }, lockLog: [...lockLog, lockEntry] }
+
+    const seeded = await writeSheet("lily", `rt-d18-seed-${ts}`, sheet(A, B))
+    check("D18 · 本人可以填並確認自己的週", seeded.applied, JSON.stringify(seeded.rejected ?? ""))
+    const noLog = await writeSettings(`rt-d18-nolog-${ts}`, { ...baseSettings, locks: { ...baseLocks, "2031-05": { at: "x", by: "yz" } } })
+    check("D18 · 鎖定月份一定要留下紀錄", !noLog.applied && noLog.rejected?.code === "forbidden", JSON.stringify(noLog.rejected ?? "applied"))
+    const locked = await writeSettings(`rt-d18-lock-${ts}`, lockedSettings)
+    check("D18 · 負責人可以鎖定月份", locked.applied, JSON.stringify(locked.rejected ?? ""))
+    const rewriteLog = await writeSettings(`rt-d18-rewrite-log-${ts}`, { ...lockedSettings, lockLog: [] })
+    check("D18 · 鎖定紀錄不能刪", !rewriteLog.applied && rewriteLog.rejected?.code === "forbidden", JSON.stringify(rewriteLog.rejected ?? "applied"))
+    const memberLock = await run("lily", `rt-d18-member-lock-${ts}`, [{ collection: "timesheet", id: "__settings", op: "update", after: { ...lockedSettings, locks: {} } }])
+    check("D18 · 成員不能解鎖", !memberLock.applied && memberLock.rejected?.code === "forbidden", JSON.stringify(memberLock.rejected ?? "applied"))
+
+    const tsDenied: Array<[string, Record<string, unknown>]> = [
+      ["鎖定月份的時間不能改", sheet({ ...A, days: [490, 480, 0, 0, 0, 0, 0] }, B)],
+      ["鎖定月份的週不能退回更正", sheet({ ...A, st: "draft", amends: [{ at: "t", by: "lily", why: "漏登加班", days: A.days }] }, B)],
+      ["鎖定月份的週不能刪", sheet(B)],
+      ["已確認的週不能直接改時間", sheet(A, { ...B, days: [500, 480, 0, 0, 0, 0, 0] })],
+      ["已確認的週不能不寫理由就退回", sheet(A, { ...B, st: "draft" })],
+      ["更正一定要寫理由", sheet(A, { ...B, st: "draft", amends: [{ at: "t", by: "lily", why: " ", days: B.days }] })],
+      ["週的狀態不能由本人設成已鎖定", sheet(A, B, week("2031-05-05", "locked"))],
+    ]
+    for (const [i, [name, weeks]] of tsDenied.entries()) {
+      const res = await writeSheet("lily", `rt-d18-deny-${i}-${ts}`, weeks)
+      check(`D18 · ${name}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+    const ownerEdit = await writeSheet("yz", `rt-d18-owner-edit-${ts}`, sheet({ ...A, days: [1, 1, 0, 0, 0, 0, 0] }, B))
+    check("D18 · 負責人也不能代改出勤", !ownerEdit.applied && ownerEdit.rejected?.code === "forbidden", JSON.stringify(ownerEdit.rejected ?? "applied"))
+
+    B = { ...B, st: "draft", days: [540, 480, 0, 0, 0, 0, 0], amends: [{ at: "2031-04-12T00:00:00Z", by: "lily", why: "週一實際到 19:00，原紀錄漏登", days: B.days }] }
+    const amended = await writeSheet("lily", `rt-d18-amend-${ts}`, sheet(A, B))
+    check("D18 · 寫了理由的更正可以改時間", amended.applied, JSON.stringify(amended.rejected ?? ""))
+    const rewriteAmend = await writeSheet("lily", `rt-d18-rewrite-amend-${ts}`, sheet(A, { ...B, amends: [{ ...B.amends![0], why: "改掉的理由" }] }))
+    check("D18 · 更正紀錄不能改寫", !rewriteAmend.applied && rewriteAmend.rejected?.code === "forbidden", JSON.stringify(rewriteAmend.rejected ?? "applied"))
+    const unlockNoWhy = await writeSettings(`rt-d18-unlock-nowhy-${ts}`, { ...lockedSettings, locks: baseLocks, lockLog: [...lockedSettings.lockLog, { month: LOCK_MONTH, action: "unlock", at: "t", by: "yz" }] })
+    check("D18 · 解鎖一定要寫原因", !unlockNoWhy.applied && unlockNoWhy.rejected?.code === "forbidden", JSON.stringify(unlockNoWhy.rejected ?? "applied"))
+    const unlocked = await writeSettings(`rt-d18-unlock-${ts}`, { ...lockedSettings, locks: baseLocks, lockLog: [...lockedSettings.lockLog, { month: LOCK_MONTH, action: "unlock", at: "t", by: "yz", why: "發薪後發現 3/3 漏登" }] })
+    check("D18 · 寫了原因可以解鎖", unlocked.applied, JSON.stringify(unlocked.rejected ?? ""))
+    A = { ...A, st: "draft", days: [600, 480, 0, 0, 0, 0, 0], amends: [{ at: "t", by: "lily", why: "解鎖後補登加班", days: A.days }] }
+    const afterUnlock = await writeSheet("lily", `rt-d18-after-unlock-${ts}`, sheet(A, B))
+    check("D18 · 解鎖之後可以更正那一週", afterUnlock.applied, JSON.stringify(afterUnlock.rejected ?? ""))
+
+    const stored = ((await tsRow("lily"))?.weeks ?? []) as Week[]
+    const storedA = stored.find((w) => w.from === "2031-03-03")
+    const storedB = stored.find((w) => w.from === "2031-04-07")
+    check("D18 · 最後存下的是更正過的時間，更正理由也在", storedA?.days[0] === 600 && storedB?.days[0] === 540 && storedB?.amends?.[0]?.why === "週一實際到 19:00，原紀錄漏登", JSON.stringify({ storedA, storedB }))
+    const storedLog = ((await tsRow("__settings"))?.weeks as Record<string, unknown>)?.lockLog as unknown[]
+    check("D18 · 鎖定與解鎖都留在紀錄裡", Array.isArray(storedLog) && storedLog.length === lockLog.length + 2, JSON.stringify(storedLog))
+
+    // 還原 lily 的出勤與出勤設定
+    for (const [actorKey, value] of [["lily", lilyWeeksBefore], ["__settings", settingsBefore]] as const) {
+      if (value === undefined) await db.operatingTimesheet.deleteMany({ where: { workspaceId, actorKey } })
+      else await db.operatingTimesheet.update({ where: { workspaceId_actorKey: { workspaceId, actorKey } }, data: { weeks: value as never } })
+    }
+
     // 分頁：游標往更舊的方向走，不重複、不漏。
     const first = await listOperatingAuditLog({ limit: 2 })
     check("a short page reports that older rows exist", first.rows.length === 2 && Boolean(first.nextBefore))
