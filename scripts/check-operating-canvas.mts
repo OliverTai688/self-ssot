@@ -162,13 +162,20 @@ assert(/同日有 \d+ 個關鍵節點：[^。]*撞期測試活動/.test(calText)
 ok('衝期偵測：同日兩個關鍵節點會警示')
 
 /* 6. 權限：由條文推導的紀錄不可編輯或刪除 -------------------------- */
+// 新版介面第 1 輪：清單換成共用表格，點列開右側檢查器；「開完整表單」才是原本點項目開的那張表單。
+async function openFromList(title: string) {
+  const row = [...root.querySelectorAll('#inner tr.ssot-r')].find((r) => (r.textContent || '').includes(title)) as HTMLElement | undefined
+  if (!row) return false
+  row.click()
+  await tick()
+  const full = [...root.querySelectorAll('#inner .ssot-insp button')].find((b) => (b.textContent || '').includes('開完整表單')) as HTMLElement | undefined
+  assert(full, '檢查器應該有「開完整表單」')
+  full!.click()
+  await tick()
+  return true
+}
 await openTab(root, '營運', 4)
-const derivedRow = [...root.querySelectorAll('#inner .row')].find((r) =>
-  (r.textContent || '').includes(String(derivedMilestone!.title)),
-)
-assert(derivedRow, '清單裡找不到由條文推導的里程碑')
-derivedRow!.click()
-await tick()
+assert(await openFromList(String(derivedMilestone!.title)), '清單裡找不到由條文推導的里程碑')
 assert(
   !drawerOpen(root),
   '由條文推導的里程碑不該開啟編輯表單（opGuard 應該擋下來）',
@@ -183,12 +190,7 @@ ok('權限守衛：derivedFrom 跨三軌都存在')
 
 /* 7. 一般紀錄仍可編輯與刪除 ---------------------------------------- */
 await openTab(root, '營運', 4)
-const plainRow = [...root.querySelectorAll('#inner .row')].find((r) =>
-  (r.textContent || '').includes('轉移測試活動'),
-)
-assert(plainRow, '找不到剛建立的測試活動')
-plainRow!.click()
-await tick()
+assert(await openFromList('轉移測試活動'), '找不到剛建立的測試活動')
 assert(drawerOpen(root), '一般活動應該可以開啟編輯表單')
 const delBtn = [...root.querySelectorAll('#formModalWrap.on #fmFoot button, #drawer.on #drFoot button')].find((b) =>
   (b.textContent || '').includes('刪除'),

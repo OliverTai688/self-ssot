@@ -1,0 +1,567 @@
+/* ==================================================================
+   SSOT 共用元件（PLN-077 · docx 第 7 章 · 新版介面第 1 輪）
+
+   之後每一張主表（營運總表 O-01、專案總表 P-01、詢問與回覆 S-01、財務節奏 F-01）
+   共用的四個零件。都是「回傳 HTML 字串」的純畫面函式，狀態放在呼叫端（S.xxx），
+   寫入一律由呼叫端在 commit() 裡做 —— 這裡不碰資料規則。
+
+     ssotTable(cfg)                 型別化表格：分組列、選取列、J／K／方向鍵、Enter 開檢查器
+     ssotStatusPop(anchor, cfg)     就地狀態浮層：選項依類型不同、數字鍵直選、可附原因
+     ssotFilters(cfg)               篩選列：快速篩選籤＋下拉篩選＋搜尋
+     ssotNotes(target, opts)        右側備註串：人／AI 兩種、AI 附來源與「套用／不要」、@ 提及
+
+   備註串沿用既有留言（DB.objectComments ↔ OperatingComment），不另開表：
+     { parent, w, x, ts, day,
+       aiNote?: true,                       只有伺服器端 AI 流程寫得進來（applyComment 會擋）
+       source?: { kind, ref, day, line },   kind: journal | interview | task
+       aiRef?, verdict?: applied|dismissed  人對某則 AI 備註的回應，寫成自己的一則備註 }
+
+   注意：這個檔案的樣板一律用 bind() 綁事件，不寫 on*="…" 屬性 ——
+   產生器會把屬性字串編成「呼叫這個值」，傳函式進去就會壞（SSOT-15 的教訓）。
+   ================================================================== */
+
+const SSOT = {
+  /** 每張表最後一次畫出來的設定與列順序：鍵盤移動要用。 */
+  tables: {},
+  /** 浮層目前的設定。 */
+  pop: null,
+  /** 備註串篩選：all | human | ai */
+  noteFilter: 'all',
+  /** 備註串 @ 提及的候選目前選到第幾個。 */
+  mentionAt: 0
+};
+
+const SSOT_TONES = { pri: 1, ok: 1, warn: 1, danger: 1, info: 1, muted: 1 };
+const ssotTone = t => (SSOT_TONES[t] ? t : 'muted');
+const ssotMd = d => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? Number(d.slice(5, 7)) + '/' + d.slice(8, 10) : '');
+
+/* ------------------------------------------------------------------ */
+/* 型別化表格                                                          */
+/* ------------------------------------------------------------------ */
+
+/** 單一格的內容。欄位型別：text | person | status | date | money | tags | note。 */
+function ssotCell(col, row, tableId) {
+  const v = col.get ? col.get(row) : row[col.k];
+  const t = col.type || 'text';
+  if (t === 'text') {
+    const sub = col.sub ? col.sub(row) : '';
+    const lock = col.lock ? col.lock(row) : '';
+    return `<div class="ssot-c-t"><span class="ssot-t1">${esc(v == null ? '' : String(v))}${
+      lock ? `<span class="ssot-lock" title="${esc(lock)}">${svg('lock', 11)} ${esc(lock)}</span>` : ''
+    }</span>${sub ? `<span class="ssot-t2">${esc(sub)}</span>` : ''}</div>`;
+  }
+  if (t === 'person') {
+    const ids = (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
+    if (!ids.length) return '<span class="ssot-dim">—</span>';
+    const avs = ids.map(k => (typeof av === 'function' ? av(k) : '')).join('');
+    const nm = ids.length === 1 ? esc(person(ids[0])) : ids.length === 2 ? '兩人' : ids.length + ' 人';
+    return `<span class="ssot-who"><span class="ssot-avs">${avs}</span>${nm}</span>`;
+  }
+  if (t === 'status') {
+    const s = v || { label: '—', tone: 'muted' };
+    const pop = col.pop ? col.pop(row) : null;
+    const chip = `<span class="ssot-st ${ssotTone(s.tone)}">${esc(s.label)}</span>`;
+    if (!pop) return chip;
+    return `<button class="ssot-stb" type="button" aria-haspopup="listbox" aria-label="改狀態：${esc(s.label)}" ${bind(
+      'click',
+      (event, element) => {
+        event.stopPropagation();
+        ssotStatusPop(element, pop);
+      }
+    )}>${chip}${svg('chevronDown', 12)}</button>`;
+  }
+  if (t === 'date') {
+    if (!v) return '<span class="ssot-dim">—</span>';
+    const tone = col.tone ? col.tone(row) : '';
+    return `<span class="ssot-date ${tone ? ssotTone(tone) : ''}">${esc(/^\d{4}-/.test(v) ? ssotMd(v) : String(v))}</span>`;
+  }
+  if (t === 'money') {
+    const n = Number(v);
+    if (v == null || v === '' || !isFinite(n)) return '<span class="ssot-dim">—</span>';
+    return `<span class="ssot-money ${n < 0 ? 'danger' : ''}">${n < 0 ? '-' : ''}${Math.abs(Math.round(n)).toLocaleString('en-US')}</span>`;
+  }
+  if (t === 'tags') {
+    const list = (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
+    return list.map(x => (typeof x === 'object' ? `<span class="ssot-tag ${ssotTone(x.tone)}">${esc(x.label)}</span>` : `<span class="ssot-tag">${esc(x)}</span>`)).join('');
+  }
+  if (t === 'note') {
+    const n = v || {};
+    if (!n.text) return `<span class="ssot-note-add">${svg('plus', 12)} 備註</span>`;
+    return `<span class="ssot-note ${n.ai ? 'ai' : ''}" title="${esc(n.full || n.text)}">${svg(n.ai ? 'sparkles' : 'stickyNote', 12)}<span class="ssot-note-x">${esc(n.text)}</span></span>${
+      n.count ? `<span class="ssot-note-n">${svg('message', 12)}${n.count}</span>` : ''
+    }`;
+  }
+  return esc(v == null ? '' : String(v));
+}
+
+/**
+ * cfg: { id, cols, rows, groups, selected, onRow, keyNav=true, compact, empty, label }
+ *   cols:   [{ k, label, type, w, get(row), sub(row), lock(row), tone(row), pop(row), opt }]
+ *           opt:true 的欄在 compact（檢查器開著）時收起來。
+ *   rows:   [{ key, group?, ... }]
+ *   groups: [{ k, label }]，依這個順序分組；沒有就是一張平的表。
+ *   onRow(row, { open, via })：點列／Enter 是 open:true；J／K／方向鍵是 open:false。
+ */
+function ssotTable(cfg) {
+  const id = cfg.id || 'ssot';
+  const cols = (cfg.cols || []).filter(c => !(cfg.compact && c.opt));
+  const rows = cfg.rows || [];
+  const groups = cfg.groups && cfg.groups.length ? cfg.groups : null;
+  const ordered = [];
+  const sections = groups
+    ? groups.map(g => ({ g, rows: rows.filter(r => r.group === g.k) })).filter(s => s.rows.length)
+    : [{ g: null, rows }];
+  sections.forEach(s => s.rows.forEach(r => ordered.push(r)));
+  SSOT.tables[id] = { ...cfg, order: ordered.map(r => r.key), byKey: new Map(ordered.map(r => [r.key, r])) };
+
+  const head = `<thead><tr>${cols.map(c => `<th class="ssot-h-${esc(c.type || 'text')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}>${esc(c.label || '')}</th>`).join('')}</tr></thead>`;
+  const rowHtml = r => `<tr class="ssot-r${r.key === cfg.selected ? ' on' : ''}" data-ssot-key="${esc(r.key)}" aria-selected="${r.key === cfg.selected}" ${bind(
+    'click',
+    (event, element) => ssotRowActivate(id, r.key, { open: true, via: 'click' }, element)
+  )}>${cols.map(c => `<td class="ssot-d-${esc(c.type || 'text')}">${ssotCell(c, r, id)}</td>`).join('')}</tr>`;
+  const body = sections
+    .map(
+      s =>
+        (s.g ? `<tr class="ssot-g"><td colspan="${cols.length}"><span>${esc(s.g.label)}</span><em>${s.rows.length}</em></td></tr>` : '') +
+        s.rows.map(rowHtml).join('')
+    )
+    .join('');
+  const empty = rows.length ? '' : `<div class="ssot-empty">${esc(cfg.empty || '沒有符合篩選的項目')}</div>`;
+  const keys = cfg.keyNav === false ? '' : bind('keydown', (event, element) => ssotTableKey(id, event, element));
+  return `<div class="ssot-tbl-wrap${cfg.compact ? ' compact' : ''}"><table class="ssot-tbl" data-ssot-tbl="${esc(id)}" tabindex="0" role="grid" aria-label="${esc(cfg.label || '表格')}" ${keys}>${head}<tbody>${body}</tbody></table>${empty}</div>`;
+}
+
+function ssotRowActivate(id, key, how, element) {
+  const t = SSOT.tables[id];
+  if (!t || !t.onRow) return;
+  const row = t.byKey.get(key);
+  if (!row) return;
+  t.onRow(row, how);
+  ssotRefocus(id, key);
+}
+
+/** 重畫之後把焦點與捲動放回同一張表的選取列，鍵盤可以接著按。 */
+function ssotRefocus(id, key) {
+  setTimeout(() => {
+    const tbl = root.querySelector('[data-ssot-tbl="' + CSS.escape(id) + '"]');
+    if (!tbl) return;
+    try {
+      tbl.focus({ preventScroll: true });
+    } catch {
+      /* 舊瀏覽器沒有 preventScroll */
+    }
+    const tr = tbl.querySelector('[data-ssot-key="' + CSS.escape(key) + '"]');
+    if (tr && typeof tr.scrollIntoView === 'function') tr.scrollIntoView({ block: 'nearest' });
+  }, 0);
+}
+
+function ssotTableKey(id, e) {
+  const tag = (e.target && e.target.tagName) || '';
+  if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tag) || (e.target && e.target.isContentEditable)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const t = SSOT.tables[id];
+  if (!t || !t.order.length) return;
+  const at = t.order.indexOf(t.selected);
+  const k = e.key;
+  if (k === 'j' || k === 'J' || k === 'ArrowDown' || k === 'k' || k === 'K' || k === 'ArrowUp') {
+    e.preventDefault();
+    const down = k === 'j' || k === 'J' || k === 'ArrowDown';
+    const next = at < 0 ? 0 : Math.max(0, Math.min(t.order.length - 1, at + (down ? 1 : -1)));
+    ssotRowActivate(id, t.order[next], { open: false, via: 'key' });
+    return;
+  }
+  if (k === 'Enter' && at >= 0) {
+    e.preventDefault();
+    ssotRowActivate(id, t.order[at], { open: true, via: 'key' });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 浮層（狀態、下拉篩選共用）                                           */
+/* ------------------------------------------------------------------ */
+root.insertAdjacentHTML(
+  'beforeend',
+  `<div class="ssot-pop-wrap" id="ssotPopWrap" ${bind('click', (event, element) => {
+    if (event.target === element) ssotPopClose();
+  })}><div class="ssot-pop" id="ssotPop" role="dialog" aria-modal="false" ${bind('keydown', (event, element) => ssotPopKey(event))}></div></div>`
+);
+getById('ssotPopWrap').inert = true;
+
+function ssotPopClose() {
+  SSOT.pop = null;
+  const w = getById('ssotPopWrap');
+  if (!w) return;
+  w.classList.remove('on');
+  w.inert = true;
+}
+
+/**
+ * cfg: { title, options:[{ v, label, tone, hint }], current, onPick(v, reason), reasonField }
+ * reasonField:true 時下方有一格「原因（選填，會存成備註）」，選項連同原因一起交給 onPick。
+ */
+function ssotStatusPop(anchor, cfg) {
+  if (!cfg || !cfg.options || !cfg.options.length) return;
+  SSOT.pop = cfg;
+  const w = getById('ssotPopWrap');
+  const pop = getById('ssotPop');
+  if (!w || !pop) return;
+  const opt = (o, i) => `<button class="ssot-po${o.v === cfg.current ? ' on' : ''}" type="button" role="option" aria-selected="${o.v === cfg.current}" data-v="${esc(o.v)}" ${bind(
+    'click',
+    () => ssotPopPick(o.v)
+  )}><span class="ssot-st ${ssotTone(o.tone)}">${esc(o.label)}</span>${o.hint ? `<em>${esc(o.hint)}</em>` : ''}<kbd>${i + 1}</kbd>${
+    o.v === cfg.current ? svg('check', 13) : ''
+  }</button>`;
+  pop.innerHTML = `${cfg.title ? `<div class="ssot-pop-h">${esc(cfg.title)}</div>` : ''}<div class="ssot-pos" role="listbox">${cfg.options.map(opt).join('')}</div>${
+    cfg.reasonField ? `<input class="ssot-pop-r" id="ssotPopReason" type="text" maxlength="200" placeholder="原因（選填，會存成備註）" aria-label="原因">` : ''
+  }`;
+  w.inert = false;
+  w.classList.add('on');
+  // 貼著錨點開；右邊或下面放不下就往回收。
+  const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 80, bottom: 120, top: 100 };
+  const vw = window.innerWidth || 1200,
+    vh = window.innerHeight || 800;
+  const width = 260,
+    height = pop.offsetHeight || 240;
+  pop.style.left = Math.max(12, Math.min(r.left, vw - width - 12)) + 'px';
+  pop.style.top = (r.bottom + 6 + height > vh - 12 ? Math.max(12, r.top - height - 6) : r.bottom + 6) + 'px';
+  setTimeout(() => {
+    const first = pop.querySelector('.ssot-po.on') || pop.querySelector('.ssot-po');
+    if (first) first.focus();
+  }, 0);
+}
+
+/**
+ * 點選項：沒有原因欄就直接套用；有原因欄時先選起來、游標跳到原因，Enter 或再點一次才套用。
+ * 數字鍵（direct）一律直接套用 —— 「1～4 直選」。
+ */
+function ssotPopPick(v, direct) {
+  const cfg = SSOT.pop;
+  if (!cfg) return;
+  const input = getById('ssotPopReason');
+  if (input && !direct && cfg.pending !== v) {
+    cfg.pending = v;
+    getById('ssotPop')
+      .querySelectorAll('.ssot-po')
+      .forEach(b => b.classList.toggle('pick', b.getAttribute('data-v') === v));
+    input.focus();
+    return;
+  }
+  const reason = input ? input.value.trim() : '';
+  ssotPopClose();
+  if (cfg.onPick) cfg.onPick(v, reason);
+}
+
+function ssotPopKey(e) {
+  const cfg = SSOT.pop;
+  if (!cfg) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    ssotPopClose();
+    return;
+  }
+  const inReason = e.target && e.target.id === 'ssotPopReason';
+  if (inReason) {
+    // 注音／倉頡選字用的 Enter 不是送出。Enter 送出目前選中的（沒選就是原本的）選項。
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (cfg.pending != null) ssotPopPick(cfg.pending, true);
+    return;
+  }
+  if (/^[1-9]$/.test(e.key)) {
+    const o = cfg.options[Number(e.key) - 1];
+    if (o) {
+      e.preventDefault();
+      ssotPopPick(o.v, true);
+    }
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const list = [...getById('ssotPop').querySelectorAll('.ssot-po')];
+    const at = list.indexOf(e.target);
+    const next = list[Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+    if (next) next.focus();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 篩選列                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * cfg: { id, chips:[{ label, count, on, onClick }],
+ *        drops:[{ label, value, valueLabel, options:[{ v, label, hint }], onPick(v) }],
+ *        search:{ value, placeholder, onInput(q) } }
+ * 已套用的下拉篩選變藍（.on）；快速篩選籤是單選或多選由呼叫端決定。
+ */
+function ssotFilters(cfg) {
+  const id = cfg.id || 'ssotf';
+  const chips = (cfg.chips || [])
+    .map(
+      c => `<button class="ssot-fc${c.on ? ' on' : ''}" type="button" aria-pressed="${!!c.on}" ${bind('click', () => c.onClick && c.onClick())}>${esc(c.label)}${
+        c.count != null ? `<em>${esc(String(c.count))}</em>` : ''
+      }</button>`
+    )
+    .join('');
+  const drops = (cfg.drops || [])
+    .map(
+      d => `<button class="ssot-fd${d.value ? ' on' : ''}" type="button" aria-haspopup="listbox" ${bind('click', (event, element) =>
+        ssotStatusPop(element, { title: d.label, options: d.options, current: d.value, onPick: v => d.onPick && d.onPick(v) })
+      )}>${esc(d.label)}${d.value ? '：' + esc(d.valueLabel || String(d.value)) : ''}${svg('chevronDown', 12)}</button>`
+    )
+    .join('');
+  const s = cfg.search;
+  const search = s
+    ? `<label class="ssot-fs">${svg('search', 13)}<input type="search" data-ssot-search="${esc(id)}" value="${esc(s.value || '')}" placeholder="${esc(
+        s.placeholder || '搜尋'
+      )}" aria-label="${esc(s.placeholder || '搜尋')}" ${bind('input', (event, element) => {
+        if (event.isComposing) return;
+        ssotSearchInput(id, element, s);
+      })} ${bind('compositionend', (event, element) => ssotSearchInput(id, element, s))}></label>`
+    : '';
+  return `<div class="ssot-filters" role="toolbar" aria-label="篩選">${chips}${chips && drops ? '<span class="ssot-fsep"></span>' : ''}${drops}<span class="ssot-fsp"></span>${search}</div>`;
+}
+
+function ssotSearchInput(id, element, s) {
+  const q = element.value;
+  const caret = element.selectionStart;
+  if (s.onInput) s.onInput(q);
+  // 呼叫端通常會 render()：把焦點與游標放回新的那一格。
+  setTimeout(() => {
+    const el = root.querySelector('[data-ssot-search="' + CSS.escape(id) + '"]');
+    if (!el || el === (shadow.activeElement || doc.activeElement)) return;
+    el.focus();
+    try {
+      el.setSelectionRange(caret, caret);
+    } catch {
+      /* type=search 在少數瀏覽器不支援 setSelectionRange */
+    }
+  }, 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* 備註串（沿用 DB.objectComments）                                    */
+/* ------------------------------------------------------------------ */
+DB.objectComments = DB.objectComments || [];
+
+const ssotNoteId = n => n.id || [n.parent, n.w, n.ts].join('|');
+const ssotNotesOf = parent => (DB.objectComments || []).filter(n => n && n.parent === parent);
+
+/** 一則 AI 備註目前有沒有人回應過（套用／不要）；有的話回傳那一則人的備註。 */
+function ssotVerdictOf(note) {
+  const id = ssotNoteId(note);
+  return (DB.objectComments || []).find(n => n && n.aiRef === id && !n.aiNote) || null;
+}
+
+/** 來源的一行說明：日誌 9/11 · 第 1 行／實況訪談 W37／任務 ISS-019。 */
+function ssotSourceLabel(src) {
+  if (!src || typeof src !== 'object') return '';
+  const day = src.day ? ssotMd(src.day) : '';
+  const line = src.line != null && src.line !== '' ? ' · 第 ' + src.line + ' 行' : '';
+  if (src.kind === 'journal') return '日誌 ' + day + (src.ref ? ' · ' + (DB.people[src.ref] ? person(src.ref) : src.ref) : '') + line;
+  if (src.kind === 'interview') return '實況訪談' + (src.ref ? ' ' + src.ref : '') + (day ? ' · ' + day : '');
+  if (src.kind === 'task') return '任務 ' + (src.ref || '') + (day ? ' · ' + day : '');
+  return '';
+}
+
+/** 點來源：日誌跳到那一天；任務開它的抽屜；訪談原文在之後的輪次接上。 */
+function ssotOpenSource(src) {
+  if (!src) return;
+  if (src.kind === 'journal' && src.day) {
+    if (typeof space !== 'undefined' && space !== 'team' && typeof switchSpace === 'function') switchSpace('team');
+    S.jday = src.day;
+    nav('journal', 0);
+    return;
+  }
+  if (src.kind === 'task' && src.ref && typeof ISS === 'function' && ISS(src.ref)) return openDrawer('issue', src.ref);
+  toast('來源：' + esc(ssotSourceLabel(src)));
+}
+
+/** 最新一則（排除已被回應掉的 AI 備註），給表格的「最新備註」欄。 */
+function ssotNoteSummary(parent) {
+  const list = ssotNotesOf(parent).filter(n => !n.aiRef);
+  if (!list.length) return { text: '', ai: false, count: 0 };
+  const last = list[list.length - 1];
+  const src = last.aiNote ? ssotSourceLabel(last.source) : '';
+  const body = String(last.x || '');
+  return {
+    text: (src ? src + '：' : '') + body,
+    full: body + (src ? '\n來源：' + src : ''),
+    ai: !!last.aiNote,
+    count: list.length
+  };
+}
+
+/** 只推進記憶體，不 commit：給呼叫端在自己的 commit() 裡跟別的變更一起送（例如改狀態＋原因）。 */
+function ssotNotePush(parent, x, extra) {
+  let ts = nowts();
+  // 物件留言的身分是 (parent, w, ts)：同一秒兩則會撞成一則，補一個序號。
+  let n = 1;
+  while ((DB.objectComments || []).some(c => c.parent === parent && c.w === DB.me && c.ts === ts)) ts = nowts() + '.' + n++;
+  const note = { parent, w: DB.me, x: String(x).slice(0, 2000), ts, day: TODAY, ...(extra || {}) };
+  DB.objectComments.push(note);
+  return note;
+}
+
+/** 寫一則人的備註（走 commit，一則一筆命令）。 */
+function ssotAddNote(parent, x, extra) {
+  const text = String(x || '').trim();
+  if (!parent || !text) return null;
+  let note = null;
+  commit('create', '備註', text.slice(0, 40), () => {
+    note = ssotNotePush(parent, text, extra);
+    return ['備註串多一則'];
+  });
+  return note;
+}
+
+/** 對 AI 備註按「套用」或「不要」：AI 備註本身不動，寫一則自己的備註指回它（留紀錄）。 */
+function ssotVerdict(parent, aiNoteId, verdict, opts) {
+  const ai = ssotNotesOf(parent).find(n => ssotNoteId(n) === aiNoteId && n.aiNote);
+  if (!ai || ssotVerdictOf(ai)) return;
+  if (verdict === 'applied' && opts && typeof opts.onApply === 'function') opts.onApply(ai);
+  ssotAddNote(parent, verdict === 'applied' ? '採用 AI 備註：' + String(ai.x || '').slice(0, 80) : '不採用這則 AI 備註', { aiRef: aiNoteId, verdict });
+  (opts && opts.repaint ? opts.repaint : render)();
+}
+
+function ssotNoteItem(n, target, opts) {
+  const when = (n.day ? ssotMd(n.day) + ' ' : '') + String(n.ts || '').slice(0, 5);
+  if (n.aiNote) {
+    const v = ssotVerdictOf(n);
+    const src = ssotSourceLabel(n.source);
+    const acts = v
+      ? `<span class="ssot-chip ${v.verdict === 'applied' ? 'ok' : 'muted'}">${v.verdict === 'applied' ? '已套用' : '已不要'}</span>`
+      : opts.readOnly
+        ? ''
+        : `<span class="ssot-n-acts"><button class="btn sm pri" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'applied', opts))}>套用</button><button class="btn sm" type="button" ${bind(
+            'click',
+            () => ssotVerdict(target.parent, ssotNoteId(n), 'dismissed', opts)
+          )}>不要</button></span>`;
+    return `<div class="ssot-n ai${v && v.verdict === 'dismissed' ? ' dim' : ''}" data-note-kind="ai"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
+      <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span><span class="ssot-n-t">${esc(when)}</span></div>
+      <div class="ssot-n-x">${esc(n.x || '')}</div>
+      ${src ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(src)}</button>` : ''}
+      ${acts}</div></div>`;
+  }
+  const verdictLine = n.aiRef ? ' ssot-n-v' : '';
+  return `<div class="ssot-n human${verdictLine}" data-note-kind="human">${typeof av === 'function' ? av(n.w) : ''}<div class="ssot-n-b">
+    <div class="ssot-n-h"><b>${esc(person(n.w))}</b><span class="ssot-chip muted">人</span><span class="ssot-n-t">${esc(when)}</span></div>
+    <div class="ssot-n-x">${esc(n.x || '')}</div>
+    ${n.source && !n.aiNote && ssotSourceLabel(n.source) ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(ssotSourceLabel(n.source))}</button>` : ''}
+  </div></div>`;
+}
+
+/**
+ * target: { parent }；opts: { repaint, readOnly, onApply(aiNote), placeholder }
+ * 篩選（全部／人／AI）是畫面狀態；寫入走 ssotAddNote → commit()。
+ */
+function ssotNotes(target, opts) {
+  const o = opts || {};
+  const repaint = o.repaint || render;
+  const all = ssotNotesOf(target.parent);
+  const f = SSOT.noteFilter;
+  const list = all.filter(n => (f === 'ai' ? n.aiNote : f === 'human' ? !n.aiNote : true));
+  const seg = [
+    ['all', '全部'],
+    ['human', '人'],
+    ['ai', 'AI']
+  ]
+    .map(
+      ([k, nm]) => `<button class="${f === k ? 'on' : ''}" type="button" aria-pressed="${f === k}" ${bind('click', () => {
+        SSOT.noteFilter = k;
+        repaint();
+      })}>${nm}</button>`
+    )
+    .join('');
+  const draftKey = 'ssot:' + DB.me + ':' + target.parent;
+  const composer = o.readOnly
+    ? ''
+    : `<div class="ssot-nc"><textarea id="ssotNoteIn" rows="2" maxlength="2000" aria-label="加備註" placeholder="${esc(o.placeholder || '加備註…　@ 提及')}" ${bind(
+        'input',
+        (event, element) => {
+          textDrafts.set(draftKey, element.value);
+          ssotMention(element);
+        }
+      )} ${bind('keydown', (event, element) => ssotNoteKey(event, element, target, repaint, draftKey))}>${esc(textDrafts.get(draftKey) || '')}</textarea><div class="ssot-mention" id="ssotMention" role="listbox" hidden></div></div>`;
+  return `<section class="ssot-notes" data-ssot-notes="${esc(target.parent)}" aria-label="備註串">
+    <div class="ssot-nh"><b>備註</b><em>${all.length}</em><span class="ssot-fsp"></span><span class="ssot-seg">${seg}</span></div>
+    <div class="ssot-nl">${list.map(n => ssotNoteItem(n, target, o)).join('') || `<div class="ssot-dim ssot-n-empty">${f === 'ai' ? '還沒有 AI 備註' : '還沒有備註'}</div>`}</div>
+    ${composer}</section>`;
+}
+
+/** @ 提及：游標前面是 @xxx 就列出符合的人；選了換成「@名字 」。 */
+function ssotMentionQuery(el) {
+  const upto = el.value.slice(0, el.selectionStart == null ? el.value.length : el.selectionStart);
+  const m = upto.match(/@([^\s@]*)$/);
+  return m ? m[1] : null;
+}
+function ssotMentionList(q) {
+  return Object.keys(DB.people || {})
+    .filter(k => k !== DB.me)
+    .filter(k => !q || person(k).toLowerCase().includes(q.toLowerCase()) || k.includes(q.toLowerCase()));
+}
+function ssotMention(el) {
+  const box = getById('ssotMention');
+  if (!box) return;
+  const q = ssotMentionQuery(el);
+  const list = q == null ? [] : ssotMentionList(q);
+  if (!list.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  SSOT.mentionAt = Math.min(SSOT.mentionAt, list.length - 1);
+  box.innerHTML = list
+    .map(
+      (k, i) => `<button type="button" role="option" class="${i === SSOT.mentionAt ? 'on' : ''}" ${bind('mousedown', event => {
+        event.preventDefault();
+        ssotMentionPick(el, k);
+      })}>${typeof av === 'function' ? av(k) : ''}${esc(person(k))}</button>`
+    )
+    .join('');
+  box.hidden = false;
+}
+function ssotMentionPick(el, k) {
+  const pos = el.selectionStart == null ? el.value.length : el.selectionStart;
+  const before = el.value.slice(0, pos).replace(/@([^\s@]*)$/, '@' + person(k) + ' ');
+  el.value = before + el.value.slice(pos);
+  el.setSelectionRange(before.length, before.length);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  const box = getById('ssotMention');
+  if (box) box.hidden = true;
+  el.focus();
+}
+
+function ssotNoteKey(e, el, target, repaint, draftKey) {
+  if (e.isComposing || e.keyCode === 229) return;
+  const box = getById('ssotMention');
+  const open = box && !box.hidden;
+  if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    const n = box.querySelectorAll('button').length;
+    SSOT.mentionAt = (SSOT.mentionAt + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    ssotMention(el);
+    return;
+  }
+  if (open && (e.key === 'Enter' || e.key === 'Tab')) {
+    e.preventDefault();
+    const list = ssotMentionList(ssotMentionQuery(el) || '');
+    if (list[SSOT.mentionAt]) ssotMentionPick(el, list[SSOT.mentionAt]);
+    return;
+  }
+  if (open && e.key === 'Escape') {
+    box.hidden = true;
+    return;
+  }
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  e.preventDefault();
+  const text = el.value.trim();
+  if (!text) return;
+  ssotAddNote(target.parent, text);
+  textDrafts.delete(draftKey);
+  repaint();
+  setTimeout(() => {
+    const again = getById('ssotNoteIn');
+    if (again) again.focus();
+  }, 0);
+}

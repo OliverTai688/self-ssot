@@ -168,7 +168,7 @@ async function preflight(url: string) {
 async function main() {
   await preflight(target)
 
-  const { applyOperatingCommands, OPERATING_WORKSPACE_SLUG } = await import(
+  const { applyOperatingCommands, OPERATING_WORKSPACE_SLUG, resolveWorkbenchRowId } = await import(
     "../src/lib/services/operating-commands.service"
   )
   const { loadOperatingStore } = await import("../src/lib/services/operating-store.service")
@@ -665,6 +665,47 @@ async function main() {
     await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: `DOC-${J}` } })
     await db.operatingDayLog.deleteMany({ where: { workspaceId, workbenchRef: `DL-${J}` } })
     await db.operatingTodayIssue.deleteMany({ where: { workspaceId, workbenchRef: `TDY-${J}` } })
+
+    // 新版介面第 1 輪（PLN-077 · docx 第 7 章）：備註串沿用留言表。AI 備註只能由伺服器端 AI 流程寫，
+    // 工作台送來的 aiNote 一律拒絕；meta.source（AI 讀到的那一段）存得下、讀得回來。
+    const N = `NOTE-${ts}`
+    const note = (w: string, x: string, tsv: string, extra: Record<string, unknown> = {}) => ({ parent: `ISS-${N}`, w, x, ts: tsv, day: "2026-12-06", ...extra })
+    const src = { kind: "journal", ref: "lily", day: "2026-12-05", line: 3 }
+    const noteId = (w: string, tsv: string) => `ISS-${N}|${w}|${tsv}`
+    for (const [who, label] of [["lily", "a member"], ["yz", "even the owner"]] as const) {
+      const res = await run(who, `rt-note-ai-${who}-${ts}`, [{ collection: "objectComments", id: noteId(who, "09:00:00"), op: "create", after: note(who, "冒充的 AI 備註", "09:00:00", { aiNote: true, source: src }) }])
+      check(`NOTE · ${label} cannot write an AI note`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+    check("NOTE · a rejected AI note leaves no row", (await db.operatingComment.count({ where: { workspaceId, targetRef: `ISS-${N}` } })) === 0)
+    const human = await run("lily", `rt-note-human-${ts}`, [
+      { collection: "objectComments", id: noteId("lily", "10:00:00"), op: "create", after: note("lily", "日誌 12/05 有寫到等設計稿", "10:00:00", { source: { ...src, junk: "x" } }) },
+    ])
+    check("NOTE · a member writes a note with a source", human.applied, JSON.stringify(human.rejected ?? ""))
+    // 伺服器端 AI 流程直接寫進去的那種 AI 備註（模擬：不經命令管線）。
+    await db.operatingComment.create({
+      data: { id: resolveWorkbenchRowId("objectComments", noteId("ai", "11:00:00")), workspaceId, authorKey: "ai", workbenchRef: noteId("ai", "11:00:00"), targetType: "object", targetRef: `ISS-${N}`, body: "AI：卡點是等設計稿", meta: { ts: "11:00:00", day: "2026-12-06", aiNote: true, source: src } },
+    })
+    const verdict = await run("lily", `rt-note-verdict-${ts}`, [
+      { collection: "objectComments", id: noteId("lily", "11:30:00"), op: "create", after: note("lily", "不採用這則 AI 備註", "11:30:00", { aiRef: noteId("ai", "11:00:00"), verdict: "dismissed" }) },
+    ])
+    check("NOTE · a member answers an AI note with a note of their own (aiRef/verdict)", verdict.applied, JSON.stringify(verdict.rejected ?? ""))
+    const editAi = await run("lily", `rt-note-edit-ai-${ts}`, [{ collection: "objectComments", id: noteId("ai", "11:00:00"), op: "update", after: note("ai", "被改掉的 AI 備註", "11:00:00", { aiNote: true }) }])
+    check("NOTE · nobody can rewrite an AI note", !editAi.applied && editAi.rejected?.code === "forbidden", JSON.stringify(editAi.rejected ?? "applied"))
+    const stripAi = await run("yz", `rt-note-strip-ai-${ts}`, [{ collection: "objectComments", id: noteId("ai", "11:00:00"), op: "update", after: note("ai", "AI：卡點是等設計稿", "11:00:00") }])
+    check("NOTE · an unchanged AI note riding along (even without the flag) is skipped, not rewritten", stripAi.applied, JSON.stringify(stripAi.rejected ?? ""))
+    const delAi = await run("yz", `rt-note-del-ai-${ts}`, [{ collection: "objectComments", id: noteId("ai", "11:00:00"), op: "delete" }])
+    check("NOTE · an AI note cannot be deleted", !delAi.applied && delAi.rejected?.code === "forbidden", JSON.stringify(delAi.rejected ?? "applied"))
+    const noteStore = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>
+    const back = (noteStore.objectComments ?? []).filter((n) => n.parent === `ISS-${N}`)
+    const backHuman = back.find((n) => n.w === "lily" && n.ts === "10:00:00")
+    const sorted = (o: unknown) => JSON.stringify(Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))))
+    eq("NOTE · meta.source is stored and read back (junk keys dropped)", sorted(backHuman?.source), sorted({ kind: "journal", ref: "lily", day: "2026-12-05", line: 3 }))
+    check("NOTE · a human note is not flagged as AI", !!backHuman && !backHuman.aiNote, JSON.stringify(backHuman))
+    const backAi = back.find((n) => n.w === "ai")
+    check("NOTE · the AI note reads back with aiNote and its source, body intact", backAi?.aiNote === true && backAi?.x === "AI：卡點是等設計稿" && (backAi?.source as { line?: number } | undefined)?.line === 3, JSON.stringify(backAi))
+    const backVerdict = back.find((n) => n.ts === "11:30:00")
+    check("NOTE · the verdict note reads back with aiRef and verdict", backVerdict?.aiRef === noteId("ai", "11:00:00") && backVerdict?.verdict === "dismissed", JSON.stringify(backVerdict))
+    await db.operatingComment.deleteMany({ where: { workspaceId, targetRef: `ISS-${N}` } })
 
     // AI-02（Owner 2026-12-06 核准）：金流對話一律不能分享；以前分享出去的，同事也讀不到。
     const ai = await import("../src/lib/services/operating-ai.service")

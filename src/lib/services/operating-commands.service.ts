@@ -1477,15 +1477,40 @@ function commentRefs(value: unknown): { ty: string; rid: string }[] {
   return out
 }
 
+/**
+ * 備註串（PLN-077 · docx 第 7 章 · 新版介面第 1 輪）：AI 備註與人的備註共用留言表，不另開表。
+ * meta.source 指回 AI 讀到的那一段（日誌哪天哪一行／訪談／任務），人的備註也可以帶。
+ * 只收已知的 kind 與短字串，其他一律丟掉。
+ */
+const COMMENT_SOURCE_KINDS = new Set(["journal", "interview", "task"])
+function commentSource(value: unknown): { kind: string; ref: string; day: string; line: number | null } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const src = value as Record<string, unknown>
+  const kind = typeof src.kind === "string" ? src.kind : ""
+  if (!COMMENT_SOURCE_KINDS.has(kind)) return null
+  const ref = typeof src.ref === "string" ? src.ref.slice(0, 120) : ""
+  const day = typeof src.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(src.day) ? src.day : ""
+  const lineNo = Number(src.line)
+  const line = Number.isInteger(lineNo) && lineNo >= 0 && lineNo <= 100000 ? lineNo : null
+  if (!ref && !day) return null
+  return { kind, ref, day, line }
+}
+/** 人對一則 AI 備註的回應（套用／不要）：寫成自己的一則備註，指回那則 AI 備註，AI 備註本身不動。 */
+const COMMENT_VERDICTS = new Set(["applied", "dismissed"])
+
 async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid(change.collection, change.id)
   const targetType = COMMENT_TARGET_TYPE[change.collection] ?? "object"
 
   // JRN-12（Owner 2026-12-06 核准，比照 D19）：留言只能用自己的名義寫，只有留言的人能改或刪。
-  const existingComment = await q().operatingComment.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, body: true, targetRef: true, deletedAt: true } })
+  const existingComment = await q().operatingComment.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, body: true, targetRef: true, deletedAt: true, meta: true } })
   const commentMine = !existingComment || existingComment.authorKey === ctx.actorKey
+  // AI 備註只能由伺服器端的 AI 流程直接寫入（不經這條命令管線）；工作台送來的一律是人。
+  // AI 流程寫入時 id 要用 resolveWorkbenchRowId("objectComments", "<parent>|ai|<ts>")，這裡才查得到它。
+  const existingIsAi = ((existingComment?.meta ?? {}) as Record<string, unknown>).aiNote === true
 
   if (change.op === "delete") {
+    if (existingIsAi) throw new ForbiddenChangeError("AI 備註不能刪除，只能標「不要」（留下紀錄）。")
     if (!commentMine) throw new ForbiddenChangeError("只能刪除自己的留言。")
     // 留言可能已被引用，引用的那一頭不該指向空白 —— 所以是軟刪除。
     await q().operatingComment.updateMany({
@@ -1497,10 +1522,20 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
 
   const row = (change.after ?? {}) as Record<string, unknown>
   const authorKey = str(row.w) ?? str(row.author)
+  const unchanged =
+    !!existingComment &&
+    existingComment.body === (str(row.x) ?? "") &&
+    (existingComment.targetRef ?? "") === (str(row.parent) ?? str(row.blockId) ?? "") &&
+    !existingComment.deletedAt
+  if (existingIsAi || row.aiNote === true || row.aiNote === "true") {
+    // 讀回來的 AI 備註跟著整批送回來、內容沒變：略過，不擋這次命令。
+    if (existingIsAi && unchanged) return
+    throw new ForbiddenChangeError(existingIsAi ? "AI 備註不能修改。" : "AI 備註只能由系統的 AI 流程寫入。")
+  }
   if (!existingComment && authorKey !== ctx.actorKey) throw new ForbiddenChangeError("留言只能用自己的名義送出。")
   if (existingComment && !commentMine) {
     // 別人的留言跟著整批送回來、內容沒變：略過，不擋這次命令。
-    if (existingComment.body === (str(row.x) ?? "") && (existingComment.targetRef ?? "") === (str(row.parent) ?? str(row.blockId) ?? "") && !existingComment.deletedAt) return
+    if (unchanged) return
     throw new ForbiddenChangeError("只能修改自己的留言。")
   }
   const data = {
@@ -1520,6 +1555,10 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
         blockId: row.blockId ?? null,
         lineAuthor: str(row.author) ?? null,
         ...(commentRefs(row.refs).length ? { refs: commentRefs(row.refs) } : {}),
+        ...(commentSource(row.source) ? { source: commentSource(row.source) } : {}),
+        ...(typeof row.aiRef === "string" && row.aiRef && COMMENT_VERDICTS.has(String(row.verdict))
+          ? { aiRef: row.aiRef.slice(0, 200), verdict: String(row.verdict) }
+          : {}),
       },
       {},
     ),

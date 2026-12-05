@@ -378,6 +378,10 @@ export async function loadOperatingStoreWithPrivacy(
       blockId: meta.blockId ?? "",
       // 留言裡引用的物件（{ty, rid}）；寫入端已經清洗過，這裡只確認是陣列。
       ...(Array.isArray(meta.refs) && meta.refs.length ? { refs: meta.refs } : {}),
+      // 備註串：AI 備註（只有伺服器的 AI 流程寫得進來）、來源、人對 AI 備註的套用／不要。
+      ...(meta.aiNote === true ? { aiNote: true } : {}),
+      ...(meta.source && typeof meta.source === "object" && !Array.isArray(meta.source) ? { source: meta.source } : {}),
+      ...(typeof meta.aiRef === "string" && meta.aiRef ? { aiRef: meta.aiRef, verdict: meta.verdict ?? "" } : {}),
     })
   }
 

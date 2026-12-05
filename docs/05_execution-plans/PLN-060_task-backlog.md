@@ -21,6 +21,7 @@ Owner 指示刪掉多餘介面、三提案優化到專業 AI SSOT SaaS，並修�
 | SSOT-13 | 專案參與者與權限（Owner 決定 PROJ-03）：專案頁「成員」只有負責人能調整（不參與／檢視／編輯）；雲端資料夾沒參與看不到、檢視不能整理、機密檔只給負責人與帶領人；讀取過濾與寫入守門算進明確加入的人；新欄位 `operating_project_profiles.member_access`（可省略，預設 `{}`，既有專案行為不變） | DONE | `check-project-members` 27/27；ops:roundtrip 91/91（舊寫入程式 3 項失敗）；`ops:check`、tsc、build | 原型遷移清單 PROJ-03 |
 | SSOT-15 | 日誌 › 回顧的切換鈕（敘事流／雙軌／任務、期間、成員）按下去報錯不換：動作改傳函式 | DONE | `check-journal-review-switch` 11/11（舊程式 6 項失敗）；`ops:check`、tsc、build | 新版介面設計時發現（J 模組） |
 | SSOT-16 | Owner 12/06 決定先落地四項：日誌物件、留言、請求、脈絡、今日議題只有作者能改刪（JRN-12）；金流 AI 對話（含月結）不能分享、以前分享的收回（AI-02）；刪關聯連反向一起刪、新增關聯只在自己能改的那筆寫反向（P-08）；成員的系統發現只列自己負責或參與的（SIG-05） | DONE | roundtrip 131/131（舊程式 12 項失敗）；`check-member-signals` 6/6；`ops:check`、tsc、build | PLN-077 §5 |
+| LOOP-01 | 新版介面 loop 第 1 輪：共用元件（型別化表格、就地狀態浮層、篩選列、人／AI 備註串）；營運 › 清單改用新表格與右側檢查器；AI 備註只准伺服器寫、不能改刪 | DONE | check-ssot-ui 48/48（舊 5/48）；roundtrip 143/143；ops:check、build；獨立驗證 PASS | docx 第 7 章 O-01、O-02 底層 |
 | ART-0 | 確認層前置：AI 分享前檢查含金流（AI-02）、系統參考值改伺服器算、月結 `reports` 核准保護（RES-048） | BLOCKED（AI-02 待 Owner 核准） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
 | ART-1 | 確認層資料表：ArtifactTemplate、Artifact、ArtifactExtraction、ConfirmedFact（只新增）＋讀取規則純函式（RES-048） | BLOCKED（資料表待 Owner 核准） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |
 | ART-2 | 文件產生器：docxtemplater 核心＋獎金單、預算單範本，產出進 R2／OperatingAsset（RES-048） | BLOCKED（等範本 Word 檔） | 見 RES-048 §8 | Owner 2026-12-05 決定 2、3、10 |

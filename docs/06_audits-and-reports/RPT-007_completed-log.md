@@ -2,6 +2,13 @@
 
 ## 2026-12-05
 
+### LOOP-01 — 新版介面共用元件與人／AI 備註串
+
+- `ssot-ui.source.js`／`ssot-ui.css`：`ssotTable`（七種欄位型別、分組、選取、J／K、Enter 開右側檢查器）、`ssotStatusPop`（依類型選項、數字直選、原因存成備註）、`ssotFilters`、`ssotNotes`（人與 AI 備註、套用／不要寫成自己的備註指回 AI 備註）。營運 › 清單改用新表格；點列開右側檢查器，原表單改由「開完整表單」。
+- 伺服器：一般使用者（含負責人）送 `aiNote: true` 一律拒絕；AI 備註不能改刪；`meta.source` 清洗後存回（Owner 決定 #8：沿用留言結構）。
+- 驗證：check-ssot-ui 48/48（舊 runtime 只過 5）；roundtrip 143/143（舊伺服器 6 項失敗）；ops:check、tsc、build；獨立驗證 agent 判 PASS（示範站實操、切成員權限、產生檔未手改）。
+- 帶到下一輪：逾期狀態改成進行中後看不出來、活動與推導里程碑不能改狀態、`--shadow-sm` 未定義、O-01 其餘篩選與批次。
+
 ### SSOT-16 — Owner 12/06 決定先落地四項
 
 - Owner：「27 可以存在伺服器、30 可以先做，其他按照建議」（31 項全文見 PLN-077 §5）。先做範圍明確、已核准的四項：
