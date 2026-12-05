@@ -1,0 +1,7 @@
+/* 個人空間 · 個人 AI（AIINPUT-LEGACY-2）：沿用公司 AI 的對話樣式，只有中間一欄。 */
+.ja.pai{grid-template-columns:minmax(0,1fr)}
+.pai-head{justify-content:flex-end}
+.pai-head[hidden]{display:none}
+.pai .ja-comp-b{justify-content:flex-end}
+.pai-note{margin:0;font-size:13px;line-height:1.6;color:var(--text-3,#626b77)}
+@media (max-width:1100px){.ja.pai{grid-template-columns:minmax(0,1fr)}}

@@ -1,5 +1,9 @@
 # Current Sprint
 
+## Owner-directed 個人 AI 入口放個人空間（AIINPUT-LEGACY-2）— 2026-12-05
+
+Owner：「放個人空間」。工作台個人空間側欄加「個人 AI」，圓展空間沒有它；對話只在這個瀏覽器（以席位分開）、可清除；新路由 `POST /api/company/operating/personal-ai`。資料範圍仍只限對話本身，讀私人日誌另列 AIINPUT-LEGACY-3。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)
+
 ## Owner-directed 個人 AI 獨立主體（AIINPUT-LEGACY-1）— 2026-12-05
 
 Owner：「個人區 AI 應該會是另外一個獨立的 AI」。`ai-input/actions.ts` 改用公司 AI 的執行器但獨立的提示、無語料無工具；每人月上限與每分鐘上限、不算進公司 AI 預算；新表 `personal_ai_runs` 只記中繼資料。`/ai-input` 已在 RES-045 下架，畫面入口列為 AIINPUT-LEGACY-2 待 Owner 決定。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)

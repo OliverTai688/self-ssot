@@ -65,3 +65,40 @@ Rejected alternatives:
 ## Next Decision
 
 - Owner：個人 AI 的入口放在工作台個人空間嗎？它可以讀本人的私人日誌與個人檔案嗎？
+
+---
+
+## 第二段：AIINPUT-LEGACY-2 入口放個人空間（2026-12-05）
+
+Owner：「放個人空間」。
+
+### Scope
+
+- `src/components/yuanzhan/v5/personal-ai.source.js`、`personal-ai.css`（新，團隊自有檔，載入順序在公司 AI 之後、SSOT 精簡層之前）；`scripts/generate-yuanzhan-v5.mjs` 加入這兩個檔；已重新產生 runtime。
+- `src/app/api/company/operating/personal-ai/route.ts`（新）：`requireUser()` → 席位 → 資料庫模式 → `askPersonalAi()`；Claude 身份聯合時先在請求裡換 token（同公司 AI 路由）。
+
+### Design Decisions
+
+- 側欄：個人空間是「私人日誌 → 工作 → 個人 AI」；圓展空間的側欄與 ⌘K 都拿掉它；重新整理落在圓展空間時退回日誌。
+- 畫面沿用公司 AI 的對話樣式（`ja-*`），只有中間一欄；沒有對話清單、沒有「看過的資料」欄（個人 AI 不查資料）。空狀態一句話說明範圍；有對話時才出現「清除對話」。
+- 對話存在這個瀏覽器的 localStorage，以席位分開（`personal-ai:v1:<席位>`），最多 80 則；讀寫都包在 try/catch，私密瀏覽時只留在記憶體。伺服器仍只記用量。
+- 錯誤（額度、頻率、模型）與示範說明標記起來，下次送出時不當成 AI 說過的話。
+- Modern Web Guidance：查了 `scroll-target-on-load`（`scroll-initial-target` 支援度有限，改用 JS 捲到底）與 `accessibility`；對話串用 `role="log"`，送出用 Enter、注音選字中的 Enter 不送出。
+
+Rejected alternatives:
+
+- 把個人 AI 掛成公司 AI 模組裡的一種助理：違反「獨立的 AI」，也會出現在圓展空間、可被分享。
+- 對話存伺服器：會多一份要保護的私人內容；等資料範圍（AIINPUT-LEGACY-3）定了再一起決定。
+
+### Verification
+
+| 項目 | 結果 |
+|---|---|
+| `pnpm ops:personal-ai:check` | 23/23（新增：runtime 含個人 AI、圓展空間拿掉、錯誤不送回、`role="log"`） |
+| 瀏覽器（拋棄式 DB＋本機假 Claude 服務 `ANTHROPIC_BASE_URL=127.0.0.1:4747`，lily 席位） | 圓展空間側欄沒有個人 AI；個人空間「私人日誌、工作、個人 AI」；送兩則：第二則請求帶到歷史（user→assistant→user）、沒有 tools、max_tokens 4000、系統提示是個人 AI；`personal_ai_runs` 兩列 done、800／120 token、2800 micro USD；重新整理後對話還在；手機寬度 375 正常；console 只有開發伺服器熱更新的連線訊息 |
+| `pnpm exec tsc`、eslint、`pnpm ops:check`、`pnpm build` | 全部通過 |
+
+### Remaining Risks
+
+- 個人 AI 仍只看得到對話本身。讀本人的私人日誌與個人檔案列為 AIINPUT-LEGACY-3，需 Owner 決定。
+- 對話存在瀏覽器：換裝置看不到，清瀏覽器資料就沒了。

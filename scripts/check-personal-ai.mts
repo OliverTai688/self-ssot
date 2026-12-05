@@ -74,5 +74,16 @@ check('模式標籤帶進提示、未知模式退回一般', zh.includes('個人
 check('個人 AI 是獨立主體、不對外註冊', PERSONAL_AI_FACTS.identity.kind === 'personal' && PERSONAL_AI_FACTS.registry.externalRegisterable === false)
 check('個人 AI 不寫入、不對外輸出、不讀公司資料', PERSONAL_AI_FACTS.trust.writes === 'none' && PERSONAL_AI_FACTS.trust.publicOutput === false && PERSONAL_AI_FACTS.dataScope.neverReads.includes('公司工作台資料'))
 
+// ---- 工作台入口（AIINPUT-LEGACY-2）：只在個人空間 ----
+{
+  const fs = await import('node:fs')
+  const src = fs.readFileSync('src/components/yuanzhan/v5/personal-ai.source.js', 'utf8')
+  const runtime = fs.readFileSync('src/components/yuanzhan/v5/runtime.js', 'utf8')
+  check('工作台 runtime 已含個人 AI（重新產生過）', runtime.includes('VIEWS.pai') && runtime.includes('/api/company/operating/personal-ai'))
+  check('圓展空間的側欄與 ⌘K 拿掉個人 AI、落在圓展空間時退回日誌', src.includes("if (space === 'team')") && src.includes("space !== 'personal'") && src.includes("S.wb = 'journal'"))
+  check('錯誤與示範說明不當成歷史送回去', src.includes('!m.err && !m.demo'))
+  check('對話串是 role=log', src.includes('role="log"'))
+}
+
 console.log(`\n${checks - failed}/${checks} 項通過`)
 if (failed) process.exit(1)

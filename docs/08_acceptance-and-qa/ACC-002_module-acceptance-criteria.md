@@ -125,7 +125,9 @@
 - [x] 每次呼叫寫一列 `personal_ai_runs`（token、費用、狀態、字數），不含對話內容；被擋下的也記一列 `blocked`。
 - [x] 每人每月上限與每分鐘上限各自計算；別人用完不影響自己；不算進公司 AI 的月上限。
 - [x] 示範帳號不呼叫模型；模型錯誤、額度用完時畫面照實顯示原因，不再以假的罐頭回覆頂替。
-- [ ] 個人 AI 的畫面入口（AIINPUT-LEGACY-2，待 Owner 決定）。
+- [x] 個人 AI 的畫面入口（AIINPUT-LEGACY-2）：工作台個人空間側欄「個人 AI」；圓展空間的側欄與 ⌘K 沒有它，重新整理落在圓展空間時退回日誌。
+- [x] 對話只存在這個瀏覽器、以席位分開，可「清除對話」；錯誤與示範說明不當成歷史送回模型。
+- [x] `POST /api/company/operating/personal-ai` 要登入、席位與資料庫模式；額度與用量以 Profile 計。
 
 ## LOOP-219 Launch-Level Review And Next-Phase Routing Acceptance
 
