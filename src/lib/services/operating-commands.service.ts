@@ -1329,7 +1329,15 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
       {},
     ),
   }
-  await q().operatingDocObject.upsert({ where: { id }, create: { id, ...data }, update: data })
+  // 可見度（CAI-PRIV-2）：召喚時所在的日誌空間。舊版工作台不帶 space，那就不動（空值由讀取端推導）。
+  // 建立時照帶；之後只有作者自己送的才改 —— 別人改不了，免得把作者的公司物件藏起來。
+  const visibility = row.space === "personal" ? "private" : row.space === "team" ? "company" : undefined
+  const mayChange = visibility !== undefined && str(row.author) === ctx.actorKey
+  await q().operatingDocObject.upsert({
+    where: { id },
+    create: { id, ...data, ...(visibility ? { visibility } : {}) },
+    update: { ...data, ...(mayChange ? { visibility } : {}) },
+  })
 }
 
 const LINK_KIND = "link"

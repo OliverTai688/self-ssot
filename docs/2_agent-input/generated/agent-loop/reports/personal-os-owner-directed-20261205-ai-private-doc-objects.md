@@ -65,7 +65,7 @@ AI 能力沒有新增或對外暴露；只收緊公司 AI 語料的資料界線�
 - **孤兒物件**：作者在私人日誌刪掉那一行 obj 區塊後，物件推不出出生地，照舊當公司物件。根治要在物件上存可見度：
   - 提案：`operating_doc_objects.visibility text not null default 'company'`；寫入端由工作台送 `space`（召喚時當下的日誌空間）。
   - 回填：依本次的規則（嵌在私人日誌、作者與日期對得上、沒有被團隊日誌或公司物件嵌入）一次性回填 `private`，其餘 `company`；孤兒維持 `company`，或由作者自己確認。
-  - 需要 Owner 核准 migration 才做。
+  - Owner 2026-12-05 核准，已在 CAI-PRIV-2 完成（[報告](personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)）。
 - **行內提及**：團隊日誌的行內 `refs` 提到一個私人物件時，同事那邊是一個找不到的引用（顯示同已刪除物件），內容不外洩。
 - **日誌層級留言（`journalComments`）** 沒有逐列判斷；私人日誌只有作者能開，這類留言只會是作者自己寫的。
 - **`src/app/(dashboard)/ai-input/actions.ts`** 仍走 Groq／Gemini 舊路徑，沒有用量紀錄、稽核與上限。這次依指示**不改**：個人區的語料界線還沒定，記成待辦 `AIINPUT-LEGACY-1`。

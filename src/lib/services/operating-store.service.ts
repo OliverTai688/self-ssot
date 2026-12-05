@@ -116,6 +116,7 @@ export async function loadPrivateDocObjectOwners(workspaceId: string): Promise<M
       author: row.authorKey ?? "",
       day: iso(row.onDate),
       secs: ((row.payload ?? {}) as Record<string, unknown>).secs,
+      visibility: row.visibility,
     })),
   )
 }
@@ -915,8 +916,14 @@ export async function loadOperatingStoreWithPrivacy(
       author: row.authorKey ?? "",
       day: iso(row.onDate),
       secs: ((row.payload ?? {}) as Record<string, unknown>).secs,
+      visibility: row.visibility,
     })),
   )
+  // 工作台拿到的是實際生效的空間：新建子物件時沿用、編輯存檔時原樣帶回（operating-commands.service 的 applyDocObject）
+  store.docObjects = (store.docObjects as Array<Record<string, unknown>>).map((doc) => ({
+    ...doc,
+    space: privateDocOwners.has(String(doc.id)) ? "personal" : "team",
+  }))
   const peerPrivateBlocks = peerPrivateJournalRows.flatMap((row) => blockIds(row.blocks))
   // 文件物件的續號下限要算上看不到的物件，否則成員新建的物件會撞到別人私人物件的代號（template-objects.source.js）
   store.docRefFloor = docRefFloor(docObjectRows.map((row) => row.workbenchRef ?? ""))

@@ -207,7 +207,7 @@ function agCreate(b, opts = {}) {
   syncAll();
   let made = null;
   commit('create', asTask ? '任務物件' : '議題物件', title, () => {
-    const d = createDocObject('agenda', S.jday || TODAY, TPL.agenda);
+    const d = createDocObject('agenda', S.jday || TODAY, TPL.agenda, arr);
     const st = agState(d);
     st.bornDay = opts.bornDay || S.jday || TODAY;
     st.due = opts.due || '';

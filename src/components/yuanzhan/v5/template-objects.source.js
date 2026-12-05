@@ -126,7 +126,27 @@ function docObjectRefCode(typeKey, day) {
   return id;
 }
 
-function createDocObject(typeKey, day, tpl) {
+/**
+ * 新物件生在哪個空間（CAI-PRIV-2）：私人日誌裡召喚的只有作者讀得到，伺服器把它存成 visibility。
+ * host 是新區塊要插進去的那一串區塊：
+ *   - 屬於某個文件物件的區段 → 跟那個物件一樣（私人會議紀錄裡開的議題也是私人的）；
+ *   - 否則是日誌 → 目前看的那一本（個人空間＝personal）。
+ * 沒給 host 時，看最上層開著的抽屜是不是文件物件，再退回目前的日誌空間。
+ */
+function docSpaceForNew(host) {
+  const docs = DB.docObjects || [];
+  let parent = host ? docs.find(d => (d.secs || []).some(sec => sec.blocks === host)) : null;
+  if (!parent && !host) {
+    const top = (S.stack || [])[(S.stack || []).length - 1];
+    if (top && top.type === 'doc_object') parent = docs.find(d => d.id === top.id) || null;
+  }
+  if (parent) return parent.space === 'personal' ? 'personal' : 'team';
+  let current = 'team';
+  try { current = space; } catch (_) { /* 整合層還沒載入時（不會發生在日誌裡）當團隊 */ }
+  return current === 'personal' ? 'personal' : 'team';
+}
+
+function createDocObject(typeKey, day, tpl, host) {
   const meta = DOC_METAS[typeKey] || {
     k: typeKey,
     nm: (tpl && tpl.h) || typeKey,
@@ -148,6 +168,7 @@ function createDocObject(typeKey, day, tpl) {
     titleAuto: true, // 系統自動命名；使用者手動改過標題後會關閉，見 DRAWERS.doc_object 的 oninput
     day: bornDay,
     author: DB.me,
+    space: docSpaceForNew(host),
     collapsed: false, // Default expanded so user can edit right away
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -262,6 +283,7 @@ function migrateLegacyTemplateBlocks(journal) {
             titleAuto: true,
             day: journal.title || S.jday || TODAY,
             author: journalAuthor || DB.me,
+            space: docSpaceForNew(arr),
             collapsed: false,
             createdAt: Date.now(),
             updatedAt: Date.now(),

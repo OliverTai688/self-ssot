@@ -2627,6 +2627,10 @@ model OperatingDocObject {
   titleAuto    Boolean  @default(true) @map("title_auto")
   onDate       DateTime? @map("on_date") @db.Date
   authorKey    String?  @map("author_key")
+  /// private | company —— 召喚時所在的日誌空間（CAI-PRIV-2）。private 只有作者讀得到（契約 §18）。
+  /// 空值＝舊資料或舊版工作台寫的列：讀取時由「嵌在哪一本日誌」推導（operating-private-objects.ts）。
+  /// 連結物件（kind = 'link'）不用這欄，看 payload.space。
+  visibility   String?
   /// { collapsed, secs: [{ title, blocks }] } —— 區段形狀仍在演進
   payload      Json     @default("{}")
   createdAt    DateTime @default(now()) @map("created_at")

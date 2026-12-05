@@ -132,7 +132,7 @@ const DEPENDENCIES = {
   ],
   OperatingDocObject: [
     'id', 'workspaceId', 'workbenchRef', 'kind', 'subKind', 'title',
-    'titleAuto', 'onDate', 'authorKey', 'payload', 'createdAt', 'updatedAt',
+    'titleAuto', 'onDate', 'authorKey', 'visibility', 'payload', 'createdAt', 'updatedAt',
   ],
 }
 

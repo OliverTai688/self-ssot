@@ -1,5 +1,9 @@
 # Current Sprint
 
+## Owner-directed 文件物件存下可見度（CAI-PRIV-2）— 2026-12-05
+
+Owner 核准 CAI-PRIV-2。`operating_doc_objects` 新增可空的 `visibility`；工作台召喚時帶下所在空間，寫入端存成 private／company（只有作者能改）；migration 以 SQL 回填推得出來的 private，其餘維持空值由讀取端推導。作者刪掉私人日誌那一行後也不再外洩。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)
+
 ## Owner-directed 公司 AI 私人物件外洩修復（CAI-PRIV-1）— 2026-12-05
 
 私人日誌裡召喚的會議紀錄、議題原本對其他席位與 AI 語料（含共享對話）都讀得到。改由「嵌在哪一本日誌、作者與日期對得上」推導可見度，在 `loadOperatingStore` 讀取端過濾（畫面、/store、AI 語料同一份），無 migration；共享對話改用每個席位都看得到的那一份（不帶交易、專案金額與私人物件，負責人問也一樣）。拋棄式 DB 兩席位 15/15（origin/main 對照 7/14）。孤兒物件的根治（`visibility` 欄位，CAI-PRIV-2）待 Owner 核准；`ai-input/actions.ts` 舊路徑記為 AIINPUT-LEGACY-1。證據：[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects.md)

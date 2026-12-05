@@ -6,6 +6,9 @@
  * lily（成員）的私人日誌召喚了一個議題，另有團隊日誌的公司會議紀錄、公司層級交易。
  * 然後用兩個席位分別讀 store 與 AI 語料（含共享對話 companyOnly），斷言誰看得到什麼。
  *
+ * 種的列 visibility 都是空的（＝舊資料），先驗讀取端的推導；再跑 CAI-PRIV-2 migration 的回填 SQL，
+ * 驗回填結果、刪掉私人日誌那一行之後仍不外洩（孤兒），以及寫入端照 space 存 visibility。
+ *
  *   DATABASE_URL=postgresql://postgres@127.0.0.1:5547/pdo_proof \
  *   NODE_OPTIONS='--conditions react-server' pnpm exec tsx scripts/verify-private-doc-objects.mts [--seed-only]
  *
@@ -31,6 +34,8 @@ process.env.YUANZHAN_SEATS = `${YZ}:yz,${LILY}:lily`
 const { db } = await import("../src/lib/db")
 const { loadOperatingStore, loadPrivateDocObjectOwners } = await import("../src/lib/services/operating-store.service")
 const { loadJournalCorpus } = await import("../src/lib/ai/journal-ai/corpus-loader")
+const { applyOperatingCommands, readOperatingVersion } = await import("../src/lib/services/operating-commands.service")
+const fs = await import("node:fs")
 
 let checks = 0
 let failed = 0
@@ -142,6 +147,71 @@ check(
   owners.get("MEETING-JRNL-000001-20261205") === "yz" && owners.get("AGENDA-JRNL-000002-20261205") === "yz" && owners.get("AGENDA-JRNL-000004-20261205") === "lily" && !owners.has("MEETING-JRNL-000003-20261205"),
   text([...owners]),
 )
+
+// ---- CAI-PRIV-2：回填 SQL ----
+const migration = fs.readFileSync("prisma/migrations/20261205160000_doc_object_visibility/migration.sql", "utf8")
+const backfill = migration.slice(migration.indexOf("WITH RECURSIVE"))
+await db.operatingDocObject.updateMany({ where: { workspaceId }, data: { visibility: null } })
+await db.$executeRawUnsafe(backfill)
+const vis = Object.fromEntries(
+  (await db.operatingDocObject.findMany({ where: { workspaceId }, select: { workbenchRef: true, visibility: true } })).map((r) => [r.workbenchRef, r.visibility]),
+)
+check(
+  "回填：私人誕生的三個存成 private，公司會議紀錄維持空值",
+  vis["MEETING-JRNL-000001-20261205"] === "private" && vis["AGENDA-JRNL-000002-20261205"] === "private" && vis["AGENDA-JRNL-000004-20261205"] === "private" && vis["MEETING-JRNL-000003-20261205"] === null,
+  text(vis),
+)
+await db.$executeRawUnsafe(backfill)
+check("回填重跑結果不變", (await db.operatingDocObject.count({ where: { workspaceId, visibility: "private" } })) === 3)
+
+// ---- 孤兒：yz 在私人日誌刪掉召喚那一行 ----
+await db.operatingJournalEntry.updateMany({
+  where: { workspaceId, authorId: yz.id, visibility: "private" },
+  data: { blocks: [p("yp1", "YZ-PRIVATE-LINE")] },
+})
+const lilyAfterDelete = text(await loadOperatingStore(workspaceId, lily.id))
+check("刪掉那一行之後，lily 仍看不到 yz 的私人會議紀錄與議題", !lilyAfterDelete.includes("PRIVATE-MEETING-SECRET") && !lilyAfterDelete.includes("PRIVATE-AGENDA-SECRET"))
+const lilySharedAfter = text(await loadJournalCorpus({ workspaceId, viewerProfileId: lily.id, viewerKey: "lily", companyOnly: true, today: D }))
+check("刪掉那一行之後，共享對話語料仍沒有", !lilySharedAfter.includes("PRIVATE-MEETING-SECRET"))
+const yzAfter = (await loadOperatingStore(workspaceId, yz.id)) as { docObjects: Array<{ id: string; space: string }> }
+check("yz 的工作台拿到生效的空間（私人＝personal、公司＝team）",
+  yzAfter.docObjects.find((d) => d.id === "MEETING-JRNL-000001-20261205")?.space === "personal" &&
+  yzAfter.docObjects.find((d) => d.id === "MEETING-JRNL-000003-20261205")?.space === "team")
+
+// ---- 寫入端 ----
+const lilyUser = { id: lily.id, email: lily.email, role: "CLIENT" as const }
+const lilySeat = { email: LILY, actor: "lily" as const, role: "member" as const, canSwitchActor: false }
+const sec = (text: string) => [{ title: "內容", blocks: [p("n-" + text, text)] }]
+let version = await readOperatingVersion()
+const created = await applyOperatingCommands(lilyUser, lilySeat, version, [
+  {
+    clientRef: "cai-priv-2-create-" + Date.now(),
+    op: "create",
+    ent: "日誌物件",
+    label: "MEETING-JRNL-000005-20261205",
+    changes: [
+      { collection: "docObjects", id: "MEETING-JRNL-000005-20261205", op: "create", after: { id: "MEETING-JRNL-000005-20261205", type: "meeting", subType: "meeting", title: "LILY-NEW", day: D, author: "lily", space: "personal", secs: sec("LILY-NEW-PRIVATE") } },
+    ],
+  },
+])
+const newRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: "MEETING-JRNL-000005-20261205" }, select: { visibility: true } })
+check("lily 在個人空間召喚的新物件存成 private", newRow?.visibility === "private", text(created))
+check("yz 讀不到 lily 剛建的私人物件（沒被任何日誌嵌入也一樣）", !text(await loadOperatingStore(workspaceId, yz.id)).includes("LILY-NEW-PRIVATE"))
+version = await readOperatingVersion()
+await applyOperatingCommands(lilyUser, lilySeat, version, [
+  {
+    clientRef: "cai-priv-2-flip-" + Date.now(),
+    op: "update",
+    ent: "日誌物件",
+    label: "MEETING-JRNL-000003-20261205",
+    changes: [
+      { collection: "docObjects", id: "MEETING-JRNL-000003-20261205", op: "update", after: { id: "MEETING-JRNL-000003-20261205", type: "meeting", subType: "meeting", title: "COMPANY-MEETING", day: D, author: "yz", space: "personal", secs: sec("COMPANY-MEETING-OK") } },
+    ],
+  },
+])
+const flipped = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: "MEETING-JRNL-000003-20261205" }, select: { visibility: true } })
+check("lily 改不了 yz 公司物件的可見度", flipped?.visibility === null, text(flipped))
+check("yz 仍看得到那份公司會議紀錄", text(await loadOperatingStore(workspaceId, yz.id)).includes("COMPANY-MEETING-OK"))
 
 console.log(`\n${checks - failed}/${checks} 項通過`)
 await db.$disconnect()

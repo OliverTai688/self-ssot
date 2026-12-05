@@ -1,8 +1,10 @@
 /**
  * 私人日誌裡誕生的文件物件（會議紀錄、議題、Standup…）只有作者讀得到（契約 §18）。
  *
- * 文件物件那張表（operating_doc_objects）沒有可見度欄位：物件本身不知道自己生在哪一本日誌。
- * 但「誕生」這件事在既有欄位裡留下了完整的痕跡，不必加欄位就推得回來：
+ * 物件自己記得：operating_doc_objects.visibility（CAI-PRIV-2）在召喚時寫下當下的日誌空間，
+ * 作者之後刪掉日誌裡那一行，它仍然是私人的。舊資料由 migration 回填推得出來的 'private'。
+ *
+ * 欄位是空的（舊資料推不出來、或舊版工作台寫的列）才推導。「誕生」在既有欄位裡留下了完整的痕跡：
  *
  *   - 工作台在日誌裡召喚物件時，物件的 author ＝ 當下的席位、day ＝ 當下的日誌日期（createDocObject）；
  *   - 同時在那一本日誌插一個 obj 區塊 { t: 'obj', obj: { ty: 'doc_object', rid } } 指回它；
@@ -17,8 +19,8 @@
  * 反過來，只要物件被嵌在任何一本團隊日誌、或任何一個公司可見的物件裡，它就是公司的 ——
  * 作者自己把它搬到團隊日誌，就是公開它。
  *
- * 推不出來的情況（作者在私人日誌刪掉了那一行、物件變成孤兒）照舊當公司物件。
- * 要根治得在物件上存可見度欄位，那需要 migration 與舊資料回填，另案由 Owner 核准。
+ * 欄位寫著 'private' 的物件同樣適用這條：被搬進團隊日誌就是公開了。寫著 'company' 的不會變私人。
+ * 欄位空、又推不出來的（孤兒）照舊當公司物件。
  *
  * 純函式、不碰資料庫，方便用腳本檢查（scripts/check-private-doc-objects.mts）。
  */
@@ -42,6 +44,8 @@ export type DocObjectForPrivacy = {
   day: string
   /** payload.secs */
   secs: unknown
+  /** operating_doc_objects.visibility：private／company；空值才推導 */
+  visibility?: string | null
 }
 
 const arr = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : [])
@@ -81,12 +85,19 @@ export function classifyPrivateDocObjects(journals: JournalForPrivacy[], docObje
   const byRef = new Map(docObjects.filter((d) => d.ref).map((d) => [d.ref, d]))
   const born = (ref: string, author: string, day: string) => {
     const d = byRef.get(ref)
-    return Boolean(d && author && d.author === author && d.day === day)
+    return Boolean(d && d.visibility == null && author && d.author === author && d.day === day)
   }
 
-  // 1. 候選：嵌在私人日誌裡、作者與日期對得上的；再往下傳給它區段裡同作者同日誕生的子物件
+  // 1. 候選：存著 private 的；欄位空的話，嵌在私人日誌裡、作者與日期對得上的；
+  //    再往下傳給它區段裡同作者同日誕生、欄位也空的子物件
   const candidates = new Map<string, string>()
   const queue: string[] = []
+  for (const d of docObjects) {
+    if (d.ref && d.visibility === "private" && !candidates.has(d.ref)) {
+      candidates.set(d.ref, d.author)
+      queue.push(d.ref)
+    }
+  }
   for (const j of journals) {
     if (j.visibility !== "private") continue
     for (const ref of embeddedRefs(j.blocks)) {

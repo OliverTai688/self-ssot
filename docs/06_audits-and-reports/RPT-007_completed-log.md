@@ -2,6 +2,12 @@
 
 ## 2026-12-05
 
+### CAI-PRIV-2 — 文件物件存下可見度（Owner 核准）
+
+- `operating_doc_objects.visibility`（可空）＋ migration `20261205160000_doc_object_visibility`：SQL 回填推得出來的 `private`（席位對照取自命令紀錄、留言、今日議題），其餘維持空值、讀取端照 CAI-PRIV-1 推導。
+- 工作台召喚時帶 `space`（私人日誌＝personal；物件區段裡開的跟著父物件），寫入端存成 private／company，之後只有作者能改。作者刪掉私人日誌那一行後，其他席位與共享對話仍讀不到。
+- 驗證：tsc 0；db:validate；`ops:private-doc-objects:check` 31/31；拋棄式 Postgres：migration 套在既有資料上回填正確，`verify-private-doc-objects` 24/24；瀏覽器在個人空間召喚 → 存成 private、另一席位 /store 看不到；`ops:check` 通過；journal-ai 90/90；`next build --webpack` 通過。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-ai-private-doc-objects-v2.md)
+
 ### CAI-PRIV-1 — 公司 AI 私人物件外洩修復（三個 AI 結合度盤點的修復計畫）
 
 - 私人日誌裡召喚的會議紀錄、議題、Standup，原本其他席位的頁面、/store、AI 語料（含共享對話）都讀得到。改由「嵌在哪一本日誌、物件作者與日期對得上」推導可見度（`operating-private-objects.ts`，無 migration），在 `loadOperatingStore` 讀取端拿掉別人的私人物件、掛在上面的留言、今日議題；負責人也一樣。

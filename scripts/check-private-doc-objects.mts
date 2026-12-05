@@ -124,6 +124,33 @@ check('共享對話的專案只留清單，沒有預算、獎金率、上限', s
 check('共享對話保留公司物件', ids(shared.docObjects).includes('MEET-CO'))
 check('非共享的那一份不受影響', ids(yzView.txns).length === 2)
 
+// ---- 存下來的可見度（CAI-PRIV-2）----
+{
+  const stored = classifyPrivateDocObjects(
+    [
+      // 作者刪掉了私人日誌裡那一行：KEEP-PRIV 沒有被任何日誌嵌入（孤兒）
+      { author: 'yz', day: D, visibility: 'private', blocks: [p('x1', '刪掉那一行之後')] },
+      // 團隊日誌嵌了一個存著 company 的物件，和一個存著 private、後來被搬過來的物件
+      { author: 'yz', day: D, visibility: 'company', blocks: [obj('CO-STORED'), obj('PRIV-MOVED')] },
+      // 私人日誌嵌了一個存著 company 的物件（作者、日期都對得上）
+      { author: 'yz', day: D, visibility: 'private', blocks: [obj('CO-IN-PRIVATE')] },
+    ],
+    [
+      { ...doc('KEEP-PRIV', 'yz', D, [obj('CHILD-NULL')]), visibility: 'private' },
+      doc('CHILD-NULL', 'yz', D, [p('c1', 'child')]),
+      { ...doc('CO-STORED', 'yz', D), visibility: 'company' },
+      { ...doc('PRIV-MOVED', 'yz', D), visibility: 'private' },
+      { ...doc('CO-IN-PRIVATE', 'yz', D), visibility: 'company' },
+      { ...doc('LILY-STORED', 'lily', D), visibility: 'private' },
+    ],
+  )
+  check('存著 private 的孤兒仍然是私人的（刪掉那一行不會外洩）', stored.get('KEEP-PRIV') === 'yz')
+  check('私人物件裡欄位空的子物件跟著變私人', stored.get('CHILD-NULL') === 'yz')
+  check('存著 private、被搬進團隊日誌的物件是公司的', !stored.has('PRIV-MOVED'))
+  check('存著 company 的物件嵌在私人日誌裡也不會變私人', !stored.has('CO-IN-PRIVATE') && !stored.has('CO-STORED'))
+  check('存著 private 的物件，主人是物件作者', stored.get('LILY-STORED') === 'lily')
+}
+
 // ---- 續號下限 ----
 check('續號下限算上所有物件（含看不到的）', docRefFloor(['MEETING-JRNL-000007-20261205', 'AGENDA-JRNL-000012-20261205', 'DOC-AGENDA-b1', '']) === 12)
 
