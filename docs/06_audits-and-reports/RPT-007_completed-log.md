@@ -5,7 +5,7 @@
 ### AIINPUT-LEGACY-2 — 個人 AI 入口放個人空間
 
 - Owner：「放個人空間」。工作台個人空間側欄加「個人 AI」（私人日誌、工作之後），圓展空間的側欄與 ⌘K 沒有它；對話只存在這個瀏覽器、以席位分開、可清除；新路由 `POST /api/company/operating/personal-ai`（登入＋席位＋資料庫模式）。
-- 驗證：tsc 0；eslint 0；`ops:personal-ai:check` 23/23；瀏覽器實測（拋棄式 DB＋本機假 Claude）兩輪、帶到歷史、用量帳兩列、重整後對話還在、手機寬度；`ops:check` 通過；`next build --webpack` 通過。
+- 驗證：tsc 0；eslint 0；`ops:personal-ai:check` 23/23；瀏覽器實測（拋棄式 DB＋本機假 Claude）兩輪、帶到歷史、用量帳兩列、重整後對話還在、手機寬度；`ops:check` 通過；`next build --webpack` 通過。已部署 `ec817b7a39`（Vercel success；未登入 POST `/api/company/operating/personal-ai` 回 401）。
 - 未做：個人 AI 讀本人的私人日誌與個人檔案（AIINPUT-LEGACY-3，待 Owner 決定）。證據：[本輪報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-personal-ai.md)
 
 ### AIINPUT-LEGACY-1 — 個人 AI 成為獨立主體
