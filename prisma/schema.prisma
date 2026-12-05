@@ -2215,6 +2215,65 @@ model OperatingPeriod {
   @@map("operating_periods")
 }
 
+/// 財務節奏的規則（新版介面 F-01；Owner 2026-12-06 決定 #24：只有負責人能新增與修改，不開放成員）。
+///
+/// 工作台內建一組預設規則（鎖帳、紙本寄件、401、發薪、銀行對帳單、對外報告、收件匣、待歸帳、信用檔案）；
+/// 負責人改過或新增的規則才存在這裡，同一個 workbenchRef 覆寫預設值。所以空表＝全部用預設，行為不變。
+/// 獨立一張表而不是塞進 operating_periods：規則是工作區層級、不跟月份走；週／季／半年的期間也對不進「一個月一列」。
+model OperatingFinanceRhythm {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  workbenchRef String   @map("workbench_ref")
+  title        String
+  /// weekly／monthly／bimonthly（雙月，401）／quarterly／semiannual
+  frequency    String   @default("monthly")
+  /// 期限：weekly 是星期幾（1＝週一 … 7＝週日）；其他是幾號（1–31，超過當月天數就是月底）
+  dueDay       Int      @default(10) @map("due_day")
+  /// 期限落在期間結束後的第幾個月（0＝期間內，1＝下個月）。weekly 不用。
+  dueOffset    Int      @default(1) @map("due_offset")
+  /// upload（上傳）／check（打勾）／system（系統判斷）
+  method       String   @default("check")
+  /// 內建規則的判斷鍵（close／mail／inbox／unfiled／vat／bank／payroll／report-bank／report-gov／credit）；自訂規則是 NULL
+  systemKey    String?  @map("system_key")
+  ownerKey     String?  @map("owner_key")
+  /// 到期前幾天進訊號
+  remindDays   Int      @default(3) @map("remind_days")
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0) @map("sort_order")
+  note         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, workbenchRef], map: "operating_finance_rhythms_workspace_ref_key")
+  @@map("operating_finance_rhythms")
+}
+
+/// 財務節奏每一期的完成紀錄（F-01／F-02）：打勾或上傳完成時寫一列，系統判斷類不寫（由現有資料推導）。
+///
+/// periodKey 依頻率：2026-W37 的週一日期（W2026-09-07）、2026-09（月／雙月以結束月）、2026-Q3、2026-H2。
+/// 規則用 workbenchRef 串（內建規則沒有資料列），不設外鍵。
+model OperatingFinanceRhythmRun {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  workbenchRef String    @map("workbench_ref")
+  rhythmRef    String    @map("rhythm_ref")
+  periodKey    String    @map("period_key")
+  /// done／skipped
+  status       String    @default("done")
+  doneOn       DateTime? @map("done_on") @db.Date
+  doneAt       DateTime? @map("done_at")
+  doneBy       String?   @map("done_by")
+  note         String?
+  /// 上傳類的檔案座標（R2 objectKey／assetId），不存 bytes
+  file         Json?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, rhythmRef, periodKey], map: "operating_finance_rhythm_runs_period_key")
+  @@index([workspaceId, workbenchRef], map: "operating_finance_rhythm_runs_ref_idx")
+  @@map("operating_finance_rhythm_runs")
+}
+
 /// 專案的對外四狀態（需求一）。
 ///
 /// 對內的 `OperatingProjectProfile.operatingStatus`（商機／進行中／驗收中）維持不動：

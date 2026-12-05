@@ -153,9 +153,11 @@ async function main() {
       periods: [],
     })
     await m.go(0)
-    check('負責人 · 預設落點是帳務 · 帳本', m.face() === '帳務' && m.tab() === '帳本', `${m.face()} · ${m.tab()}`)
+    // 新版介面 F-01（第 5 輪）：負責人打開金流改落在「節奏 · 財務節奏」；帳本在帳務面，一鍵切過去。
+    check('負責人 · 預設落點是節奏 · 財務節奏', m.face() === '節奏' && m.tab() === '財務節奏', `${m.face()} · ${m.tab()}`)
     check('面切換器顯示三個面與節奏', m.text('.cf-faces').includes('每天 · 全員') && m.text('.cf-faces').includes('每月 · 決策'), m.text('.cf-faces'))
-    check('等核准的代墊還不在待歸帳', !m.text().includes('待歸帳 1'), m.text('.cf-strip'))
+    await m.click(m.button('帳務', '.cf-faces'))
+    check('等核准的代墊還不在待歸帳', m.tab() === '帳本' && !m.text().includes('待歸帳 1'), m.text('.cf-strip'))
     await m.go(2)
     check('舊索引 2（對帳）導到帳務 · 對帳', m.tab() === '對帳', m.tab())
     await m.go(3)
@@ -246,6 +248,7 @@ async function main() {
       intake: [], periods: [], reimb: [],
     })
     await m.go(0)
+    await m.click(m.button('帳務', '.cf-faces'))
     await m.click(m.button('月結', '.cf-subtabs'))
     await m.click(m.button('鎖定', '#inner'))
     check('鎖定前在頁面內說明後果', m.text('.cf-confirm').includes('解鎖需要填原因'), m.text('.cf-confirm'))

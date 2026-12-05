@@ -682,7 +682,7 @@ function srDiscussX(r) {
   const line = srLine(r);
   const msgs = srReplies(r)
     .map(
-      m => `<div class="sr-bub${m.note ? ' note' : ''}">${srAvatar(m.w, person(m.w))}<span class="sr-bub-x">${esc(m.x || (m.choice != null ? '選了：' + m.choice : ''))}</span><em>${esc(m.ts ? String(m.ts).slice(0, 5) : '')}${m.note ? ' · 站內備註' : ''}</em></div>`
+      m => `<div class="sr-bub${m.note ? ' note' : ''}">${srAvatar(m.w, person(m.w))}<span class="sr-bub-x">${esc(m.x || (m.choice != null ? '選了：' + m.choice : ''))}${sgLineOriginHtml(m)}</span><em>${esc(m.ts ? String(m.ts).slice(0, 5) : '')}${m.note ? ' · 站內備註' : ''}</em></div>`
     )
     .join('');
   const head = `<div class="sr-xh"><span class="sr-meta">${esc(src.label)} · ${srReplies(r).length + 1} 則</span><span class="ssot-fsp"></span>${
@@ -891,6 +891,10 @@ function srCandTask(id) {
   }
   SG.open = null;
   sgAct(id, 'adopt');
+  // 任務留言只寫摘要（Owner #4）：表單裡寫過的摘要一起帶過去。
+  if (SG.open) SG.open.sum = String(f.sum || '').trim();
+  // 任務標題預設用摘要（Owner #4：其他人看摘要）；沒寫摘要就用 sgAct 那句不含原話的預設。
+  if (SG.open && SG.open.sum) SG.open.title = SG.open.sum;
   if (SG.open && f.proj) {
     SG.open.proj = f.proj;
     render();
@@ -912,7 +916,7 @@ function srMergeForm(c) {
       <option value="">選一筆既有的詢問或任務</option>
       ${reqs.length ? `<optgroup label="詢問">${reqs.map(r => `<option value="r:${esc(r.id)}">${esc(rqText(r).slice(0, 40))}</option>`).join('')}</optgroup>` : ''}
       ${tasks.length ? `<optgroup label="任務">${tasks.map(i => `<option value="i:${esc(i.id)}">${esc(i.t)}</option>`).join('')}</optgroup>` : ''}
-    </select>${srBtn(svg('check', 12) + ' 併入', () => srMergeDo(c.id), 'pri')}<span class="sr-meta">原話會掛在那一筆的留言或備註上，不另外產生一筆</span></div>`;
+    </select>${srBtn(svg('check', 12) + ' 併入', () => srMergeDo(c.id), 'pri')}<span class="sr-meta">掛在那一筆的留言或備註上，不另外產生一筆；任務留言只寫摘要，原話只給當事人與負責人</span></div>`;
 }
 function srMergeDo(id) {
   const c = sgCand(id);
@@ -922,18 +926,19 @@ function srMergeDo(id) {
   if (v.startsWith('i:')) {
     const it = DB.issues.find(i => i.id === v.slice(2));
     if (!it) return toast('選一件既有的任務');
-    SG.open = { id, mode: 'merge', proj: it.p, target: it.id };
+    SG.open = { id, mode: 'merge', proj: it.p, target: it.id, sum: srCandForm(c).sum || '' };
     sgMergeDo();
     return srNextCand(id);
   }
   const r = rqFind(v.slice(2));
   if (!r) return toast('這筆詢問已經不在了');
-  // 向公司的列大家都看得到：原話不放進備註（Owner #4），只記一句來源。
-  const x = r.to === '*' ? `併入 LINE〈${c.group}〉${c.speaker}${c.at ? ' ' + sgWhen(c.at) : ''} 的一則訊息` : sgProvenance(c);
+  // Owner #4：不論向公司或私人詢問，備註本文只寫來源與摘要；原話另存在 lineOrigin（和建成任務同一套），
+  // 伺服器只給寫的人、說話的成員與負責人（redactRequestOrigins）。
+  const ln = sgLineNote(c, r.id, srCandForm(c).sum);
   commit('update', '站內備註', rqText(r), () => {
-    r.replies.push({ w: DB.me, x, note: true, at: Date.now(), ts: nowts() });
+    r.replies.push({ w: DB.me, x: ln.x, note: true, at: Date.now(), ts: nowts(), lineOrigin: ln.lineOrigin });
     sgClose(c, 'merged', { target: r.id });
-    return ['LINE 原話已併入這一筆的備註'];
+    return ['已併入這一筆的備註：本文只寫摘要，原話只給當事人與負責人'];
   });
   srNextCand(id);
 }

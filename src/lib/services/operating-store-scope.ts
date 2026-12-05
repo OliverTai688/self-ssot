@@ -14,6 +14,7 @@
  *   - 銀行明細、現金帳戶、支出假設、發票：不給（對帳、現金燈、發票都是負責人的頁面）。
  *   - 專案備註（掛在專案上的留言，P-18）：只有參與的專案。
  *   - 月結：只留「哪個月鎖了」，異常說明、快照、401、寄件、報告都拿掉。
+ *   - 財務節奏（F-01）的規則與每期紀錄：不給（Owner #24：節奏規則不開放成員；整頁成員看不到）。
  *
  * 寫入不受影響：寫入管線比的是瀏覽器載到的列之間的差異，沒載到的列不會被當成刪除；
  * 這些集合的寫入權限也已經在 operating-commands.service.ts 裡擋了。
@@ -84,6 +85,8 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
   if ("accounts" in store) out.accounts = []
   if ("invoices" in store) out.invoices = []
   if ("cashConfig" in store) out.cashConfig = {}
+  if ("finRhythms" in store) out.finRhythms = []
+  if ("finRuns" in store) out.finRuns = []
 
   if ("periods" in store) {
     // 鎖帳狀態成員需要（已結帳月份的交易要唯讀）；其餘都是負責人的東西

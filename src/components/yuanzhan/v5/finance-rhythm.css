@@ -1,0 +1,108 @@
+/* ── 金流 › 財務節奏（新版介面 F-01／F-02）──────────────────────────────── */
+.fr-page .om-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.fr-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.fr-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fr-view{margin-right:4px}
+.fr-box{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;border:1.5px solid var(--border-3,#465060);color:var(--on-pri,#04121f)}
+.fr-box.on{background:var(--pri,#6cb6ff);border-color:var(--pri,#6cb6ff)}
+.fr-box.skip{border-style:dashed;color:var(--text-3,#626b77)}
+.fr-ev{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;color:var(--text-3,#626b77)}
+.fr-ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.fr-go{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:12px;color:var(--pri,#6cb6ff)}
+.fr-go:hover{text-decoration:underline}
+.fr-bar{display:inline-block;width:min(180px,60%);height:6px;border-radius:3px;background:var(--surface-3,#1d232b);vertical-align:middle;overflow:hidden}
+.fr-bar i{display:block;height:100%;background:var(--pri,#6cb6ff);border-radius:3px}
+.fr-bar.wide{width:100%;margin:6px 0}
+.fr-pct{margin-left:8px;font-size:12px;color:var(--text-3,#626b77);font-family:var(--mono)}
+.fr-more{margin-top:8px;font-size:12px;color:var(--pri,#6cb6ff)}
+
+/* 「怎麼完成」欄名 hover */
+.fr-how-h{position:relative;cursor:help}
+.fr-tip{display:none;position:absolute;top:100%;left:0;z-index:20;margin-top:6px;width:300px;padding:10px 12px;border-radius:10px;background:var(--surface,#111418);border:1px solid var(--border-2,#333b45);box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55));font-weight:400;text-align:left;white-space:normal}
+.fr-how-h:hover .fr-tip,.fr-how-h:focus .fr-tip{display:grid;gap:6px}
+.fr-tip b{font-size:12px;color:var(--text-2,#99a2af)}
+.fr-tip span{display:grid;grid-template-columns:16px 64px 1fr;align-items:center;gap:4px;font-size:12px;color:var(--text-3,#626b77)}
+.fr-tip em{font-style:normal;color:var(--text,#e9ecf1)}
+
+/* 列內展開（打勾類，F-02-b） */
+.fr-x td{padding:0 10px 12px 38px;border-bottom:1px solid var(--border,#232931)}
+.fr-x-in{display:grid;gap:8px;padding-top:4px}
+.fr-x-h{font-size:12.5px;color:var(--text-2,#99a2af)}
+.fr-mails{display:grid;gap:2px}
+.fr-mail{display:grid;grid-template-columns:20px 52px minmax(0,1fr) auto 80px;align-items:center;gap:8px;padding:4px 0;font-size:13px}
+.fr-mail-d{color:var(--text-3,#626b77);font-family:var(--mono);font-size:12px}
+.fr-mail-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr-mail .ssot-money{text-align:right}
+.fr-x-f{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--text-3,#626b77)}
+.fr-x-f label{display:inline-flex;align-items:center;gap:6px}
+.fr-x-f label.grow{flex:1;min-width:200px}
+.fr-x-f label.grow .om-in{flex:1}
+.fr-x-skip{opacity:.85}
+.fr-x-done{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.fr-x-done .btn{margin-left:auto}
+.fr-batches{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--text-3,#626b77)}
+
+/* 檢查器（F-02） */
+.fr-chips{display:flex;gap:6px;flex-wrap:wrap}
+.fr-link{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--pri,#6cb6ff)}
+.fr-link:hover{text-decoration:underline}
+.fr-sec{display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--border,#232931)}
+.fr-sec-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--text-2,#99a2af)}
+.fr-dim{font-size:12.5px;color:var(--text-3,#626b77)}
+.fr-why{margin:0;font-size:13px}
+.fr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fr-row .om-in{flex:1;min-width:120px}
+.fr-file{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2,#161a20)}
+.fr-file div{display:grid;min-width:0;flex:1}
+.fr-file b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr-file small{font-size:11.5px;color:var(--text-3,#626b77)}
+.fr-drop{display:grid;justify-items:center;gap:6px;padding:18px 12px;border:1.5px dashed var(--border-3,#465060);border-radius:10px;text-align:center;font-size:12.5px;color:var(--text-3,#626b77)}
+.fr-drop.over{border-color:var(--pri,#6cb6ff);background:var(--pri-bg,#11212e)}
+.fr-drop.busy{opacity:.7}
+.fr-vat{width:100%;border-collapse:collapse;font-size:12.5px}
+.fr-vat th{font-weight:500;color:var(--text-3,#626b77);text-align:right;padding:4px 6px}
+.fr-vat td{padding:4px 6px;border-top:1px solid var(--border,#232931)}
+.fr-vat td:not(:first-child){text-align:right}
+.fr-num{width:110px;text-align:right}
+.fr-warn{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font-size:12.5px}
+.fr-chks{display:grid;gap:4px}
+.fr-chk{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.fr-chk.ok{color:var(--text-3,#626b77)}
+.fr-chk.ok svg{color:var(--ok,#5fd09a)}
+.fr-chk em{font-style:normal;font-family:var(--mono);font-size:11.5px}
+.fr-skip summary{cursor:pointer;font-size:12px;color:var(--text-3,#626b77)}
+.fr-skip .fr-row{margin-top:6px}
+.fr-hist{display:grid;grid-template-columns:auto auto 1fr;gap:4px 12px;font-size:12px;color:var(--text-3,#626b77)}
+.fr-hist .late{color:var(--warn,#f2b95e)}
+
+/* 規則（F-01 ④） */
+.fr-form{display:grid;gap:10px}
+.fr-form>label{display:grid;gap:4px;font-size:12px;color:var(--text-3,#626b77)}
+.fr-form small{font-size:11px;color:var(--text-3,#626b77)}
+.fr-two{display:flex;gap:6px;align-items:center}
+.fr-ro{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--text,#e9ecf1)}
+.fr-form>label.fr-cb{display:flex;align-items:center;gap:6px}
+.fr-del{margin-left:auto;color:var(--danger,#ef8a82)}
+.fr-rules{display:grid;gap:2px}
+.fr-rule{display:grid;gap:2px;padding:8px 10px;border-radius:8px;text-align:left;font-size:13px}
+.fr-rule:hover{background:var(--hover-overlay,rgba(255,255,255,.06))}
+.fr-rule small{font-size:11.5px;color:var(--text-3,#626b77)}
+.fr-rule.off{opacity:.55}
+
+/* 月曆（次要視圖） */
+.fr-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;margin-top:10px;border:1px solid var(--border,#232931);border-radius:10px;overflow:hidden;background:var(--border,#232931)}
+.fr-cal-h{padding:6px 8px;font-size:11.5px;color:var(--text-3,#626b77);background:var(--surface,#111418)}
+.fr-cal-d{display:flex;flex-direction:column;gap:3px;min-height:84px;padding:6px;background:var(--surface,#111418)}
+.fr-cal-d.out{opacity:.45}
+.fr-cal-d.today .fr-cal-n{color:var(--pri,#6cb6ff);font-weight:700}
+.fr-cal-n{font-size:11.5px;color:var(--text-3,#626b77);font-family:var(--mono)}
+.fr-cal-i{display:block;width:100%;padding:2px 5px;border-radius:4px;font-size:11px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--surface-3,#1d232b);color:var(--text-2,#99a2af)}
+.fr-cal-i.danger{background:var(--danger-bg,#2a1614);color:var(--danger,#ef8a82)}
+.fr-cal-i.ok{background:var(--ok-bg,#0f2620);color:var(--ok,#5fd09a)}
+.fr-cal-i.warn{background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e)}
+.fr-cal-i.pri{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+@media (max-width:720px){.fr-mail{grid-template-columns:20px 44px minmax(0,1fr) 64px}.fr-mail .ssot-tag{display:none}.fr-x td{padding-left:10px}.fr-cal-d{min-height:56px}}
+/* 節奏面只有一個分頁（財務節奏）：「只有一個分頁就收起分頁列」那條規則不能連金流的面切換器一起收掉 */
+#tabs.tabs.cf-tabs:has(.cf-face){display:flex}
+.fr-vat th{white-space:nowrap}
+.fr-vat .fr-num{width:96px}

@@ -195,13 +195,42 @@ export function classifyRequestScope(requests: Row[], companyBlockIds: Set<strin
 export function redactRequestOrigins<T extends Record<string, unknown>>(store: T, viewerSeatKeys: string[], full: boolean): T {
   if (full || !("requests" in store)) return store
   const mine = new Set(viewerSeatKeys)
+  // 併入詢問的 LINE 原話（回覆上的 lineOrigin，Owner #4）：只給寫那一則的人與說話的成員，詢問的另一方也看摘要。
+  const redactReplies = (replies: unknown) =>
+    Array.isArray(replies)
+      ? replies.map((m) => {
+          const reply = m && typeof m === "object" ? (m as Row) : null
+          const lo = reply && reply.lineOrigin && typeof reply.lineOrigin === "object" ? (reply.lineOrigin as Row) : null
+          if (!reply || !lo || mine.has(str(reply.w)) || mine.has(str(lo.speakerKey))) return m
+          return { ...reply, lineOrigin: { group: str(lo.group), speaker: str(lo.speaker), at: str(lo.at), quote: "", redacted: true } }
+        })
+      : replies
   return {
     ...store,
-    requests: arr(store.requests).map((r) => {
+    requests: arr(store.requests).map((r0) => {
+      const r = Array.isArray(r0.replies) ? { ...r0, replies: redactReplies(r0.replies) } : r0
       const origin = r.origin && typeof r.origin === "object" ? (r.origin as Row) : null
       if (!origin) return r
       if (mine.has(str(r.from)) || mine.has(str(r.to)) || mine.has(str(origin.speakerKey))) return r
       return { ...r, origin: { ...origin, quote: "", context: [], redacted: true } }
+    }),
+  }
+}
+
+/**
+ * 任務留言上的 LINE 原話（Owner #4）：留言跟著任務大家都讀得到，原話只給當事人與負責人。
+ * 當事人＝寫這則留言的人、LINE 上說這句話的成員（speakerKey）。其他人拿到的是遮蔽過的副本。
+ */
+export function redactCommentLineOrigins<T extends Record<string, unknown>>(store: T, viewerSeatKeys: string[], full: boolean): T {
+  if (full || !("objectComments" in store)) return store
+  const mine = new Set(viewerSeatKeys)
+  return {
+    ...store,
+    objectComments: arr(store.objectComments).map((c) => {
+      const origin = c.lineOrigin && typeof c.lineOrigin === "object" ? (c.lineOrigin as Row) : null
+      if (!origin) return c
+      if (mine.has(str(c.w)) || mine.has(str(origin.speakerKey))) return c
+      return { ...c, lineOrigin: { group: str(origin.group), speaker: str(origin.speaker), at: str(origin.at), quote: "", redacted: true } }
     }),
   }
 }
@@ -229,6 +258,7 @@ export function companyCommonStore<T extends Record<string, unknown>>(store: T, 
   // 請求只留寫在公司那一行上的：兩個人之間的私人往來，不能出現在大家都讀得到的答案裡（ECO-2d）
   if ("requests" in common)
     common.requests = arr(redactRequestOrigins({ requests: arr(common.requests).filter((r) => r.scope === "company") }, [], false).requests)
+  if ("objectComments" in common) common.objectComments = arr(redactCommentLineOrigins({ objectComments: common.objectComments }, [], false).objectComments)
   return common as T
 }
 

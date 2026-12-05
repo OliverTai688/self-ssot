@@ -2,7 +2,7 @@ import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
-import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactRequestOrigins } from "@/lib/services/operating-private-objects"
+import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactCommentLineOrigins, redactRequestOrigins } from "@/lib/services/operating-private-objects"
 import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
 import { normalizeMemberAccess } from "@/lib/services/project-member-access"
 
@@ -200,6 +200,8 @@ export async function loadOperatingStoreWithPrivacy(
     channelRows,
     messageRows,
     invoiceRows,
+    finRhythmRows,
+    finRunRows,
   ] = await Promise.all([
     db.operatingGoal.findMany({ where: { workspaceId } }),
     // 只讀這個工作區的專案（工作、階段、里程碑本來就這樣篩；RES-042 §11）。
@@ -292,6 +294,9 @@ export async function loadOperatingStoreWithPrivacy(
     }),
     // RES-044 FIN-2：從記帳士匯出檔匯入的發票
     db.operatingInvoice.findMany({ where: { workspaceId }, orderBy: { issuedOn: "desc" } }),
+    // 財務節奏（F-01）：成員拿不到（scopeOperatingStore 清空），所以這裡不用先篩。
+    db.operatingFinanceRhythm.findMany({ where: { workspaceId }, orderBy: { sortOrder: "asc" } }),
+    db.operatingFinanceRhythmRun.findMany({ where: { workspaceId }, orderBy: { periodKey: "desc" } }),
   ])
 
   /** 主鍵 → 工作台 id，讓子列的關聯接得回父列。 */
@@ -394,6 +399,8 @@ export async function loadOperatingStoreWithPrivacy(
       // AI 建議（O-02）：AI 流程寫的 { field, value, label }，人按「套用」才改資料。只讀回 AI 備註上的。
       ...(meta.aiNote === true && aiSuggestion(meta.suggest) ? { suggest: aiSuggestion(meta.suggest) } : {}),
       ...(meta.source && typeof meta.source === "object" && !Array.isArray(meta.source) ? { source: meta.source } : {}),
+      // LINE 原話（Owner #4）：先原樣帶出，下面 redactCommentLineOrigins 依檢視者遮蔽。
+      ...(meta.lineOrigin && typeof meta.lineOrigin === "object" && !Array.isArray(meta.lineOrigin) ? { lineOrigin: meta.lineOrigin } : {}),
       ...(typeof meta.aiRef === "string" && meta.aiRef ? { aiRef: meta.aiRef, verdict: meta.verdict ?? "" } : {}),
       ...(meta.kind === "change" && meta.aiNote !== true ? { kind: "change" } : {}),
       ...(meta.pin === true && meta.aiNote !== true ? { pin: true } : {}),
@@ -695,6 +702,35 @@ export async function loadOperatingStoreWithPrivacy(
       m: row.matchedRef ?? "",
     })),
 
+    // 財務節奏：負責人改過或新增的規則（其餘用工作台內建的預設值）與每一期的完成紀錄。
+    finRhythms: finRhythmRows.map((row) => ({
+      id: row.workbenchRef,
+      t: row.title,
+      freq: row.frequency,
+      day: row.dueDay,
+      offset: row.dueOffset,
+      how: row.method,
+      sys: row.systemKey ?? "",
+      owner: row.ownerKey ?? "",
+      remind: row.remindDays,
+      active: row.active,
+      order: row.sortOrder,
+      note: row.note ?? "",
+      // 建立日：自訂規則從這一天之後到期的期間才列（不會一建立就把上一期列成逾期）
+      since: iso(row.createdAt),
+    })),
+    finRuns: finRunRows.map((row) => ({
+      id: row.workbenchRef,
+      rule: row.rhythmRef,
+      period: row.periodKey,
+      st: row.status,
+      on: row.doneOn ? iso(row.doneOn) : "",
+      at: row.doneAt ? row.doneAt.getTime() : 0,
+      by: row.doneBy ?? "",
+      note: row.note ?? "",
+      file: row.file ?? null,
+    })),
+
     reimb: withRef(reimbRows).map((row) => ({
       id: row.workbenchRef,
       who: row.actorKey ?? "",
@@ -967,10 +1003,10 @@ export async function loadOperatingStoreWithPrivacy(
       .flatMap((row) => docObjectBlockIds(((row.payload ?? {}) as Record<string, unknown>).secs)),
   ])
   store.requests = classifyRequestScope(store.requests as Array<Record<string, unknown>>, companyBlocks)
-  const visible = redactRequestOrigins(
+  const visible = redactCommentLineOrigins(redactRequestOrigins(
     hideOthersPersonalRequests(hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks), viewerSeatKeys),
     viewerSeatKeys,
     viewerScope.full,
-  )
+  ), viewerSeatKeys, viewerScope.full)
   return { store: scopeOperatingStore(visible, viewerScope), privateDocOwners }
 }

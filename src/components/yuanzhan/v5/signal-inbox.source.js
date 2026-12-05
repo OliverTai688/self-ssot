@@ -237,8 +237,9 @@ function sgAct(id, mode) {
   const proj = c.proj || (DB.projects[0] && DB.projects[0].id) || '';
   if (mode === 'adopt') {
     const who = c.speaker.replace(/(會計師|律師|代書|老師|先生|小姐)$/, '');
-    const short = c.quote.replace(/\s+/g, ' ').slice(0, 40);
-    const title = c.kind === 'question' ? `回覆${who}：${short}` : c.kind === 'deliverable' ? `整理${who}傳來的檔案：${short.replace(/^\[[^\]]*\]\s*/, '')}` : short;
+    // 任務標題專案成員都看得到：預設不帶 LINE 原話（Owner #4），只寫誰、哪個群；原話放在留言的 lineOrigin。
+    const where = `LINE · ${c.group || '對話'}`;
+    const title = c.kind === 'question' ? `回覆${who}（${where} 的詢問）` : c.kind === 'deliverable' ? `整理${who}在 ${where} 傳來的檔案` : `${who}在 ${where} 答應的事`;
     SG.open = { id, mode, title, proj, owner: (c.kind === 'commitment' && sgMemberOf(c.speaker)) || DB.me, due: c.due || TODAY };
   } else SG.open = { id, mode, proj, target: '' };
   render();
@@ -247,6 +248,26 @@ function sgCancel() { SG.open = null; render(); }
 function sgSet(k, v, rerender) { if (SG.open) { SG.open[k] = v; if (k === 'proj') SG.open.target = ''; if (rerender) render(); } }
 /** 掛在任務留言上的那一句。來源要能被人讀懂，不是一串 id。 */
 function sgProvenance(c) { return `來自 LINE〈${c.group}〉${c.speaker}${c.at ? ' ' + sgWhen(c.at) : ''}：「${c.quote}」`; }
+/**
+ * 掛到任務上的那一則留言（Owner #4）：任務大家都看得到，所以留言本文只寫來源與摘要，
+ * 原話放在 lineOrigin —— 伺服器只在建立時收、讀回時只給當事人（寫的人、說話的成員）與負責人
+ * （operating-private-objects.ts 的 redactCommentLineOrigins）。
+ */
+function sgLineNote(c, parent, summary) {
+  const sum = String(summary || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return {
+    parent, w: DB.me, ts: nowts(),
+    x: `來自 LINE〈${c.group}〉${c.speaker}${c.at ? ' ' + sgWhen(c.at) : ''}${sum ? '：' + sum : ' 的一則訊息'}（原話只給當事人與負責人）`,
+    lineOrigin: { group: c.group || '', speaker: c.speaker || '', speakerKey: sgMemberOf(c.speaker) || '', quote: String(c.quote || ''), at: c.at || '' }
+  };
+}
+/** 留言上的「原話」連結：當事人與負責人點開看原話；其他人讀回來的是遮蔽過的，只看到一句說明。 */
+function sgLineOriginHtml(n) {
+  const o = n && n.lineOrigin;
+  if (!o || typeof o !== 'object') return '';
+  if (o.redacted || !o.quote) return `<span class="sg-lo muted">${svg('lock', 11)} 原話只給當事人與負責人</span>`;
+  return `<details class="sg-lo"><summary>${svg('message', 11)} 原話（只給當事人與負責人）</summary><q>${esc(o.quote)}</q></details>`;
+}
 function sgClose(c, st, extra) { Object.assign(c, { st, handledAt: sgNow() }, extra); SG.open = null; }
 function sgAdoptDo() {
   const o = SG.open, c = o && sgCand(o.id); if (!c) return;
@@ -260,7 +281,7 @@ function sgAdoptDo() {
       blocker: '', exp: '', ev: 0, rel: [], cf: {}, sub: [], due: o.due || '', kind: 'TODO', msId: '', reviewer: '',
       reviewResult: '', reviewNote: '', reviewedAt: 0
     });
-    DB.objectComments.push({ parent: id, w: DB.me, x: sgProvenance(c), ts: nowts() });
+    DB.objectComments.push(sgLineNote(c, id, o.sum || title));
     sgClose(c, 'adopted', { target: id, proj: p.id });
     return ['採納自 LINE 潛在訊號', `${esc(p.t)} 的工作數 → <b>${DB.issues.filter(i => i.p === p.id).length}</b>`];
   });
@@ -270,9 +291,9 @@ function sgMergeDo() {
   const it = DB.issues.find(i => i.id === o.target);
   if (!it) return toast('選一件既有的任務');
   commit('create', '留言', it.t, () => {
-    DB.objectComments.push({ parent: it.id, w: DB.me, x: sgProvenance(c), ts: nowts() });
+    DB.objectComments.push(sgLineNote(c, it.id, o.sum));
     sgClose(c, 'merged', { target: it.id, proj: it.p });
-    return ['LINE 原話已掛到這件任務的留言'];
+    return ['已掛到這件任務的留言：本文只寫摘要，原話只給當事人與負責人'];
   });
 }
 function sgIgnore(id, reason) {
@@ -322,7 +343,7 @@ function sgCandForm(c) {
     <label>專案<select onchange="sgSet('proj',this.value)">${sgProjOptions(o.proj)}</select></label>
     <label>負責人<select onchange="sgSet('owner',this.value)">${Object.keys(DB.people).map(k => `<option value="${esc(k)}" ${k === o.owner ? 'selected' : ''}>${esc(person(k))}</option>`).join('')}</select></label>
     <label>期限<input type="date" value="${esc(o.due)}" onchange="sgSet('due',this.value)"></label></div>
-    <div class="sg-row"><span class="sg-meta">會建立一件任務，LINE 原話掛在留言上</span><span class="sp"></span><button class="btn sm" onclick="sgCancel()">取消</button><button class="btn sm pri" onclick="sgAdoptDo()">${svg('check', 12)} 確定採納</button></div></div>`;
+    <div class="sg-row"><span class="sg-meta">會建立一件任務；留言只寫摘要，原話只給當事人與負責人</span><span class="sp"></span><button class="btn sm" onclick="sgCancel()">取消</button><button class="btn sm pri" onclick="sgAdoptDo()">${svg('check', 12)} 確定採納</button></div></div>`;
 }
 function sgCandCard(c) {
   const [name, ic] = SG_KIND[c.kind], on = SG.open && SG.open.id === c.id, mode = on ? SG.open.mode : '';

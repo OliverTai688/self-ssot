@@ -393,7 +393,7 @@ function rqDecidedHtml(who,day){
 /* ---- 共用：訊息串與動作列 ---- */
 function rqMsgs(r){
  // 只有選項、沒有附文字的那一則已經由決策紀錄卡表達，不再重複印一行。
- return r.replies.filter(m=>!(m.choice!=null&&!m.x&&rqDecided(r))).map(m=>`<div class="rq-msg">${rqAv(m.w)}<div><b>${esc(person(m.w))}</b> <span class="rq-meta">${m.ts}</span>${m.choice!=null?` <span class="rq-pill done">${svg('diamond',11)} ${esc(m.choice)}</span>`:''}${m.x?`<div class="rq-msg-x">${esc(m.x)}</div>`:''}${orChips(m.refs)}</div></div>`).join('');
+ return r.replies.filter(m=>!(m.choice!=null&&!m.x&&rqDecided(r))).map(m=>`<div class="rq-msg">${rqAv(m.w)}<div><b>${esc(person(m.w))}</b> <span class="rq-meta">${m.ts}</span>${m.choice!=null?` <span class="rq-pill done">${svg('diamond',11)} ${esc(m.choice)}</span>`:''}${m.x?`<div class="rq-msg-x">${esc(m.x)}</div>`:''}${typeof sgLineOriginHtml==='function'?sgLineOriginHtml(m):''}${orChips(m.refs)}</div></div>`).join('');
 }
 function rqReplyBox(r){
  if(!rqOpenReply.has(r.id))return '';

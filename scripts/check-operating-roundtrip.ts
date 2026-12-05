@@ -719,6 +719,112 @@ async function main() {
     check("S-01 · a company ask is visible to every seat", lilyQ.some((r) => r.id === qCo.id) && lilyQ.find((r) => r.id === qDisc.id)?.conclusion !== undefined)
     await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: { in: [qDisc.id, qCo.id, qLine.id, qLine2.id] } } })
 
+    // 第 4 輪驗證的隱私修正（新版介面第 5 輪）：有人回覆之後「向誰」就定了 —— 私人回覆不能被改成向公司而外露。
+    const T = `TO-${ts}`
+    const treq = (to: string, extra: Record<string, unknown> = {}) => ({ id: `REQ-${T}`, from: "yz", to, day: "2026-12-06", blockId: "", text: "預算要不要追加？", kind: "ask", options: [], sentAt: 1764900000000, seenAt: 0, replies: [], nudges: [], pinged: {}, ...extra })
+    const tset = await run("yz", `rt-to-setup-${ts}`, [{ collection: "requests", id: `REQ-${T}`, op: "create", after: treq("lily") }])
+    check("TO-LOCK setup: a private ask is created", tset.applied, JSON.stringify(tset.rejected ?? ""))
+    const tmove = await run("yz", `rt-to-move-${ts}`, [{ collection: "requests", id: `REQ-${T}`, op: "update", after: treq("ming") }])
+    check("TO-LOCK · before any reply the asker can still change the recipient", tmove.applied, JSON.stringify(tmove.rejected ?? ""))
+    await run("yz", `rt-to-back-${ts}`, [{ collection: "requests", id: `REQ-${T}`, op: "update", after: treq("lily") }])
+    const treply = await run("lily", `rt-to-reply-${ts}`, [{ collection: "requests", id: `REQ-${T}`, op: "update", after: treq("lily", { seenAt: 1764900100000, firstReplyAt: 1764900200000, replies: [{ w: "lily", x: "私下說：先不要追加", at: 1764900200000 }] }) }])
+    check("TO-LOCK · the asked person replies privately", treply.applied, JSON.stringify(treply.rejected ?? ""))
+    const tleak = await run("yz", `rt-to-leak-${ts}`, [{ collection: "requests", id: `REQ-${T}`, op: "update", after: treq("*", { seenAt: 1764900100000, firstReplyAt: 1764900200000, replies: [{ w: "lily", x: "私下說：先不要追加", at: 1764900200000 }] }) }])
+    check("TO-LOCK · after a reply the recipient cannot be changed to the company", !tleak.applied && tleak.rejected?.code === "forbidden", JSON.stringify(tleak.rejected ?? "applied"))
+    const tleak2 = await run("yz", `rt-to-leak2-${ts}`, [{ collection: "requests", id: `REQ-${T}`, op: "update", after: treq("ming") }])
+    check("TO-LOCK · nor to someone else (even when the copy carries no replies)", !tleak2.applied && tleak2.rejected?.code === "forbidden", JSON.stringify(tleak2.rejected ?? "applied"))
+    const trow = await db.operatingRequest.findFirst({ where: { workspaceId, workbenchRef: `REQ-${T}` }, select: { toKey: true } })
+    eq("TO-LOCK · the stored recipient is still the private one", trow?.toKey, "lily")
+    const lilyTo = (((await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>).requests ?? []).find((x) => x.id === `REQ-${T}`)
+    check("TO-LOCK · the private thread stays private (scope is not company)", lilyTo?.scope !== "company", JSON.stringify(lilyTo?.scope))
+    await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: `REQ-${T}` } })
+
+    // LINE 判讀「建成任務／併入既有任務」（Owner #4）：任務留言本文只寫摘要，原話放在 meta.lineOrigin，
+    // 只在建立時收、之後改不掉；讀回時只給當事人（寫的人、說話的成員）與負責人。
+    const LO = `LO-${ts}`
+    const lorigin = { group: "柏翰客戶群", speaker: "王會計師", speakerKey: "", quote: "第一期 9 萬先匯到永豐 012-345-678901", at: "2026-12-05 09:14" }
+    const lnote = (extra: Record<string, unknown> = {}) => ({ parent: `ISS-${LO}`, w: "yz", x: "來自 LINE〈柏翰客戶群〉王會計師：分兩期付款（原話只給當事人與負責人）", ts: "09:30:00", day: "2026-12-06", lineOrigin: lorigin, ...extra })
+    const lid = `ISS-${LO}|yz|09:30:00`
+    const lcreate = await run("yz", `rt-lo-create-${ts}`, [{ collection: "objectComments", id: lid, op: "create", after: lnote() }])
+    check("LINE-ORIGIN · the task note with the LINE quote is stored", lcreate.applied, JSON.stringify(lcreate.rejected ?? ""))
+    const lrow = await db.operatingComment.findFirst({ where: { workspaceId, workbenchRef: lid }, select: { body: true, meta: true } })
+    check("LINE-ORIGIN · the quote is in meta.lineOrigin, not in the body", !String(lrow?.body).includes("012-345") && ((lrow?.meta as Record<string, Record<string, unknown>> | null)?.lineOrigin?.quote === lorigin.quote), JSON.stringify(lrow))
+    const lwipe = await run("yz", `rt-lo-wipe-${ts}`, [{ collection: "objectComments", id: lid, op: "update", after: lnote({ lineOrigin: { ...lorigin, quote: "", redacted: true } }) }])
+    const lrow2 = await db.operatingComment.findFirst({ where: { workspaceId, workbenchRef: lid }, select: { meta: true } })
+    check("LINE-ORIGIN · a redacted copy riding along cannot wipe the quote", lwipe.applied && (lrow2?.meta as Record<string, Record<string, unknown>> | null)?.lineOrigin?.quote === lorigin.quote, JSON.stringify(lrow2))
+    const loOf = async (profileId: string) =>
+      (((await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>).objectComments ?? []).find((n) => n.parent === `ISS-${LO}`)?.lineOrigin as Record<string, unknown> | undefined
+    const lilyLo = await loOf(lilyProfile.id)
+    check("LINE-ORIGIN · a member who is not a party sees only the summary", lilyLo?.quote === "" && lilyLo?.redacted === true, JSON.stringify(lilyLo))
+    check("LINE-ORIGIN · the owner (and author) sees the quote", (await loOf(yzProfile.id))?.quote === lorigin.quote)
+    await db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: lid } })
+
+    // 併入「私人詢問」也一樣（第 5 輪驗證）：站內備註本文只寫摘要，原話存在那一則回覆的 lineOrigin，
+    // 只在建立時收；詢問的另一方（不是說話的人）讀回來只看摘要，負責人看得到。
+    const MP = `MP-${ts}`
+    const mreq = (extra: Record<string, unknown> = {}) => ({ id: `REQ-${MP}`, from: "yz", to: "lily", day: "2026-12-06", blockId: "", text: "報價要不要分期？", kind: "ask", options: [], sentAt: 1764900000000, seenAt: 0, replies: [], nudges: [], pinged: {}, ...extra })
+    const mnote = { w: "yz", x: "來自 LINE〈柏翰客戶群〉王會計師：分兩期付款（原話只給當事人與負責人）", note: true, at: 1764900300000, ts: "09:31:00", lineOrigin: lorigin }
+    await run("yz", `rt-mp-setup-${ts}`, [{ collection: "requests", id: `REQ-${MP}`, op: "create", after: mreq() }])
+    const mmerge = await run("yz", `rt-mp-merge-${ts}`, [{ collection: "requests", id: `REQ-${MP}`, op: "update", after: mreq({ replies: [mnote] }) }])
+    check("MERGE-PRIVATE · the owner merges a LINE message into a private ask", mmerge.applied, JSON.stringify(mmerge.rejected ?? ""))
+    const mwipe = await run("lily", `rt-mp-wipe-${ts}`, [{ collection: "requests", id: `REQ-${MP}`, op: "update", after: mreq({ seenAt: 1764900400000, replies: [{ ...mnote, lineOrigin: { ...lorigin, quote: "", redacted: true } }, { w: "lily", x: "好，分兩期", at: 1764900500000, ts: "09:35:00" }] }) }])
+    check("MERGE-PRIVATE · the other party replies with a redacted copy", mwipe.applied, JSON.stringify(mwipe.rejected ?? ""))
+    const mrow = await db.operatingRequest.findFirst({ where: { workspaceId, workbenchRef: `REQ-${MP}` }, select: { payload: true } })
+    const mstored = ((mrow?.payload as Record<string, unknown> | null)?.replies as Array<Record<string, unknown>> | undefined)?.find((r) => r.at === mnote.at)
+    check("MERGE-PRIVATE · the quote is kept in the reply's lineOrigin, not in its text (and survives the redacted copy)", !String(mstored?.x).includes("012-345") && (mstored?.lineOrigin as Record<string, unknown> | undefined)?.quote === lorigin.quote, JSON.stringify(mstored))
+    const mOf = async (profileId: string) =>
+      ((((await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>).requests ?? []).find((r) => r.id === `REQ-${MP}`)?.replies as Array<Record<string, unknown>> | undefined)?.find((r) => r.at === mnote.at)?.lineOrigin as Record<string, unknown> | undefined
+    const lilyMp = await mOf(lilyProfile.id)
+    check("MERGE-PRIVATE · the other party of the ask (not the speaker) sees only the summary", lilyMp?.quote === "" && lilyMp?.redacted === true, JSON.stringify(lilyMp))
+    check("MERGE-PRIVATE · the owner sees the quote", (await mOf(yzProfile.id))?.quote === lorigin.quote)
+    await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: `REQ-${MP}` } })
+
+    // 新版介面第 5 輪（F-01／F-02）：財務節奏。規則與每期紀錄只有負責人能寫（Owner #24），成員讀不到。
+    const FRT = `FR-RT-${ts}`
+    const frule = (extra: Record<string, unknown> = {}) => ({ id: FRT, t: "確認 {期}固定支出", freq: "monthly", day: 25, offset: 0, how: "check", sys: "", owner: "yz", remind: 3, active: true, order: 200, note: "", ...extra })
+    const frunId = `${FRT}|2026-09`
+    const frun = (extra: Record<string, unknown> = {}) => ({ id: frunId, rule: FRT, period: "2026-09", st: "done", on: "2026-09-25", at: 1764900000000, by: "yz", note: "對照上月 6 筆", file: null, ...extra })
+    const fmember: Array<[string, Change[]]> = [
+      ["a member cannot add a finance rhythm rule", [{ collection: "finRhythms", id: `${FRT}-L`, op: "create", after: { ...frule(), id: `${FRT}-L` } }]],
+      ["a member cannot change a built-in rule", [{ collection: "finRhythms", id: "FR-mail", op: "update", after: { ...frule(), id: "FR-mail", t: "寄 {期}紙本憑證", how: "check", sys: "mail", day: 1 } }]],
+      ["a member cannot complete a rhythm item", [{ collection: "finRuns", id: `FR-mail|2026-08`, op: "create", after: { ...frun(), id: "FR-mail|2026-08", rule: "FR-mail", period: "2026-08" } }]],
+    ]
+    for (const [i, [name, changes]] of fmember.entries()) {
+      const res = await run("lily", `rt-fr-member-${i}-${ts}`, changes)
+      check(`F-01 · ${name}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+    }
+    const fcreate = await run("yz", `rt-fr-rule-${ts}`, [{ collection: "finRhythms", id: FRT, op: "create", after: frule() }])
+    check("F-01 · the owner adds a rule", fcreate.applied, JSON.stringify(fcreate.rejected ?? ""))
+    const fbuiltin = await run("yz", `rt-fr-builtin-${ts}`, [{ collection: "finRhythms", id: `${FRT}-B`, op: "create", after: { ...frule(), id: `${FRT}-B`, t: "鎖定 {期}帳", how: "system", sys: "close", day: 8, offset: 1, freq: "weekly" } }])
+    const fbRow = await db.operatingFinanceRhythm.findFirst({ where: { workspaceId, workbenchRef: `${FRT}-B` } })
+    check("F-01 · the server clamps the rule (weekly day 1–7, no offset)", fbuiltin.applied && fbRow?.dueDay === 7 && fbRow?.dueOffset === 0 && fbRow?.systemKey === "close", JSON.stringify(fbRow))
+    const fbadSys = await run("yz", `rt-fr-badsys-${ts}`, [{ collection: "finRhythms", id: `${FRT}-X`, op: "create", after: { ...frule(), id: `${FRT}-X`, how: "system", sys: "drop-table" } }])
+    check("F-01 · a system rule must use a built-in judgement key", !fbadSys.applied, JSON.stringify(fbadSys.rejected ?? "applied"))
+    const fskipNoWhy = await run("yz", `rt-fr-skip-nowhy-${ts}`, [{ collection: "finRuns", id: frunId, op: "create", after: frun({ st: "skipped", note: "" }) }])
+    check("F-02 · skipping a period needs a reason", !fskipNoWhy.applied && fskipNoWhy.rejected?.code === "forbidden", JSON.stringify(fskipNoWhy.rejected ?? "applied"))
+    const fbadKey = await run("yz", `rt-fr-badkey-${ts}`, [{ collection: "finRuns", id: `${FRT}|2026-13`, op: "create", after: frun({ id: `${FRT}|2026-13`, period: "2026-13" }) }])
+    check("F-02 · a malformed period is refused", !fbadKey.applied, JSON.stringify(fbadKey.rejected ?? "applied"))
+    const fupload = await run("yz", `rt-fr-upload-${ts}`, [{ collection: "finRuns", id: frunId, op: "create", after: frun({ st: "uploaded", file: { objectKey: "operating/rhythm/401.pdf", name: "401.pdf", type: "application/pdf", bytes: 1200, at: "2026-09-12 14:05", by: "yz", data: "data:application/pdf;base64,AAAA" } }) }])
+    check("F-02 · the owner uploads (uploaded, file coordinates only)", fupload.applied, JSON.stringify(fupload.rejected ?? ""))
+    const fdone = await run("yz", `rt-fr-done-${ts}`, [{ collection: "finRuns", id: frunId, op: "update", after: frun({ file: { objectKey: "operating/rhythm/401.pdf", name: "401.pdf", type: "application/pdf", bytes: 1200, at: "2026-09-12 14:05", by: "yz" } }) }])
+    check("F-02 · the owner confirms and completes the period", fdone.applied, JSON.stringify(fdone.rejected ?? ""))
+    const frRow = await db.operatingFinanceRhythmRun.findFirst({ where: { workspaceId, workbenchRef: frunId } })
+    check("F-02 · the period record is stored (rule, period, done, date, note, file without bytes)", frRow?.rhythmRef === FRT && frRow?.periodKey === "2026-09" && frRow?.status === "done" && frRow?.note === "對照上月 6 筆" && (frRow?.file as Record<string, unknown> | null)?.objectKey === "operating/rhythm/401.pdf" && !JSON.stringify(frRow?.file).includes("base64"), JSON.stringify(frRow))
+    const frStore = async (profileId: string) => (await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>
+    const ownerFr = await frStore(yzProfile.id)
+    const backRule = (ownerFr.finRhythms ?? []).find((x) => x.id === FRT)
+    const backRun = (ownerFr.finRuns ?? []).find((x) => x.id === frunId)
+    check("F-01 · the owner reads the rule back in workbench shape", backRule?.t === "確認 {期}固定支出" && backRule?.freq === "monthly" && backRule?.day === 25 && backRule?.how === "check", JSON.stringify(backRule))
+    check("F-02 · the owner reads the period record back", backRun?.st === "done" && backRun?.on === "2026-09-25" && backRun?.rule === FRT && (backRun?.file as Record<string, unknown> | null)?.name === "401.pdf", JSON.stringify(backRun))
+    const lilyFr = await frStore(lilyProfile.id)
+    check("F-01 · a member reads no rules and no period records", (lilyFr.finRhythms ?? []).length === 0 && (lilyFr.finRuns ?? []).length === 0, JSON.stringify({ r: lilyFr.finRhythms?.length, n: lilyFr.finRuns?.length }))
+    const fundo = await run("yz", `rt-fr-undo-${ts}`, [{ collection: "finRuns", id: frunId, op: "delete" }])
+    check("F-02 · the owner can undo a completion", fundo.applied && !(await db.operatingFinanceRhythmRun.findFirst({ where: { workspaceId, workbenchRef: frunId } })), JSON.stringify(fundo.rejected ?? ""))
+    const fdel = await run("yz", `rt-fr-del-${ts}`, [{ collection: "finRhythms", id: FRT, op: "delete" }])
+    check("F-01 · the owner can delete a custom rule", fdel.applied && !(await db.operatingFinanceRhythm.findFirst({ where: { workspaceId, workbenchRef: FRT } })), JSON.stringify(fdel.rejected ?? ""))
+    await db.operatingFinanceRhythm.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: FRT } } })
+    await db.operatingFinanceRhythmRun.deleteMany({ where: { workspaceId, rhythmRef: { startsWith: FRT } } })
+
     // 新版介面第 1 輪（PLN-077 · docx 第 7 章）：備註串沿用留言表。AI 備註只能由伺服器端 AI 流程寫，
     // 工作台送來的 aiNote 一律拒絕；meta.source（AI 讀到的那一段）存得下、讀得回來。
     const N = `NOTE-${ts}`

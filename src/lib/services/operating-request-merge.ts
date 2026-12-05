@@ -121,6 +121,16 @@ export function replyKey(reply: RequestReply): string {
   return `${String(reply?.w ?? '')}@${String(reply?.at ?? '')}`
 }
 
+/** 回覆上的 LINE 原話：只收短字串，沒有原話就不算。 */
+function sanitizeLineOrigin(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const o = value as Record<string, unknown>
+  const s = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
+  const quote = s(o.quote, 2000)
+  if (!quote) return undefined
+  return { group: s(o.group, 120), speaker: s(o.speaker, 80), speakerKey: s(o.speakerKey, 40), quote, at: s(o.at, 40) }
+}
+
 export function mergeRequestPayload(
   existing: Loose,
   incoming: Loose,
@@ -133,12 +143,19 @@ export function mergeRequestPayload(
   const gone = new Set(withdrawn)
 
   const byKey = new Map<string, RequestReply>()
+  const prevKeys = new Set(arr<RequestReply>(prev.replies).filter((r) => r && typeof r === 'object').map(replyKey))
   // 新的一份後放，同一則以新的內容為準（例如引用物件後補上去的 refs）。
-  for (const reply of [...arr<RequestReply>(prev.replies), ...arr<RequestReply>(next.replies)]) {
+  // 例外是 LINE 原話（lineOrigin，Owner #4）：只在那一則第一次寫進來時收；之後送來的副本（可能是遮蔽過的）
+  // 一律沿用資料庫裡那一份，舊的回覆也不能事後補上原話。
+  for (const [i, reply] of [...arr<RequestReply>(prev.replies), ...arr<RequestReply>(next.replies)].entries()) {
     if (!reply || typeof reply !== 'object') continue
     const key = replyKey(reply)
     if (gone.has(key)) continue
-    byKey.set(key, reply)
+    const fromPrev = i < arr(prev.replies).length
+    const kept = byKey.get(key) as (RequestReply & { lineOrigin?: unknown }) | undefined
+    const { lineOrigin: incomingOrigin, ...rest } = reply as RequestReply & { lineOrigin?: unknown }
+    const lineOrigin = fromPrev ? sanitizeLineOrigin(incomingOrigin) : prevKeys.has(key) ? kept?.lineOrigin : sanitizeLineOrigin(incomingOrigin)
+    byKey.set(key, (lineOrigin ? { ...rest, lineOrigin } : rest) as RequestReply)
   }
   const replies = [...byKey.values()].sort((a, b) => (num(a.at) ?? 0) - (num(b.at) ?? 0))
 

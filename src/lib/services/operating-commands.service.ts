@@ -1534,6 +1534,18 @@ function commentSource(value: unknown): { kind: string; ref: string; day: string
 }
 /** 人對一則 AI 備註的回應（套用／不要）：寫成自己的一則備註，指回那則 AI 備註，AI 備註本身不動。 */
 const COMMENT_VERDICTS = new Set(["applied", "dismissed"])
+/**
+ * LINE 判讀「建成任務／併入既有任務」掛上的留言（Owner #4）：留言本文只寫摘要，原話放在 meta.lineOrigin。
+ * 只在建立時收一次、之後不能改；讀回時只給當事人（寫的人、說話的成員）與負責人（redactCommentLineOrigins）。
+ */
+function commentLineOrigin(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const o = value as Record<string, unknown>
+  const s = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "")
+  const quote = s(o.quote, 2000)
+  if (!quote) return null
+  return { group: s(o.group, 120), speaker: s(o.speaker, 80), speakerKey: s(o.speakerKey, 40), quote, at: s(o.at, 40) }
+}
 
 async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid(change.collection, change.id)
@@ -1602,6 +1614,12 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
         lineAuthor: str(row.author) ?? null,
         ...(commentRefs(row.refs).length ? { refs: commentRefs(row.refs) } : {}),
         ...(commentSource(row.source) ? { source: commentSource(row.source) } : {}),
+        // LINE 原話：建立時才收；之後沿用資料庫裡那一份（讀回來的副本可能是遮蔽過的）。
+        ...(() => {
+          const kept = ((existingComment?.meta ?? {}) as Record<string, unknown>).lineOrigin
+          const lineOrigin = existingComment ? commentLineOrigin(kept) : commentLineOrigin(row.lineOrigin)
+          return lineOrigin ? { lineOrigin } : {}
+        })(),
         // 變更紀錄（O-02）：備註串裡顯示成一行灰字、不算最新備註。
         ...(row.kind === "change" ? { kind: "change" } : {}),
         // 專案備註（P-18）：釘選。只有寫的人能改這一則，所以也只有他能釘或取消。
@@ -1687,6 +1705,12 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
     },
     { from: existing?.fromKey ?? fromKey, to: existing?.toKey ?? toKey },
   )
+  // 有人回覆之後，「向誰」就定了（第 4 輪驗證）：私人往來的回覆一旦被改成向公司（to='*'），
+  // 整串回覆會出現在每個席位的畫面上。發問的人也不能改；要換對象就另開一筆。
+  if (existingReq && existingReq.toKey !== toKey) {
+    const replied = Array.isArray(payload.replies) && payload.replies.length > 0
+    if (replied || prevPayload.firstReplyAt) throw new ForbiddenChangeError("已經有人回覆，不能再改向誰；要問別人請另開一筆。")
+  }
 
   const data = {
     workspaceId: ctx.workspaceId,
@@ -2083,6 +2107,82 @@ async function applyPeriod(change: RowChange, ctx: ApplyContext): Promise<void> 
   await q().operatingPeriod.upsert({ where: key, create: { workspaceId: ctx.workspaceId, period, ...data }, update: data })
   if (status === "closed") closed.add(period)
   else closed.delete(period)
+}
+
+/* ── 財務節奏（新版介面 F-01／F-02） ───────────────────────────────────────
+   Owner 2026-12-06 決定 #24：節奏規則不開放成員。規則與每期紀錄都只有負責人能寫，
+   讀取端也只給負責人（operating-store-scope.ts）。                          */
+
+const FIN_RHYTHM_FREQS = new Set(["weekly", "monthly", "bimonthly", "quarterly", "semiannual"])
+const FIN_RHYTHM_METHODS = new Set(["upload", "check", "system"])
+const FIN_RHYTHM_SYSTEM_KEYS = new Set(["close", "mail", "inbox", "unfiled", "vat", "bank", "payroll", "report-bank", "report-gov", "credit"])
+/** 期間鍵：週＝W＋週一日期、月／雙月＝YYYY-MM、季＝YYYY-Qn、半年＝YYYY-Hn。 */
+const FIN_PERIOD_KEY = /^(W\d{4}-\d{2}-\d{2}|\d{4}-(0[1-9]|1[0-2])|\d{4}-Q[1-4]|\d{4}-H[12])$/
+const clampInt = (value: unknown, min: number, max: number, fallback: number) => {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback
+}
+
+async function applyFinRhythm(change: RowChange, ctx: ApplyContext): Promise<void> {
+  if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("財務節奏的規則只有負責人可以新增或修改。")
+  const id = rowUuid("finRhythms", change.id)
+  if (change.op === "delete") {
+    await q().operatingFinanceRhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    return
+  }
+  const row = (change.after ?? {}) as Record<string, unknown>
+  const title = (str(row.t) ?? "").trim().slice(0, 120)
+  if (!title) throw new Error(`finRhythm ${change.id} has no title`)
+  const frequency = FIN_RHYTHM_FREQS.has(String(row.freq)) ? String(row.freq) : "monthly"
+  const method = FIN_RHYTHM_METHODS.has(String(row.how)) ? String(row.how) : "check"
+  const systemKey = FIN_RHYTHM_SYSTEM_KEYS.has(String(row.sys)) ? String(row.sys) : null
+  if (method === "system" && !systemKey) throw new Error(`finRhythm ${change.id}: 系統判斷只能用內建的判斷鍵`)
+  const data = {
+    workspaceId: ctx.workspaceId,
+    workbenchRef: change.id,
+    title,
+    frequency,
+    dueDay: frequency === "weekly" ? clampInt(row.day, 1, 7, 5) : clampInt(row.day, 1, 31, 10),
+    dueOffset: frequency === "weekly" ? 0 : clampInt(row.offset, 0, 3, 1),
+    method,
+    systemKey,
+    ownerKey: (str(row.owner) ?? "").slice(0, 40) || null,
+    remindDays: clampInt(row.remind, 0, 30, 3),
+    active: row.active !== false,
+    sortOrder: clampInt(row.order, 0, 10000, 0),
+    note: (str(row.note) ?? "").slice(0, 300) || null,
+  }
+  await q().operatingFinanceRhythm.upsert({ where: { id }, create: { id, ...data }, update: data })
+}
+
+async function applyFinRun(change: RowChange, ctx: ApplyContext): Promise<void> {
+  if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("財務節奏的完成紀錄只有負責人可以寫。")
+  const id = rowUuid("finRuns", change.id)
+  if (change.op === "delete") {
+    await q().operatingFinanceRhythmRun.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    return
+  }
+  const row = (change.after ?? {}) as Record<string, unknown>
+  const rhythmRef = (str(row.rule) ?? "").slice(0, 80)
+  const periodKey = str(row.period) ?? ""
+  if (!rhythmRef || !FIN_PERIOD_KEY.test(periodKey)) throw new Error(`finRun ${change.id} has no rule or a malformed period`)
+  if (change.id !== `${rhythmRef}|${periodKey}`) throw new Error(`finRun ${change.id} does not match its rule and period`)
+  if (row.st === "skipped" && !str(row.note)) throw new ForbiddenChangeError("跳過這一期要寫原因。")
+  const data = {
+    workspaceId: ctx.workspaceId,
+    workbenchRef: change.id,
+    rhythmRef,
+    periodKey,
+    // done＝完成；uploaded＝401 這類檔已上傳、數字還沒確認；skipped＝這一期跳過（要寫原因）
+    status: row.st === "skipped" || row.st === "uploaded" ? String(row.st) : "done",
+    doneOn: toDateOnly(row.on),
+    doneAt: toInstant(row.at),
+    doneBy: (str(row.by) ?? ctx.actorKey).slice(0, 40),
+    note: (str(row.note) ?? "").slice(0, 500) || null,
+    // 只存座標：bytes 在 R2，toAttachment 會擋掉 data URL 與不在 operating/ 底下的 key。
+    file: toAttachment(row.file) ?? Prisma.DbNull,
+  }
+  await q().operatingFinanceRhythmRun.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
 /* ── 合約金流 ──────────────────────────────────────────────────────────
@@ -2665,6 +2765,8 @@ const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: App
   intake: applyIntakeItem,
   periods: applyPeriod,
   invoices: applyInvoice,
+  finRhythms: applyFinRhythm,
+  finRuns: applyFinRun,
   contracts: applyContract,
   terms: applyContractTerm,
   accounts: applyCashAccount,

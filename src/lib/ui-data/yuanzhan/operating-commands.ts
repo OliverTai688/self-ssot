@@ -71,6 +71,9 @@ export const PERSISTED_COLLECTIONS = [
   'links',
   // RES-044 FIN-2：從記帳士（Simpany）匯出檔匯入的發票
   'invoices',
+  // 新版介面 F-01／F-02：財務節奏的規則（負責人改過或新增的）與每一期的完成紀錄
+  'finRhythms',
+  'finRuns',
 ] as const
 
 export type PersistedCollection = (typeof PERSISTED_COLLECTIONS)[number]
@@ -158,6 +161,9 @@ export const WRITE_ENABLED_COLLECTIONS: readonly PersistedCollection[] = [
   'links',
   // RES-044 FIN-2：發票（只有負責人能寫）
   'invoices',
+  // F-01／F-02：財務節奏（規則與每期紀錄都只有負責人能寫，Owner #24）
+  'finRhythms',
+  'finRuns',
 ]
 
 /**
@@ -184,6 +190,8 @@ export const HIGH_RISK_COLLECTIONS: readonly PersistedCollection[] = [
   'accounts',
   'cashConfig',
   'invoices',
+  'finRhythms',
+  'finRuns',
 ]
 
 export function isPersistedCollection(value: unknown): value is PersistedCollection {

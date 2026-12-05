@@ -285,7 +285,9 @@ for (const mode of ['showcase', 'empty'] as const) {
   const formOf = () => t.one('[data-sr-cand] .sg-form')!
   const form = formOf()
   const title = form.querySelector('.sg-fields input[type=text]') as HTMLInputElement
-  check('採納 · 帶出任務名稱、專案、負責人與期限', /^回覆王志明：/.test(title.value) && (form.querySelectorAll('select')[0] as HTMLSelectElement).value === 'PRJ-S-1' && (form.querySelectorAll('select')[1] as HTMLSelectElement).value === 'yz' && /^\d{4}-\d{2}-\d{2}$/.test((form.querySelector('input[type=date]') as HTMLInputElement).value), title.value)
+  // Owner #4：任務標題專案成員都看得到，預設用摘要，不帶 LINE 原話。
+  check('採納 · 預設任務名稱是摘要，不含 LINE 原話', title.value.length > 0 && /王志明/.test(title.value) && /柏翰客戶群/.test(title.value) && !/報價單|分兩期|0912/.test(title.value), title.value)
+  check('採納 · 帶出任務名稱、專案、負責人與期限', !!title.value && (form.querySelectorAll('select')[0] as HTMLSelectElement).value === 'PRJ-S-1' && (form.querySelectorAll('select')[1] as HTMLSelectElement).value === 'yz' && /^\d{4}-\d{2}-\d{2}$/.test((form.querySelector('input[type=date]') as HTMLInputElement).value), title.value)
   await t.fire(title, 'input', '')
   await t.click(t.byText('.btn', '確定採納', form))
   await flush()
@@ -298,7 +300,8 @@ for (const mode of ['showcase', 'empty'] as const) {
   const task = adopt.find((c) => c.collection === 'issues')
   const note = adopt.find((c) => c.collection === 'objectComments')
   check('採納 · 送出一件任務', sent.length === 1 && task?.op === 'create' && task.after?.t === '回覆王志明：報價單分期' && task.after?.p === 'PRJ-S-1' && task.after?.owner === 'yz' && task.after?.due === '2026-10-14' && task.after?.st === 'Todo', JSON.stringify(task?.after))
-  check('採納 · LINE 原話掛在那件任務的留言上', note?.op === 'create' && note.after?.parent === task?.id && /來自 LINE〈柏翰客戶群〉王志明 10\/12 09:14：「報價單可以分兩期付嗎/.test(String(note.after?.x)), JSON.stringify(note?.after))
+  // Owner #4（第 5 輪修正）：任務留言本文只寫來源與摘要，原話放在 lineOrigin，伺服器只給當事人與負責人。
+  check('採納 · 任務留言寫來源與摘要，原話不進本文、放在 lineOrigin', note?.op === 'create' && note.after?.parent === task?.id && /來自 LINE〈柏翰客戶群〉王志明 10\/12 09:14/.test(String(note.after?.x)) && !/報價單可以分兩期付嗎/.test(String(note.after?.x)) && /原話只給當事人與負責人/.test(String(note.after?.x)) && /報價單可以分兩期付嗎/.test(String((note.after?.lineOrigin as Record<string, unknown> | undefined)?.quote)), JSON.stringify(note?.after))
   check('採納 · 只動到任務與留言兩個集合', adopt.every((c) => ['issues', 'objectComments'].includes(c.collection)), adopt.map((c) => c.collection).join())
   check('採納 · 那一則離開待確認', !t.cand('報價單可以分兩期付嗎') && t.cands().length === 3)
 
@@ -312,7 +315,7 @@ for (const mode of ['showcase', 'empty'] as const) {
   await t.click(t.byText('.sr-merge .btn', '併入'))
   await flush()
   const merge = sent[sent.length - 1] || []
-  check('併入 · 只送一則留言，不產生第二件任務', sent.length === 2 && merge.length === 1 && merge[0].collection === 'objectComments' && merge[0].after?.parent === 'ISS-S-1' && /簽回的需求書/.test(String(merge[0].after?.x)), JSON.stringify(merge))
+  check('併入 · 只送一則留言，不產生第二件任務', sent.length === 2 && merge.length === 1 && merge[0].collection === 'objectComments' && merge[0].after?.parent === 'ISS-S-1' && !/簽回的需求書/.test(String(merge[0].after?.x)) && /簽回的需求書/.test(String((merge[0].after?.lineOrigin as Record<string, unknown> | undefined)?.quote)), JSON.stringify(merge))
 
   // 沒被採納的那一則，內容不曾離開瀏覽器。
   check('database · 沒採納的對話內容沒有出現在任何一次送出裡', !bodies.some((b) => /發票抬頭|教育訓練|結案問卷初稿/.test(b)))

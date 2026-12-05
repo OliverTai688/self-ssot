@@ -89,7 +89,14 @@
         "F-02"
       ],
       "scope": "財務節奏表（每月必做、上傳／打勾／系統判斷）＋節奏項目檢查器；規則只有負責人設",
-      "status": "todo"
+      "status": "done",
+      "result": "check-finance-rhythm 84/84（舊 52 項失敗）；roundtrip 220/220（舊伺服器 20 項失敗）；migration 只新增兩張表（pg_dump 比對）；ops:check、tsc、db:validate、build；獨立驗證 PASS，推前加修 401 輸入被吃、併入私人詢問原話外露、新規則列上一期逾期，複驗 PASS",
+      "carry": [
+        "節奏規則「提醒 N 天前」接進訊號（第 16 輪）",
+        "月結 FIN_CLOSE_DAY=10 寫死，應跟節奏表的鎖帳期限",
+        "401 讀數接 AI（第 14／15 輪）",
+        "規則編輯改成 popover（設計圖）"
+      ]
     },
     {
       "n": 6,
@@ -408,6 +415,11 @@
     {
       "round": 4,
       "at": "2026-12-06T04:33",
+      "verdict": "PASS"
+    },
+    {
+      "round": 5,
+      "at": "2026-12-06T05:46",
       "verdict": "PASS"
     }
   ]

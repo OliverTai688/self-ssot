@@ -118,3 +118,10 @@
   .sg-sent{padding-left:24px}
   .sg-maybe{padding:10px}
 }
+
+/* LINE 原話連結（Owner #4）：任務留言本文只寫摘要，原話只給當事人與負責人 */
+.sg-lo{display:block;margin-top:4px;font-size:11.5px;color:var(--text-3,#626b77)}
+.sg-lo summary{cursor:pointer;display:inline-flex;align-items:center;gap:4px;list-style:none;color:var(--pri,#6cb6ff)}
+.sg-lo summary::-webkit-details-marker{display:none}
+.sg-lo q{display:block;margin-top:4px;padding:6px 8px;border-radius:6px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);white-space:pre-wrap}
+.sg-lo.muted{display:inline-flex;align-items:center;gap:4px}

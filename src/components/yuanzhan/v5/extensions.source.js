@@ -237,7 +237,7 @@ function enhanceDrawer(){
  if(cur.type==='issue')$('#drBody').insertAdjacentHTML('beforeend',panel('留言協作','',objectComments(cur.id)));
 }
 DB.objectComments=DB.objectComments||[];
-function objectComments(id){const list=DB.objectComments.filter(x=>x.parent===id);return `${list.map(c=>`<div class="msg"><div class="bd"><div class="hd"><span class="nm">${person(c.w)}</span><span class="ts">${c.ts}</span></div><div class="tx">${esc(c.x)}</div></div></div>`).join('')}<div class="composer"><textarea id="objectReply" aria-label="物件留言" placeholder="留言…" oninput="textDrafts.set('object:'+DB.me+':${id}',this.value)">${esc(textDrafts.get('object:'+DB.me+':'+id)||'')}</textarea><button class="btn pri" onclick="sendObjectReply('${id}')">送出</button></div>`}
+function objectComments(id){const list=DB.objectComments.filter(x=>x.parent===id);return `${list.map(c=>`<div class="msg"><div class="bd"><div class="hd"><span class="nm">${person(c.w)}</span><span class="ts">${c.ts}</span></div><div class="tx">${esc(c.x)}</div>${typeof sgLineOriginHtml === 'function' ? sgLineOriginHtml(c) : ''}</div></div>`).join('')}<div class="composer"><textarea id="objectReply" aria-label="物件留言" placeholder="留言…" oninput="textDrafts.set('object:'+DB.me+':${id}',this.value)">${esc(textDrafts.get('object:'+DB.me+':'+id)||'')}</textarea><button class="btn pri" onclick="sendObjectReply('${id}')">送出</button></div>`}
 function sendObjectReply(id){const x=$('#objectReply').value.trim();if(!x)return;DB.objectComments.push({parent:id,w:DB.me,x,ts:nowts()});textDrafts.delete('object:'+DB.me+':'+id);paintDrawer()}
 // Modal focus trapping and restoration use the same visual shell as the reference.
 let overlayReturn=null;

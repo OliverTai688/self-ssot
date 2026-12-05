@@ -503,7 +503,7 @@ function ssotNoteItem(n, target, opts) {
   const verdictLine = n.aiRef ? ' ssot-n-v' : '';
   return `<div class="ssot-n human${verdictLine}" data-note-kind="human">${typeof av === 'function' ? av(n.w) : ''}<div class="ssot-n-b">
     <div class="ssot-n-h"><b>${esc(person(n.w))}</b><span class="ssot-chip muted">人</span><span class="ssot-n-t">${esc(when)}</span></div>
-    <div class="ssot-n-x">${esc(n.x || '')}</div>
+    <div class="ssot-n-x">${esc(n.x || '')}</div>${typeof sgLineOriginHtml === 'function' ? sgLineOriginHtml(n) : ''}
     ${n.source && !n.aiNote && ssotSourceLabel(n.source) ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(ssotSourceLabel(n.source))}</button>` : ''}
   </div></div>`;
 }
