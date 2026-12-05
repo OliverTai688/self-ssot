@@ -4797,6 +4797,7 @@ Owner 指示 B 全部照建議做、公司與個人一起優化、可大改、�
 驗證：
 - tsc、eslint PASS；check-close-assistant 28/28；其他 FIN 與 AI 檢查全數通過。
 - 拋棄式 Postgres 走完真路由（規則版）：12 月一次確認就鎖帳，補入帳與說明都正確；成員呼叫被擋。
+- 已部署（`741361a631`，Vercel success）：正式站未登入時頁面 307、月結路由 401。
 - 真 Claude 的回覆只能在正式站驗證。
 
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-close-assistant.md`。
