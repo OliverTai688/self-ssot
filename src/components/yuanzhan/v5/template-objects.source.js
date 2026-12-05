@@ -367,7 +367,7 @@ function renderDocSectionBodyInner(doc, sec, idx, meta) {
   if (!docWritable(doc)) return renderDocSectionReadonly(doc, sec, idx, blocks);
   let html = blocks.map(ebHtml).join('');
   if (blocks.length === 1 && !blocks[0].text) {
-    const ph = meta.placeholders[idx] || '寫點什麼…　# 物件　@ 提及　/ 貼紙';
+    const ph = meta.placeholders[idx] || '寫點什麼…　# 物件　@ 提及　! 議題　/ 貼紙';
     html = html.replace(/data-ph="[^"]*"/, `data-ph="${esc(ph)}"`);
   }
   return `<div class="eb-doc-inline-sec">

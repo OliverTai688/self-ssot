@@ -4,6 +4,10 @@
    · 行內留言掛在該行下方；整頁留言縮成駕駛艙底部一行輸入框
    · 右側駕駛艙：今日統計、回覆追蹤、今天誕生的物件（標出來源行）、正在做的事與完成的小事（/doing、/done，見 journal-stickers）、今日脈絡
    只作用在圓展空間的「今天」分頁；個人空間與回顧／標籤流沿用原本畫面。
+
+   新版介面第 6 輪（docx J-01／J-02／J-03）改成主從並排：自己的畫布寬、是唯一能寫的地方；
+   同事欄較窄較淡、唯讀；右側駕駛艙變成分頁面板（今天／回覆）。節奏、小提示、日期跳轉、
+   來源條與鍵盤在 journal-desk.source.js；這裡只留兩欄本身與組合。
    ───────────────────────────────────────────────────────────────────────── */
 /* 這幾個集合是從伺服器讀回來的（database 模式）。無條件指派會把剛讀回來的內容
    蓋成空的，看起來就像「重新整理就消失」—— 其實是存進去了、載入後又被清掉。 */
@@ -133,14 +137,16 @@ function jcPeerBlock(author,b){
  const ck=b.t==='todo'?`<span class="eb-ck ${b.done?'on':''}">${svg('check')}</span>`:'';
  const r=b.req&&rqFind(b.req),st=r&&!r.resolvedAt?(r.firstReplyAt?'replied':rqState(r)==='late'?'late':'ask'):b.today?'today':'';
  const pills=b.req||b.today?`<span class="rq-pills">${rqLinePills(b)}</span>`:'';
- return `<div class="eb ${ind} jc-ro ${stkOf(b)?'stk-on':''} ${lkHas(b)?'has-links':''} ${st?'rq-line rq-'+st:''}" data-t="${b.t}" data-jc-bid="${b.id}" title="點一下留言" onclick="jcOpenLine('${author}','${b.id}')">${bul}${ck}<div class="eb-tx ${b.t==='todo'&&b.done?'done':''}">${esc(b.text)}</div>${stkHtml(b)}${pills}${lkRoChips(b)}</div>${rqLineRecord(b)}${jcLineHtml(author,b)}`;
+ return `<div class="eb ${ind} jc-ro ${stkOf(b)?'stk-on':''} ${lkHas(b)?'has-links':''} ${st?'rq-line rq-'+st:''}" data-t="${b.t}" data-jc-bid="${b.id}" title="點一下在這行下方留言" onclick="jcOpenLine('${author}','${b.id}')">${bul}${ck}<div class="eb-tx ${b.t==='todo'&&b.done?'done':''}">${esc(b.text)}</div>${stkHtml(b)}${pills}${lkRoChips(b)}</div>${rqLineRecord(b)}${jcLineHtml(author,b)}`;
 }
 function jcPeerColumn(peer){
- const d=jcDoc(peer),blocks=(d?.blocks||[]).map(b=>jcPeerBlock(peer,b)).join('');
- return `<section class="jc-col" id="jcPeer" data-author="${peer}">
-  <div class="jc-col-h">${rqAv(peer,'md')}<b>${esc(jcShort(peer))}</b><span class="jc-col-m">· 唯讀 · ${jcAgo(jcTouched(peer))}</span><span class="sp"></span></div>
+ const d=jcDoc(peer),blocks=(d?.blocks||[]).map(b=>jcPeerBlock(peer,b)).join(''),nm=esc(jcShort(peer));
+ // 同事欄（J-01 ③）：較淡、唯讀；欄頭「換人」；欄底一行說清楚這一欄能做什麼。
+ return `<section class="jc-col jd-peer" id="jcPeer" data-author="${peer}">
+  <div class="jc-col-h">${rqAv(peer,'md')}<b>${nm}</b><span class="jc-col-m">· 唯讀 · ${jcAgo(jcTouched(peer))}</span><span class="sp"></span>${jdPeerSwitch(peer)}</div>
   <div class="jc-col-b"><div class="doc jc-doc">${blocks}${rqDecidedHtml(peer,S.jday)}</div>
-  ${blocks?'':`<div class="jc-hint">還沒開始寫</div>`}</div></section>`;
+  ${blocks?'':`<div class="jc-hint">${S.jday===TODAY?'還沒開始寫':'那天沒有寫'}</div>`}</div>
+  <div class="jd-peer-f">你不能改 ${nm} 的日誌；點任一行留言</div></section>`;
 }
 function jcFocusPage(){const el=root.querySelector('#journalReply');if(el){el.focus();el.scrollIntoView({block:'nearest'})}}
 
@@ -152,9 +158,9 @@ function jcMyColumn(){
  const carried=DB.todayIssues.filter(t=>t.author===DB.me&&t.deferred&&!t.doneAt&&t.day===S.jday);
  const carry=carried.length?`<div class="rq-carrybar">${carried.map(t=>`<button class="rq-pill today" onclick="rqCompleteToday('${t.id}')" title="點一下標記完成">${svg('rotate', 11)} 從昨天帶來 · ${esc(t.text)}</button>`).join('')}</div>`:'';
  return `<section class="jc-col" id="jcMine" data-author="${DB.me}">
-  <div class="jc-col-h doc-bar">${rqAv(DB.me,'md')}<b>${esc(jcShort(DB.me))}</b><span class="jc-col-m">· 你 · 編輯中</span><span class="sp"></span>
-   <button class="btn sm" aria-label="召喚" title="# 召喚物件" onclick="insertAt('#')">${svg('hash', 13)} 召喚</button><button class="btn sm" aria-label="引用" title="@ 引用既有物件或通知對方" onclick="insertAt('@')">${svg('at', 13)} 引用</button><button class="btn sm" aria-label="附件" title="上傳圖片、文件、音訊或影片" onclick="astOpenPicker('')">${svg('paperclip', 13)} 附件</button></div>
-  <div class="jc-col-b">${carry}<div class="doc" id="doc" onclick="docClick(event)" onkeydown="docKey(event)" oninput="docInput(event)" oncompositionstart="docComposeStart()" oncompositionend="docComposeEnd(event)">${blocks}${rqIncomingHtml()}</div></div></section>`;
+  <div class="jc-col-h doc-bar">${rqAv(DB.me,'md')}<b>${esc(jcShort(DB.me))}</b><span class="jc-col-m">· 你 · ${S.jday===TODAY?'編輯中':S.jday<TODAY?'可補記':'預先寫'}</span><span class="sp"></span>
+   <button class="btn sm jd-ico" aria-label="召喚" title="# 召喚物件" onclick="insertAt('#')">${svg('plus', 14)}</button><button class="btn sm jd-ico" aria-label="引用" title="@ 引用既有物件或通知對方" onclick="insertAt('@')">${svg('at', 14)}</button><button class="btn sm jd-ico" aria-label="附件" title="上傳圖片、文件、音訊或影片" onclick="astOpenPicker('')">${svg('upload', 14)}</button></div>
+  <div class="jc-col-b">${carry}${jdStartHtml()}<div class="doc" id="doc" onclick="docClick(event)" onkeydown="docKey(event)" oninput="docInput(event)" oncompositionstart="docComposeStart()" oncompositionend="docComposeEnd(event)">${blocks}${rqIncomingHtml()}</div></div></section>`;
 }
 
 /* ---- 右側駕駛艙 ---- */
@@ -194,28 +200,18 @@ function jcSendPage(){
  textDrafts.delete(jcPageKey());
  commit('create','日誌留言',x.slice(0,24),()=>{DB.journalComments.push({id:nid('JC'),parent:jcPageKey(),w:DB.me,ts:nowts(),x});return['整頁留言，雙方都看得到']});
 }
-function jcCockpit(){
- const objs=jcObjects();
- const objRows=objs.map(({who,line,o})=>{const [nm,cls]=jcObjChip(o);return `<button class="jc-obj" onclick="objJump('${o.ty}','${o.rid}')"><span class="chip ${cls}">${nm}</span><span class="jc-obj-t">${esc(jcObjName(o))}</span><span class="jc-obj-s">${esc(jcShort(who))} L${line}</span></button>`}).join('');
- return `<aside class="jc-side">
-  <div class="jc-side-b">${jcStats(objs)}
-   <div class="jc-sec"><div class="jc-sec-t">回覆追蹤</div>${rqSideBody()}</div>
-   <div class="jc-sec"><div class="jc-sec-t">今天誕生的物件</div>${objRows||'<div class="rq-empty">沒有</div>'}</div>
-   ${stkCockpitHtml()}
-   <div class="jc-sec"><div class="jc-sec-t">今日脈絡</div>${jcTimeline()}</div>
-   ${S.jday===TODAY?'':'<div class="rq-empty">回覆追蹤與今日議題依今天計算</div>'}
-  </div>
- </aside>`;
-}
+/* 右側不再是一長條駕駛艙：分頁面板（今天／回覆），內容在 journal-desk.source.js 的 jdSideHtml()。 */
+function jcCockpit(){return jdSideHtml()}
 
 /* ---- 組合 ---- */
 const jcBaseJournal=VIEWS.journal;
 VIEWS.journal=function(tab){
  if(tab!==0||space!=='team')return jcBaseJournal(tab);
  if(journalAuthor!==DB.me){saveJournalDraft();journalAuthor=DB.me}
- const peer=jcPeer();
- return guide('<b>雙人駕駛艙。</b>左邊是你（可編輯），右邊是對方（唯讀、點任一行留言）；右側是今天的統計、回覆追蹤、誕生的物件與脈絡。','i')
-  +`<div class="jc">${jcMyColumn()}${peer?jcPeerColumn(peer):''}${jcCockpit()}</div>`;
+ // 設計說明（guide）移到使用手冊：產品頁不放規則說明（AGENTS §15）。
+ // 並排＝自己＋同事兩欄；專注＝收起同事欄；畫面太窄時同事改到右側面板的分頁。
+ const peer=jcPeer(),side=!!peer&&JD.view==='side'&&!jdNarrow();
+ return `<div class="jc jd ${side?'jd-two':'jd-one'}${JD.tree?' jd-tree-on':''}">${JD.tree?jdTreeHtml():''}<div class="jd-canvas">${jdArriveHtml()}<div class="jd-cols">${jcMyColumn()}${side?jcPeerColumn(peer):''}</div></div>${jcCockpit()}</div>`;
 };
 /* ---- 日期選擇器：日曆 icon 展開月曆，點一下就跳到那天的日誌 ---- */
 let jcPickerOn=false,jcPickerMonth='';
@@ -239,7 +235,7 @@ function jcWrittenDays(){
 function jcTogglePicker(){jcPickerOn=!jcPickerOn;jcPickerMonth=jcMonthOf(S.jday);render()}
 function jcClosePicker(){if(!jcPickerOn)return;jcPickerOn=false;render()}
 function jcPickerShift(n){jcPickerMonth=jcMonthShift(jcPickerMonth||jcMonthOf(S.jday),n);render()}
-function jcPickDay(d){jcPickerOn=false;if(d===S.jday)return render();saveJournalDraft();S.jday=d;jcLineOpen='';render()}
+function jcPickDay(d){jcPickerOn=false;JD.arrive=null;if(d===S.jday)return render();saveJournalDraft();S.jday=d;jcLineOpen='';render()}
 function jcPickerHtml(){
  if(!jcPickerOn)return '';
  const m=jcPickerMonth||jcMonthOf(S.jday);
@@ -251,21 +247,25 @@ function jcPickerHtml(){
  for(let i=0;i<lead;i++)cells+='<span class="jc-dp-pad"></span>';
  for(let i=1;i<=total;i++){
   const d=m+'-'+String(i).padStart(2,'0');
+  const by=jdWrittenBy(d);
   const cls='jc-dp-d'+(d===S.jday?' on':'')+(d===TODAY?' today':'')+(written.has(d)?' has':'');
-  cells+=`<button class="${cls}" title="${d} ${jcWeek(d)}" onclick="jcPickDay('${d}')">${i}</button>`;
+  // 點分兩色：誰寫過那一天（J-03 ②）；hover 看那天的摘要（③）。
+  cells+=`<button class="${cls}" data-jd-day="${d}" aria-label="${d} ${jcWeek(d)}${by.length?' · '+by.map(w=>jcShort(w)).join('、')+'寫過':''}" ${bind('mouseenter',(event,element)=>jdDayPop(d,element))} ${bind('mouseleave',()=>jdPopLater())} ${bind('focus',(event,element)=>jdDayPop(d,element))} ${bind('blur',()=>jdPopLater())} onclick="jcPickDay('${d}')">${i}${by.length?`<span class="jd-dots">${by.map(w=>`<i class="jd-dot ${DB.people[w]?.cls||''}"></i>`).join('')}</span>`:''}</button>`;
  }
  return `<div class="jc-dp-bd" aria-hidden="true" onclick="jcClosePicker()"></div>
  <div class="jc-dp" id="jcPicker" role="dialog" aria-label="選擇日誌日期">
   <div class="jc-dp-h"><button class="btn sm" aria-label="上個月" onclick="jcPickerShift(-1)">${svg('chevronLeft',13)}</button><b>${m.slice(0,4)} 年 ${m.slice(5)} 月</b><button class="btn sm" aria-label="下個月" onclick="jcPickerShift(1)">${svg('chevronRight',13)}</button></div>
   <div class="jc-dp-w">${JC_WEEKDAYS.split('').map(w=>`<span>${w}</span>`).join('')}</div>
   <div class="jc-dp-g">${cells}</div>
-  <div class="jc-dp-f"><button class="btn sm" onclick="jcPickDay('${TODAY}')">${svg('rotate',12)} 今天</button><button class="btn sm" onclick="jcClosePicker()">關閉</button></div>
+  <div class="jd-legend">${Object.keys(DB.people).map(w=>`<span><i class="jd-dot ${DB.people[w]?.cls||''}"></i>${esc(jcShort(w))}寫過</span>`).join('')}</div>
+  ${jdJumpInputHtml()}
+  <div class="jc-dp-f"><button class="btn sm" onclick="jcPickDay('${TODAY}')">${svg('rotate',12)} 今天</button><span class="jd-keys"><kbd>←</kbd><kbd>→</kbd> 前後一天 <kbd>T</kbd> 今天 <kbd>⌘K</kbd> 打日期</span><button class="btn sm" onclick="jcClosePicker()">關閉</button></div>
  </div>`;
 }
-function jcShift(n){jcPickerOn=false;saveJournalDraft();S.jday=dadd(S.jday,n);jcLineOpen='';render()}
-function jcToday(){jcPickerOn=false;saveJournalDraft();S.jday=TODAY;render()}
+function jcShift(n){jcPickerOn=false;JD.arrive=null;saveJournalDraft();S.jday=dadd(S.jday,n);jcLineOpen='';render()}
+function jcToday(){jcPickerOn=false;JD.arrive=null;saveJournalDraft();S.jday=TODAY;jcLineOpen='';render()}
 // 其他地方要「看對方的日誌」時，改為停在同一個畫面、捲到對方欄。
-switchJournalAuthor=function(who){saveJournalDraft();closeSummon();closeDrawer(true);if(space==='team'&&who!==DB.me){jcFocus=who;journalAuthor=DB.me}else journalAuthor=who;UNDO=[];REDO=[];render()};
+switchJournalAuthor=function(who){saveJournalDraft();closeSummon();closeDrawer(true);if(space==='team'&&who!==DB.me){jcFocus=who;journalAuthor=DB.me;JD.peer=who;JD.view='side'}else journalAuthor=who;UNDO=[];REDO=[];render()};
 const jcBaseInput=docInput;
 docInput=function(e){
  jcBaseInput(e);

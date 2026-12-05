@@ -123,6 +123,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     hidden: true,
   },
   {
+    key: "journal.rhythm",
+    section: "personal",
+    kind: "text",
+    label: "每天的節奏",
+    help: "日誌右側「每天的節奏」的個人時段（開始、Standup、回覆請求、專案時段、收工）。只存跟預設不同的部分，在日誌的「調整」裡改。",
+    defaultValue: "",
+    maxLength: 600,
+    hidden: true,
+  },
+  {
     key: "org.displayName",
     section: "org",
     kind: "text",

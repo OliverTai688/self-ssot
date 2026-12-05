@@ -135,8 +135,9 @@ async function mount(store: Record<string, unknown>): Promise<Mounted> {
   }
 }
 
-/** 紅色橫幅上的第一顆按鈕就是「跳到那一行」。 */
-const alarmJump = (m: Mounted) => m.find('.rq-alarm .rq-alarm-a button')
+/** 逾期的「跳到那一行」。日誌裡的紅色橫幅併進右側「今天」最上面的小提示（新版介面 J-01／J-02），
+ *  這顆按鈕跟著搬過去；按下去走的仍是同一個 rqJump()。 */
+const alarmJump = (m: Mounted) => m.find('.jd-tip [data-jd-tip-jump]')
 
 async function main() {
   // ── ① 自己問對方，昨天問的：跳到昨天，並且標出是哪一行 ──────────────────
