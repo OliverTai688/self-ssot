@@ -863,3 +863,18 @@ Owner 2026-12-04 提問：要累積公司的財務信用，負責人只提供少
 | AIINPUT-LEGACY-1 | 個人區 AI（`src/app/(dashboard)/ai-input/actions.ts`）仍走 Groq／Gemini 舊路徑，沒有用量紀錄、稽核、上限；改接公司 AI 同一套（模型、預算、稽核） | AI Input | Claude | TODO；等個人區語料界線決定 | P2 | MEDIUM | RES-040 | `src/app/(dashboard)/ai-input/actions.ts` | 每次呼叫有用量與稽核、受上限管 | `tsc`；呼叫一次看用量列 | 個人區語料界線未定前不改 |
 
 建議順序：FIN-1 → FIN-3 → FIN-9 → FIN-5 → FIN-2 → FIN-4 → FIN-6 → FIN-8 → FIN-7。研究與設計：[RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md)。
+
+## ECO — 組織 AI 生態圈（RES-046，2026-12-05）
+
+ECO-0 是三個 AI 的整合修復：春嬌 PR #160、阿麒 PR #4、圓展 CAI-PRIV-1（見上）。建議順序：ECO-1 → ECO-2 → ECO-3 → ECO-7 與 ECO-4 並行 → ECO-5 → ECO-6 → ECO-8。研究與設計：[RES-046](../07_research-and-design/RES-046_organization-ai-ecosystem-reference-architecture.md)。
+
+| ID | 任務 | 模組 | 負責 | 狀態 | 優先 | 風險 | 前置 | 可能動到的檔案 | 驗收 | 驗證 | 備註 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ECO-1 | 建立私有 repo `yz-ecosystem-kit`：README、物件登錄與技能規格草稿，指向 RES-046 | 生態圈 | Claude | DONE（2026-12-05） | P1 | LOW | D4 | 新 repo | repo 存在且私有；README 指向 RES-046 | `gh repo view` | — |
+| ECO-2 | 先在圓展做物件登錄：`corpus-loader.ts` 改由登錄表產生；覆蓋率報表（模組 × 物件型別 × 讀／提案）；AGENTS.md 加「模組要登記物件型別才算完工」 | 公司 AI／結構層 | Claude | PROPOSED | P1 | MEDIUM | CAI-PRIV-1 | `src/lib/ai/journal-ai/*`、`src/lib/ai/tool-library/*`、`operating-store.service.ts`、AGENTS.md | 既有日誌 AI 測試全過、行為不變；覆蓋率報表列出全部 `Operating*` 模組 | `tsc`；`pnpm ops:journal-ai:check`；拋棄式 DB | 守 16 個 nullable／union 參數上限；工具名變更要讓舊對話可重播 |
+| ECO-3 | 從圓展抽主幹到 kit：執行器與身份聯合、閘門與預算、工具庫、引用、物件登錄、寫入協定 helper、評測骨架；GitHub Packages 發布，圓展改用套件 | 生態圈套件 | Claude | PROPOSED | P1 | MEDIUM | ECO-2 | `yz-ecosystem-kit/packages/*`、本 repo 依賴 | 圓展改用套件後測試全過 | `tsc`、build、日誌 AI 檢查 | 套件要版本化，各家固定版本升級 |
+| ECO-4 | 技能格式定版（Agent Skills＋metadata）；阿麒 SKILL.md 匯出對齊；升格流程（候選 → 審 → 評測 → 發布）與去識別化檢查 | 生態圈技能庫 | Claude | PROPOSED | P2 | MEDIUM | ECO-3、ECO-7 | kit、take-seat `skill-export.ts` | 阿麒一個技能匯出後能被圓展技能庫讀入 | 單元測試 | 未簽參與條款的組織不回流 |
+| ECO-5 | 鑫判以套件為底導入第二階段（公司主要 AI），量測實際沿用比例 | 客戶導入 | Claude | PROPOSED | P2 | MEDIUM | ECO-3、合約 | xinpan repo | 沿用比例報告（目標 ≥70%） | — | — |
+| ECO-6 | 生態圈總控台：各組織 AI 的 AgentFacts-lite、技能、用量、版本；只讀中繼資料 | 生態圈／Personal OS | Claude | PROPOSED | P3 | MEDIUM | ECO-3；REF-003 UI ID 與核准 | 待定 | 不含任何客戶資料 | — | 畫面需 Owner 指定 UI ID |
+| ECO-7 | 合約範本加入生態圈參與條款（RES-046 §9 要點） | 合約 | Owner | PROPOSED | P1 | HIGH | D3 | 合約範本 | Owner／律師確認 | — | 不是法律意見 |
+| ECO-8 | 阿麒、春嬌逐步改用套件（轉接層，不強迫重寫） | take-seat／project-rag | Claude | PROPOSED | P3 | MEDIUM | ECO-3 | 各 repo | 依各自 backlog | — | — |

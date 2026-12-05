@@ -4846,3 +4846,17 @@ Owner 指示 B 全部照建議做、公司與個人一起優化、可大改、�
 - 真 Claude 的回覆只能在正式站驗證。
 
 證據：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261205-close-assistant.md`。
+
+## 2026-12-05 — RES-046 組織 AI 生態圈參考架構與 ECO-1
+
+跨三個 repo 盤點阿麒、春嬌、圓展公司 AI 的強項，以及各自與網站的結合度。結論是三邊共同缺「結構層」：網站與 AI 沒有共用同一份物件定義。修復分派到各 repo：春嬌 PR #160、阿麒 PR #4、圓展 CAI-PRIV-1。
+
+Owner 採納 D1～D4：
+- 各家獨立部署，共用套件；
+- 新客戶統一技術棧；
+- 客戶簽約加入生態圈；
+- 新開私有 repo。
+
+ECO-1 完成：建立 `OliverTai688/yz-ecosystem-kit`（私有），內含 README、工作規則，以及物件登錄與技能規格草稿。
+
+純文件，無程式變更。

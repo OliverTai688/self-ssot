@@ -283,6 +283,7 @@
 | [RES-043](../07_research-and-design/RES-043_project-module-google-drive-mapping-and-ai-filing-tools-research.md) | 公司文件系統（第二版解決方案）：一本文件登記簿（擴充 `OperatingAsset`）為 SSOT；Google 雲端是工作面、R2 是只新增不覆寫的保險庫（每個版本、保留鎖）；AI 依專案模板與命名規則整理（AI 檔名為主、原始檔名為輔，整批核准後才開自動駕駛）；DB 與檔案的備份還原集中在 R2；公司知識四層與機密等級供公司 AI 內部使用；分期 GD-0～6；Owner 2026-12-04 全部照建議採納 |
 | [RES-044](../07_research-and-design/RES-044_company-financial-credibility-monthly-close-and-recurring-reports-research.md) | 公司財務信用與定期文件（提案）：一本帳＋差異表；每月封帳六步（收、匯入、對、問、封、產），負責人只丟銀行與發票檔、回答異常；發票為三方對帳第三方、401 對帳底稿；異常規則 A1～A10；月結報告、投資人月報、季報、信用檔案室與紀律指標；專案三條進度條（完成度、成本、收款）與人力成本、產品線彙總；分期 FIN-0～9；Q1～Q6 已回覆（2026-12-04：Simpany 記帳、工時先可發布 FIN-9、對外改為銀行版與政府版） |
 | [RES-045](../07_research-and-design/RES-045_operating-workbench-ssot-polish-three-proposals.md) | 營運工作台介面盤點與三提案：保留／收起／刪除表、五個收件匣等重複、日誌保存 J1～J6 與卡住 H1～H6 的成因與修正、A 外殼減法／B 收斂資訊架構／C 物件中心，選 A，B 待 Owner 決定 |
+| [RES-046](../07_research-and-design/RES-046_organization-ai-ecosystem-reference-architecture.md) | 組織 AI 生態圈參考架構：阿麒、春嬌、圓展三個 AI 的強項互補，共同缺「結構層」（網站與 AI 共用一份物件定義）；L0 身分～L5 介面＋治理＋生態圈；知識三種（事實、來源、經驗）；物件登錄規格 v0 與技能規格 v0（Agent Skills）；約 23 個共用模組與主次；閉環與生態圈參與條款要點；分期 ECO-0～8。D1～D4 已採納（2026-12-05：各家獨立部署＋共用套件、統一技術棧、客戶簽約加入生態圈、新私有 repo `yz-ecosystem-kit`） |
 
 ## 08 Acceptance And QA
 
