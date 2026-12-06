@@ -113,7 +113,8 @@ function srStatus(r) {
   }
   if (r.firstReplyAt) return { label: '已回覆', tone: 'ok' };
   const st = rqState(r);
-  if (st === 'late') return { label: '逾期未回', tone: 'danger' };
+  // S-12：我問的、對方超過 24 小時沒回，寫「對方逾期未回」；要我回的仍是「逾期未回」。
+  if (st === 'late') return { label: rqCanAnswer(r) ? '逾期未回' : '對方逾期未回', tone: 'danger' };
   return rqCanAnswer(r) ? { label: '等我回', tone: 'pri' } : { label: '等對方', tone: 'warn' };
 }
 function srGroup(r) {
@@ -301,7 +302,7 @@ const SR_COLS = [
 function srStIcon(x) {
   if (x.kind === 'cand') return 'sparkles';
   const l = x.st.label;
-  if (l === '逾期未回' || l === '逾期未做') return 'clock';
+  if (l === '逾期未回' || l === '對方逾期未回' || l === '逾期未做') return 'clock';
   if (l === '討論中') return 'message';
   if (l === '已回覆' || l === '已結案') return 'check';
   if (x.r && x.r.kind === 'promise') return 'flagLc';

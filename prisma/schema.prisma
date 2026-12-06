@@ -2326,6 +2326,28 @@ model OperatingReminder {
   @@map("operating_reminders")
 }
 
+/// 個人 LINE 私訊的送出紀錄（新版介面 S-09；PLN-077 #48）：每日摘要、收工摘要、回覆快到期、逾期、@我。
+/// 一種事一個參照只送一次（唯一鍵），也是「和提醒共用每日上限」的計數來源。只記送了什麼種類與參照，不存私訊內容。
+model OperatingLinePush {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// 推給誰（席位字串）；永遠是本人，沒有群組
+  actorKey    String   @map("actor_key")
+  /// daily | close | dueSoon | late | mention
+  kind        String
+  /// 去重的參照：摘要＝台北日期；詢問＝請求的 workbench ref（逾期再加第幾個 4 小時）
+  ref         String
+  /// 台北日期（每日上限用）
+  day         String
+  /// sent（LINE 收下）| failed（沒收下，不計入上限）
+  status      String   @default("sent")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([workspaceId, actorKey, kind, ref], map: "operating_line_pushes_once_key")
+  @@index([workspaceId, actorKey, day], map: "operating_line_pushes_day_idx")
+  @@map("operating_line_pushes")
+}
+
 /// 專案的對外四狀態（需求一）。
 ///
 /// 對內的 `OperatingProjectProfile.operatingStatus`（商機／進行中／驗收中）維持不動：

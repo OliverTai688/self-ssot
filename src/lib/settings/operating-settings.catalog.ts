@@ -123,6 +123,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     hidden: true,
   },
   {
+    key: "line.push",
+    section: "personal",
+    kind: "text",
+    label: "要私訊我的事（LINE）",
+    help: "訊號 › 我的 LINE 與推播：哪幾種事要 LINE 私訊我、每日摘要幾點、週末送不送。on=<種類>;daily=HH:MM;close=HH:MM;weekend=skip|send。只推本人、和提醒共用每日上限；LINE 推送的總開關由負責人在環境裡開。",
+    defaultValue: "",
+    maxLength: 200,
+    hidden: true,
+  },
+  {
     key: "notice.seen",
     section: "personal",
     kind: "text",

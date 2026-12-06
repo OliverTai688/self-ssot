@@ -905,6 +905,55 @@ async function main() {
     check("S-04 · the setter can delete", rDel.applied && !(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })), JSON.stringify(rDel.rejected ?? ""))
     await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: RT } } })
 
+    // S-09（新版介面第 17 輪；PLN-077 #48）：個人 LINE 私訊——每日摘要、收工摘要、回覆快到期、逾期、@我。
+    // 預設關閉、只推本人、和提醒共用每日上限、同一件事只推一次；「提醒」在 S-09 關掉就改站內。假的 LINE 用戶端，不會真的送。
+    {
+      const { dispatchPersonalPushes, linePushesToday, myLinePushesThisMonth } = await import("../src/lib/services/line-personal-push.service")
+      const FB = `rt-push-${ts}`
+      const LB = `U-RTP-${ts}`
+      const PQ = `RT-PQ-${ts}`
+      const got: Array<{ to: string; text: string }> = []
+      const fake2 = { pushText: async (to: string, text: string) => { got.push({ to, text }); return true }, replyText: async () => true, getProfile: async () => null, getBotInfo: async () => null, getQuota: async () => null, leaveGroup: async () => true }
+      const key = { profileId_scope_key: { profileId: lilyProfile.id, scope: "PERSONAL" as const, key: "line.push" } }
+      const prev = await db.userSetting.findUnique({ where: key })
+      const setPrefs = (value: string) => db.userSetting.upsert({ where: key, create: { profileId: lilyProfile.id, scope: "PERSONAL", key: "line.push", value }, update: { value } })
+      await db.userSetting.deleteMany({ where: { profileId: lilyProfile.id, key: "line.push" } })
+      await db.lineIdentity.create({ data: { workspaceId, actorKey: FB, lineUserId: LB, status: "linked", pushEnabled: true, linkedAt: new Date(), profileId: lilyProfile.id } })
+      await db.operatingRequest.createMany({ data: [
+        { workspaceId, workbenchRef: `${PQ}-LATE`, fromKey: "lily", toKey: FB, text: "週一拍攝要不要多加一台補光燈？", kind: "ask", sentAt: new Date(Date.now() - 30 * 3600e3) },
+        { workspaceId, workbenchRef: `${PQ}-AT`, fromKey: "lily", toKey: FB, text: "燈具廠商我聯絡過了", kind: "notice", sentAt: new Date(Date.now() - 3600e3) },
+        { workspaceId, workbenchRef: `${PQ}-OTHER`, fromKey: "lily", toKey: "yz", text: "別人的詢問", kind: "ask", sentAt: new Date(Date.now() - 30 * 3600e3) },
+      ] })
+      const off = await dispatchPersonalPushes({ api: fake2, config: { enabled: false, dailyCap: 5 } })
+      check("S-09 · LINE push switch off: personal pushes are never planned, LINE is not called", off.line === 0 && got.length === 0, JSON.stringify(off))
+      const dflt = await dispatchPersonalPushes({ api: fake2, config: { enabled: true, dailyCap: 5 } })
+      check("S-09 · switch on but the person never turned these kinds on (default): nothing is sent", dflt.line === 0 && got.length === 0, JSON.stringify(dflt))
+      await setPrefs("on=late,mention;daily=09:00;close=18:00;weekend=skip")
+      const first = await dispatchPersonalPushes({ api: fake2, config: { enabled: true, dailyCap: 5 } })
+      check("S-09 · late + @me turned on: exactly her two, only to her own LINE, nothing about other people's requests", first.line === 2 && got.length === 2 && got.every((g) => g.to === LB) && got.some((g) => /逾期未回/.test(g.text)) && got.some((g) => /有人 @ 你/.test(g.text)) && !got.some((g) => /別人的詢問/.test(g.text)), JSON.stringify({ first, got }))
+      const again = await dispatchPersonalPushes({ api: fake2, config: { enabled: true, dailyCap: 5 } })
+      check("S-09 · the same thing is never pushed twice", again.line === 0 && got.length === 2, JSON.stringify(again))
+      const { reminderPushDay } = await import("../src/lib/services/operating-reminder-plan")
+      const today = reminderPushDay(new Date())
+      check("S-09 · personal pushes count toward today's shared cap", (await linePushesToday(workspaceId, today)).get(FB) === 2)
+      const due = (ref: string) => db.operatingReminder.create({ data: { workspaceId, workbenchRef: ref, targetKey: FB, setByKey: FB, text: "測試提醒 " + ref, remindAt: new Date(Date.now() - 60e3), status: "scheduled" } })
+      await due(`${PQ}-RM0`)
+      const remOff = await dispatchDueReminders({ api: fake2, config: { enabled: true, dailyCap: 5 } })
+      const rm0 = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: `${PQ}-RM0` } })
+      check("S-09 · 「提醒」turned off in S-09: a due reminder goes in-site, LINE is not called", remOff.line === 0 && rm0?.deliveredVia === "site" && got.length === 2, JSON.stringify({ remOff, rm0: rm0?.deliveredVia }))
+      await setPrefs("on=remind,late,mention;daily=09:00;close=18:00;weekend=skip")
+      for (let k = 1; k <= 4; k++) await due(`${PQ}-RM${k}`)
+      const capped = await dispatchDueReminders({ api: fake2, config: { enabled: true, dailyCap: 5 } })
+      check("S-09 · reminders and personal pushes share one daily cap: 2 used → 3 reminders by LINE, the 4th in-site", capped.line === 3 && capped.site === 1 && got.length === 5, JSON.stringify(capped))
+      check("S-09 · 本月收到 N 則 counts only her own LINE pushes (reminders + personal)", (await myLinePushesThisMonth(workspaceId, FB)) === 5)
+      await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: PQ } } })
+      await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: PQ } } })
+      await db.operatingLinePush.deleteMany({ where: { workspaceId, actorKey: FB } })
+      await db.lineIdentity.deleteMany({ where: { workspaceId, actorKey: FB } })
+      await db.userSetting.deleteMany({ where: { profileId: lilyProfile.id, key: "line.push" } })
+      if (prev) await db.userSetting.create({ data: { profileId: prev.profileId, scope: prev.scope, key: prev.key, value: prev.value as never } })
+    }
+
     // 新版介面第 1 輪（PLN-077 · docx 第 7 章）：備註串沿用留言表。AI 備註只能由伺服器端 AI 流程寫，
     // 工作台送來的 aiNote 一律拒絕；meta.source（AI 讀到的那一段）存得下、讀得回來。
     const N = `NOTE-${ts}`

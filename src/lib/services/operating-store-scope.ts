@@ -22,6 +22,8 @@
  * 純函式、不碰資料庫，方便用腳本檢查（scripts/check-store-scope.mts）。
  */
 
+import { findingScopeFor } from "@/lib/services/operating-findings-scope"
+
 type Row = Record<string, unknown>
 
 export type StoreViewerScope = {
@@ -113,6 +115,9 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
     }
     out.timesheet = scoped
   }
+
+  // 系統發現的範圍（S-12；第 17 輪從瀏覽器移到伺服器）：工作台只照這一份過濾成員看得到的系統發現。
+  out.findingScope = findingScopeFor(store, scope.seatKeys, projects)
 
   return out as T
 }

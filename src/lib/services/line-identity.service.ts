@@ -6,6 +6,8 @@ import type { YuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { createLineApi, readLineConfig, type LineApi } from "@/lib/line/line-api"
+import { myLinePushesThisMonth } from "@/lib/services/line-personal-push.service"
+import { reminderPushConfig } from "@/lib/services/operating-reminder-plan"
 import {
   BIND_CODE_ATTEMPTS_PER_HOUR,
   BIND_CODE_TTL_MS,
@@ -327,6 +329,10 @@ export type LineStatusResponse = {
   /** 只有負責人看得到其他席位；而且只有「連了沒」，沒有 LINE userId */
   team: Array<{ actor: string; state: "linked" | "none"; pushEnabled: boolean }>
   quota: { used: number; limit: number | null } | null
+  /** LINE 主動推送的總開關（PERSONAL_OS_REMINDER_LINE_PUSH=on）。關著時「要私訊我的事」只是先存著 */
+  pushOn?: boolean
+  /** 這個月我收了幾則 LINE 私訊（S-09 狀態條）。只有自己的，沒有別人的（逐人用量是 SIG-14，Owner #5 延後） */
+  monthPushes?: number | null
 }
 
 let botInfoCache: { at: number; value: LineStatusResponse["bot"] } | null = null
@@ -335,7 +341,7 @@ export async function getLineStatus(seat: YuanzhanSeat, options: { api?: LineApi
   const line = apiFor(options.api)
   const now = new Date()
   const empty: LineStatusResponse["me"] = { state: "none", codeExpiresAt: null, pendingExpiresAt: null, displayName: null, pictureUrl: null, pushEnabled: false, linkedAt: null }
-  const base: LineStatusResponse = { configured: !!line, lastWebhookAt: null, bot: null, canBind: !seat.canSwitchActor, me: empty, team: [], quota: null }
+  const base: LineStatusResponse = { configured: !!line, lastWebhookAt: null, bot: null, canBind: !seat.canSwitchActor, me: empty, team: [], quota: null, pushOn: reminderPushConfig().enabled, monthPushes: null }
   if (!line) return base
 
   const workspaceId = await findWorkspaceId()
@@ -371,6 +377,7 @@ export async function getLineStatus(seat: YuanzhanSeat, options: { api?: LineApi
   }
   base.bot = botInfoCache.value
   if (options.withQuota) base.quota = await line.api.getQuota()
+  if (workspaceId && base.me.state === "linked") base.monthPushes = await myLinePushesThisMonth(workspaceId, seat.actor, now)
   return base
 }
 

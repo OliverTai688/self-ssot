@@ -101,7 +101,8 @@ for (const mode of ['showcase', 'empty'] as const) {
   await tick(10)
   ;(r.root.querySelector('.sr-tree [data-sr-node="official"]') as HTMLElement | null)?.click()
   await tick(10)
-  check(`${mode} · LINE 官方帳號標示尚未開通`, /LINE 官方帳號\s*尚未開通/.test(text(r.root.querySelector('#inner'))))
+  // 第 17 輪（S-10）：示範站用標明「示範」的假連線狀態，讓 after 圖的內容看得到；沒有示範資料的環境仍是尚未開通。
+  check(`${mode} · LINE 官方帳號標示尚未開通（示範站標明是示範）`, mode === 'showcase' ? /示範（沒有接上真的官方帳號）/.test(text(r.root.querySelector('#inner'))) : /LINE 官方帳號\s*尚未開通/.test(text(r.root.querySelector('#inner'))))
   check(`${mode} · 推播預覽沒有多餘的說明牆`, !/每日摘要尚未啟用/.test(src.text))
   if (mode === 'showcase') {
     check('showcase · 詢問與回覆看得到示範的潛在訊號（待確認）', /AI 從 LINE 找到 · 待確認/.test(pages[0].text) && /待確認/.test(pages[0].text))

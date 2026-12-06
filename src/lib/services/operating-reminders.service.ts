@@ -3,6 +3,7 @@ import "server-only"
 import { db } from "@/lib/db"
 import { createLineApi, readLineConfig, type LineApi } from "@/lib/line/line-api"
 import { listPushRecipients } from "@/lib/services/line-identity.service"
+import { linePushesToday, loadLinePushPeople } from "@/lib/services/line-personal-push.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { planReminderDispatch, reminderPushConfig, reminderPushDay, reminderPushText, type PushRecipient, type ReminderPushConfig } from "@/lib/services/operating-reminder-plan"
 
@@ -27,11 +28,15 @@ export async function dispatchDueReminders(options: { api?: LineApi; now?: Date;
   const lineConfig = config.enabled ? readLineConfig() : null
   const api = config.enabled ? (options.api ?? (lineConfig ? createLineApi(lineConfig.accessToken) : null)) : null
   const recipients = new Map<string, PushRecipient>()
-  if (api) for (const r of await listPushRecipients({ includeBlocked: true })) recipients.set(r.actorKey, { lineUserId: r.lineUserId, pushEnabled: r.pushEnabled })
-  // 每日上限：用台北日期，計數記在 linePushDay／linePushes（延後、改時間都不會清掉）。
+  if (api) {
+    // 本人在「要私訊我的事」把「提醒」關掉的（S-09），提醒照樣到時間、改站內通知。
+    const off = new Set((await loadLinePushPeople(workspace.id)).filter((p) => !p.prefs.kinds.remind).map((p) => p.actor))
+    for (const r of await listPushRecipients({ includeBlocked: true })) if (!off.has(r.actorKey)) recipients.set(r.actorKey, { lineUserId: r.lineUserId, pushEnabled: r.pushEnabled })
+  }
+  // 每日上限：用台北日期，計數記在 linePushDay／linePushes（延後、改時間都不會清掉）；
+  // 每日摘要、收工摘要、快到期、逾期、@我（S-09）也算在同一個上限裡（PLN-077 #48）。
   const day = reminderPushDay(now)
-  const sentToday = new Map<string, number>()
-  for (const g of await db.operatingReminder.groupBy({ by: ["targetKey"], where: { workspaceId: workspace.id, linePushDay: day }, _sum: { linePushes: true } })) sentToday.set(g.targetKey, g._sum.linePushes ?? 0)
+  const sentToday = await linePushesToday(workspace.id, day)
 
   const plan = planReminderDispatch(
     due.map((r) => ({ id: r.id, targetKey: r.targetKey, status: r.status, remindAt: r.remindAt })),
