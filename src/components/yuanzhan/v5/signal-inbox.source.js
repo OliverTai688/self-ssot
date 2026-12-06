@@ -116,6 +116,11 @@ function sgDemoText() {
   const d = new Date(), y = new Date(d.getTime() - 864e5), ymd = x => `${x.getFullYear()}/${sgPad(x.getMonth() + 1)}/${sgPad(x.getDate())}`;
   return `[LINE] 柏翰客戶群的聊天記錄\n${ymd(y)}\n14:02\t戴宇星\t王會計師您好，明天前把導入後 30 日成效報告給您\n14:05\t王志明會計師\t好的，謝謝\n16:40\tLily\t柏翰科技的統編 12345678 我先填進報價單\n${ymd(d)}\n09:14\t王志明會計師\t報價單可以分兩期付嗎？第一期 9 萬先匯到永豐 012-345-678901\n09:15\t王志明會計師\t陳小姐那邊請直接打 0912-345-678 找她，或寄 chen@bohan.com.tw\n09:16\t王志明會計師\t[檔案] 簽回的需求書.pdf\n09:17\t王志明會計師\t[貼圖]`;
 }
+/** 示範站一開始就看得到的待確認（S-03）：原話不含帳號、手機、email（OPSF 稽核）。遮蔽的示範留給「匯入 LINE 對話」的 sgDemoText。 */
+function sgDemoSeedText() {
+  const d = new Date(), y = new Date(d.getTime() - 864e5), ymd = x => `${x.getFullYear()}/${sgPad(x.getMonth() + 1)}/${sgPad(x.getDate())}`;
+  return `[LINE] 柏翰客戶群的聊天記錄\n${ymd(y)}\n14:02\t戴宇星\t王會計師您好，明天前把導入後 30 日成效報告給您\n14:05\t王志明會計師\t好的，謝謝\n16:40\tLily\t報價單我晚點補統編\n${ymd(d)}\n09:14\t王志明會計師\t報價單可以分兩期付嗎？\n09:16\t王志明會計師\t[檔案] 簽回的需求書.pdf\n09:17\t王志明會計師\t[貼圖]`;
+}
 function sgParse(raw, demo) {
   const parsed = cvParseExport(raw);
   const spoken = parsed.messages.filter(m => m.type !== 'system');
@@ -553,6 +558,6 @@ VIEWS.signal = tab => {
 
 /* 示範模式：讓待處理頁一開始就看得到兩層訊號長什麼樣。真實資料模式下這裡什麼都不做。 */
 if (initialState.mode === 'showcase') {
-  const demo = sgParse(sgDemoText(), true);
+  const demo = sgParse(sgDemoSeedText(), true);
   if (demo) sgDetectInto(demo.msgs, demo.sides, demo.title, demo.proj);
 }

@@ -825,6 +825,86 @@ async function main() {
     await db.operatingFinanceRhythm.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: FRT } } })
     await db.operatingFinanceRhythmRun.deleteMany({ where: { workspaceId, rhythmRef: { startsWith: FRT } } })
 
+    // 新版介面第 16 輪（S-04）：提醒（新表只新增）。只有設的人與被提醒的人能改；送出結果只由伺服器排程寫；
+    // 讀取只給這兩個人；LINE 私訊預設關閉（測試傳假的 LINE 用戶端，不會真的呼叫 LINE）。
+    const RT = `RMD-RT-${ts}`
+    const rmd = (extra: Record<string, unknown> = {}) => ({ id: RT, who: "lily", by: "yz", text: "交教育訓練簡報定稿", at: Date.now() + 3600e3, st: "pending", guess: "下週一早上", src: { kind: "journal", label: "日誌 12/04 · L8", ref: "b8" }, task: "", ch: "line", sentAt: 0, via: "", fail: "", snoozed: 0, ...extra })
+    const rForge = await run("lily", `rt-rm-forge-${ts}`, [{ collection: "reminders", id: `${RT}-F`, op: "create", after: { ...rmd(), id: `${RT}-F`, by: "yz" } }])
+    check("S-04 · a reminder can only be set in your own name", !rForge.applied && rForge.rejected?.code === "forbidden", JSON.stringify(rForge.rejected ?? "applied"))
+    const rOutsider = await run("yz", `rt-rm-outsider-${ts}`, [{ collection: "reminders", id: `${RT}-O`, op: "create", after: { ...rmd(), id: `${RT}-O`, who: "some-line-group" } }])
+    check("S-04 · a reminder only targets a person in the company (never a group)", !rOutsider.applied && rOutsider.rejected?.code === "forbidden", JSON.stringify(rOutsider.rejected ?? "applied"))
+    const rCreate = await run("yz", `rt-rm-create-${ts}`, [{ collection: "reminders", id: RT, op: "create", after: rmd() }])
+    check("S-04 · yz sets a reminder for Lily (pending until confirmed)", rCreate.applied, JSON.stringify(rCreate.rejected ?? ""))
+    const rmRow = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })
+    check("S-04 · stored: target, setter, pending, guess, source label; channel is decided by the server (no LINE link → site)", rmRow?.targetKey === "lily" && rmRow?.setByKey === "yz" && rmRow?.status === "pending" && rmRow?.guess === "下週一早上" && rmRow?.sourceLabel === "日誌 12/04 · L8" && rmRow?.channel === "site", JSON.stringify(rmRow))
+    const rSent = await run("lily", `rt-rm-sent-${ts}`, [{ collection: "reminders", id: RT, op: "update", after: rmd({ st: "sent", sentAt: Date.now(), via: "line" }) }])
+    check("S-04 · the workbench cannot write a delivery result", !rSent.applied && rSent.rejected?.code === "forbidden", JSON.stringify(rSent.rejected ?? "applied"))
+    const rRetarget = await run("yz", `rt-rm-retarget-${ts}`, [{ collection: "reminders", id: RT, op: "update", after: rmd({ who: "yz" }) }])
+    check("S-04 · who is reminded cannot change after it is set", !rRetarget.applied, JSON.stringify(rRetarget.rejected ?? "applied"))
+    const dueAt = Date.now() - 60e3
+    const rConfirm = await run("lily", `rt-rm-confirm-${ts}`, [{ collection: "reminders", id: RT, op: "update", after: rmd({ st: "scheduled", at: dueAt }) }])
+    check("S-04 · the person reminded confirms and schedules it", rConfirm.applied && (await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } }))?.status === "scheduled", JSON.stringify(rConfirm.rejected ?? ""))
+    const rLilyDel = await run("lily", `rt-rm-del-lily-${ts}`, [{ collection: "reminders", id: RT, op: "delete" }])
+    check("S-04 · only the setter can delete (the person reminded cancels instead)", !rLilyDel.applied && rLilyDel.rejected?.code === "forbidden", JSON.stringify(rLilyDel.rejected ?? "applied"))
+    const rPriv = await run("yz", `rt-rm-priv-${ts}`, [{ collection: "reminders", id: `${RT}-P`, op: "create", after: { ...rmd(), id: `${RT}-P`, who: "yz", text: "宇星自己的私事", st: "scheduled" } }])
+    const rmStore = async (profileId: string) => (((await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>).reminders ?? []).filter((x) => String(x.id).startsWith(RT))
+    const lilyRm = await rmStore(lilyProfile.id)
+    const yzRm = await rmStore(yzProfile.id)
+    check("S-04 · read back in workbench shape (who, by, st, at in ms, source)", rPriv.applied && yzRm.some((x) => x.id === RT && x.who === "lily" && x.by === "yz" && x.st === "scheduled" && x.at === dueAt && (x.src as Record<string, unknown>)?.label === "日誌 12/04 · L8"), JSON.stringify(yzRm))
+    check("S-04 · Lily reads the reminder set for her but not yz's private one", lilyRm.some((x) => x.id === RT) && !lilyRm.some((x) => x.id === `${RT}-P`), JSON.stringify(lilyRm.map((x) => x.id)))
+    const { dispatchDueReminders } = await import("../src/lib/services/operating-reminders.service")
+    const pushed: string[] = []
+    const fakeLine = { pushText: async (to: string) => { pushed.push(to); return true }, replyText: async () => true, getProfile: async () => null, getBotInfo: async () => null, getQuota: async () => null, leaveGroup: async () => true }
+    const off = await dispatchDueReminders({ api: fakeLine, config: { enabled: false, dailyCap: 5 } })
+    const offRow = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })
+    check("S-04 · LINE push is off by default: a due reminder becomes an in-site notice, LINE is never called", off.site >= 1 && off.line === 0 && pushed.length === 0 && offRow?.status === "sent" && offRow?.deliveredVia === "site", JSON.stringify({ off, offRow, pushed }))
+    const rSnooze = await run("lily", `rt-rm-snooze-${ts}`, [{ collection: "reminders", id: RT, op: "update", after: rmd({ st: "scheduled", at: Date.now() - 30e3, snoozed: 1 }) }])
+    const on = await dispatchDueReminders({ api: fakeLine, config: { enabled: true, dailyCap: 5 } })
+    const onRow = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })
+    check("S-04 · snoozing reschedules (clears the old result); with push on but no linked LINE, still in-site and LINE is not called", rSnooze.applied && on.line === 0 && pushed.length === 0 && onRow?.status === "sent" && onRow?.deliveredVia === "site" && onRow?.snoozed === 1, JSON.stringify({ on, onRow }))
+    // LINE 私訊按鈕回寫（S-04-b）與每日上限：用測試專用的席位字串與 LINE 帳號，不碰 lily 真的綁定。
+    const { handleReminderPostback } = await import("../src/lib/services/operating-reminder-postback.service")
+    const FA = `rt-actor-${ts}`
+    const LU = `U-RT-${ts}`
+    await db.lineIdentity.create({ data: { workspaceId, actorKey: FA, lineUserId: LU, status: "linked", pushEnabled: true, linkedAt: new Date() } })
+    const mk = (ref: string, extra: Record<string, unknown> = {}) => db.operatingReminder.create({ data: { workspaceId, workbenchRef: ref, targetKey: FA, setByKey: FA, text: "測試提醒 " + ref, remindAt: new Date(Date.now() - 60e3), status: "scheduled", ...extra } })
+    await mk(`${RT}-OTHER`, { targetKey: "yz", setByKey: "yz" })
+    const pbOthers = await handleReminderPostback(LU, `rmd:${RT}-OTHER:done`)
+    check("S-04 · a LINE button cannot touch someone else's reminder", pbOthers === "postback_not_yours" && (await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: `${RT}-OTHER` } }))?.status === "scheduled", pbOthers)
+    await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: `${RT}-OTHER` } })
+    const pbStranger = await handleReminderPostback(`U-NOBODY-${ts}`, `rmd:${RT}-C0:done`)
+    check("S-04 · an unlinked LINE account is ignored", pbStranger === "postback_unlinked", pbStranger)
+    // 每日上限 5：六則到期 → 5 則 LINE、第 6 則改站內；其中一則按「1 小時後再提醒」，到時間再送也不能繞過上限。
+    for (let k = 0; k < 6; k++) await mk(`${RT}-C${k}`)
+    const capped = await dispatchDueReminders({ api: fakeLine, config: { enabled: true, dailyCap: 5 } })
+    const capRows = await db.operatingReminder.findMany({ where: { workspaceId, workbenchRef: { startsWith: `${RT}-C` } } })
+    check("S-04 · daily cap: 5 LINE pushes to the person, the 6th goes in-site", capped.line === 5 && capped.site === 1 && pushed.filter((x) => x === LU).length === 5 && capRows.reduce((n, r) => n + r.linePushes, 0) === 5, JSON.stringify({ capped, pushes: pushed.length }))
+    const lineRow = capRows.find((r) => r.deliveredVia === "line")!
+    const pbSnooze = await handleReminderPostback(LU, `rmd:${lineRow.workbenchRef}:snooze`)
+    const pbRow = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: lineRow.workbenchRef } })
+    check("S-04 · 「1 小時後再提醒」 from LINE reschedules her own reminder (the day's push count is kept)", pbSnooze === "reminder_snoozed" && pbRow?.status === "scheduled" && pbRow?.snoozed === 1 && !pbRow?.deliveredAt && pbRow?.linePushes === 1, JSON.stringify({ pbSnooze, pbRow }))
+    const again = await dispatchDueReminders({ api: fakeLine, config: { enabled: true, dailyCap: 5 }, now: new Date(Date.now() + 2 * 3600e3) })
+    const againRow = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: lineRow.workbenchRef } })
+    check("S-04 · snoozing cannot bypass the daily cap: the snoozed one goes in-site, LINE is not called again", again.line === 0 && again.site >= 1 && pushed.filter((x) => x === LU).length === 5 && againRow?.deliveredVia === "site" && /上限|已達/.test(againRow?.failReason ?? ""), JSON.stringify({ again, againRow }))
+    const pbDone = await handleReminderPostback(LU, `rmd:${lineRow.workbenchRef}:done`)
+    check("S-04 · 「完成了」 from LINE marks it done", pbDone === "reminder_done" && (await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: lineRow.workbenchRef } }))?.status === "done", pbDone)
+    await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: `${RT}-C` } } })
+    await db.lineIdentity.deleteMany({ where: { workspaceId, actorKey: FA } })
+    // 到時間的提醒＝本人的站內通知（第 16 輪驗證 B1）：LINE 關閉時排程把它標成站內送出，讀回來只給本人。
+    const rSelf = await run("lily", `rt-rm-self-${ts}`, [{ collection: "reminders", id: `${RT}-S`, op: "create", after: { ...rmd(), id: `${RT}-S`, who: "lily", by: "lily", st: "scheduled", at: Date.now() + 60e3 } }])
+    await db.operatingReminder.updateMany({ where: { workspaceId, workbenchRef: `${RT}-S` }, data: { remindAt: new Date(Date.now() - 1000) } })
+    const selfOff = await dispatchDueReminders({ config: { enabled: false, dailyCap: 5 } })
+    const lilySelf = (await rmStore(lilyProfile.id)).find((x) => x.id === `${RT}-S`)
+    const yzSelf = (await rmStore(yzProfile.id)).find((x) => x.id === `${RT}-S`)
+    check("S-04 · LINE off: a due reminder is delivered in-site to the person (sent, via site, unread) and nobody else reads it", rSelf.applied && selfOff.site >= 1 && lilySelf?.st === "sent" && lilySelf?.via === "site" && !lilySelf?.seenAt && !yzSelf, JSON.stringify({ selfOff, lilySelf, yz: !!yzSelf }))
+    const rSeenOther = await run("yz", `rt-rm-seen-yz-${ts}`, [{ collection: "reminders", id: RT, op: "update", after: rmd({ st: "done", seenAt: Date.now() }) }])
+    const rSeen = await run("lily", `rt-rm-seen-${ts}`, [{ collection: "reminders", id: `${RT}-S`, op: "update", after: { ...rmd(), id: `${RT}-S`, who: "lily", by: "lily", st: "sent", seenAt: Date.now() } }])
+    check("S-04 · only the person reminded can mark the in-site notice read", rSeen.applied && !!(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: `${RT}-S` } }))?.seenAt && rSeenOther.applied && !(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } }))?.seenAt, JSON.stringify({ rSeen, rSeenOther }))
+    await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: `${RT}-S` } })
+    const rDel = await run("yz", `rt-rm-del-${ts}`, [{ collection: "reminders", id: RT, op: "delete" }, { collection: "reminders", id: `${RT}-P`, op: "delete" }])
+    check("S-04 · the setter can delete", rDel.applied && !(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })), JSON.stringify(rDel.rejected ?? ""))
+    await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: RT } } })
+
     // 新版介面第 1 輪（PLN-077 · docx 第 7 章）：備註串沿用留言表。AI 備註只能由伺服器端 AI 流程寫，
     // 工作台送來的 aiNote 一律拒絕；meta.source（AI 讀到的那一段）存得下、讀得回來。
     const N = `NOTE-${ts}`

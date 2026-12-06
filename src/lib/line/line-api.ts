@@ -27,6 +27,8 @@ export interface LineQuota {
 export interface LineApi {
   replyText(replyToken: string, text: string): Promise<boolean>
   pushText(to: string, text: string): Promise<boolean>
+  /** 提醒私訊（S-04-b）：一則提醒一則，帶「完成了／1 小時後再提醒／打開網站」三顆按鈕。舊的假用戶端沒有這個方法時改用 pushText。 */
+  pushReminder?(to: string, text: string, ref: string, siteUrl: string | null): Promise<boolean>
   getProfile(userId: string): Promise<LineProfile | null>
   getBotInfo(): Promise<LineBotInfo | null>
   getQuota(): Promise<LineQuota | null>
@@ -77,6 +79,15 @@ export function createLineApi(accessToken: string): LineApi {
     },
     async pushText(to, value) {
       return (await call("/message/push", { body: { to, messages: text(value) }, retryKey: true })) !== null
+    },
+    async pushReminder(to, value, ref, siteUrl) {
+      const actions: Array<Record<string, string>> = [
+        { type: "postback", label: "完成了", data: `rmd:${ref}:done`, displayText: "完成了" },
+        { type: "postback", label: "1 小時後再提醒", data: `rmd:${ref}:snooze`, displayText: "1 小時後再提醒" },
+      ]
+      if (siteUrl && /^https:\/\//.test(siteUrl)) actions.push({ type: "uri", label: "打開網站", uri: siteUrl })
+      const message = { type: "template", altText: value.slice(0, 380), template: { type: "buttons", text: value.slice(0, 160), actions } }
+      return (await call("/message/push", { body: { to, messages: [message] }, retryKey: true })) !== null
     },
     async getProfile(userId) {
       const data = await call(`/profile/${encodeURIComponent(userId)}`)

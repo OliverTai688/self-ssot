@@ -141,7 +141,7 @@ const heads = all('[data-ssot-tbl="srMaster"] thead th').map((th) => text(th))
 check('A 欄位：狀態、誰 → 向誰、問了什麼 / 提了什麼、類型、來源、回覆、期限', JSON.stringify(heads) === JSON.stringify(['狀態', '誰 → 向誰', '問了什麼 / 提了什麼', '類型', '來源', '回覆', '期限']), heads)
 check(
   'A 分組＝處理順序：需要現在處理 → 等回覆 → AI 從 LINE 找到 → 持續討論 → 今天已回覆',
-  JSON.stringify(groupLabels()) === JSON.stringify(['需要現在處理', '等回覆', 'AI 從 LINE 找到 · 待確認', '持續討論', '今天已回覆']),
+  JSON.stringify(groupLabels()) === JSON.stringify(['需要現在處理', '等回覆', 'AI 從 LINE 找到 · 待確認 3（顯示 1 則，點標題展開）', '持續討論', '今天已回覆']),
   groupLabels(),
 )
 check('A 逾期的在「需要現在處理」：逾期未回、超過 Nh', /逾期未回/.test(text(rowKey('r:REQ-DEMO-1'))) && /超過 \d+h/.test(text(rowKey('r:REQ-DEMO-1'))), text(rowKey('r:REQ-DEMO-1')))
@@ -150,9 +150,14 @@ check('A 類型：一次性、決策 · 2 選 1、持續討論', /一次性/.tes
 check('A 今天已回覆：回覆數、花了多久', /已回覆.*1 則 · 我.*花 3h/.test(text(rowKey('r:REQ-T-DONE'))), text(rowKey('r:REQ-T-DONE')))
 check('A 「只是讓他看到」的 @ 提及不進這張表（在通知）', !rowKey('r:REQ-T-NOTE'))
 check('A 很久以前結案的不在總表（在處理紀錄）', !rowKey('r:REQ-T-OLD'))
-check('A LINE 判讀的待確認也在同一張表（紫色待確認、AI 圖示）', all('[data-ssot-tbl="srMaster"] tr.ssot-r').filter((x) => /待確認/.test(text(x.querySelector('.ssot-st')))).length === 3)
+const candShown = () => all('[data-ssot-tbl="srMaster"] tr.ssot-r').filter((x) => /待確認/.test(text(x.querySelector('.ssot-st')))).length
+check('A LINE 判讀的待確認也在同一張表，預設只露 1 則（第 16 輪 S-01 after）', candShown() === 1, candShown())
+await click(all('[data-ssot-tbl="srMaster"] tr.ssot-g').find((g) => /AI 從 LINE 找到/.test(text(g))))
+check('A 點待確認的組標題展開全部 3 則（紫色待確認、AI 圖示）', candShown() === 3 && /點標題收起/.test(groupLabels().join('|')), candShown())
+await click(all('[data-ssot-tbl="srMaster"] tr.ssot-g').find((g) => /AI 從 LINE 找到/.test(text(g))))
+check('A 再點一次收回 1 則', candShown() === 1, candShown())
 check('A 標題下摘要：問我的、我提的、LINE 待確認、收工', /問我的 \d+（逾期 2）.*我提的 \d+.*LINE 待確認 3.*(還不能收工：差 \d+ 件|可以收工)/.test(text(one('.sr-sum'))), text(one('.sr-sum')))
-check('A 主按鈕只有「發出詢問」＋表格／依對象視圖', text(one('.sr-head-r')).replace(/\s/g, '') === '表格依對象發出詢問', text(one('.sr-head-r')))
+check('A 主按鈕只有「發出詢問」＋表格／依對象／時間軸視圖（Owner #37）', text(one('.sr-head-r')).replace(/\s/g, '') === '表格依對象時間軸發出詢問', text(one('.sr-head-r')))
 
 /* B. 篩選 ------------------------------------------------------------ */
 const chips = all('.ssot-filters .ssot-fc').map(text)
@@ -266,8 +271,8 @@ check('E 向公司的提問：我提的那一側不會出現「收到，晚點�
 /* F. 持續討論 ---------------------------------------------------------- */
 await click(rowKey('r:REQ-T-MYDISC'))
 const xd = one('[data-sr-x="REQ-T-MYDISC"]')
-check('F 持續討論展開：左邊對話串、右邊目前結論（AI 摘要先留空位）', !!xd?.querySelector('.sr-thread') && /目前結論/.test(text(xd)) && /AI 摘要/.test(text(xd)) && !!xd?.querySelector('.sr-ai-slot'))
-check('F 發起人看得到「確認結論並結案」「下一步建成任務」', all('.btn', xd as ParentNode).some((b) => /確認結論並結案/.test(text(b))) && all('.btn', xd as ParentNode).some((b) => /下一步建成任務/.test(text(b))))
+check('F 持續討論展開：左邊對話串、右邊目前結論（AI 沒接上只留 chip，不放說明段落）', !!xd?.querySelector('.sr-thread') && /目前結論/.test(text(xd)) && /AI 摘要 · 未接上/.test(text(xd)) && !xd?.querySelector('.sr-ai-slot') && !/這一輪還沒接上 AI/.test(text(xd)))
+check('F 發起人看得到「確認結論並結案」與逐列「建成任務」的下一步', all('.btn', xd as ParentNode).some((b) => /確認結論並結案/.test(text(b))) && all('.sr-nexts .sr-next .btn', xd as ParentNode).some((b) => /建成任務/.test(text(b))))
 await click(all('.btn', xd as ParentNode).find((b) => /確認結論並結案/.test(text(b))))
 check('F 沒寫結論不能結案', !R('REQ-T-MYDISC')?.resolvedAt)
 const ci = one('[data-sr-concl="REQ-T-MYDISC"]') as HTMLTextAreaElement | null
@@ -295,7 +300,7 @@ const before = db().requests.length
 // 類型選「持續討論」再納入
 await click(all('.sr-seg button', xc as ParentNode).find((b) => text(b) === '持續討論'))
 await click(all('.sr-acts .btn', one('[data-sr-cand]') as ParentNode).find((b) => /納入追蹤/.test(text(b))))
-const adopted = db().requests.find((x) => (x.origin as Row | undefined)?.quote === '報價單可以分兩期付嗎？第一期 9 萬先匯到永豐 012-345-678901') as Req | undefined
+const adopted = db().requests.find((x) => (x.origin as Row | undefined)?.quote === '報價單可以分兩期付嗎？') as Req | undefined
 check('G 納入追蹤：變成正式詢問（走 commit()）', db().requests.length === before + 1 && !!adopted && /請求|持續討論/.test(String(lastLog()?.ent)), lastLog())
 check('G 向公司、持續討論、來源 LINE', adopted?.to === '*' && adopted?.kind === 'discuss' && adopted?.from === 'yz' && adopted?.via === 'line')
 check('G 原話與前後文存在 origin；其他人看到的摘要是另一句', !!adopted && String(adopted.text) !== String((adopted.origin as Row).quote) && /在 LINE〈柏翰客戶群〉的提問/.test(String(adopted.text)) && Array.isArray((adopted.origin as Row).context), adopted?.text)
@@ -338,8 +343,8 @@ const nodeText = async (node: string) => {
 }
 check('J 提醒：回覆規則推算的提醒表', /提醒/.test(await nodeText('remind')) && !!one('#inner .ssot-tbl, #inner .ssot-empty'))
 check('J 系統發現：確定訊號（類型篩選、標記已處理）', /確定訊號/.test(await nodeText('find')))
-check('J 通知：通知列表', /通知/.test(await nodeText('notify')) && (!!one('#inner .nt-row') || /沒有通知/.test(text(one('#inner')))))
-check('J 收工檢查：狀態＋「我收工了」', /收工檢查/.test(await nodeText('close')) && /我收工了|再檢查一次/.test(text(one('#inner .sr-close-a'))))
+check('J 通知：通知表（S-06）', /通知/.test(await nodeText('notify')) && (!!one('#inner [data-ssot-tbl="sdNotify"] tr.ssot-r') || /沒有通知/.test(text(one('#inner')))))
+check('J 收工檢查：狀態＋「確認收工」（S-07 唯一的家；原本是看板底部的狀態列與「我收工了」）', /收工檢查/.test(await nodeText('close')) && /還差 \d+ 件才能收工|可以收工|已收工/.test(text(one('#inner [data-sd-closebar]'))) && /確認收工/.test(text(one('#inner [data-sd-confirm-close]'))))
 check('J 匯入 LINE 對話：貼上／選檔', /匯入 LINE 對話/.test(await nodeText('import')) && !!one('#sgRaw'))
 check('J 我的 LINE 與推播', /我的 LINE/.test(await nodeText('myline')) && /推播預覽/.test(text(one('#inner'))))
 check('J LINE 官方帳號（開通四步）', /LINE 官方帳號/.test(await nodeText('official')) && /webhook/.test(text(one('#inner'))))

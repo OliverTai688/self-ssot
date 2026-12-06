@@ -74,6 +74,8 @@ export const PERSISTED_COLLECTIONS = [
   // 新版介面 F-01／F-02：財務節奏的規則（負責人改過或新增的）與每一期的完成紀錄
   'finRhythms',
   'finRuns',
+  // 新版介面 S-04：提醒（新表；LINE 私訊推送預設關閉，只推本人）
+  'reminders',
 ] as const
 
 export type PersistedCollection = (typeof PERSISTED_COLLECTIONS)[number]
@@ -164,6 +166,8 @@ export const WRITE_ENABLED_COLLECTIONS: readonly PersistedCollection[] = [
   // F-01／F-02：財務節奏（規則與每期紀錄都只有負責人能寫，Owner #24）
   'finRhythms',
   'finRuns',
+  // S-04：提醒（只有設的人與被提醒的人能改；送出時刻與結果只由伺服器排程寫）
+  'reminders',
 ]
 
 /**
@@ -192,6 +196,8 @@ export const HIGH_RISK_COLLECTIONS: readonly PersistedCollection[] = [
   'invoices',
   'finRhythms',
   'finRuns',
+  // 會排定對外的 LINE 私訊（預設關閉）：提高稽核層級
+  'reminders',
 ]
 
 export function isPersistedCollection(value: unknown): value is PersistedCollection {

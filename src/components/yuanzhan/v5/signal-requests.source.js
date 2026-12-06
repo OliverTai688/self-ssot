@@ -32,7 +32,7 @@ I.msgSq ??= '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2
 I.sparkles ??= '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>';
 I.flagLc ??= '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>';
 
-S.sr = S.sr || { node: 'rq', chip: 'all', src: '', to: '', type: '', q: '', view: 'table', sel: '', open: '', defer: '', merge: '', cf: {}, concl: {}, next: {} };
+S.sr = S.sr || { node: 'rq', chip: 'all', src: '', to: '', type: '', q: '', view: 'table', sel: '', open: '', defer: '', merge: '', cf: {}, concl: {}, next: {}, candAll: false };
 
 const SR_NODE_TAB = { rq: 0, remind: 0, find: 0, notify: 0, close: 0, import: 1, handled: 2, myline: 3, official: 3 };
 const SR_GROUPS = [
@@ -276,12 +276,12 @@ function srSrcCell(x) {
   return `<span class="sr-src" tabindex="0">${svg(ic, 12)}<span class="sr-src-t">${esc(x.src.label)}</span><span class="sr-pop" role="tooltip"><span class="sr-pop-h"><b>${head}</b>${jump}</span>${lines}</span></span>`;
 }
 const SR_COLS = [
-  { k: 'st', label: '狀態', type: 'html', w: '112px', get: x => `<span class="ssot-st ${ssotTone(x.st.tone)} sr-st">${svg(srStIcon(x), 11)}${esc(x.st.label)}</span>` },
+  { k: 'st', label: '狀態', type: 'html', w: '100px', get: x => `<span class="ssot-st ${ssotTone(x.st.tone)} sr-st">${svg(srStIcon(x), 11)}${esc(x.st.label)}</span>` },
   {
     k: 'who',
     label: '誰 → 向誰',
     type: 'html',
-    w: '190px',
+    w: '136px',
     get: x =>
       `<span class="sr-who">${srAvatar(x.asker, x.askerName)}<span class="${x.asker === DB.me ? 'me' : ''}">${esc(x.askerName)}</span><span class="sr-arr">→</span>${
         x.to === '*' ? srAvatar('*') : ''
@@ -291,12 +291,12 @@ const SR_COLS = [
     k: 'text',
     label: '問了什麼 / 提了什麼',
     type: 'html',
-    get: x => `<span class="sr-q">${esc(x.text)}</span>${x.hidden ? `<span class="ssot-lock" title="原話只給當事人與負責人">${svg('lock', 11)} 摘要</span>` : ''}`
+    get: x => `<span class="sr-q" title="${esc(x.text)}">${esc(x.text)}</span>${x.hidden ? `<span class="ssot-lock" title="原話只給當事人與負責人">${svg('lock', 11)} 摘要</span>` : ''}`
   },
-  { k: 'type', label: '類型', type: 'html', w: '112px', get: x => `<span class="ssot-tag ${ssotTone(x.type.tone)}">${esc(x.type.label)}</span>` },
-  { k: 'src', label: '來源', type: 'html', w: '200px', get: srSrcCell },
-  { k: 'reply', label: '回覆', type: 'html', w: '140px', opt: true, get: x => `<span class="sr-rp" title="${esc(x.reply.full || '')}">${esc(x.reply.text)}</span>` },
-  { k: 'due', label: '期限', type: 'html', w: '78px', get: x => `<span class="ssot-date ${x.due.tone ? ssotTone(x.due.tone) : ''}">${esc(x.due.text)}</span>` }
+  { k: 'type', label: '類型', type: 'html', w: '92px', get: x => `<span class="ssot-tag ${ssotTone(x.type.tone)}">${esc(x.type.label)}</span>` },
+  { k: 'src', label: '來源', type: 'html', w: '136px', get: srSrcCell },
+  { k: 'reply', label: '回覆', type: 'html', w: '104px', opt: true, get: x => `<span class="sr-rp" title="${esc(x.reply.full || '')}">${esc(x.reply.text)}</span>` },
+  { k: 'due', label: '期限', type: 'html', w: '64px', get: x => `<span class="ssot-date ${x.due.tone ? ssotTone(x.due.tone) : ''}">${esc(x.due.text)}</span>` }
 ];
 function srStIcon(x) {
   if (x.kind === 'cand') return 'sparkles';
@@ -324,7 +324,7 @@ function srFocus(id) {
   rqSeen(r);
   Object.assign(S.sr, { chip: 'all', src: '', to: '', type: '', q: '', sel: 'r:' + id, open: 'r:' + id });
   srGo('rq');
-  setTimeout(() => root.querySelector('[data-ssot-key="r:' + CSS.escape(id) + '"]')?.scrollIntoView({ block: 'center' }), 0);
+  setTimeout(() => root.querySelector('[data-ssot-key="r:' + CSS.escape(id) + '"]')?.scrollIntoView?.({ block: 'center' }), 0);
 }
 function srOpenCands() {
   Object.assign(S.sr, { chip: 'cand', src: '', to: '', type: '', q: '' });
@@ -359,10 +359,10 @@ function srTree(rows) {
       srGo(node, opts.src != null ? { src: S.sr.src === opts.src && S.sr.node === 'rq' ? '' : opts.src, chip: 'all' } : node === 'rq' ? { src: '' } : null)
     )}><span>${esc(label)}</span>${count === '' || count == null ? '' : `<em class="${opts.warn ? 'warn' : ''}">${esc(String(count))}</em>`}</button>`;
   };
-  const sigs = buildSignals().filter(s => !s.done).length;
+  const sigs = typeof sdFdRows === 'function' ? sdFdRows().length : buildSignals().filter(s => !s.done).length;
   const unread = typeof ntItems === 'function' ? ntItems().filter(i => !i.seen && i.kind !== 'ask').length : 0;
   const blockers = rqBlockers().length;
-  const reminders = srReminders().length;
+  const reminders = typeof sdRmCount === 'function' ? sdRmCount() : srReminders().length;
   const groups = [...new Set(rows.filter(x => x.src.kind === 'line').map(x => x.src.k))];
   const journalN = rows.filter(x => x.src.k === 'journal').length;
   return `<nav class="om-tree sr-tree" aria-label="訊號">
@@ -395,6 +395,23 @@ function srLineFlag() {
 function srSetFilter(k, v) {
   S.sr[k] = v;
   render();
+}
+/** 時間軸視圖（Owner #37）：依送出或判讀的時刻，每天一組、新的在上。 */
+function srTimeAt(x) {
+  if (x.kind === 'cand') return Date.parse(String(x.c.at || '').replace(' ', 'T')) || 0;
+  const r = x.r;
+  return Math.max(r.sentAt || 0, r.firstReplyAt || 0, r.resolvedAt || 0, ...(r.replies || []).map(m => m.at || 0));
+}
+function srTimeDay(x) {
+  const t = srTimeAt(x);
+  return t ? rqLocalDay(t) : '';
+}
+function srTimeLabel(day) {
+  if (!day) return '時間不明';
+  const today = rqLocalDay(Date.now());
+  if (day === today) return '今天';
+  if (day === rqLocalDay(Date.now() - 864e5)) return '昨天';
+  return srMd(day) + '（' + '日一二三四五六'[new Date(day + 'T00:00:00').getDay()] + '）';
 }
 function srCounterpart(x) {
   return x.asker === DB.me ? x.toName : x.askerName;
@@ -448,8 +465,20 @@ function srMaster() {
     search: { value: S.sr.q, placeholder: '搜尋內容或人', onInput: v => srSetFilter('q', v) }
   });
   const byPerson = S.sr.view === 'person';
-  const tableRows = byPerson ? shown.map(x => ({ ...x, group: 'p:' + srCounterpart(x) })) : shown;
-  const groups = byPerson ? [...new Set(tableRows.map(x => x.group))].map(k => ({ k, label: k.slice(2) })) : SR_GROUPS;
+  const byTime = S.sr.view === 'time';
+  // 待確認預設只露 1 則（S-01 after）：點組標題展開；篩「待確認」、來源或搜尋時全部展開；展開中的那一則一定在。
+  const candRows = shown.filter(x => x.kind === 'cand');
+  const collapse = !byPerson && !byTime && !S.sr.candAll && S.sr.chip === 'all' && !S.sr.src && !S.sr.q && candRows.length > 1;
+  const keepCand = collapse ? new Set([candRows.find(x => x.key === S.sr.open) || candRows[0]].map(x => x.key)) : null;
+  const visible = collapse ? shown.filter(x => x.kind !== 'cand' || keepCand.has(x.key)) : shown;
+  const tableRows = byPerson
+    ? visible.map(x => ({ ...x, group: 'p:' + srCounterpart(x) }))
+    : byTime
+      ? visible.map(x => ({ ...x, group: 't:' + srTimeDay(x) })).sort((a, b) => srTimeAt(b) - srTimeAt(a))
+      : visible;
+  const groups = byPerson || byTime
+    ? [...new Set(tableRows.map(x => x.group))].map(k => ({ k, label: byTime ? srTimeLabel(k.slice(2)) : k.slice(2) }))
+    : SR_GROUPS.map(g => (g.k === 'cand' && candRows.length ? { ...g, label: collapse ? `${g.label} ${candRows.length}（顯示 1 則，點標題展開）` : S.sr.candAll ? `${g.label} ${candRows.length}（點標題收起）` : g.label } : g));
   const table = ssotTable({
     id: 'srMaster',
     label: '詢問與回覆',
@@ -488,7 +517,7 @@ function srMaster() {
       : '';
   return `<div class="sr-master">
     <div class="om-head"><div><div class="ssot-cap">${esc(cap)}</div><h3 class="om-title">詢問與回覆</h3><div class="sr-sum">${esc(sum)}</div></div>
-      <div class="sr-head-r"><span class="ssot-seg" role="group" aria-label="視圖">${view('table', '表格')}${view('person', '依對象')}</span>
+      <div class="sr-head-r"><span class="ssot-seg" role="group" aria-label="視圖">${view('table', '表格')}${view('person', '依對象')}${view('time', '時間軸')}</span>
       <button class="btn pri sm" type="button" ${bind('click', () => srAsk())}>發出詢問</button></div></div>
     ${filters}${table}${candFoot}
     <div class="ssot-hint">點一列在下方展開對話並就地回覆 · J／K 移動 · Enter 展開 · R 回覆</div>
@@ -698,21 +727,53 @@ function srDiscussX(r) {
       <div class="sr-meta">${esc(person(c.by))} 確認 · ${esc(srStamp(c.at))}</div></div>`;
   } else {
     const draft = S.sr.concl[r.id] || '';
+    // AI 還沒接上前只留 chip，不放說明段落（OPSF S-02-b）。
     right = `<div class="sr-concl"><div class="sr-xh"><span class="sr-lbl">目前結論</span><span class="ssot-tag info">${svg('sparkles', 11)} AI 摘要 · 未接上</span></div>
-      <div class="sr-ai-slot">AI 會在這裡整理目前結論與下一步（草稿，不會自己結案）。這一輪還沒接上 AI。</div>
       ${
         mine
           ? `<textarea class="sr-ta sr-concl-in" rows="2" data-sr-concl="${esc(r.id)}" placeholder="寫下結論（例如：Lily 週五前整理測試資料）" aria-label="結論" ${bind('input', (event, element) => {
               S.sr.concl[r.id] = element.value;
             })}>${esc(draft)}</textarea>
-             <input type="text" class="om-in sr-next-in" maxlength="200" data-sr-next="${esc(r.id)}" placeholder="下一步（選填，可建成任務）" aria-label="下一步" value="${esc(S.sr.next[r.id] || '')}" ${bind('input', (event, element) => {
-               S.sr.next[r.id] = element.value;
-             })}>
-             <div class="sr-acts">${srBtn(svg('check', 12) + ' 確認結論並結案', () => srConclude(r.id), 'pri')}${srBtn('下一步建成任務', () => srNextTask(r.id))}</div>`
+             ${srNextList(r)}
+             <div class="sr-acts">${srBtn(svg('check', 12) + ' 確認結論並結案', () => srConclude(r.id), 'pri')}</div>`
           : `<div class="sr-meta">由發起人 ${esc(person(r.from))} 確認結論後結案</div>`
       }</div>`;
   }
   return `<div class="sr-x sr-x2" data-sr-x="${esc(r.id)}"><div class="sr-x2l">${head}<div class="sr-thread">${first}${msgs}</div>${r.resolvedAt ? '' : srCompose(r, line ? {} : { placeholder: '接話…' })}</div><div class="sr-x2r">${right}</div></div>`;
+}
+/** 下一步：逐人逐日一列（S-02-b）；每一列可以各自建成任務。舊的單行字串視為第一列。 */
+function srNextOf(id) {
+  const v = S.sr.next[id];
+  if (Array.isArray(v)) return v;
+  const list = [{ who: DB.me, x: typeof v === 'string' ? v : '', due: '' }];
+  S.sr.next[id] = list;
+  return list;
+}
+function srNextText(id) {
+  return srNextOf(id)
+    .filter(s => String(s.x || '').trim())
+    .map(s => `${person(s.who)} ${String(s.x).trim()}${s.due ? ' · ' + srMd(s.due) : ''}`)
+    .join('；');
+}
+function srNextList(r) {
+  const list = srNextOf(r.id);
+  const people = Object.keys(DB.people || {});
+  const rows = list
+    .map(
+      (s, i) => `<div class="sr-next" data-sr-next-row="${i}"><select class="om-in sr-next-who" aria-label="誰" ${bind('change', (event, element) => {
+        s.who = element.value;
+      })}>${people.map(k => `<option value="${esc(k)}" ${k === s.who ? 'selected' : ''}>${esc(person(k))}</option>`).join('')}</select><input type="text" class="om-in sr-next-in" maxlength="200" data-sr-next="${esc(r.id)}" placeholder="下一步（選填，可建成任務）" aria-label="下一步" value="${esc(s.x || '')}" ${bind('input', (event, element) => {
+        s.x = element.value;
+      })}><input type="date" class="om-in sr-next-due" aria-label="期限" value="${esc(s.due || '')}" ${bind('change', (event, element) => {
+        s.due = element.value;
+      })}>${srBtn('建成任務', () => srNextTask(r.id, i))}</div>`
+    )
+    .join('');
+  return `<div class="sr-nexts"><span class="sr-lbl">下一步</span>${rows}<button type="button" class="sr-link" data-sr-next-add ${bind('click', event => {
+    event.stopPropagation();
+    list.push({ who: DB.me, x: '', due: '' });
+    render();
+  })}>${svg('plus', 11)} 加一步</button></div>`;
 }
 /** Owner #2：發起人按「確認結論並結案」才寫入；AI 摘要只是草稿。伺服器同一條（applyRequest）。 */
 function srConclude(id) {
@@ -722,7 +783,7 @@ function srConclude(id) {
   const el = root.querySelector('[data-sr-concl="' + CSS.escape(id) + '"]');
   const text = String((el && el.value) || S.sr.concl[id] || '').trim();
   if (!text) return toast('先寫下結論，才能結案');
-  const next = String(S.sr.next[id] || '').trim();
+  const next = srNextText(id).slice(0, 500);
   commit('update', '討論結案', rqText(r), () => {
     const now = Date.now();
     r.conclusion = { text, by: DB.me, at: now, ...(next ? { next } : {}) };
@@ -732,16 +793,17 @@ function srConclude(id) {
   delete S.sr.concl[id];
   delete S.sr.next[id];
 }
-function srNextTask(id) {
+function srNextTask(id, i = 0) {
   const r = rqFind(id);
   if (!r) return;
-  const title = String(S.sr.next[id] || S.sr.concl[id] || '').trim();
+  const step = srNextOf(id)[i] || { who: DB.me, x: '', due: '' };
+  const title = String(step.x || (i === 0 ? S.sr.concl[id] : '') || '').trim();
   if (!title) return toast('先寫下下一步');
   const pid = [r.projectId, ...(isOwner() ? DB.projects.map(p => p.id) : myProjects())].find(x => x && P(x));
   if (!pid) return toast('還沒有可以掛的專案，先到專案頁建立');
   const tid = nid('ISS');
   commit('create', '任務', title, () => {
-    DB.issues.unshift({ id: tid, t: title.slice(0, 120), p: pid, owner: DB.me, size: 'M', pri: 3, st: 'Todo', created: TODAY, started: '', done: '', blocker: '', exp: '', ev: 0, rel: [], cf: {}, sub: [], due: '', kind: 'TODO', msId: '', reviewer: '', reviewResult: '', reviewNote: '', reviewedAt: 0 });
+    DB.issues.unshift({ id: tid, t: title.slice(0, 120), p: pid, owner: DB.people[step.who] ? step.who : DB.me, size: 'M', pri: 3, st: 'Todo', created: TODAY, started: '', done: '', blocker: '', exp: '', ev: 0, rel: [], cf: {}, sub: [], due: /^\d{4}-\d{2}-\d{2}$/.test(step.due || '') ? step.due : '', kind: 'TODO', msId: '', reviewer: '', reviewResult: '', reviewNote: '', reviewedAt: 0 });
     DB.objectComments.push({ parent: tid, w: DB.me, x: `來自持續討論「${rqText(r)}」`, ts: nowts() });
     return [`建成任務：<b>${esc(title.slice(0, 40))}</b>（${esc(P(pid).t)}）`];
   });
@@ -943,6 +1005,15 @@ function srMergeDo(id) {
   srNextCand(id);
 }
 
+/* 待確認組標題：點一下展開其餘、再點一下收起（S-01 after「顯示 1 則，點標題展開」）。 */
+listen('click', e => {
+  if (S.wb !== 'signal' || S.sr.node !== 'rq') return;
+  const g = e.target && e.target.closest ? e.target.closest('[data-ssot-tbl="srMaster"] tr.ssot-g') : null;
+  if (!g || !/AI 從 LINE 找到/.test(g.textContent || '')) return;
+  S.sr.candAll = !S.sr.candAll;
+  render();
+});
+
 /* 鍵盤：Y 納入、X 忽略（待確認展開時）；R 把游標放進回覆框（請求展開時）。輸入中不攔。 */
 listen('keydown', e => {
   if (S.wb !== 'signal' || S.tab !== 0 || S.sr.node !== 'rq') return;
@@ -990,84 +1061,7 @@ function srReminders() {
     })
     .sort((a, b) => a.next - b.next);
 }
-function srRemindView() {
-  const list = srReminders();
-  const rows = list
-    .map(
-      x => `<tr class="ssot-r" ${bind('click', () => srFocus(x.r.id))}><td>${esc(srStamp(x.next))} <span class="ssot-dim">推算</span></td><td>${esc(x.what)}</td><td>${esc(x.who)}</td><td>${esc(rqText(x.r))}</td><td>站內通知</td></tr>`
-    )
-    .join('');
-  return (
-    srHead('提醒', '回覆規則自動推算的提醒；日誌或 LINE 群叫 AI 設的提醒之後接在這裡') +
-    (rows
-      ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl"><thead><tr><th>下一次</th><th>種類</th><th>提醒誰</th><th>內容</th><th>方式</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : '<div class="ssot-empty">沒有排定的提醒</div>')
-  );
-}
-function srFindView() {
-  const all = buildSignals();
-  return srHead('系統發現', '從日誌與紀錄推導，一定成立；標記已處理會記住') + sgSurePanel(all);
-}
-function srNotifyView() {
-  const items = typeof ntItems === 'function' ? ntItems() : [];
-  const unread = items.filter(i => !i.seen).length;
-  const rows = items
-    .slice(0, 40)
-    .map(
-      i => `<button type="button" class="row nt-row ${i.seen ? 'seen' : ''}" ${bind('click', () => ntOpen(i.kind, i.ref))}>${i.seen ? '' : '<span class="nt-dot" aria-label="新的"></span>'}<span class="t">${esc(i.title)}</span><span class="m">${esc(
-        i.text || ''
-      )}</span><span class="nt-at">${esc(ntTime(i.at))}</span></button>`
-    )
-    .join('');
-  const act = unread
-    ? `<button type="button" class="btn sm" ${bind('click', () => {
-        ntMarkAllSeen();
-        render();
-      })}>全部已讀</button>`
-    : '';
-  return srHead('通知', unread ? unread + ' 則未讀' : '') + (items.length ? panel('通知', '', `<div class="nt-rows">${rows}</div>`, act, true) : '<div class="ssot-empty">沒有通知</div>');
-}
-function srCloseView() {
-  const late = rqLate(),
-    blockers = rqBlockers(),
-    closed = DB.dayClose[DB.me] && DB.dayClose[DB.me][TODAY],
-    today = rqTodayOpen(),
-    agendas = typeof agOpenToday === 'function' ? agOpenToday() : [];
-  const state = closed && !late.length ? `已於 ${closed} 收工` : blockers.length ? `還不能收工：差 ${blockers.length} 件（回覆、追蹤，或寫下延後理由）` : '可以收工';
-  const rows = late
-    .map(
-      r => `<tr class="ssot-r" ${bind('click', () => srFocus(r.id))}><td><span class="ssot-st danger">${r.to === DB.me ? '待我' : '等 ' + esc(rqName(r.to))}</span></td><td>${esc(rqText(r))}</td><td>${
-        r.deferReason ? '已延後：' + esc(r.deferReason) : rqNudgedAfterLate(r) ? '已追蹤' : '—'
-      }</td></tr>`
-    )
-    .join('');
-  return (
-    srHead('收工檢查', state + ` · 今日議題 ${today.length + agendas.length} 件`) +
-    (rows
-      ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl"><thead><tr><th>逾期</th><th>內容</th><th>處理</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : '<div class="ssot-empty">沒有逾期的詢問</div>') +
-    `<div class="sr-acts sr-close-a"><button type="button" class="btn ${blockers.length ? '' : 'pri'}" ${bind('click', () => rqOpenClose())}>${svg('moon', 12)} ${closed ? '再檢查一次' : '我收工了'}</button></div>`
-  );
-}
-function srHandledView() {
-  const done = (DB.requests || []).filter(r => srVisible(r) && (r.resolvedAt || r.firstReplyAt)).sort((a, b) => (b.resolvedAt || b.firstReplyAt) - (a.resolvedAt || a.firstReplyAt));
-  const rows = done
-    .slice(0, 60)
-    .map(
-      r => `<tr class="ssot-r" ${bind('click', () => srFocus(r.id))}><td><span class="ssot-st ok">${r.resolvedAt ? '已結案' : '已回覆'}</span></td><td>${esc(srAskerName(r))} → ${esc(srTargetName(r))}</td><td>${esc(
-        srText(r)
-      )}${r.conclusion ? `<div class="ssot-t2">結論：${esc(r.conclusion.text)}</div>` : ''}</td><td>${esc(srTypeOf(r).label)}</td><td>${esc(srStamp(r.resolvedAt || r.firstReplyAt))}</td></tr>`
-    )
-    .join('');
-  return (
-    srHead('處理紀錄', '回覆過、結案過的詢問，以及這個分頁分流過的 LINE 判讀') +
-    (rows
-      ? panel('詢問與回覆', done.length + ' 筆', `<div class="ssot-tbl-wrap"><table class="ssot-tbl"><thead><tr><th>結果</th><th>誰 → 向誰</th><th>內容</th><th>類型</th><th>時間</th></tr></thead><tbody>${rows}</tbody></table></div>`, '', true)
-      : '') +
-    '<div style="height:12px"></div>' +
-    sgHandled()
-  );
-}
+/* 提醒、系統發現、通知、收工檢查、處理紀錄（S-04～S-08）在 signal-desk.source.js。 */
 
 /* ------------------------------------------------------------------ */
 /* 掛上訊號模組                                                         */
@@ -1084,19 +1078,19 @@ VIEWS.signal = tab => {
     n === 'import'
       ? srHead('匯入 LINE 對話', '貼上或選檔；只在這個分頁判讀，不上傳、不保存') + sgAnalysis()
       : n === 'handled'
-        ? srHandledView()
+        ? sdHandledView()
         : n === 'myline'
           ? srHead('我的 LINE 與推播') + sgSources('mine')
           : n === 'official'
             ? srHead('LINE 官方帳號') + sgSources('official')
             : n === 'remind'
-              ? srRemindView()
+              ? sdRemindView()
               : n === 'find'
-                ? srFindView()
+                ? sdFindView()
                 : n === 'notify'
-                  ? srNotifyView()
+                  ? sdNotifyView()
                   : n === 'close'
-                    ? srCloseView()
+                    ? sdCloseView()
                     : srMaster();
   return `<div class="op-shell sr-shell">${srTree(rows)}<div class="op-main">${body}</div></div>`;
 };

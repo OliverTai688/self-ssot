@@ -94,6 +94,8 @@ export interface SanitizedLineEvent {
   payload: {
     replyToken?: string
     message?: { id?: string; type?: string; codeHash?: string }
+    /** 提醒私訊上的按鈕（S-04-b）：只留 `rmd:<id>:done|snooze` 這種固定格式，其他 postback 內容不落地 */
+    postback?: { data: string }
   }
 }
 
@@ -130,6 +132,11 @@ export function sanitizeLineEvent(event: unknown, channelSecret: string): Saniti
       const code = normalizeBindCode(typeof m.text === "string" ? m.text : null)
       if (code) payload.message.codeHash = hashBindCode(code, channelSecret)
     }
+  }
+
+  if (type === "postback" && sourceType === "user" && e.postback && typeof e.postback === "object") {
+    const data = (e.postback as Record<string, unknown>).data
+    if (typeof data === "string" && /^rmd:[A-Za-z0-9_|:.-]{1,120}:(done|snooze)$/.test(data)) payload.postback = { data }
   }
 
   return {

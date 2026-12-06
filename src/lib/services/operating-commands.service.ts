@@ -2185,6 +2185,87 @@ async function applyFinRun(change: RowChange, ctx: ApplyContext): Promise<void> 
   await q().operatingFinanceRhythmRun.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
+/* ── 提醒（新版介面 S-04） ──────────────────────────────────────────────
+   新表只新增（PLN-077 #31）。誰都能幫別人設提醒（「戴宇星 幫你設的」），但只有設的人與
+   被提醒的人能改時間、確認、取消、按完成；刪除只給設的人。送出的時刻、走的路與送不到的
+   原因只由伺服器排程寫（operating-reminders.service.ts），工作台送來的一律沿用資料庫那一份。
+   預計走哪條路（channel）也由這裡算：被提醒的人已連結 LINE 而且沒封鎖才是 line，否則站內。 */
+
+const REMINDER_CLIENT_STATES = new Set(["pending", "scheduled", "done", "cancelled"])
+const REMINDER_SERVER_STATES = new Set(["sent", "failed", "sending"])
+const REMINDER_SOURCES = new Set(["journal", "line", "manual", "rhythm"])
+
+async function reminderChannel(workspaceId: string, targetKey: string): Promise<"line" | "site"> {
+  const identity = await q().lineIdentity.findFirst({
+    where: { workspaceId, actorKey: targetKey, status: "linked", lineUserId: { not: null }, pushEnabled: true },
+    select: { id: true },
+  })
+  return identity ? "line" : "site"
+}
+
+async function applyReminder(change: RowChange, ctx: ApplyContext): Promise<void> {
+  const id = rowUuid("reminders", change.id)
+  const existing = await q().operatingReminder.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  if (change.op === "delete") {
+    if (!existing) return
+    if (existing.setByKey !== ctx.actorKey) throw new ForbiddenChangeError("只有設這個提醒的人能刪除；被提醒的人可以取消。")
+    await q().operatingReminder.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
+    return
+  }
+  const row = (change.after ?? {}) as Record<string, unknown>
+  const targetKey = existing?.targetKey ?? (str(row.who) ?? "").slice(0, 40)
+  const setByKey = existing?.setByKey ?? (str(row.by) ?? "").slice(0, 40)
+  if (!existing) {
+    if (setByKey !== ctx.actorKey) throw new ForbiddenChangeError("提醒只能用自己的名義設。")
+    if (!ctx.actors.has(targetKey)) throw new ForbiddenChangeError("只能提醒公司裡的人；提醒不會推進任何群組。")
+  } else if (ctx.actorKey !== existing.targetKey && ctx.actorKey !== existing.setByKey) {
+    throw new ForbiddenChangeError("只有設的人與被提醒的人能改這個提醒。")
+  }
+  if (existing && (str(row.who) ?? existing.targetKey) !== existing.targetKey) throw new ForbiddenChangeError("提醒誰設定後就不能改；要提醒別人請另設一個。")
+
+  const text = (str(row.text) ?? "").trim().slice(0, 200)
+  if (!text) throw new Error(`reminder ${change.id} has no text`)
+  const asked = String(row.st ?? "pending")
+  let status: string
+  if (REMINDER_SERVER_STATES.has(asked)) {
+    // 送出結果只由伺服器排程寫：工作台帶回來的副本只能和資料庫一樣。
+    if (!existing || existing.status !== asked) throw new ForbiddenChangeError("送出結果只由伺服器記錄。")
+    status = existing.status
+  } else if (REMINDER_CLIENT_STATES.has(asked)) status = asked
+  else throw new Error(`reminder ${change.id} has an unknown state`)
+  const remindAt = toInstant(row.at)
+  if (status === "scheduled" && !remindAt) throw new Error(`reminder ${change.id} is scheduled without a time`)
+  const timeChanged = (existing?.remindAt?.getTime() ?? null) !== (remindAt?.getTime() ?? null)
+  const src = (row.src && typeof row.src === "object" && !Array.isArray(row.src) ? row.src : {}) as Record<string, unknown>
+  const sourceKind = REMINDER_SOURCES.has(String(src.kind)) ? String(src.kind) : "manual"
+
+  const data = {
+    workspaceId: ctx.workspaceId,
+    workbenchRef: change.id,
+    targetKey,
+    setByKey,
+    text,
+    remindAt,
+    status,
+    guess: (str(row.guess) ?? "").slice(0, 80) || null,
+    // 來源只在建立時收一次；不存 LINE 原話，只存一行說明與跳回去的參照。
+    sourceKind: existing?.sourceKind ?? sourceKind,
+    sourceLabel: existing ? existing.sourceLabel : (str(src.label) ?? "").slice(0, 120) || null,
+    sourceRef: existing ? existing.sourceRef : (str(src.ref) ?? "").slice(0, 120) || null,
+    taskRef: (str(row.task) ?? "").slice(0, 80) || null,
+    channel: await reminderChannel(ctx.workspaceId, targetKey),
+    // 改了時間又排定＝重新送一次：清掉上一次的送出結果。其餘沿用資料庫那一份。
+    deliveredAt: status === "scheduled" && timeChanged ? null : (existing?.deliveredAt ?? null),
+    deliveredVia: status === "scheduled" && timeChanged ? null : (existing?.deliveredVia ?? null),
+    failReason: status === "scheduled" && timeChanged ? null : (existing?.failReason ?? null),
+    snoozed: Math.max(existing?.snoozed ?? 0, Math.min(99, Math.max(0, Math.round(Number(row.snoozed) || 0)))),
+    // 站內通知的已讀：只有被提醒的本人能寫；設的人送來的副本沿用資料庫那一份。
+    seenAt: ctx.actorKey === targetKey ? (toInstant(row.seenAt) ?? existing?.seenAt ?? null) : (existing?.seenAt ?? null),
+    // linePushDay／linePushes 只由排程寫，這裡不帶（upsert 的 update 不會動到）。
+  }
+  await q().operatingReminder.upsert({ where: { id }, create: { id, ...data }, update: data })
+}
+
 /* ── 合約金流 ──────────────────────────────────────────────────────────
    合約與期款決定推演與兩顆燈：改一筆金額就改變「還能活幾個月」的答案，
    所以這四支全部限負責人，並在 HIGH_RISK_COLLECTIONS 裡提高稽核層級。   */
@@ -2767,6 +2848,7 @@ const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: App
   invoices: applyInvoice,
   finRhythms: applyFinRhythm,
   finRuns: applyFinRun,
+  reminders: applyReminder,
   contracts: applyContract,
   terms: applyContractTerm,
   accounts: applyCashAccount,

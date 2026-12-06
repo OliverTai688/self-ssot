@@ -20,6 +20,7 @@ import {
 } from "@/lib/line/line-webhook-contract"
 import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
+import { handleReminderPostback } from "@/lib/services/operating-reminder-postback.service"
 
 /**
  * LINE webhook 收件匣與成員綁定（AUT-010 §2、§3 · LINESIG-S1）。
@@ -230,6 +231,8 @@ async function handleEvent(row: InboxRow, api: LineApi): Promise<string> {
     await db.lineIdentity.updateMany({ where: { lineUserId: row.lineUserId }, data: { pushEnabled: true } })
     return "followed"
   }
+  // 提醒私訊的按鈕（S-04-b）：只改提醒本人的那一筆。
+  if (row.eventType === "postback") return handleReminderPostback(row.lineUserId, (payload as { postback?: { data?: string } }).postback?.data)
   if (row.eventType !== "message" || !payload.message?.codeHash) return "ignored"
 
   const reply = async (text: string) => {

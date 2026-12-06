@@ -382,6 +382,7 @@ export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   invoices: { use: "not_yet", module: "金流", note: "發票；目前只經封帳快照間接讀到" },
   finRhythms: { use: "not_yet", module: "金流", note: "財務節奏規則；只有負責人看得到，AI 還不讀" },
   finRuns: { use: "not_yet", module: "金流", note: "財務節奏每期完成紀錄；只有負責人看得到，AI 還不讀" },
+  reminders: { use: "not_yet", module: "回覆請求", note: "提醒（S-04）；只給提醒誰與誰設的，AI 還不讀" },
   intake: { use: "excluded", module: "金流", reason: "收件匣（RES-037 D2）" },
   reimb: { use: "excluded", module: "金流", reason: "報帳（RES-037 D2）" },
   bank: { use: "excluded", module: "金流", reason: "銀行對帳（RES-037 D2）" },

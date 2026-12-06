@@ -202,6 +202,7 @@ export async function loadOperatingStoreWithPrivacy(
     invoiceRows,
     finRhythmRows,
     finRunRows,
+    reminderRows,
   ] = await Promise.all([
     db.operatingGoal.findMany({ where: { workspaceId } }),
     // 只讀這個工作區的專案（工作、階段、里程碑本來就這樣篩；RES-042 §11）。
@@ -297,6 +298,11 @@ export async function loadOperatingStoreWithPrivacy(
     // 財務節奏（F-01）：成員拿不到（scopeOperatingStore 清空），所以這裡不用先篩。
     db.operatingFinanceRhythm.findMany({ where: { workspaceId }, orderBy: { sortOrder: "asc" } }),
     db.operatingFinanceRhythmRun.findMany({ where: { workspaceId }, orderBy: { periodKey: "desc" } }),
+    // 提醒（S-04）：只讀「提醒我的」與「我設的」；別人之間的提醒不進這個檢視者的畫面。
+    db.operatingReminder.findMany({
+      where: { workspaceId, OR: [{ targetKey: { in: viewerSeatKeys } }, { setByKey: { in: viewerSeatKeys } }] },
+      orderBy: { remindAt: "asc" },
+    }),
   ])
 
   /** 主鍵 → 工作台 id，讓子列的關聯接得回父列。 */
@@ -729,6 +735,27 @@ export async function loadOperatingStoreWithPrivacy(
       by: row.doneBy ?? "",
       note: row.note ?? "",
       file: row.file ?? null,
+    })),
+
+    // 提醒（S-04）：時刻用毫秒；送出結果是伺服器排程寫的，工作台只讀。
+    reminders: reminderRows.map((row) => ({
+      id: row.workbenchRef,
+      who: row.targetKey,
+      by: row.setByKey,
+      text: row.text,
+      at: row.remindAt ? row.remindAt.getTime() : 0,
+      st: row.status,
+      guess: row.guess ?? "",
+      src: { kind: row.sourceKind, label: row.sourceLabel ?? "", ref: row.sourceRef ?? "" },
+      task: row.taskRef ?? "",
+      ch: row.channel,
+      sentAt: row.deliveredAt ? row.deliveredAt.getTime() : 0,
+      via: row.deliveredVia ?? "",
+      fail: row.failReason ?? "",
+      snoozed: row.snoozed,
+      created: row.createdAt.getTime(),
+      changed: row.updatedAt.getTime(),
+      seenAt: row.seenAt ? row.seenAt.getTime() : 0,
     })),
 
     reimb: withRef(reimbRows).map((row) => ({

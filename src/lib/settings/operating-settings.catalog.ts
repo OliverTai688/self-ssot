@@ -123,6 +123,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     hidden: true,
   },
   {
+    key: "notice.seen",
+    section: "personal",
+    kind: "text",
+    label: "讀過的留言通知",
+    help: "訊號 › 通知裡留言類的已讀（每個人各自一份）：since:<開始記錄的時刻>|讀過的留言 id。",
+    defaultValue: "",
+    maxLength: 4000,
+    hidden: true,
+  },
+  {
     key: "journal.rhythm",
     section: "personal",
     kind: "text",

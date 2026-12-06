@@ -2274,6 +2274,58 @@ model OperatingFinanceRhythmRun {
   @@map("operating_finance_rhythm_runs")
 }
 
+/// 提醒（新版介面 S-04；PLN-077 #31：新表只新增）。
+///
+/// 日誌「/提醒」、LINE 群叫 AI 設的提醒，或在訊號 › 提醒按「新增提醒」。
+/// AI 推測的時間先是「待確認」（pending），本人或設的人確認後才排定（scheduled），確認前不會送出。
+/// 送出由伺服器排程做（operating-reminders.service.ts）：LINE 私訊只推給本人、每日有上限，
+/// 而且預設關閉（PERSONAL_OS_REMINDER_LINE_PUSH=on 才會呼叫 LINE）；沒開、沒連結或封鎖時改站內通知。
+/// 讀取只給「提醒誰」與「誰設的」兩個人。
+model OperatingReminder {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  workbenchRef String    @map("workbench_ref")
+  /// 提醒誰（席位字串）
+  targetKey    String    @map("target_key")
+  /// 誰設的（席位字串）
+  setByKey     String    @map("set_by_key")
+  text         String
+  /// 什麼時候提醒；待確認時是 AI 的推測
+  remindAt     DateTime? @map("remind_at")
+  /// pending（待確認）| scheduled（已排定）| sent（已送出）| failed（送不到，已改站內）| done（完成了）| cancelled（取消）
+  status       String    @default("pending")
+  /// AI 從哪句話推測時間（例如「下週一早上」）；人設的時間為空
+  guess        String?
+  /// journal | line | manual
+  sourceKind   String    @default("manual") @map("source_kind")
+  /// 來源的一行說明（日誌 12/04 · L8、LINE · 柏翰客戶群）；不存 LINE 原話
+  sourceLabel  String?   @map("source_label")
+  /// 跳回去的參照（日誌 block id、請求 id）
+  sourceRef    String?   @map("source_ref")
+  /// 連到的任務（完成了只在任務留一則留言，不自動完成任務）
+  taskRef      String?   @map("task_ref")
+  /// line | site：預計走哪條路（已連結且沒封鎖才是 line）
+  channel      String    @default("site")
+  /// 實際送出的時刻、走的路與送不到的原因（由排程寫）
+  deliveredAt  DateTime? @map("delivered_at")
+  deliveredVia String?   @map("delivered_via")
+  failReason   String?   @map("fail_reason")
+  /// 「1 小時後再提醒」按了幾次
+  snoozed      Int       @default(0)
+  /// 被提醒的人打開那則站內通知的時刻（通知的逐人已讀；只有本人能寫）
+  seenAt       DateTime? @map("seen_at")
+  /// LINE 私訊的每日計數（台北日期＋那天推了幾次）：延後不會清掉，所以每日上限繞不過去
+  linePushDay  String?   @map("line_push_day")
+  linePushes   Int       @default(0) @map("line_pushes")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, workbenchRef], map: "operating_reminders_workspace_ref_key")
+  @@index([workspaceId, status, remindAt], map: "operating_reminders_due_idx")
+  @@index([workspaceId, targetKey], map: "operating_reminders_target_idx")
+  @@map("operating_reminders")
+}
+
 /// 專案的對外四狀態（需求一）。
 ///
 /// 對內的 `OperatingProjectProfile.operatingStatus`（商機／進行中／驗收中）維持不動：
