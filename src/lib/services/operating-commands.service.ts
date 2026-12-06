@@ -1001,7 +1001,9 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
     acceptance: str(row.accept),
     derivedFrom: str(row.derivedFrom),
     remind: str(row.remind),
-    bonusAmount: Math.max(0, toAmount(row.bonus)),
+    // 獎金只有負責人能設（Owner #9）；成員送來的列沒有 bonus（沒參與的專案被讀取端拿掉）或不是負責人：沿用資料庫的值，
+    // 不會因為成員標了「已達成」就被清成 0（第 21 輪 O-07）。
+    bonusAmount: isOwnerActor(ctx) && "bonus" in row ? Math.max(0, toAmount(row.bonus)) : (existing?.bonusAmount ?? 0),
     // 已達成／進行中。之前沒有寫進來，重整後每個里程碑都回到「進行中」。
     status: row.state === "done" ? ("COMPLETED" as const) : ("UPCOMING" as const),
     // 交付夾是連結不是包含：資料夾不會被搬進里程碑。

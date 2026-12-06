@@ -407,6 +407,11 @@ export async function loadOperatingStoreWithPrivacy(
       // AI 建議（O-02）：AI 流程寫的 { field, value, label }，人按「套用」才改資料。只讀回 AI 備註上的。
       ...(meta.aiNote === true && aiSuggestion(meta.suggest) ? { suggest: aiSuggestion(meta.suggest) } : {}),
       ...(meta.source && typeof meta.source === "object" && !Array.isArray(meta.source) ? { source: meta.source } : {}),
+      // 實況訪談來的 AI 備註（第 21 輪 O-02 ②）：本人已確認、說話的是誰（未確認只有本人看得到，operating-store-scope.ts）
+      ...(meta.aiNote === true && meta.confirmed === true ? { confirmed: true } : {}),
+      ...(meta.aiNote === true && typeof meta.subject === "string" && meta.subject ? { subject: meta.subject.slice(0, 40) } : {}),
+      // 「/ 叫 AI」寫回的 AI 備註（第 21 輪）：哪一個指令
+      ...(meta.aiNote === true && typeof meta.command === "string" && meta.command ? { command: meta.command.slice(0, 20) } : {}),
       // LINE 原話（Owner #4）：先原樣帶出，下面 redactCommentLineOrigins 依檢視者遮蔽。
       ...(meta.lineOrigin && typeof meta.lineOrigin === "object" && !Array.isArray(meta.lineOrigin) ? { lineOrigin: meta.lineOrigin } : {}),
       ...(typeof meta.aiRef === "string" && meta.aiRef ? { aiRef: meta.aiRef, verdict: meta.verdict ?? "" } : {}),

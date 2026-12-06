@@ -77,6 +77,10 @@ const SCENARIOS: Scenario[] = [
   { id: "note.create", label: "寫專案備註", fe: (i) => `pmIsMember(P(${q(i.pid)}))`, change: (i) => [{ collection: "objectComments", id: `${i.pid}|${i.me}|2026-11-2${i.n.length % 9}T10:00:00.000Z`, op: "create", after: { parent: i.pid, w: i.me, ts: `2026-11-2${i.n.length % 9}T10:00:00.000Z`, x: `備註 ${i.n}`, kind: "note" } }] },
   { id: "chat.post", label: "在專案聊天室發訊息", fe: (i) => `(() => { const c = DB.chatChannels.find((x) => x.id === ${q(i.ch)}); return !!c && !c.readOnly })()`, change: (i) => [{ collection: "chatMessages", id: `MSG-${i.n}-NEW`, op: "create", after: { id: `MSG-${i.n}-NEW`, channelId: i.ch, w: i.me, origin: "APP", text: `訊息 ${i.n}`, type: "text", at: Date.now(), mentions: [], meta: {} } }] },
   { id: "txn.create", label: "在專案記一筆交易", fe: () => `isOwner()`, change: (i) => [{ collection: "txns", id: `T-${i.n}-NEW`, op: "create", after: { id: `T-${i.n}-NEW`, d: "2026-11-20", t: "探針交易", p: i.pid, cat: "外包", amt: -100, pass: false, v: [], files: [], note: "" } }] },
+  // 第 21 輪（營運總表的看法）：日曆／甘特拖曳、套用衝期建議改日期；里程碑檢查器的分段鈕標已達成
+  { id: "om.ms-date", label: "拖曳／套用衝期改里程碑日期（O-04／O-05）", fe: (i) => `omCanDate({ kind: 'milestone', id: ${q(i.ms)} })`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: { ...milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`), dueOn: "2026-12-18" } }] },
+  { id: "om.ms-done", label: "里程碑檢查器標已達成（O-07）", fe: (i) => `omCanStatus({ kind: 'milestone', id: ${q(i.ms)} })`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`, "done") }] },
+  { id: "om.task-date", label: "日曆拖曳改負責人任務的日期（O-04）", fe: (i) => `omCanDate({ kind: 'task', id: ${q(i.iss)} })`, change: (i) => [{ collection: "issues", id: i.iss, op: "update", after: { ...issue(i.iss, i.pid, "yz"), due: "2026-12-18" } }] },
   { id: "period.edit", label: "月結（建立／改月結檢查）", fe: () => `isOwner()`, change: (i) => [{ collection: "periods", id: i.period, op: "update", after: { st: "open", by: i.me, at: Date.now(), checklist: [{ t: TAG }], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] } }] },
 ]
 

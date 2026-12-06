@@ -60,6 +60,9 @@ async function mount(me: 'yz' | 'lily') {
       ;(data.sessions as Row[]).push({ id: 'SE-T1', rhythmId: 'RH-E6', occurrenceDate: '2026-10-15', state: 'skip', movedTo: '', note: '質性紀錄原文', audio: 'x.m4a', author: 'yz' })
       const ms = (data.milestones as Row[]).find((x) => x.id === 'MS-E3')
       if (ms) ms.bonus = 30000
+      // 第 21 輪（O-07 獎金參考）：沒參與的專案的里程碑也帶獎金，驗證成員看不到
+      const other = (data.milestones as Row[]).find((x) => x.title === '介面 refactor')
+      if (other) other.bonus = 45000
       data.objectComments = [
         {
           parent: 'LAND-012',
@@ -123,7 +126,9 @@ await tick(80)
 
 /* A. 一張表、五種類型 ------------------------------------------------- */
 const tabs = Array.from(r.root.querySelectorAll('#tabs .tab')).map((t) => text(t))
-check('營運第一個分頁是「總表」，今天／日曆／熱力／甘特保留為看法', JSON.stringify(tabs.slice(0, 5)) === JSON.stringify(['總表', '今天', '日曆', '熱力', '甘特']), tabs)
+// assert-change: 第 21 輪 O-03～O-06 照 after 圖：右上視圖切換是「表格｜日曆｜甘特｜節奏」，原「熱力」改名「節奏」排最後；
+// 「今天」留在分頁 1 給舊連結（進來就轉成總表的今天看法）。分頁順序換了，斷言跟著新設計，不是放寬。
+check('營運第一個分頁是「總表」，今天（舊連結）／日曆／甘特／節奏（原熱力）是看法', JSON.stringify(tabs.slice(0, 5)) === JSON.stringify(['總表', '今天', '日曆', '甘特', '節奏']), tabs)
 check('「清單」併進總表（分頁列沒有清單）', !tabs.includes('清單'), tabs)
 check('總表是型別化表格', !!r.root.querySelector('[data-ssot-tbl="opMaster"]'))
 const kinds = new Set(rows().map(kindOf))
@@ -300,10 +305,12 @@ await tick(60)
 check('舊連結：工作台流程健康 → 營運總表', where() === '營運/總表', where())
 r.workbench.navigate('timeline', 0)
 await tick(60)
-check('舊連結：時間線 → 營運日曆', where() === '營運/日曆' && !!r.root.querySelector('#inner .cal'), where())
+// assert-change: 第 21 輪 O-04 日曆改成總表的看法（.om-cal 月格），舊的 .cal 版面不在了；仍要求轉到營運 › 日曆且畫出月格。
+check('舊連結：時間線 → 營運日曆', where() === '營運/日曆' && !!r.root.querySelector('#inner .om-cal [data-om-day]'), where())
 r.workbench.navigate('desk', 0)
 await tick(60)
-check('舊連結：工作台時序 → 營運今天', where() === '營運/今天', where())
+// assert-change: 第 21 輪 O-03「今天」是總表的看法（左樹存好的篩選），不是獨立分頁：舊連結轉到總表、左樹亮「今天」、表格依時序分組。
+check('舊連結：工作台時序 → 營運今天（總表的今天看法）', where() === '營運/總表' && text(r.root.querySelector('.om-tree .om-ti.on:not(.om-crumb)')).startsWith('今天') && /過去 · 未收尾/.test(text(r.root.querySelector('[data-ssot-tbl="opMaster"]'))), [where(), text(r.root.querySelector('.om-tree .om-ti.on'))])
 r.workbench.navigate('operating', 0)
 await tick(40)
 await node('配置')
@@ -337,7 +344,18 @@ check('成員：備註照樣可以寫', !!minsp?.querySelector('#ssotNoteIn'))
 rowOf('柏翰案驗收到期', m.root)?.click()
 await tick()
 const msInsp = m.root.querySelector('.ssot-insp')
-check('B3 成員：里程碑檢查器看不到獎金', !!msInsp && /柏翰案驗收到期/.test(text(msInsp)) && !/30,000/.test(text(msInsp)) && !Array.from(msInsp.querySelectorAll('dt')).some((d) => text(d) === '獎金'), text(msInsp).slice(0, 200))
+// assert-change: 預檢第 21 輪 B3（Owner #9、RES-048 Q3）：獎金參考「成員只在自己參與的專案看得到」。柏翰是 Lily 帶的專案，
+// 所以看得到（標「參考 · 試算」、不入帳）；沒參與的專案（AI landoffice）一律看不到 —— 斷言改成兩邊都驗。
+check('B3 成員：參與的專案看得到獎金參考（試算、不入帳）', !!msInsp && /柏翰案驗收到期/.test(text(msInsp)) && /30,000/.test(text(msInsp)) && /試算/.test(text(msInsp)) && /不因按「已達成」自動入帳/.test(text(msInsp)), text(msInsp).slice(0, 200))
+await (async () => {
+  const mrow = (t: string) => rows(m.root).find((x) => text(x.querySelector('.ssot-t1')).includes(t))
+  ;(Array.from(m.root.querySelectorAll('.om-tree .om-ti')).find((b) => text(b.querySelector('span')) === '日期待補') as HTMLElement | undefined)?.click()
+  await tick()
+  mrow('介面 refactor')?.click()
+  await tick()
+})()
+const otherInsp = m.root.querySelector('.ssot-insp')
+check('B3 成員：沒參與的專案的里程碑看不到獎金', !!otherInsp && /介面 refactor/.test(text(otherInsp)) && !/45,000/.test(text(otherInsp)) && !otherInsp.querySelector('[data-om-bonus]'), text(otherInsp).slice(0, 200))
 check('全程沒有 runtime 錯誤（成員）', m.errors.length === 0, m.errors.slice(0, 3))
 m.workbench.destroy()
 

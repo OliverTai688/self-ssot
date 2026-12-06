@@ -124,10 +124,14 @@ function kit(r: Mounted) {
       else miss.push(`${mod}/${label}（落在 ${on}${visible ? '' : '，左樹／視圖／麵包屑都看不到'}）`)
     }
   }
-  check(`B 原本分頁列上的每一頁都從麵包屑下拉到得了（${reach.length} 頁）`, reach.length >= 15 && !miss.length, miss)
+  // assert-change: 第 21 輪 O-03 營運的「今天」是總表的看法（左樹存好的篩選），從麵包屑下拉點「今天」會落在總表、左樹亮今天、麵包屑寫「營運 › 今天」；
+  // 這一頁仍然到得了，只是「落在哪個分頁」是總表。其餘每一頁照舊要落在自己的分頁。
+  const todayOk = (x: string) => x.startsWith('營運/今天（落在 總表）')
+  check(`B 原本分頁列上的每一頁都從麵包屑下拉到得了（${reach.length} 頁）`, reach.length >= 15 && miss.every(todayOk), miss)
   r.workbench.navigate('operating', 0)
   await tick(80)
-  check('B 營運的總表／今天／日曆／熱力／甘特是右上視圖切換', all('.gs-views [data-gs-view]').map((b) => text(b)).join('|') === '表格|今天|日曆|熱力|甘特', all('.gs-views button').map((b) => text(b)))
+  // assert-change: 第 21 輪 O-01 ①／O-03～O-06 照 after 圖：右上視圖切換是「表格｜日曆｜甘特｜節奏」（今天是左樹的看法、熱力改名節奏）。
+  check('B 營運的表格／日曆／甘特／節奏是右上視圖切換', all('.gs-views [data-gs-view]').map((b) => text(b)).join('|') === '表格|日曆|甘特|節奏', all('.gs-views button').map((b) => text(b)))
   await click(one('.gs-views [data-gs-view="日曆"]'), 80)
   check('B 視圖切換＝按原本那顆分頁（營運 › 日曆）', text(one('#tabs .tab.on')) === '日曆' && /營運 › /.test(crumb()), [text(one('#tabs .tab.on')), crumb()])
   r.workbench.navigate('commit', 0)
@@ -306,7 +310,7 @@ function kit(r: Mounted) {
   calls.length = 0
   const r = await mount((s) => {
     s.dataSource = 'database'
-    s.settings = { basic: {}, personal: { 'nav.last': JSON.stringify({ operating: { wb: 'operating', tab: 3, path: '營運 › 熱力' } }) }, org: {}, catalog: [] }
+    s.settings = { basic: {}, personal: { 'nav.last': JSON.stringify({ operating: { wb: 'operating', tab: 4, path: '營運 › 節奏' } }) }, org: {}, catalog: [] }
   })
   const { one, click, rail } = kit(r)
   r.workbench.navigate('journal', 0)
@@ -314,7 +318,8 @@ function kit(r: Mounted) {
   check('I 正式資料：沒有預覽模式小標籤', !one('.gs-crumb .gs-preview'))
   check('I 存檔狀態膠囊在右上、寫「已保存」', text(one('.gs-hr #gsSave')) === '已保存' && one('#gsSave')?.dataset.state === 'idle', [text(one('#gsSave')), one('#gsSave')?.dataset.state])
   await click(rail('營運'), 80)
-  check('I 上次位置從個人設定讀回來（跨裝置）：點營運落在熱力', text(one('#tabs .tab.on')) === '熱力', text(one('#tabs .tab.on')))
+  // assert-change: 第 21 輪「熱力」改名「節奏」並排到分頁 4；上次位置的設定與期望值跟著換，驗的仍是跨裝置讀回。
+  check('I 上次位置從個人設定讀回來（跨裝置）：點營運落在節奏（原熱力）', text(one('#tabs .tab.on')) === '節奏', text(one('#tabs .tab.on')))
   await click(rail('專案'), 80)
   await tick(900)
   const saved = calls.filter((c) => c.url.endsWith('/api/company/settings') && c.method === 'PATCH' && (c.body as { key?: string })?.key === 'nav.last')

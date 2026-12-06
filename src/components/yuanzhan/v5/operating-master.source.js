@@ -8,7 +8,8 @@
      - 狀態欄點一下開 ssotStatusPop，選項依類型不同（#22）；寫入一律 commit()；
      - 勾選多列 → 右側變成批次修改（狀態、負責、日期往後移、同一則備註）；
      - 點一列 → 右側檢查器：欄位就地改、備註串（人／AI／變更紀錄）、開完整工作。
-   原本的「清單」分頁併進總表；今天／日曆／熱力／甘特先保留為上方的「看法」（第 21 輪再改造）。
+   原本的「清單」分頁併進總表；第 21 輪起「今天」是左樹存好的看法（總表依時序分組），
+   日曆／甘特／節奏（原熱力）是右上視圖切換的看法，見 operating-views.source.js。
    流量指標與預測（容量 1、2）依 #21 移除畫面、資料不動，舊連結轉總表（見 operating-converge）。
 
    權限照伺服器（SSOT-10／11）：任務只有負責人、審核人、帶領人、或沒指派（pmCanWriteIssue）；
@@ -499,6 +500,7 @@ OM_KIND_ORDER.forEach(k => (OM_NODES['k:' + k] = { label: OM_KINDS[k].nm, f: () 
 function omNode(key) {
   const n = OM_NODES[key];
   if (!n) return;
+  S.omNodeNav = key;
   const f = { st: '', date: '', type: '', proj: '', who: '', scope: '', ...n.f() };
   S.omSt = f.st;
   S.omDate = f.date;
@@ -510,6 +512,8 @@ function omNode(key) {
   S.omNode = key;
   S.omPick = {};
   S.omKeep = {};
+  // 今天（O-03）：右側先看「實況」（第 23 輪的面板），檢查器等點了列才開
+  if (key === 'today') S.omOpen = false;
   if (S.wb !== 'operating' || S.tab !== 0) return nav('operating', 0);
   render();
 }
@@ -529,7 +533,10 @@ function omTree(viewTab) {
   const rows = omRows();
   const n = key => omFilter(rows, { st: '', date: '', type: '', proj: '', who: '', scope: '', q: false, ...OM_NODES[key].f() }).length;
   const onMaster = S.wb === 'operating' && S.tab === 0;
-  const item = (key, count, warn) => `<button type="button" class="om-ti${onMaster && S.omNode === key ? ' on' : ''}" data-om-node="${esc(key)}" ${bind('click', () => omNode(key))}><span>${esc(
+  // 日曆／甘特／節奏是總表的看法（O-04～O-06）：左樹亮「總表」，麵包屑是「營運 › 總表 › 日曆」。
+  const onView = S.wb === 'operating' && S.tab >= 2;
+  const lit = key => (onMaster && S.omNode === key) || (onView && key === 'all');
+  const item = (key, count, warn) => `<button type="button" class="om-ti${lit(key) ? ' on' : ''}" data-om-node="${esc(key)}" ${bind('click', () => omNode(key))}><span>${esc(
     OM_NODES[key].label
   )}</span><em class="${warn && count ? 'warn' : ''}">${warn && count ? '!' : ''}${count}</em></button>`;
   const guest = (label, wb, tab) => `<button type="button" class="om-ti${S.wb === wb && S.tab === tab ? ' on' : ''}" ${bind('click', () => nav(wb, tab))}><span>${esc(label)}</span></button>`;
@@ -540,7 +547,7 @@ function omTree(viewTab) {
     <div class="om-sub">${OM_KIND_ORDER.map(k => item('k:' + k, rows.filter(r => r.kind === k).length)).join('')}</div>
     <div class="om-th">人與時間</div>
     ${guest('配置', 'capacity', 0)}${guest('出勤', 'capacity', 3)}
-    ${viewTab ? `<div class="om-th">看法篩選</div>${opRail()}` : ''}
+    ${omCrumbNodes()}
   </nav>`;
 }
 
@@ -567,12 +574,16 @@ const OM_COLS = [
   { k: 'who', label: '負責', type: 'person', w: '104px', get: r => r.who },
   { k: 'st', label: '狀態', type: 'status', w: '150px', get: r => r.st, pop: r => omStatusPop(r) },
   { k: 'date', label: '日期', type: 'date', w: '64px', get: r => r.date || r.cadence || '', tone: r => (r.st.late ? 'danger' : '') },
-  { k: 'note', label: '最新備註', type: 'note', opt: true, get: r => ssotNoteSummary(r.parent) }
+  // 最新備註（O-01 ③／O-01-b）：hover／focus 開浮層（原文、來源、開來源、套用），見 operating-views.source.js 的 omNoteCell。
+  { k: 'note', label: '最新備註', type: 'html', opt: true, get: r => omNoteCell(r) }
 ];
+/** 檢查器開著時（O-02）：表格收成重點欄，類型與最新備註收起，留下備註數。 */
+const OM_NOTE_COUNT = { k: 'notec', label: '備註', type: 'html', w: '56px', get: r => omNoteCount(r) };
 
 function omMasterView() {
   const rows = omRows();
-  const shown = omFilter(rows);
+  const today = S.omNode === 'today';
+  const shown = today ? omTodayRows(rows) : omFilter(rows);
   const picked = rows.filter(r => S.omPick[r.key]);
   const sel = shown.find(r => r.key === S.omSel) || (S.omOpen ? rows.find(r => r.key === S.omSel) : null);
   const open = !picked.length && !!(S.omOpen && sel);
@@ -631,7 +642,7 @@ function omMasterView() {
   ].map(d => ({ ...d, options: [{ v: '', label: '全部' }, ...d.options] }));
   const filters = ssotFilters({
     id: 'opMaster',
-    drops,
+    drops: today ? omTodayDrops(rows) : drops,
     search: {
       value: S.omQ,
       placeholder: '搜尋',
@@ -642,13 +653,18 @@ function omMasterView() {
       }
     }
   });
+  // 檢查器開著才收成重點欄（O-02）；勾選多列時欄位不變、右側換成批次面板（O-01-b）。
+  // 今天的「實況（訪談＋日誌）」欄與右側「實況」分頁由第 23 輪（status-interview.source.js）掛上：它包住這個函式，
+  // 負責人的今天把「最新備註」欄換成實況欄，右側沒有檢查器時放實況面板。這裡不另外畫一份（同一欄、同一分頁只出現一次）。
+  const baseCols = OM_COLS;
   const table = ssotTable({
     id: 'opMaster',
-    label: '營運總表',
-    cols: OM_COLS,
+    label: today ? '營運總表 · 今天' : '營運總表',
+    cols: open ? baseCols.filter(c => !c.opt).concat(today ? [] : [OM_NOTE_COUNT]) : baseCols,
     rows: shown,
+    groups: today ? omTodayGroups(shown) : null,
     selected: S.omSel,
-    compact: open || picked.length > 0,
+    compact: open,
     pick: omPick,
     empty: '沒有符合篩選的項目',
     onRow: (r, how) => {
@@ -659,12 +675,17 @@ function omMasterView() {
   });
   const ym = S.opMonth.replace('-', ' 年 ') + ' 月';
   const side = picked.length ? omBatch(picked) : open ? omInspector(sel) : '';
+  const cap = today
+    ? omTodayCaption()
+    : S.omNode && S.omNode.startsWith('k:')
+      ? `總表 · 類型＝${OM_KINDS[S.omNode.slice(2)].nm} · ${shown.length} 項`
+      : `${ym} · ${rows.length} 項${shown.length !== rows.length ? '，篩選後 ' + shown.length + ' 項' : ''}`;
   return `<div class="ssot-split${side ? ' open' : ''}"><div class="ssot-main">
-      <div class="om-head"><div><div class="ssot-cap">${esc(ym)} · ${rows.length} 項${shown.length !== rows.length ? '，篩選後 ' + shown.length + ' 項' : ''}</div><h3 class="om-title">${esc(
+      <div class="om-head"><div><div class="ssot-cap">${esc(cap)}</div><h3 class="om-title">${esc(
         S.omNode && OM_NODES[S.omNode] && S.omNode !== 'all' ? OM_NODES[S.omNode].label : '總表'
       )}</h3></div><button class="btn pri sm" type="button" ${bind('click', () => opNew())}>${svg('plus', 13)} 新增</button></div>
-      ${filters}${table}
-      <div class="ssot-hint">勾選多列可一次改狀態、負責或日期 · J／K 上下一列 · X 勾選 · Enter 開檢查器</div>
+      ${filters}${table}${today ? omTodayNext(rows, shown) : ''}
+      <div class="ssot-hint">${open ? '檢查器開著時，表格自動收成重點欄；關掉就回到完整欄位' : '勾選多列可一次改狀態、負責或日期 · J／K 上下一列 · X 勾選 · Enter 開檢查器'}</div>
     </div>${side}</div>`;
 }
 
@@ -739,23 +760,16 @@ function omInspector(r) {
       kv('專案', esc(proj || '—')) +
       kv('負責', omInlineOwner(r, t.owner || '')) +
       kv('到期', omInlineDate(r, t.due || '')) +
-      kv('大小', esc([t.size, t.pri ? '優先 ' + t.pri : ''].filter(Boolean).join(' · ')) || '—') +
+      // O-01 檢查器：大小旁邊寫同尺寸的 P85 天數（流量資料有才寫）
+      kv('大小', esc([t.size, (() => { try { const x = t.size && typeof sle === 'function' ? sle(t.size) : null; return x && x.n && x.p85 ? '同尺寸 P85 ' + x.p85 + ' 天' : ''; } catch { return ''; } })(), t.pri ? '優先 ' + t.pri : ''].filter(Boolean).join(' · ')) || '—') +
       kv('卡點', can ? omInlineText(r, '卡點', t.blocker, v => (t.blocker = v)) : esc(t.blocker || '—')) +
       kv('里程碑', ms ? esc(ms.title + (ms.dueOn ? ' · ' + omMd(ms.dueOn) : '')) : '') +
       kv('預期成果', esc(t.exp || '')) +
       kv('證據', esc(t.ev || ''));
     full = `<button class="om-full" type="button" ${bind('click', () => openDrawer('issue', t.id))}>開完整工作 ${svg('chevronRight', 12)}</button>`;
   } else if (r.kind === 'milestone') {
-    const m = MS(r.id) || {};
-    fields =
-      kv('狀態', st) +
-      kv('專案', esc(proj || '—')) +
-      kv('到期', omInlineDate(r, m.dueOn || '')) +
-      kv('驗收', esc(m.accept || '')) +
-      // 獎金只有負責人看得到（Owner #9：成員只看自己那一列；里程碑獎金現在不分人）。
-      kv('獎金', m.bonus && isOwner() ? esc(Number(m.bonus).toLocaleString('en-US')) + ' <span class="ssot-chip muted">參考</span>' : '') +
-      kv('推導', m.derivedFrom ? svg('lock', 12) + ' ' + esc(m.derivedFrom) + '　只能標狀態' : '');
-    full = `<button class="om-full" type="button" ${bind('click', () => formMilestone(m.id))}>開完整表單 ${svg('chevronRight', 12)}</button>`;
+    // O-07／O-07-b：里程碑有自己的檢查器（分段鈕、獎金參考、推導鎖），見 operating-views.source.js。
+    return omMsInspector(r);
   } else if (r.kind === 'session') {
     const x = RH(r.id) || {};
     const occs = spine(omMonthFirst(), omAdd(omMonthLast(), 31), { refTypes: ['session'] }).filter(i => String(i.refId).split('|')[0] === r.id).slice(0, 12);
@@ -817,7 +831,7 @@ function omInspector(r) {
     })}>${svg('x', 13)}</button></div>
     <h4>${esc((r.star ? '★ ' : '') + r.title)}${r.derivedFrom ? ` <span class="ssot-lock" title="${esc(r.derivedFrom)}">${svg('lock', 11)} ${esc(r.derivedFrom)}</span>` : ''}</h4>
     <dl class="ssot-kv">${fields}</dl>
-    ${ssotNotes({ parent: r.parent }, { onApply: ai => omApplySuggestion(r, ai) })}
+    ${ssotNotes({ parent: r.parent }, { onApply: ai => omApplySuggestion(r, ai), placeholder: '加備註…　@ 提及、/ 叫 AI' })}
   </aside>`;
 }
 
@@ -925,14 +939,34 @@ function omBatchApply() {
 /* ------------------------------------------------------------------ */
 /* 掛上營運模組：總表是第一個分頁；今天／日曆／熱力／甘特是上方的「看法」     */
 /* ------------------------------------------------------------------ */
+/* 第 21 輪（O-03～O-06）：右上視圖切換是「表格｜日曆｜甘特｜節奏」；今天是左樹存好的看法（總表依時序分組），
+   原「熱力」改名「節奏」排在最後。分頁 1（今天）留著給舊連結（工作台 · 時序 → 營運 · 今天），一進來就轉成總表的今天。 */
+const OM_TABS = ['總表', '今天', '日曆', '甘特', '節奏'];
+const OM_VIEW_TABS = { 總表: '表格', 日曆: '日曆', 甘特: '甘特', 節奏: '節奏' };
 {
   const w = WB.find(x => x.id === 'operating');
-  if (w) w.tabs = ['總表', '今天', '日曆', '熱力', '甘特'];
+  if (w) w.tabs = OM_TABS.slice();
 }
 VIEWS.operating = tab => {
-  const views = [omMasterView, opTodayView, opCalendarView, opHeatView, opGanttView];
+  // 外殼的視圖切換表（global-shell.source.js 的 GS_VIEW_TABS）在畫面時才讀：這裡換成營運新的四個看法。
+  if (typeof GS_VIEW_TABS === 'object' && GS_VIEW_TABS) GS_VIEW_TABS.operating = OM_VIEW_TABS;
+  if (tab === 1) {
+    setTimeout(() => omNode('today'), 0);
+    return '';
+  }
+  // 換看法時收起上一個看法的檢查器（日曆換成當天清單、節奏換成節奏檢查器）
+  if (S.omLastTab !== tab) {
+    if (S.omLastTab != null) S.omOpen = false;
+    // 從別的看法按「表格」回來：「今天」是左樹點的看法，回到表格就是總表（左樹點「今天」才會是今天）
+    if (tab === 0 && S.omLastTab != null && S.omNode === 'today' && S.omNodeNav !== 'today') {
+      Object.assign(S, { omSt: 'open', omDate: 'from', omType: '', omProj: '', omWho: '', omScope: '', omQ: '', omNode: 'all', omPick: {}, omKeep: {} });
+    }
+    S.omLastTab = tab;
+  }
+  S.omNodeNav = '';
+  const views = [omMasterView, omMasterView, omCalView, omGanttView, omRhythmView];
   const body = views[tab] || omMasterView;
-  return `<div class="op-shell om-shell">${omTree(tab > 0)}<div class="op-main">${body()}</div></div>`;
+  return `<div class="op-shell om-shell">${omTree(false)}<div class="op-main">${body()}</div></div>`;
 };
 
 /* 流量指標、預測（容量 1、2）依 #21 移除畫面：資料不動，任何入口都轉到總表。 */

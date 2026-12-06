@@ -89,6 +89,17 @@ const KINDS: Record<string, string> = {
   AIDRAFT: "負責人的 AI 草稿",
 }
 
+/**
+ * 數字型的標記（第 21 輪：O-07 獎金參考）：金額不能塞字串，改用本次獨有的 9 位數，前後不接數字才算命中。
+ * 沒參與專案的里程碑獎金、合約總額都不該出現在成員拿到的任何回應裡。
+ */
+const NUM_KINDS: Record<string, { label: string; value: number }> = {
+  MSBONUS: { label: "沒參與專案的里程碑獎金", value: 1_300_000_000 + Math.floor(Math.random() * 99_999_999) },
+  CTTOTAL: { label: "沒參與專案的合約總額", value: 1_500_000_000 + Math.floor(Math.random() * 99_999_999) },
+}
+for (const [k, v] of Object.entries(NUM_KINDS)) KINDS[k] = v.label
+const numHit = (body: string, n: number) => new RegExp(`(?<![0-9])${n}(?![0-9])`).test(body)
+
 type Leak = { kind: string; label: string; route: string; url: string; status: number; paths: string[] }
 
 const rand6 = () => String(900000 + Math.floor(Math.random() * 99999)).padStart(6, "0")
@@ -160,7 +171,7 @@ async function main() {
     { collection: "issues", id: `ISS-${TAG}-PAL`, op: "create", after: issue(`ISS-${TAG}-PAL`, PA, "lily", CTRL("TASK")) },
   ])
   await seed("phases", [{ collection: "phases", id: `PH-${MARK("PXPHASE")}`, op: "create", after: { id: `PH-${MARK("PXPHASE")}`, projectId: PX, phase: "EXECUTION", label: MARK("PXPHASE"), startOn: "2026-11-01", endOn: "2026-12-31" } }])
-  await seed("milestones", [{ collection: "milestones", id: `MS-${MARK("PXMS")}`, op: "create", after: { id: `MS-${MARK("PXMS")}`, projectId: PX, title: MARK("PXMS"), dueOn: "2026-12-20", accept: MARK("PXMS"), state: "open" } }])
+  await seed("milestones", [{ collection: "milestones", id: `MS-${MARK("PXMS")}`, op: "create", after: { id: `MS-${MARK("PXMS")}`, projectId: PX, title: MARK("PXMS"), dueOn: "2026-12-20", accept: MARK("PXMS"), state: "open", bonus: NUM_KINDS.MSBONUS.value } }])
   const noteTs = "2026-11-20T10:00:00.000Z"
   await seed("note", [{ collection: "objectComments", id: `${PX}|yz|${noteTs}`, op: "create", after: { parent: PX, w: "yz", ts: noteTs, x: MARK("PXNOTE"), kind: "note" } }])
   await seed("chat", [
@@ -173,7 +184,7 @@ async function main() {
     { collection: "txns", id: `T-${MARK("TXNCO")}`, op: "create", after: txn(`T-${MARK("TXNCO")}`, "", MARK("TXNCO")) },
     { collection: "txns", id: `T-${MARK("TXNPX")}`, op: "create", after: txn(`T-${MARK("TXNPX")}`, PX, MARK("TXNPX")) },
   ])
-  await seed("contract", [{ collection: "contracts", id: `CT-${MARK("CONTRACT")}`, op: "create", after: { id: `CT-${MARK("CONTRACT")}`, p: PX, title: MARK("CONTRACT"), total: 100000, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACT") } }])
+  await seed("contract", [{ collection: "contracts", id: `CT-${MARK("CONTRACT")}`, op: "create", after: { id: `CT-${MARK("CONTRACT")}`, p: PX, title: MARK("CONTRACT"), total: NUM_KINDS.CTTOTAL.value, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACT") } }])
   await seed("journal", [{ collection: "privateJournal", id: journalDay, op: "create", after: { title: MARK("JOURNAL"), blocks: [{ id: `${TAG}-b1`, type: "p", text: MARK("JOURNAL") }] } }])
   await seed("period", [{ collection: "periods", id: periodId, op: "create", after: { st: "open", by: "yz", at: Date.now(), checklist: [{ t: MARK("PERIOD"), done: false }], log: [], findings: [{ t: MARK("PERIOD") }], snapshots: [], mailing: { note: MARK("PERIOD") }, vat: { note: MARK("PERIOD") }, reports: [{ t: MARK("PERIOD") }] } }])
   const at = new Date(Date.now() + 30 * 86400_000).toISOString()
@@ -374,6 +385,16 @@ async function main() {
         ;(statuses[route.path] ??= {})[String(status)] = ((statuses[route.path] ?? {})[String(status)] ?? 0) + 1
         for (const m of body.matchAll(CTRL_RE)) controlsSeen.add(m[1])
         const kinds = new Set([...body.matchAll(MARK_RE)].map((m) => m[1]))
+        for (const [k, v] of Object.entries(NUM_KINDS)) {
+          if (!numHit(body, v.value)) continue
+          let parsedNum: unknown = null
+          try {
+            parsedNum = JSON.parse(body)
+          } catch {
+            /* HTML 或文字 */
+          }
+          leaks.push({ kind: k, label: v.label, route: route.path, url, status, paths: (parsedNum !== null ? findPaths(parsedNum, String(v.value)) : htmlContexts(body, String(v.value))).slice(0, 6) })
+        }
         if (!kinds.size) continue
         let parsed: unknown = null
         try {
@@ -562,6 +583,8 @@ function findPaths(value: unknown, needle: string, at = "$", out: string[] = [])
   if (out.length > 20) return out
   if (typeof value === "string") {
     if (value.includes(needle)) out.push(at)
+  } else if (typeof value === "number") {
+    if (String(value) === needle) out.push(at)
   } else if (Array.isArray(value)) {
     value.forEach((v, i) => findPaths(v, needle, `${at}[${i}]`, out))
   } else if (value && typeof value === "object") {

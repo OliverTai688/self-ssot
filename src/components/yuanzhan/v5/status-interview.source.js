@@ -233,14 +233,15 @@ function sitvTeamPanel(d) {
       return `<div class="sitv-p" data-sitv-seat="${esc(t.seat)}"><div class="sitv-ph">${sitvAvatar(t.seat)}<b>${esc(person(t.seat))}</b><span class="sitv-wip">實況 WIP ${t.wip}${t.waiting ? '+' + t.waiting : ''}</span><em>${t.confidence ? '信心 ' + t.confidence + ' / 5' : ''}</em></div>${body}</div>`;
     })
     .join('');
-  const n = d.window.next;
+  // 第 21 輪：舊連結「今天」（分頁 1）現在直接到總表的今天看法；伺服器回應缺 window 時不讓整頁壞掉
+  const n = (d.window && d.window.next) || null;
   return `<div class="sitv-h"><b>本週實況 · ${esc(wk)}</b>${d.demo ? '<span class="ssot-chip">示範</span>' : ''}<em>${answered.length ? esc(sitvMd(answered[0])) + ' 回答' : ''}</em></div>
     <div class="sitv-cap">WIP 由每週實況訪談＋任務狀態交叉判斷（RES-048）</div>
     ${sitvMyEntry(d)}
     ${rows}
     <div class="sitv-foot">
       <div class="ssot-dim">上限 3 是約定的參考，不擋任何操作</div>
-      <div class="sitv-next">${svg('clock', 13)}<span>${esc(n.label || '')} 訪談：${esc(sitvMd(n.opensAt))} 週${sitvWeekday(n.opensAt)}開放，48 小時內作答</span></div>
+      ${n && n.opensAt ? `<div class="sitv-next">${svg('clock', 13)}<span>${esc(n.label || '')} 訪談：${esc(sitvMd(n.opensAt))} 週${sitvWeekday(n.opensAt)}開放，48 小時內作答</span></div>` : ''}
       <button type="button" class="btn sm sitv-all" ${bind('click', () => {
         SITV.view = SITV.view === 'history' ? '' : 'history';
         render();

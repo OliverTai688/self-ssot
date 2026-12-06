@@ -99,22 +99,29 @@ for (let i = 0; i < 5; i++) {
   // 左樹下方仍有原本的軌道／歸屬／對象／疊加層篩選。
   assert(/總表.*待收尾.*日期待補.*類型/.test(text(root, '.om-tree')), `營運第 ${i} 分頁缺少左樹`)
   // 第 24 輪 G-01：左樹搬到外框的左樹欄（#gsTree），軌道篩選跟著左樹走；改驗左樹本身。
-  if (i > 0) assert(/軌道/.test(text(root, '.om-tree')), `營運第 ${i} 分頁（看法）缺少左欄軌道`)
+  // assert-change: 第 21 輪 O-04～O-06 照 after 圖：看法的篩選改在內容上方的篩選列（狀態／類型／負責／疊加、專案／顯示／縮放、歸屬／參與／疊加），
+  // 左樹不再放舊的軌道按鈕。改驗看法有自己的篩選列（今天＝分頁 1 會轉回總表的今天看法，也有篩選列）。
+  if (i > 0) assert(!!root.querySelector('#inner .ssot-filters .ssot-fd'), `營運第 ${i} 分頁（看法）缺少篩選列`)
 }
 ok('五個分頁都渲染得出來且有左欄')
 
 /* 3. 軌道篩選 ----------------------------------------------------- */
 await openTab(root, '營運', 2)
 const before = text(root)
-const rhythmTrack = [...root.querySelectorAll('.op-trk')].find((b) => (b.textContent || '').includes('日常節奏'))
-assert(rhythmTrack, '找不到節奏軌道按鈕')
-rhythmTrack!.click()
-await tick()
+const pickType = async (label: string) => {
+  ;([...root.querySelectorAll('#inner .ssot-fd')].find((b) => (b.textContent || '').startsWith('類型')) as HTMLElement | undefined)?.click()
+  await tick()
+  ;([...root.querySelectorAll('#ssotPop .ssot-po')].find((b) => (b.textContent || '').includes(label)) as HTMLElement | undefined)?.click()
+  await tick()
+}
+await pickType('里程碑')
 const after = text(root)
-assert.notEqual(before, after, '關掉節奏軌之後日曆應該變少')
-rhythmTrack!.click()
-await tick()
-ok('左欄軌道篩選會改變清單')
+// assert-change: 第 21 輪 O-04 日曆的篩選跟總表共用（類型／狀態／負責／疊加），舊的左欄軌道按鈕拿掉；
+// 改驗「類型」篩選選了里程碑之後日曆變少，選回全部又回來（同一個意思：篩選會改變日曆上的項目）。
+assert.notEqual(before, after, '只看里程碑之後日曆應該變少')
+await pickType('全部')
+assert.equal(text(root), before, '類型選回全部，日曆要回到原本的樣子')
+ok('日曆的類型篩選會改變清單')
 
 /* 4. 新增活動（三軌 CRUD 走 openForm + commit） --------------------- */
 await openTab(root, '營運', 2)
@@ -162,7 +169,12 @@ await saveForm(root)
 await openTab(root, '營運', 2)
 const calText = text(root)
 // showcase 那天原本可能已有其他關鍵節點；只要警示出現且點名到新加的活動即可。
-assert(/同日有 \d+ 個關鍵節點：[^。]*撞期測試活動/.test(calText), '同日兩個關鍵節點應該跳衝期警示：' + calText.slice(0, 200))
+// assert-change: 第 21 輪 O-04 衝期改成日期格的紅旗（hover 寫原因）＋右側當天清單的衝期說明與建議，不再是頂端整列警示；
+// 仍要求那一天有紅旗、紅旗的原因點名到新加的活動、右側寫出「同一天有 N 個關鍵節點」。
+const flag = root.querySelector(`#inner [data-om-day="${msDate}"] .om-cflag`) as HTMLElement | null
+;(root.querySelector(`#inner [data-om-day="${msDate}"]`) as HTMLElement | null)?.click()
+await tick()
+assert(!!flag && /同一天有 \d+ 個關鍵節點：[^。]*撞期測試活動/.test(flag.getAttribute('title') || '') && /同一天有 \d+ 個關鍵節點/.test(text(root, '[data-om-day-side]')), '同日兩個關鍵節點應該跳衝期警示：' + calText.slice(0, 200))
 ok('衝期偵測：同日兩個關鍵節點會警示')
 
 /* 6. 權限：由條文推導的紀錄不可編輯或刪除 -------------------------- */

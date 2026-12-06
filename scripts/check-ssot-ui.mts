@@ -113,7 +113,8 @@ check('移動不會開檢查器', !r.root.querySelector('.ssot-insp'))
 key(tbl(), 'Enter')
 await tick()
 check('Enter：開右側檢查器', !!r.root.querySelector('.ssot-insp'))
-check('檢查器開著時收起次要欄（類型、最新備註）', r.root.querySelectorAll('[data-ssot-tbl="opMaster"] th').length === 5)
+// assert-change: 第 21 輪 O-02 照 after 圖：檢查器開著時收起類型與最新備註，但留一欄「備註」數（勾選＋項目／負責／狀態／日期／備註＝6 欄）。
+check('檢查器開著時收起次要欄（類型、最新備註），留備註數', r.root.querySelectorAll('[data-ssot-tbl="opMaster"] th').length === 6 && !r.root.querySelector('[data-ssot-tbl="opMaster"] th[data-col="kind"]') && !r.root.querySelector('[data-ssot-tbl="opMaster"] th[data-col="note"]') && !!r.root.querySelector('[data-ssot-tbl="opMaster"] th[data-col="notec"]'))
 check('檢查器有「開完整工作／表單」（原本點項目開表單的功能）', /開完整(工作|表單)/.test(text(r.root.querySelector('.ssot-insp'))))
 
 // ---- 點列 → 檢查器裡的備註串（人／AI） ----

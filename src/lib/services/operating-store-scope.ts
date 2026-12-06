@@ -90,7 +90,34 @@ export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessL
   })
 }
 
-export function scopeOperatingStore<T extends Record<string, unknown>>(store: T, scope: StoreViewerScope): T {
+/**
+ * 實況訪談來的 AI 備註（第 21 輪 O-02 ②／RES-048 §6.3）：還沒「本人已確認」的，只有本人（subject）看得到，
+ * 負責人也一樣（Owner #54：確認後才給負責人）。其他 AI 備註、人的備註不受這一條影響。
+ */
+export function visibleInterviewNote(n: Row, seatKeys: string[]): boolean {
+  if (n.aiNote !== true) return true
+  const src = n.source && typeof n.source === "object" ? (n.source as Row) : null
+  if (!src || str(src.kind) !== "interview") return true
+  if (n.confirmed === true) return true
+  return !!str(n.subject) && seatKeys.includes(str(n.subject))
+}
+
+/** 送給 AI（/ 叫 AI 寫備註）的某物件備註：不含變更紀錄，也不含未確認的訪談 AI 備註——不論誰叫都不送，
+ *  否則 AI 結果寫成一般 AI 備註就繞過「確認前只給本人」（第 21 輪安全驗證）。 */
+export function aiContextNotes(comments: unknown, parent: string): Row[] {
+  return arr(comments).filter((n) => str(n.parent) === parent && n.kind !== "change" && visibleInterviewNote(n, []))
+}
+
+/** 每一位檢視者都要過的（含負責人）：未確認的訪談 AI 備註。實況本身由第 23 輪的 /status-interview 給（權限在那邊）。 */
+function scopeForEveryone(store: Record<string, unknown>, scope: StoreViewerScope): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...store }
+  if ("objectComments" in store) out.objectComments = arr(store.objectComments).filter((n) => visibleInterviewNote(n, scope.seatKeys))
+  return out
+}
+
+export function scopeOperatingStore<T extends Record<string, unknown>>(input: T, scope: StoreViewerScope): T {
+  const touches = arr(input.objectComments).some((n) => !visibleInterviewNote(n, scope.seatKeys))
+  const store = (touches ? scopeForEveryone(input, scope) : input) as T
   if (scope.full) return store
   const mine = new Set(scope.seatKeys)
   const projects = memberProjectIds(store, scope.seatKeys)
@@ -104,6 +131,16 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
       delete rest.budget
       delete rest.rate
       delete rest.cap
+      return rest
+    })
+  }
+  // 里程碑獎金（O-07 獎金參考；Owner #9）：只給參與的專案。之前專案的 budget／rate／cap 拿掉了，
+  // milestones[].bonus 卻還在（既有外洩，第 21 輪收掉）。寫入端沒收到 bonus 就沿用資料庫的值，不會被清成 0。
+  if ("milestones" in store) {
+    out.milestones = arr(store.milestones).map((m) => {
+      if (projects.has(str(m.projectId)) || !("bonus" in m)) return m
+      const rest: Row = { ...m }
+      delete rest.bonus
       return rest
     })
   }
