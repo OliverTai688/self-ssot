@@ -58551,6 +58551,7 @@ function flPeopleView() {
     text: nt(r.p[k])
   });
   const table = list.length ? ssotTable({
+    // 欄寬（表格欄寬統一）：人員是主要欄；金額欄保底 80px、獎金來源 100px，1440 側欄開著（外框約 636px）也放得下七欄
     id: 'flPeople',
     label: '薪資試算',
     selected: S.fl.hSel,
@@ -58562,36 +58563,44 @@ function flPeopleView() {
       k: 'who',
       label: '人員',
       type: 'person',
+      primary: true,
+      minWidth: 120,
       get: r => r.key
     }, {
       k: 'base',
       label: '固定',
       type: 'html',
+      minWidth: 80,
       get: r => c3(r, 'base', '固定薪資')
     }, {
       k: 'ot',
       label: '加班',
       type: 'html',
+      minWidth: 80,
       get: r => c3(r, 'overtime', '加班試算')
     }, {
       k: 'bonus',
       label: '專案獎金',
       type: 'html',
+      minWidth: 80,
       get: r => r.sep ? '' : `<span class="fl-num fl-bonus ${r.x.src === 'confirmed' ? 'conf' : ''}" tabindex="0" data-fl-bonus-cell="${esc(r.key)}" ${flTip(flBonusTip(r.key, r.x))}>${nt(r.x.value)}</span>`
     }, {
       k: 'ms',
       label: '里程碑',
       type: 'html',
+      minWidth: 80,
       get: r => r.sep ? '' : `<span class="fl-num">${nt(r.ms)}</span>`
     }, {
       k: 'pay',
       label: '應付',
       type: 'html',
+      minWidth: 80,
       get: r => r.sep ? '' : `<b class="fl-num">${nt(r.total)}</b>`
     }, {
       k: 'src',
       label: '獎金來源',
       type: 'html',
+      minWidth: 100,
       get: r => r.sep ? '<span class="ssot-dim">負責人報酬另計</span>' : r.x.src === 'confirmed' ? flSrcChip({
         source: 'confirmed',
         fact: r.x.conf,
@@ -58630,11 +58639,13 @@ function flPeopleView() {
       k: 'st',
       label: '狀態',
       type: 'html',
+      minWidth: 100,
       get: r => r.x.state === 'done' ? '<span class="fl-src ok">已達成 · 計入</span>' : '<span class="fl-src none">未達成 · 不計入</span>'
     }, {
       k: 'b',
       label: '獎金',
       type: 'html',
+      minWidth: 90,
       get: r => `<span class="fl-num">${own ? tcCell({
         kind: 'msbonus',
         id: r.x.id,

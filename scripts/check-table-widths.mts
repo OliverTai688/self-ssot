@@ -94,7 +94,9 @@ const PROBE = `((min) => {
       if (!content(c, i) || !c.getClientRects().length) return
       const cw = Math.round(c.getBoundingClientRect().width)
       const cl = (c.textContent || '').trim().slice(0, 10) || '#' + i
-      if (i !== p && cw < min) out.bad.push({ tbl: name, col: cl, w: cw, why: '內容欄 ' + cw + 'px < ' + min + 'px' })
+      // 欄位自己宣告了最小寬度（ssotTable 的 minWidth → th[data-min]）就以它為準，例如金額欄 90px
+      const need = c.hasAttribute('data-min') && i !== p ? Math.min(min, Number(c.getAttribute('data-min')) || min) : min
+      if (i !== p && cw < need - 1) out.bad.push({ tbl: name, col: cl, w: cw, why: '內容欄 ' + cw + 'px < ' + need + 'px' })
       for (const tr of rows) {
         const td = tr.cells[i]
         if (!td || !td.getClientRects().length) continue
