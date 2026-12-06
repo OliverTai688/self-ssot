@@ -141,3 +141,9 @@
 
 /* 頭像尺寸（第 16 輪，OPSF 共用元件稽核）：型別化表格裡的人員格要是圓形頭像，不是細框字母。 */
 .ssot-avs .av,.sr-who .av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:700;flex:none;vertical-align:middle}
+
+/* 第 31 輪：AI 備註「改寫」 */
+.ssot-rw{display:flex;flex-direction:column;gap:6px;margin-top:6px;min-width:0}
+.ssot-rw textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit}
+.ssot-rw{align-self:stretch;width:100%}
+.ssot-rw textarea.om-in{width:100%;max-width:none;height:auto;min-height:56px;padding:6px 8px}

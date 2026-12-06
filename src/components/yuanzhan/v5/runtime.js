@@ -34374,7 +34374,9 @@ const SSOT = {
   /** 備註串篩選：all | human | ai */
   noteFilter: 'all',
   /** 備註串 @ 提及的候選目前選到第幾個。 */
-  mentionAt: 0
+  mentionAt: 0,
+  /** 正在改寫的 AI 備註（第 31 輪）。 */
+  rewrite: ''
 };
 const SSOT_TONES = {
   pri: 1,
@@ -34814,11 +34816,15 @@ function ssotNoteItem(n, target, opts) {
   if (n.aiNote) {
     const v = ssotVerdictOf(n);
     const src = ssotSourceLabel(n.source);
-    const acts = v ? `<span class="ssot-chip ${v.verdict === 'applied' ? 'ok' : 'muted'}">${v.verdict === 'applied' ? '已套用' : '已不要'}</span>` : opts.readOnly ? '' : `<span class="ssot-n-acts"><button class="btn sm pri" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'applied', opts))}>${n.suggest && n.suggest.label ? '套用：' + esc(n.suggest.label) : '套用'}</button><button class="btn sm" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'dismissed', opts))}>不要</button></span>`;
+    const rewritten = v && v.verdict === 'applied' && !/^採用 AI 備註：/.test(String(v.x || ''));
+    const acts = v ? `<span class="ssot-chip ${v.verdict === 'applied' ? 'ok' : 'muted'}">${v.verdict === 'applied' ? rewritten ? '已改寫' : '已套用' : '已不要'}</span>` : opts.readOnly ? '' : SSOT.rewrite === ssotNoteId(n) ? ssotRewriteBox(n, target, opts) : `<span class="ssot-n-acts"><button class="btn sm pri" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'applied', opts))}>${n.suggest && n.suggest.label ? '套用：' + esc(n.suggest.label) : '套用'}</button><button class="btn sm" type="button" data-ssot-rewrite ${bind('click', () => {
+      SSOT.rewrite = ssotNoteId(n);
+      (opts.repaint || render)();
+    })}>改寫</button><button class="btn sm" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'dismissed', opts))}>不要</button></span>`;
     return `<div class="ssot-n ai${v && v.verdict === 'dismissed' ? ' dim' : ''}" data-note-kind="ai"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
       <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span><span class="ssot-n-t">${esc(when)}</span></div>
       <div class="ssot-n-x">${esc(n.x || '')}</div>
-      ${src ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(src)}</button>` : ''}
+      ${src ? `<button class="ssot-src" type="button" title="${esc(ssotSourceQuote(n.source))}" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(src)}</button>` : ''}
       ${acts}</div></div>`;
   }
   if (ssotIsChange(n)) {
@@ -34927,6 +34933,35 @@ function ssotNoteKey(e, el, target, repaint, draftKey) {
     const again = getById('ssotNoteIn');
     if (again) again.focus();
   }, 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* 第 31 輪（AI 每日備註）：AI 備註的「改寫」、來源引句                    */
+/* ------------------------------------------------------------------ */
+/** 來源的原文引句（AI 每日備註寫在 source.quote）：hover 來源按鈕時看得到。 */
+function ssotSourceQuote(src) {
+  return src && typeof src === 'object' && typeof src.quote === 'string' ? '「' + src.quote.slice(0, 200) + '」' : '';
+}
+/** 改寫：把 AI 備註改成自己的話再採用（寫一則自己的備註指回它；AI 備註本身不動）。不套用 AI 的建議值。 */
+function ssotRewriteBox(n, target, opts) {
+  const id = ssotNoteId(n);
+  const repaint = opts && opts.repaint || render;
+  const done = () => {
+    SSOT.rewrite = '';
+    repaint();
+  };
+  return `<div class="ssot-rw" data-ssot-rewrite-box><textarea id="ssotRewriteIn" class="om-in" rows="2" maxlength="2000" aria-label="改寫後採用">${esc(n.x || '')}</textarea><span class="ssot-n-acts"><button class="btn sm pri" type="button" ${bind('click', () => {
+    const el = getById('ssotRewriteIn');
+    const text = el ? el.value.trim() : '';
+    if (!text) return toast('寫下改寫後的內容');
+    if (ssotVerdictOf(n)) return done();
+    SSOT.rewrite = '';
+    ssotAddNote(target.parent, text, {
+      aiRef: id,
+      verdict: 'applied'
+    });
+    repaint();
+  })}>改寫後採用</button><button class="btn sm" type="button" ${bind('click', done)}>取消</button></span></div>`;
 }
 
 /* ==================================================================
@@ -37880,7 +37915,7 @@ function pmmNoteItem(p, x, canWrite) {
     return `<div class="pm-nt-i ai${x.verdict === 'dismissed' ? ' dim' : ''}" data-pm-note="ai"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
       <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span>${chip}<span class="ssot-n-t">${esc(when(x))}</span></div>
       <div class="ssot-n-x">${esc(x.edited || n.x || '')}</div>${x.edited ? `<div class="ssot-dim pm-nt-orig">原本：${esc(n.x || '')}</div>` : ''}
-      ${src ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} 來源：${esc(src)}</button>` : ''}
+      ${src ? `<button class="ssot-src" type="button" title="${esc(typeof ssotSourceQuote === 'function' ? ssotSourceQuote(n.source) : '')}" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} 來源：${esc(src)}</button>` : ''}
       ${acts}</div></div>`;
   }
   const mine = n.w === DB.me;

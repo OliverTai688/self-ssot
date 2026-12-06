@@ -195,6 +195,15 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
       { value: "empty", label: "空白開始" },
     ],
   },
+  {
+    // AI 每日備註（PLN-077 第 31 輪 · Owner #45 已核准，預設開）。只有負責人寫得動（org 面）；說明在使用手冊 PBK-004。
+    key: "ai.dailyNotes",
+    section: "org",
+    kind: "boolean",
+    label: "AI 每日備註",
+    defaultValue: true,
+    hidden: true,
+  },
 ]
 
 const FIELDS_BY_KEY = new Map(OPERATING_SETTING_FIELDS.map((field) => [field.key, field]))

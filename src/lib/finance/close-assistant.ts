@@ -99,6 +99,18 @@ export function sanitizeState(raw: unknown): CloseState | null {
   }
 }
 
+/**
+ * 帳本類別清單（與工作台 runtime 的 CATS 同一份：交易表、類別浮層、貼上匯入都只收這幾個）。
+ * 月結助理「補入帳」的類別只能是其中之一：清單外的 adopt_bank 動作一律丟掉（第 31 輪 · 第 14 輪交辦）。
+ */
+export const LEDGER_CATEGORIES = ["收入", "外包", "素材", "工具", "金流", "媒體", "場地", "其他"] as const
+export const isLedgerCategory = (v: unknown): v is (typeof LEDGER_CATEGORIES)[number] => typeof v === "string" && (LEDGER_CATEGORIES as readonly string[]).includes(v.trim())
+
+/** 伺服器送回前最後一道：不論規則版或模型，補入帳的類別不在清單就把那個動作拿掉。 */
+export function enforceCloseLists(reply: CloseReply): CloseReply {
+  return { ...reply, actions: reply.actions.filter((a) => a.type !== "adopt_bank" || isLedgerCategory(a.category)) }
+}
+
 /** 只留下盤點裡真的存在的 id；數字欄位只收整數；說明文字截長度。 */
 export function validateReply(raw: unknown, state: CloseState): CloseReply {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
@@ -123,7 +135,7 @@ export function validateReply(raw: unknown, state: CloseState): CloseReply {
     else if (t === "accept_bank" && bank.get(s(a.bankId, 80)) === s(a.txnId, 80)) actions.push({ type: "accept_bank", bankId: s(a.bankId, 80), txnId: s(a.txnId, 80) })
     else if (t === "accept_invoice" && inv.get(s(a.invoiceId, 80)) === s(a.txnId, 80)) actions.push({ type: "accept_invoice", invoiceId: s(a.invoiceId, 80), txnId: s(a.txnId, 80) })
     else if (t === "usage" && usage.has(s(a.invoiceId, 80)) && s(a.text, 60).trim()) actions.push({ type: "usage", invoiceId: s(a.invoiceId, 80), text: s(a.text, 60).trim() })
-    else if (t === "adopt_bank" && bankOnly.has(s(a.bankId, 80)) && s(a.category, 30).trim()) actions.push({ type: "adopt_bank", bankId: s(a.bankId, 80), category: s(a.category, 30).trim(), title: s(a.title, 60).trim() || state.bankOnly.find((x) => x.bankId === s(a.bankId, 80))!.t })
+    else if (t === "adopt_bank" && bankOnly.has(s(a.bankId, 80)) && isLedgerCategory(s(a.category, 30))) actions.push({ type: "adopt_bank", bankId: s(a.bankId, 80), category: s(a.category, 30).trim(), title: s(a.title, 60).trim() || state.bankOnly.find((x) => x.bankId === s(a.bankId, 80))!.t })
     else if (t === "lock" && !state.locked) actions.push({ type: "lock" })
   }
   const kinds = new Set(["text", "yesno", "mail", "vat"])
@@ -167,11 +179,12 @@ export function mockReply(state: CloseState, input: CloseInput): CloseReply {
   if (input.findingId && input.text.trim()) {
     actions.push({ type: "answer", findingId: input.findingId, text: input.text.trim() })
     answered.add(input.findingId)
-    // 銀行有、內帳沒有：照負責人的說明補入帳（類別用說明裡的關鍵字猜，猜不到就「其他」）
+    // 銀行有、內帳沒有：照負責人的說明補入帳（類別用說明裡的關鍵字對到清單，對不到就「其他」）
     const ref = input.findingId.slice(input.findingId.indexOf(":") + 1)
     const b = state.bankOnly.find((x) => x.bankId === ref)
     if (input.findingId.startsWith("A1:") && b) {
-      const category = /手續費/.test(input.text) ? "銀行手續費" : /利息/.test(input.text) ? "利息收入" : /退款|退回/.test(input.text) ? "退款" : "其他"
+      // 類別只能是帳本清單裡的（LEDGER_CATEGORIES）：手續費歸「金流」、利息歸「收入」，其他都歸「其他」
+      const category = /手續費/.test(input.text) ? "金流" : /利息/.test(input.text) ? "收入" : "其他"
       actions.push({ type: "adopt_bank", bankId: b.bankId, category, title: b.t })
       adopted.add(b.bankId)
       lines.push(`記下了，這筆會依銀行明細補進帳本（類別：${category}）。`)
@@ -271,7 +284,7 @@ export const CLOSE_TOOL = {
           type: "object",
           properties: {
             type: { type: "string", enum: ["answer", "mail", "vat", "vat_note", "accept_bank", "accept_invoice", "usage", "adopt_bank", "lock"] },
-            category: { type: "string", description: "adopt_bank 的帳本類別，例如 銀行手續費" }, title: { type: "string" },
+            category: { type: "string", enum: [...LEDGER_CATEGORIES], description: "adopt_bank 的帳本類別，只能是清單裡的一個（銀行手續費歸 金流）" }, title: { type: "string" },
             findingId: { type: "string" }, text: { type: "string" },
             txnIds: { type: "array", items: { type: "string" } }, sentOn: { type: "string" },
             sales: { type: ["number", "null"] }, salesTax: { type: ["number", "null"] }, purchase: { type: ["number", "null"] }, purchaseTax: { type: ["number", "null"] }, payable: { type: ["number", "null"] },
@@ -298,7 +311,7 @@ export const CLOSE_SYSTEM = `你是圓展營運工作台的月結助理，帶負
 - 建議配對（bankSuggest、invoiceSuggest）與建議用途（usage）直接放進 actions。配對確認後就會消失的異常（A1、A2 的 id 冒號後面就是銀行、發票或交易的 id）不必問。
 - 401 表 PDF 來了，從表上讀出 銷售額、銷項稅額、進項金額、進項稅額、本期應納（退）稅額，放一個 vat action；讀不清楚的欄位給 null，並在 say 裡說哪一欄沒讀到。
 - 紙本收據：問有沒有寄給 Simpany、哪天；寄了就放 mail action（txnIds 抄 paper 的 id）。
-- bankOnly 是銀行有、帳本沒有的明細。負責人說明之後，除了 answer，再放一個 adopt_bank（bankId 抄 bankOnly、category 用負責人的話定一個帳本類別、title 用銀行摘要），系統會依銀行明細補進帳本。
+- bankOnly 是銀行有、帳本沒有的明細。負責人說明之後，除了 answer，再放一個 adopt_bank（bankId 抄 bankOnly、category 只能從帳本類別清單（收入、外包、素材、工具、金流、媒體、場地、其他）選一個、title 用銀行摘要），系統會依銀行明細補進帳本。
 - planned 是已經在清單上、等負責人確認的事；裡面有的不要再問。
 - 401 差異：問原因，放 vat_note。
 - 高嚴重度異常都有說明、紙本處理了、檢查項沒有其他卡住的，就放 lock action 並設 done=true，在 say 裡說「按確認並完成，我會寫進帳裡、存月結報告、鎖帳」。

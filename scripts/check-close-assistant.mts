@@ -144,7 +144,8 @@ const bank = (id: string, day: number, t: string, amt: number, m = '') => ({ id,
 
 
 /* ---------- 月結助理（FIN-11） ---------- */
-import { mockReply, parseDay, sanitizeState, validateReply, type CloseState } from '../src/lib/finance/close-assistant'
+import { enforceCloseLists, LEDGER_CATEGORIES, mockReply, parseDay, sanitizeState, validateReply, type CloseState } from '../src/lib/finance/close-assistant'
+import { readFileSync } from 'node:fs'
 
 type Row = Record<string, unknown>
 
@@ -173,6 +174,20 @@ async function main() {
   check('規則版：缺發票匯出檔就請上傳', r1.uploads.some((u) => u.kind === 'invoice'))
   const r2 = mockReply(base, { text: '銀行手續費退回', findingId: 'A1:B2', kind: 'text' })
   check('規則版：回答變成說明動作，接著問紙本', r2.actions.some((a) => a.type === 'answer' && a.text === '銀行手續費退回') && r2.questions[0]?.kind === 'mail')
+
+  // 第 31 輪：補入帳的類別只能是帳本清單裡的（第 14 輪交辦，伺服器端）
+  const runtimeCats = readFileSync('src/components/yuanzhan/v5/runtime.js', 'utf8').match(/const CATS = (\[[^\]]*\]);/)?.[1]
+  check('R31 · 補入帳類別清單與工作台 CATS 同一份', !!runtimeCats && JSON.stringify(JSON.parse(runtimeCats.replace(/'/g, '"'))) === JSON.stringify(LEDGER_CATEGORIES), String(runtimeCats))
+  const withBank: CloseState = { ...base, bankOnly: [{ bankId: 'B2', d: d(2), t: '不明匯款', amt: -999 }] }
+  const vCat = validateReply({ say: '', questions: [], uploads: [], actions: [{ type: 'adopt_bank', bankId: 'B2', category: '銀行手續費', title: 'x' }, { type: 'adopt_bank', bankId: 'B2', category: '<b>任意</b>', title: 'x' }] }, withBank)
+  check('R31 · 模型給清單外的類別：補入帳動作直接拒絕', !vCat.actions.some((a) => a.type === 'adopt_bank'), JSON.stringify(vCat.actions))
+  const vOk = validateReply({ say: '', questions: [], uploads: [], actions: [{ type: 'adopt_bank', bankId: 'B2', category: '金流', title: '手續費' }] }, withBank)
+  check('R31 · 清單內的類別照收', vOk.actions.length === 1 && (vOk.actions[0] as { category: string }).category === '金流', JSON.stringify(vOk.actions))
+  const r3 = mockReply(withBank, { text: '銀行手續費退回', findingId: 'A1:B2', kind: 'text' })
+  const adopt3 = r3.actions.find((a) => a.type === 'adopt_bank') as { category: string } | undefined
+  check('R31 · 規則版補入帳的類別也在清單內（手續費→金流）', adopt3?.category === '金流', JSON.stringify(r3.actions))
+  const forged = enforceCloseLists({ say: '', questions: [], uploads: [], done: false, actions: [{ type: 'adopt_bank', bankId: 'B2', category: '退款', title: 'x' }, { type: 'lock' }] })
+  check('R31 · 伺服器最後一道：清單外的補入帳拿掉，其他動作不動', forged.actions.length === 1 && forged.actions[0].type === 'lock', JSON.stringify(forged.actions))
 
   // ── 工作台：開始、上傳、回答、確認並完成 ────────────────
   const m = await mount(OWNER, {
@@ -225,6 +240,7 @@ async function main() {
   check('確認後發票對到交易，用途填好', inv.m === 'T2' && String(inv.usage).includes('印刷'), JSON.stringify(inv))
   // 銀行 B2（不明匯款）帳本沒有：說明之後依銀行明細補入帳、勾稽，於是可以一起鎖帳
   const adopted = (m.db().txns as Row[]).find((t) => t.amt === -999)
+  check('R31 · 補入帳寫進帳本的類別在清單內', !!adopted && (LEDGER_CATEGORIES as readonly string[]).includes(String(adopted.cat)), String(adopted?.cat))
   check('銀行有、帳本沒有的明細依說明補入帳', !!adopted && (adopted.v as string[]).includes('銀行對帳單') && (m.db().bank as Row[]).find((b) => b.id === 'B2')?.m === adopted.id, JSON.stringify(adopted))
   check('補入帳後檢查都過，一次確認就鎖帳並存快照', p.st === 'closed' && ((p.snapshots || []) as unknown[]).length === 1, String(p.st))
   m.wb.destroy()

@@ -1650,7 +1650,19 @@ async function main() {
         check("AI-18 · 送給模型前再查：參與成員讀不到機密雲端檔", (await hyd(lilyA, A("Z2"))).includes(denied))
         check("AI-18 · 正式同步的雲端檔（personal／yz）成員讀不到內容；負責人照常（只因本機沒有 R2 才讀不到）", (await hyd(lilyA, A("ZP"))).includes(denied) && !(await hyd(yzA, A("ZP"))).includes(denied))
         check("AI-18 · 參與成員讀得到 team 雲端檔（進到讀取那一步）", !(await hyd(lilyA, A("Z1"))).includes(denied))
+        // 第 31 輪：共享對話遮檔名也要套資料夾歸屬規則（團隊文件庫的雲端檔，沒參與的讀者看不到檔名）
+        const aiSvc = await import("../src/lib/services/operating-ai.service")
+        const zShared = await db.operatingAiSession.create({ data: { workspaceId, ownerId: yzA.profileId, ownerKey: "yz", model: "mock", agent: "journal", title: `rt R31 共享-${ts}`, sharedAt: new Date(), sharedById: yzA.profileId }, select: { id: true } })
+        made.push(zShared.id)
+        await db.operatingAiMessage.create({ data: { sessionId: zShared.id, seq: 1, role: "assistant", content: [], text: "依 Z 報價.pdf 整理。", status: "done", authorKey: "yz", steps: [{ tool: "read_drive_file", label: "讀「Z 報價.pdf」", hits: 1 }], sentRefs: [{ cite: `asset:${A("Z1")}`, label: "檔案 · Z 報價.pdf", chars: 0 }], citations: [{ kind: "object", cite: `asset:${A("Z1")}`, ty: "asset", rid: A("Z1"), label: "檔案 · Z 報價.pdf" }] } })
+        const zView = async () => JSON.stringify((await aiSvc.listMessages(lilyA, zShared.id)).messages)
+        check("AI-31 · 共享對話：參與專案的成員看得到專案資料夾雲端檔的檔名", (await zView()).includes("Z 報價.pdf"))
+        const zPreview = await aiSvc.sharePreview(yzA, zShared.id)
+        check("AI-31 · 分享預覽把專案資料夾裡的雲端檔列為同事未必看得到", zPreview.privateItems.some((i) => i.cite === `asset:${A("Z1")}`), JSON.stringify(zPreview))
         await db.projectTask.deleteMany({ where: { projectId: pz, ownerKey: "lily" } })
+        const zAfter = await zView()
+        check("AI-31 · 移出專案後：共享對話的回答、引用、步驟都不顯示雲端檔檔名（換成占位字）", !zAfter.includes("Z 報價") && zAfter.includes(aiSvc.HIDDEN_ASSET_LABEL), zAfter)
+        check("AI-31 · 負責人看同一則共享對話仍看得到檔名", JSON.stringify((await aiSvc.listMessages(yzA, zShared.id)).messages).includes("Z 報價.pdf"))
         check("AI-18 · 移出專案後：生成文件被拒（找不到）", (await codeOf(() => drafts.generateDocument(lilyA, zs.id, "budget", ""))) === "not_found")
         check("AI-18 · 移出專案後：改自己的草稿、讀草稿都被拒", (await codeOf(() => drafts.reviseDraft(lilyA, z1.id, "外包改成 1000"))) === "not_found" && (await codeOf(() => drafts.editDraftFields(lilyA, z1.id, [{ key: "misc", value: 1 }]))) === "not_found" && (await codeOf(() => drafts.getDraft(lilyA, z1.id))) === "not_found")
         check("AI-18 · 移出專案後：草稿清單與待確認不列", !(await drafts.listDrafts(lilyA, {})).some((d) => d.id === z1.id) && !(await drafts.pendingSummary(lilyA)).pending.some((x) => x.draft?.id === z1.id))
@@ -1669,6 +1681,147 @@ async function main() {
         await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: `PRJ-${R}-Z` } } })
         await db.driveFolder.deleteMany({ where: { workspaceId, driveFolderId: { startsWith: `F-${R}-` } } })
         await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PX } } })
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
+    // AI-31（新版介面第 31 輪 · Owner #45、#19）：AI 每日備註管線＋月結助理補入帳類別清單。
+    // 全程示範模式：產生器是規則版或測試注入的假產生器，不呼叫任何外部模型。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      const capBefore = process.env.JOURNAL_AI_MONTHLY_CAP_USD
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const notesSvc = await import("../src/lib/services/ai-daily-notes.service")
+      const notesLib = await import("../src/lib/ai/daily-notes/daily-notes")
+      const aiSvc = await import("../src/lib/services/operating-ai.service")
+      const { loadOperatingStoreWithPrivacy } = await import("../src/lib/services/operating-store.service")
+      const { runCloseTurn } = await import("../src/lib/services/finance-close-ai.service")
+      const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+      const R = `R31-${ts}`
+      const PY = `PRJ-${R}-Y` // 只有 yz 的專案（lily 沒參與）
+      const PJ = `PRJ-${R}-J` // yz 帶、lily 有一筆工作
+      const IJ = `ISS-${R}-J`
+      const nameY = `R31 雲端導入評估 ${ts}`
+      const nameIJ = `R31 驗收單簽回 ${ts}`
+      const DAY_MS = 24 * 60 * 60 * 1000
+      // 用 2031 年的日期，避免碰到真的日誌；now 是台灣早上 08:00（讀前一天）
+      const now1 = new Date(Date.UTC(2031, 4, 2, 0, 0, 0))
+      const now2 = new Date(now1.getTime() + DAY_MS)
+      const now3 = new Date(now1.getTime() + 2 * DAY_MS)
+      const days = [notesLib.taipeiDay(now1, -1), notesLib.taipeiDay(now2, -1), notesLib.taipeiDay(now3, -1)]
+      const settingKey = { orgKey_key: { orgKey: "yzedtech", key: notesLib.DAILY_NOTES_SETTING_KEY } }
+      const settingBefore = await db.organizationSetting.findUnique({ where: settingKey })
+      const closeSessions: string[] = []
+      const cleanupNotes = () => db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: "AINOTE-2031-05-0" } } })
+      const cleanupRuns = () => db.operatingAiDailyRun.deleteMany({ where: { workspaceId, day: { in: days } } })
+      const cleanupJournal = () => db.operatingJournalEntry.deleteMany({ where: { workspaceId, onDate: { in: days.map((d) => new Date(`${d}T00:00:00.000Z`)) } } })
+      await cleanupNotes()
+      await cleanupRuns()
+      await cleanupJournal()
+      try {
+        const setup = await run("yz", `rt-r31-setup-${ts}`, [
+          { collection: "projects", id: PY, op: "create", after: { id: PY, t: nameY, client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
+          { collection: "projects", id: PJ, op: "create", after: { id: PJ, t: `R31 參與專案 ${ts}`, client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
+          { collection: "issues", id: IJ, op: "create", after: { ...issue(IJ, PJ, "lily", "Todo"), t: nameIJ } },
+        ])
+        check("AI-31 setup: projects and a task lily owns", setup.applied, JSON.stringify(setup.rejected ?? ""))
+        const jd = (d: string) => new Date(`${d}T00:00:00.000Z`)
+        const blk = (id: string, text: string) => ({ id, t: "p", text })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: yzProfile.id, onDate: jd(days[0]), visibility: "company", blocks: [blk("y1", `${nameY}：客戶說下週再回覆報價`), blk("y2", "整理桌面")] } })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd(days[0]), visibility: "company", blocks: [blk("l1", "今天午餐吃麵"), blk("l2", `${nameIJ} 客戶延到週五`)] } })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: yzProfile.id, onDate: jd(days[0]), visibility: "private", blocks: [blk("p1", `${nameY} 私人想法：考慮換廠商`)] } })
+        const statusOf = async () =>
+          JSON.stringify([
+            (await db.operatingProjectProfile.findFirst({ where: { workbenchRef: PY }, select: { operatingStatus: true } }))?.operatingStatus,
+            (await db.projectTask.findFirst({ where: { workbenchRef: IJ }, select: { operatingStatus: true, completedAt: true, dueAt: true } })) ?? null,
+            await db.operatingTransaction.count({ where: { workspaceId } }),
+          ])
+        const statusBefore = await statusOf()
+
+        // 負責人關掉 → 不跑、不留執行紀錄
+        await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: notesLib.DAILY_NOTES_SETTING_KEY, value: false }, update: { value: false } })
+        const off = await notesSvc.runDailyNotes({ generator: notesLib.mockGenerator, now: now1, workspaceId })
+        check("AI-31 · 組織設定 ai.dailyNotes 關掉：不跑", off.status === "disabled" && !(await db.operatingAiDailyRun.findFirst({ where: { workspaceId, day: days[0] } })), JSON.stringify(off))
+        await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: notesLib.DAILY_NOTES_SETTING_KEY } })
+        check("AI-31 · 沒存過設定＝預設開（#45 已核准）", await notesSvc.dailyNotesEnabled())
+
+        const r1 = await notesSvc.runDailyNotes({ generator: notesLib.mockGenerator, now: now1, workspaceId })
+        const written = await db.operatingComment.findMany({ where: { workspaceId, workbenchRef: { startsWith: `AINOTE-${days[0]}` } } })
+        const onY = written.find((c) => c.targetRef === PY)
+        const onIJ = written.find((c) => c.targetRef === IJ)
+        const metaY = (onY?.meta ?? {}) as Record<string, unknown>
+        const srcY = (metaY.source ?? {}) as Record<string, unknown>
+        check("AI-31 · 跑完：讀前一天的圓展空間日誌，在專案與工作上各寫一則", r1.status === "done" && !!onY && !!onIJ && r1.notes === written.length, JSON.stringify({ r1, n: written.map((c) => c.targetRef) }))
+        check("AI-31 · AI 備註：meta.aiNote、待確認、附來源（日誌日期、作者、行號、引句）", metaY.aiNote === true && metaY.status === "pending" && srcY.kind === "journal" && srcY.day === days[0] && srcY.ref === "yz" && srcY.line === 1 && String(srcY.quote).includes("下週再回覆報價"), JSON.stringify(metaY))
+        check("AI-31 · 私人日誌不讀：沒有任何備註帶到私人日誌的內容", !written.some((c) => JSON.stringify([c.body, c.meta]).includes("私人想法")), JSON.stringify(written.map((c) => c.body)))
+        check("AI-31 · 不改任何狀態、不碰金流（專案狀態、工作狀態與完成日、交易筆數都沒變）", (await statusOf()) === statusBefore, statusBefore)
+        check("AI-31 · 不寫建議值（套用要人按，這條管線只寫備註）", written.every((c) => !("suggest" in ((c.meta ?? {}) as Record<string, unknown>))))
+        const r1b = await notesSvc.runDailyNotes({ generator: notesLib.mockGenerator, now: now1, workspaceId })
+        const again = await db.operatingComment.count({ where: { workspaceId, workbenchRef: { startsWith: `AINOTE-${days[0]}` } } })
+        check("AI-31 · 重跑同一天：不重複寫", r1b.status === "already_ran" && again === written.length, JSON.stringify(r1b))
+        // 出錯後重試：同一天同一行的備註代號固定，不會多寫
+        await db.operatingAiDailyRun.updateMany({ where: { workspaceId, day: days[0] }, data: { status: "error" } })
+        const r1c = await notesSvc.runDailyNotes({ generator: notesLib.mockGenerator, now: now1, workspaceId })
+        check("AI-31 · 上次出錯才重試，已寫的不重複", r1c.status === "done" && r1c.notes === 0 && r1c.duplicates === written.length, JSON.stringify(r1c))
+
+        // 可見性（#19）：專案上的備註只給參與者；工作上的照工作的讀取規則
+        const lilyStore = (await loadOperatingStoreWithPrivacy(workspaceId, lilyProfile.id)).store as unknown as { objectComments: Array<Record<string, unknown>> }
+        const yzStore = (await loadOperatingStoreWithPrivacy(workspaceId, yzProfile.id)).store as unknown as { objectComments: Array<Record<string, unknown>> }
+        const refY = onY?.workbenchRef
+        const refIJ = onIJ?.workbenchRef
+        check("AI-31 · 成員看不到沒參與專案上的 AI 備註（DOM 之前就拿掉）", !lilyStore.objectComments.some((n) => n.id === refY) && !JSON.stringify(lilyStore.objectComments).includes("下週再回覆報價"))
+        check("AI-31 · 成員看得到自己負責的工作上的 AI 備註（含來源）", lilyStore.objectComments.some((n) => n.id === refIJ && n.aiNote === true && (n.source as { kind?: string } | undefined)?.kind === "journal"))
+        check("AI-31 · 負責人兩則都看得到", yzStore.objectComments.some((n) => n.id === refY) && yzStore.objectComments.some((n) => n.id === refIJ))
+
+        // 每日上限 US$1：每批估價 US$0.5、實花 US$0.45 → 跑兩批、第三批停，當天剩下的不跑
+        const many = Array.from({ length: 6 }, (_, i) => blk(`m${i}`, `${nameIJ} 第 ${i + 1} 件事`))
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd(days[1]), visibility: "company", blocks: many } })
+        const spentBefore = (await aiSvc.usageSummary(yzA)).spentUsd
+        let calls = 0
+        const pricey: typeof notesLib.mockGenerator = async (batch) => {
+          calls += 1
+          return { raw: notesLib.mockNotes(batch), usage: { input: 1000, output: 1000, cacheRead: 0, cacheWrite: 0, costMicroUsd: 450_000, model: "test", mock: true } }
+        }
+        const r2 = await notesSvc.runDailyNotes({ generator: pricey, now: now2, workspaceId, price: { input: 0, output: 250 }, batchMaxLines: 2 })
+        const run2 = await db.operatingAiDailyRun.findFirst({ where: { workspaceId, day: days[1] } })
+        check("AI-31 · 估了會超過每日上限就停：跑兩批、第三批不跑", r2.status === "budget_stop" && r2.stopReason === "daily_cap" && calls === 2 && r2.batches === 2 && r2.batchesSkipped === 1 && r2.spentMicro === 900_000, JSON.stringify(r2))
+        check("AI-31 · 執行紀錄留下停止原因與每批用量（記在負責人那一份）", run2?.status === "budget_stop" && Array.isArray(run2.usage) && (run2.usage as Array<{ by?: string }>).length === 2 && (run2.usage as Array<{ by?: string }>).every((u) => u.by === "yz") && JSON.stringify(run2.log).includes("daily_cap"), JSON.stringify(run2?.log))
+        const spentAfter = (await aiSvc.usageSummary(yzA)).spentUsd
+        check("AI-31 · 花費算進公司 AI 月預算", Math.abs(spentAfter - spentBefore - 0.9) < 0.001, `${spentBefore} → ${spentAfter}`)
+        check("AI-31 · 停了也留稽核紀錄", !!(await db.operatingCommandLog.findFirst({ where: { workspaceId, entity: "AI 每日備註", label: { contains: days[1] } } })))
+        const r2b = await notesSvc.runDailyNotes({ generator: pricey, now: now2, workspaceId, price: { input: 0, output: 250 }, batchMaxLines: 2 })
+        check("AI-31 · 當天停了就不再跑（重跑不補）", r2b.status === "already_ran" && calls === 2, JSON.stringify(r2b))
+        // 公司 AI 月預算用完：第一批之前就停
+        process.env.JOURNAL_AI_MONTHLY_CAP_USD = "0.5"
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: yzProfile.id, onDate: jd(days[2]), visibility: "company", blocks: [blk("z1", `${nameY} 進度`)] } })
+        const r3 = await notesSvc.runDailyNotes({ generator: pricey, now: now3, workspaceId })
+        check("AI-31 · 公司 AI 月預算用完：不跑", r3.status === "budget_stop" && r3.stopReason === "month_cap" && r3.batches === 0 && calls === 2, JSON.stringify(r3))
+        if (capBefore === undefined) delete process.env.JOURNAL_AI_MONTHLY_CAP_USD
+        else process.env.JOURNAL_AI_MONTHLY_CAP_USD = capBefore
+
+        // 月結助理（第 14 輪交辦）：伺服器端補入帳類別只收清單內的
+        const closeState = {
+          month: "2031-04", today: "2031-05-05", locked: false, checks: [], paper: [], uploads: { bank: 1, purchase: 1, sales: 1, monthEnded: true },
+          findings: [{ id: "A1:B31", rule: "A1", sev: "high" as const, title: "銀行有、內帳無", amount: -50, answer: "" }],
+          bankSuggest: [], invoiceSuggest: [], usage: [], vat: null, lateMilestones: [], planned: [],
+          bankOnly: [{ bankId: "B31", d: "2031-04-03", t: "退款入帳", amt: -50 }],
+        }
+        const closeRes = await runCloseTurn(yzA, closeState as never, { text: "這是客戶退款退回", findingId: "A1:B31", kind: "text" }, null)
+        closeSessions.push(closeRes.sessionId)
+        const adopt = closeRes.reply.actions.find((a) => a.type === "adopt_bank") as { category?: string } | undefined
+        check("AI-31 · 月結助理（伺服器）補入帳的類別在帳本清單內", !!adopt && ["收入", "外包", "素材", "工具", "金流", "媒體", "場地", "其他"].includes(String(adopt.category)), JSON.stringify(closeRes.reply.actions))
+      } finally {
+        await cleanupNotes()
+        await cleanupRuns()
+        await cleanupJournal()
+        await db.operatingCommandLog.deleteMany({ where: { workspaceId, entity: "AI 每日備註", label: { startsWith: "2031-05-0" } } })
+        await db.operatingAiSession.deleteMany({ where: { id: { in: closeSessions } } })
+        if (settingBefore) await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: notesLib.DAILY_NOTES_SETTING_KEY, value: settingBefore.value as never }, update: { value: settingBefore.value as never } })
+        else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: notesLib.DAILY_NOTES_SETTING_KEY } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PY, PJ] } } } })
+        if (capBefore === undefined) delete process.env.JOURNAL_AI_MONTHLY_CAP_USD
+        else process.env.JOURNAL_AI_MONTHLY_CAP_USD = capBefore
         if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
         else process.env.JOURNAL_AI_PROVIDER = providerBefore
       }

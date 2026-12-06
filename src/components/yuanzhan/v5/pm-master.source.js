@@ -1481,7 +1481,7 @@ function pmmNoteItem(p, x, canWrite) {
     return `<div class="pm-nt-i ai${x.verdict === 'dismissed' ? ' dim' : ''}" data-pm-note="ai"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
       <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span>${chip}<span class="ssot-n-t">${esc(when(x))}</span></div>
       <div class="ssot-n-x">${esc(x.edited || n.x || '')}</div>${x.edited ? `<div class="ssot-dim pm-nt-orig">原本：${esc(n.x || '')}</div>` : ''}
-      ${src ? `<button class="ssot-src" type="button" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} 來源：${esc(src)}</button>` : ''}
+      ${src ? `<button class="ssot-src" type="button" title="${esc(typeof ssotSourceQuote === 'function' ? ssotSourceQuote(n.source) : '')}" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} 來源：${esc(src)}</button>` : ''}
       ${acts}</div></div>`;
   }
   const mine = n.w === DB.me;

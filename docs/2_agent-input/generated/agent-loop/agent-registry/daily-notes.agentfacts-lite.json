@@ -1,0 +1,114 @@
+{
+  "schema": "personal-os.agentfacts-lite",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-06",
+  "note": "Scheduled daily-notes pass of the one company AI (RES-042: one AI + tool library; this is a scheduled job of that AI, not a separate agent). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 31 (P-18, O-02); Owner decisions #19 (visibility follows the source), #38 (explanation lives in the user manual PBK-004), #45 (once a day, team-space journal only, pending notes with sources, company AI budget, US$1 daily cap, stop for the day when exceeded, never changes state).",
+  "manifest": {
+    "id": "personal-os:daily-notes",
+    "agent_name": "urn:agent:personal-os:DailyNotes",
+    "label": "DailyNotes",
+    "description": "Once a day reads the previous day's team-space (Yuanzhan space) journals and writes 'pending' AI notes on related projects, tasks and milestones, each with its source (journal day, author, line number, quote). People adopt, rewrite or dismiss each note; the AI note itself is never edited and nothing else is written.",
+    "version": "0.1.0",
+    "provider": {
+      "name": "Claude API (claude-sonnet-5-5, forced tool daily_notes). When Claude is not connected or JOURNAL_AI_PROVIDER=mock the scheduled route does nothing (no rule-based notes are written in production); checks use the rule-based mock generator only",
+      "url": null
+    },
+    "lifecycle": {
+      "status": "prototype",
+      "ownerModule": "company/operating · project notes (P-18 'AI pending' tab) and operating inspector notes (O-02 AI filter)",
+      "sourceOfTruth": "docs/05_execution-plans/PLN-077_operating-workbench-ssot-polish-goal.md#5 (decision #19) and #5.1 (decisions #38, #45)",
+      "team": "One company AI + tool library (RES-042 Q1); no new preset",
+      "code": [
+        "src/lib/ai/daily-notes/daily-notes.ts",
+        "src/lib/services/ai-daily-notes.service.ts",
+        "src/app/api/cron/ai-notes/route.ts",
+        "src/lib/services/operating-ai.service.ts (spendBetween counts operating_ai_daily_runs.usage)",
+        "src/lib/settings/operating-settings.catalog.ts (org setting ai.dailyNotes, hidden, default on)",
+        "prisma/migrations/20261206223000_ai_daily_notes/migration.sql",
+        "src/components/yuanzhan/v5/ssot-ui.source.js (O-02 adopt / rewrite / dismiss)",
+        "src/components/yuanzhan/v5/pm-master.source.js (P-18 AI pending tab)"
+      ]
+    },
+    "schedule": {
+      "cron": "0 20 * * *",
+      "timezone": "UTC (= 04:00 Asia/Taipei)",
+      "reads": "the previous Taipei day only",
+      "trigger": "Vercel Cron GET /api/cron/ai-notes with Authorization: Bearer CRON_SECRET",
+      "idempotency": "one operating_ai_daily_runs row per (workspace, day) with a unique key; a second call returns already_ran; only a run that ended in error is retried, and note ids are deterministic per (day, object, journal line) so a retry writes no duplicates"
+    },
+    "budget": {
+      "dailyCapUsd": 1,
+      "dailyCapMicroUsd": 1000000,
+      "estimateBeforeEachBatch": "input tokens ≈ (prompt + system chars) × 1.2 + 600, output = max_tokens (2000), priced with the model's list price; if spent today + estimate > cap the run stops and the rest of the day is skipped",
+      "monthlyBudget": "counted in the company AI monthly budget (same cap and owner reserve as the journal / project assistants) via spendBetween; billed to the owner pool; if the month is blocked the run stops before the first batch",
+      "record": "operating_ai_daily_runs.usage (per batch cost, model, at, by) and .log (per batch lines, estimate, cost, notes, stop reason; numbers only, no journal text) plus one operating_command_logs row per run"
+    },
+    "endpoints": {
+      "internal": ["GET /api/cron/ai-notes (CRON_SECRET only)"],
+      "external": []
+    },
+    "protocols": ["internal"],
+    "capabilities": [
+      {
+        "id": "read-team-journal",
+        "description": "Read the previous day's journal entries with visibility = company (team space). Private journals are excluded in the query and dropped again in teamLines(); they are never sent to the model.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["operating_journal_entries (visibility = company, read)"]
+      },
+      {
+        "id": "write-pending-ai-note",
+        "description": "Write AI notes (operating_comments, targetType object, meta.aiNote = true, meta.status = pending, meta.source = { kind: journal, ref, day, line, blockId, quote }) on open projects, unfinished tasks and unfinished milestones only. Model output is validated: unknown targets, finance objects and lines outside the batch are dropped; quotes must be verbatim or are replaced by the line text. No suggest values, no status, date, owner or amount changes.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["operating_comments (AI notes on project / issue / milestone)"]
+      },
+      {
+        "id": "daily-budget-guard",
+        "description": "Estimate each batch before sending; stop for the day when the US$1 daily cap or the company monthly budget would be exceeded; record the stop reason.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["operating_ai_daily_runs"]
+      }
+    ],
+    "skills": [],
+    "auth": {
+      "methods": ["CRON_SECRET bearer token compared with timingSafeEqual; no CRON_SECRET → 503", "no user session: the job never reads private data, so it needs no seat"],
+      "requiredScopes": ["cron"],
+      "errorCodes": { "not_configured": 503, "unauthorized": 401 }
+    },
+    "trust": {
+      "approvalLevel": "DRAFT_ONLY",
+      "dataVisibilityLevel": "same level as the source (Owner #19): the source is the team-space journal, so a note is visible to whoever can see the object it is on — project notes only to project participants (operating-store-scope.ts), other objects by their existing read rules",
+      "boundaryPolicy": "AGENTS.md §11: AI suggests, human writes. Owner #45 (once a day, team-space journal only, pending notes only, US$1 daily cap, never changes state); owner can turn it off with the hidden org setting ai.dailyNotes (default on)",
+      "blockedActions": [
+        "reading any private journal",
+        "changing any status, date, owner, amount or suggest value",
+        "writing on finance objects (transactions, contracts, invoices, bank, payroll, month close)",
+        "running more than once per day per workspace",
+        "spending past US$1 a day or past the company monthly budget",
+        "calling an external model in checks (roundtrip and static checks use the mock generator)",
+        "external registration or cross-organization access"
+      ],
+      "attestations": [
+        "scripts/check-operating-roundtrip.ts AI-31 block (disposable DB ssot_fix_c, mock generator) 2026-12-06",
+        "scripts/check-ai-daily-notes.mts (pure functions, route guard, vercel.json, manifest, jsdom O-02 rewrite) 2026-12-06"
+      ]
+    },
+    "observability": {
+      "evidenceReports": [],
+      "lastVerification": "2026-12-06",
+      "telemetryClaims": [
+        "one operating_ai_daily_runs row per day with status (done / budget_stop / error), spent, batches, notes and per-batch log",
+        "per-batch usage counted into the company AI monthly budget (owner pool)",
+        "one operating_command_logs row per run (entity 'AI 每日備註'; counts and cost only, no journal content)"
+      ]
+    },
+    "registry": {
+      "internalDiscoverable": true,
+      "externalRegisterable": false,
+      "registrationStatus": "not-registered",
+      "registryTargets": []
+    }
+  }
+}

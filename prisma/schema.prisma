@@ -3448,6 +3448,32 @@ model OperatingAiDraft {
   @@map("operating_ai_drafts")
 }
 
+/// AI 每日備註的執行紀錄（PLN-077 第 31 輪 · Owner #45）：一個工作區一天一列。
+/// 重跑同一天會撞 unique，不會重複寫；費用（usage）算進公司 AI 月預算（spendBetween 讀這一欄）。
+model OperatingAiDailyRun {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// 讀的是哪一天的日誌（台灣時間 YYYY-MM-DD）
+  day         String
+  /// running | done | budget_stop | error
+  status      String   @default("running")
+  /// 當天上限（micro USD）
+  capMicro    Int      @default(1000000) @map("cap_micro")
+  spentMicro  Int      @default(0) @map("spent_micro")
+  batches     Int      @default(0)
+  notes       Int      @default(0)
+  /// 每一批的呼叫用量：[{ costMicroUsd, model, mock, at, by }]
+  usage       Json     @default("[]")
+  /// 每一批的紀錄：[{ batch, lines, estimateMicro, spentMicro, notes, stopped? }]（只有數字，不存日誌內容）
+  log         Json     @default("[]")
+  error       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, day], map: "operating_ai_daily_runs_day_key")
+  @@map("operating_ai_daily_runs")
+}
+
 /// 一則訊息。
 ///
 /// `content` 原樣存 API 的 content blocks（含 thinking、tool_use、tool_result、fallback）。

@@ -11,6 +11,7 @@ import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachme
 import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
 import { loadPrivateDocObjectOwners } from "@/lib/services/operating-store.service"
 import { assetScopeViewerFromSeat, canReadAssetInProjectScope } from "@/lib/services/asset-project-access"
+import { canReadDriveAsset } from "@/lib/services/drive-asset-access"
 import { canSeatReadAsset } from "@/lib/ui-data/yuanzhan/operating-assets"
 import { blockIds } from "@/lib/services/operating-private-objects"
 import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
@@ -306,14 +307,20 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
   if (viewer.full) return messages
   const rows = await db.operatingAsset.findMany({
     where: { workspaceId: actor.workspaceId, refCode: { in: [...refs] } },
-    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, projectId: true, sensitivity: true, deletedAt: true },
+    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, projectId: true, sensitivity: true, deletedAt: true, origin: true, driveParentId: true },
   })
   const byRef = new Map(rows.map((r) => [r.refCode, r]))
   const hidden = new Set<string>()
   const names = new Set<string>()
   for (const ref of refs) {
     const row = byRef.get(ref)
-    const ok = !!row && !row.deletedAt && canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey] }) && (await canReadAssetInProjectScope(row, viewer))
+    // 雲端檔的 project_id 是 null：再依所在資料夾歸屬的專案判定（第 31 輪，與 attachments.ts 同一條 drive-asset-access → canSeeAsset）
+    const ok =
+      !!row &&
+      !row.deletedAt &&
+      canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey] }) &&
+      (await canReadAssetInProjectScope(row, viewer)) &&
+      (await canReadDriveAsset(row, viewer))
     if (ok) continue
     hidden.add(ref)
     if (row?.displayName) names.add(row.displayName)
@@ -376,7 +383,27 @@ async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise
       seat.micro += micro
     }
   }
+  // AI 每日備註（第 31 輪 · Owner #45）的呼叫也算進同一本帳；費用記在負責人那一份（公司流程）
+  const dailyRuns = await db.operatingAiDailyRun.findMany({ where: { workspaceId, updatedAt: { gte: from } }, select: { usage: true } })
+  for (const d of dailyRuns) {
+    for (const u of Array.isArray(d.usage) ? (d.usage as Array<{ costMicroUsd?: number; at?: string; by?: string }>) : []) {
+      const at = Date.parse(String(u?.at ?? ""))
+      if (!Number.isFinite(at) || at < from.getTime() || (to && at >= to.getTime())) continue
+      const micro = Number(u.costMicroUsd) || 0
+      const seatKey = String(u.by ?? "")
+      if (!seatKey) continue
+      addSpend(spend, seatKey, micro)
+      const seat = (bySeat[seatKey] ??= { micro: 0, answers: 0 })
+      seat.micro += micro
+    }
+  }
   return { spend, bySeat, interview }
+}
+
+/** 公司 AI 月預算這個月還能不能花（給沒有提問者的排程用，例如 AI 每日備註）。回傳擋住的原因或 null。 */
+export async function companyBudgetBlock(workspaceId: string, seatKey: string, now = new Date()): Promise<BudgetBlock | null> {
+  const { spend } = await spendBetween(workspaceId, taipeiMonthStart(now))
+  return budgetBlock(spend, poolOfSeat(seatKey), aiBudgetConfig())
 }
 
 const BUDGET_NOTICE_LABEL: Record<BudgetBlock, string> = {
@@ -826,12 +853,13 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
       ? db.operatingAsset
           .findMany({
             where: { workspaceId: actor.workspaceId, refCode: { in: assetRefs } },
-            select: { refCode: true, space: true, projectId: true, sensitivity: true, authorKey: true },
+            select: { refCode: true, space: true, projectId: true, sensitivity: true, authorKey: true, origin: true, driveParentId: true },
           })
           .then(async (rows) => {
             const nobody = { workspaceId: actor.workspaceId, profileId: "", seatKey: null, full: false }
             const out: Array<{ refCode: string }> = []
-            for (const a of rows) if (a.space === "personal" || !(await canReadAssetInProjectScope(a, nobody))) out.push(a)
+            // 雲端檔依資料夾歸屬判定（第 31 輪）：專案資料夾裡的雲端檔對沒參與的同事也算「看不到」
+            for (const a of rows) if (a.space === "personal" || !(await canReadAssetInProjectScope(a, nobody)) || !(await canReadDriveAsset(a, nobody))) out.push(a)
             return out
           })
       : Promise.resolve([]),

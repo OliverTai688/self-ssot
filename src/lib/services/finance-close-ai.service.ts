@@ -12,6 +12,7 @@ import { db } from "@/lib/db"
 import {
   CLOSE_SYSTEM,
   CLOSE_TOOL,
+  enforceCloseLists,
   mockReply,
   validateReply,
   type CloseInput,
@@ -115,6 +116,8 @@ export async function runCloseTurn(actor: AiActor, state: CloseState, input: Clo
     usage = { ...tokens, costMicroUsd: costMicroUsd(model, tokens), model, mock: false, provider: "anthropic" }
   }
 
+  // 補入帳的類別只能是帳本清單裡的（第 31 輪）：規則版與模型的回覆都過這一道，清單外的動作不回給工作台
+  reply = enforceCloseLists(reply)
   const text = [reply.say, ...reply.questions.map((q) => `・${q.text}`), ...reply.uploads.map((u) => `・請上傳：${u.text}`)].filter(Boolean).join("\n")
   await db.operatingAiMessage.create({
     data: {
