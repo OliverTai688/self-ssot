@@ -3799,6 +3799,8 @@ model StatusObservation {
   @@index([workspaceId, seat, week], map: "status_observations_seat_week_idx")
   @@index([workspaceId, week, personState], map: "status_observations_week_state_idx")
   @@map("status_observations")
+}
+
 /// AI 長期記憶（新版介面 A-06，PLN-077 第 19 輪；Owner #31 第二批，只新增）。
 ///
 /// 人按「記住」才生效：AI 從對話抽出的只是 candidate（等你確認），只有記憶的主人看得到。

@@ -2255,206 +2255,6 @@ async function main() {
       }
     }
 
-    // ITV-23（新版介面第 23 輪 · RES-048 ITV-1～6；Owner 2026-12-06）：實況訪談。全程規則版或測試注入的假 AI，不呼叫外部模型。
-    // 三種身分：lily（受訪者本人）、yz（負責人）、m3（沒參與的另一位成員）。用 2031 年的週，不碰真的資料。
-    {
-      const sitv = await import("../src/lib/services/status-interview.service")
-      const lib = await import("../src/lib/status-interview/status-interview")
-      const teamOf = (v: Awaited<ReturnType<typeof sitv.getStatusInterviewView>>) => ("team" in v ? v.team : [])
-      const R = `R23-${ts}`
-      const P23 = `PRJ-${R}`
-      const I23 = `ISS-${R}`
-      const t23 = `R23 測試項目甲乙丙 ${ts}`
-      const win = lib.windowOfWeekContaining(new Date(Date.UTC(2031, 4, 7, 4)))
-      const thu = new Date(win.opensAt.getTime() - 20 * 60 * 60 * 1000)
-      const inWin = new Date(win.opensAt.getTime() + 60 * 60 * 1000)
-      const after = new Date(win.closesAt.getTime() + 60 * 1000)
-      const lilyA = { seat: "lily", owner: false, workspaceId, profileId: lilyProfile.id }
-      const yzA = { seat: "yz", owner: true, workspaceId, profileId: yzProfile.id }
-      const m3A = { seat: "m3", owner: false, workspaceId, profileId: yzProfile.id }
-      const settingKey = { orgKey_key: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } }
-      const settingBefore = await db.organizationSetting.findUnique({ where: settingKey })
-      const journalDays = [lib.taipeiDate(new Date(win.opensAt.getTime() - 24 * 60 * 60 * 1000))]
-      const fuCalls: string[] = []
-      const coderSources: string[] = []
-      const ai = {
-        followup: async (x: { question: { key: string }; text: string }) => {
-          fuCalls.push(x.text)
-          return { raw: { ask: true, question: "在等誰？" }, usage: { costMicroUsd: 1234, model: "mock", mock: true } }
-        },
-        coder: async (x: { sources: Array<{ ref: string; kind: string; text: string }> }) => {
-          coderSources.push(JSON.stringify(x.sources))
-          const stuck = x.sources.find((s) => s.ref.endsWith("#stuck"))
-          const j = x.sources.find((s) => s.kind === "journal")
-          const done = x.sources.find((s) => s.ref.endsWith("#done"))
-          const conf = x.sources.find((s) => s.ref.endsWith("#confidence"))
-          return {
-            raw: {
-              observations: [
-                ...(stuck ? [{ code: "waiting", item: t23, value: "等客戶簽回", source: stuck.ref, quote: "等客戶簽回" }] : []),
-                ...(j ? [{ code: "waiting", item: t23, value: "客戶延到週五", source: j.ref, quote: "客戶延到週五" }] : []),
-                ...(done ? [{ code: "done", item: "教育訓練簡報", value: "本週完成", source: done.ref, quote: "教育訓練簡報" }] : []),
-                ...(conf ? [{ code: "confidence", item: "本週", value: "進度信心 4 / 5", source: conf.ref, quote: "4", confidence: 4 }] : []),
-                { code: "mood", item: "士氣", value: "累", source: stuck?.ref ?? "", quote: "累" },
-              ],
-            },
-            usage: { costMicroUsd: 2000, model: "mock", mock: true },
-          }
-        },
-      }
-      const cleanup = async () => {
-        const sess = await db.statusInterviewSession.findMany({ where: { workspaceId, opensAt: { gte: new Date(Date.UTC(2031, 0, 1)), lt: new Date(Date.UTC(2032, 0, 1)) } }, select: { id: true } })
-        const ids = sess.map((s) => s.id)
-        await db.statusObservation.deleteMany({ where: { sessionId: { in: ids } } })
-        await db.statusAnswer.deleteMany({ where: { sessionId: { in: ids } } })
-        await db.statusInterviewSession.deleteMany({ where: { id: { in: ids } } })
-        await db.operatingJournalEntry.deleteMany({ where: { workspaceId, authorId: lilyProfile.id, onDate: { in: journalDays.map((d) => new Date(`${d}T00:00:00.000Z`)) } } })
-      }
-      await cleanup()
-      try {
-        const setup = await run("yz", `rt-r23-setup-${ts}`, [
-          { collection: "projects", id: P23, op: "create", after: { id: P23, t: `R23 專案 ${ts}`, client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
-          { collection: "issues", id: I23, op: "create", after: { ...issue(I23, P23, "lily", "Doing"), t: t23 } },
-        ])
-        check("ITV-23 setup: lily 的一件進行中工作", setup.applied, JSON.stringify(setup.rejected ?? ""))
-        const jd = new Date(`${journalDays[0]}T00:00:00.000Z`)
-        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd, visibility: "company", blocks: [{ id: "j1", t: "p", text: `${t23}：客戶延到週五` }] } })
-        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd, visibility: "private", blocks: [{ id: "p1", t: "p", text: "PRIVMARK 私人想法" }] } })
-
-        const v0 = await sitv.getStatusInterviewView(lilyA, thu)
-        check("ITV-2 · 週四：作答窗還沒開、沒有場次", !v0.window.open && v0.me.session === null)
-        const v1 = await sitv.getStatusInterviewView(lilyA, inWin)
-        const sid = v1.me.session?.id ?? ""
-        check("ITV-2 · 週五 09:00 後：開了這週的場次（48 小時）", !!sid && v1.me.session?.status === "open" && new Date(v1.me.session!.closesAt!).getTime() - new Date(v1.me.session!.opensAt!).getTime() === 48 * 3600 * 1000)
-
-        // 越權：負責人與別的成員都動不了 lily 的場次（回應一律「找不到」，不透露有這一場）
-        const denied = async (fn: () => Promise<unknown>) => fn().then(() => "ok", (e: { code?: string }) => e?.code ?? "error")
-        check("ITV-2 · 負責人不能替 lily 作答", (await denied(() => sitv.answerQuestion(yzA, { sessionId: sid, questionKey: "stuck", text: "代答" }, ai, inWin))) === "not_found")
-        check("ITV-2 · 別的成員不能替 lily 作答、也不能讓她跳過", (await denied(() => sitv.answerQuestion(m3A, { sessionId: sid, questionKey: "done", text: "x" }, ai, inWin))) === "not_found" && (await denied(() => sitv.skipSession(m3A, sid, inWin))) === "not_found")
-        check("ITV-2 · 清單外的題目、超出 1～5 的信心被拒", (await denied(() => sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "salary", text: "x" }, ai, inWin))) === "bad_question" && (await denied(() => sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "confidence", text: "9" }, ai, inWin))) === "bad_scale")
-
-        await sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "stuck", text: `${t23}：等客戶簽回` }, ai, inWin)
-        await sitv.answerFollowup(lilyA, { sessionId: sid, questionKey: "stuck", text: "客戶的窗口 Amy" }, ai, inWin)
-        await sitv.answerFollowup(lilyA, { sessionId: sid, questionKey: "stuck", text: "週三前" }, ai, inWin)
-        const stuckRow = await db.statusAnswer.findUnique({ where: { sessionId_questionKey: { sessionId: sid, questionKey: "stuck" } } })
-        const fus = (stuckRow?.followups ?? []) as Array<{ a: string | null }>
-        check("ITV-2 · AI 追問每題最多 2 次（第 3 次不問）", fus.length === 2 && fus.every((f) => !!f.a) && fuCalls.length === 2, JSON.stringify(fus))
-        check("ITV-2 · 追問都答完後再回答 → 沒有待回答的追問", (await denied(() => sitv.answerFollowup(lilyA, { sessionId: sid, questionKey: "stuck", text: "x" }, ai, inWin))) === "no_followup")
-        await sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "confidence", text: "4" }, ai, inWin)
-        check("ITV-2 · 進度信心不追問", fuCalls.length === 2)
-        // 組織設定關掉 AI：不呼叫模型（規則版也只在「卡在哪」沒寫等誰時問一次）
-        await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY, value: false }, update: { value: false } })
-        await sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "done", text: "教育訓練簡報" }, ai, inWin)
-        check("ITV-2 · 負責人關掉 ai.statusInterview：不呼叫模型", fuCalls.length === 2)
-        await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } })
-
-        const yzBefore = JSON.stringify(await sitv.getStatusInterviewView(yzA, inWin))
-        const m3Before = JSON.stringify(await sitv.getStatusInterviewView(m3A, inWin))
-        check("ITV-3 · 送出前：負責人與別的成員都看不到 lily 的原文", !yzBefore.includes("等客戶簽回") && !yzBefore.includes("Amy") && !m3Before.includes("等客戶簽回") && !m3Before.includes(sid))
-        check("ITV-3 · 別的成員的回應沒有 team（看不到任何人的實況）", !("team" in JSON.parse(m3Before)))
-
-        await sitv.submitSession(lilyA, sid, ai, inWin)
-        const sent = coderSources.join("\n")
-        check("ITV-4 · 送 AI 的只有本人的回答＋本人圓展空間日誌；私人日誌、任務資料不送", sent.includes("等客戶簽回") && sent.includes("客戶延到週五") && !sent.includes("PRIVMARK") && !sent.includes("tk:") && !sent.includes(I23), sent.slice(0, 300))
-        check("ITV-4 · 來源代號是 sitv:，研究訪談撤回排程的規則抓不到", sent.includes("sitv:") && !/interview:(\d{1,12})/.test(sent))
-        const obs = await db.statusObservation.findMany({ where: { sessionId: sid } })
-        const w23 = obs.find((o) => o.itemRef === `tk:${I23}` && o.code === "waiting")
-        const wq = (w23?.quotes ?? []) as Array<{ kind: string }>
-        check("ITV-3 · 編成待確認的觀察；codebook 外（情緒）的丟掉", obs.length === 3 && obs.every((o) => o.personState === "pending") && !obs.some((o) => o.itemLabel === "士氣"), JSON.stringify(obs.map((o) => [o.code, o.itemLabel])))
-        check("ITV-4 · 訪談＋日誌＋任務狀態交叉：同一件合成一筆、強度＝訊號、附三種來源", !!w23 && w23.strength === "signal" && ["answer", "journal", "task"].every((k) => wq.some((q) => q.kind === k)), JSON.stringify(w23))
-        const sess = await db.statusInterviewSession.findUniqueOrThrow({ where: { id: sid } })
-        check("ITV-2 · 用量記在場次上（算進公司 AI 月預算，記在受訪者那一份）", Array.isArray(sess.usage) && (sess.usage as Array<{ by: string }>).length === 3 && (sess.usage as Array<{ by: string }>).every((u) => u.by === "lily") && sess.status === "answered")
-
-        const yzPending = await sitv.getStatusInterviewView(yzA, inWin)
-        const lilyTeam = teamOf(yzPending).find((t) => t.seat === "lily")
-        check("ITV-3 · 本人還沒確認：負責人看不到任何一筆、WIP 0", !!lilyTeam && lilyTeam.observations.length === 0 && lilyTeam.wip === 0 && !JSON.stringify(yzPending).includes("等客戶簽回"))
-
-        // 本人確認／修改／隱藏；別人動不了
-        const [o1, o2, o3] = obs
-        check("ITV-3 · 負責人不能替 lily 確認或隱藏", (await denied(() => sitv.decideObservation(yzA, { id: o1.id, action: "confirm" }))) === "not_found" && (await denied(() => sitv.decideObservation(m3A, { id: o1.id, action: "hide" }))) === "not_found")
-        await sitv.decideObservation(lilyA, { id: o1.id, action: "confirm" })
-        if (o2) await sitv.decideObservation(lilyA, { id: o2.id, action: "hide" })
-        if (o3) await sitv.decideObservation(lilyA, { id: o3.id, action: "edit", text: "EDITMARK 改過的說法" })
-        const yzAfter = await sitv.getStatusInterviewView(yzA, inWin)
-        const seen = teamOf(yzAfter).find((t) => t.seat === "lily")?.observations ?? []
-        const hiddenValue = o2 ? o2.value : "___"
-        check("ITV-3 · 負責人只看本人確認／修改過的（修改的看到修改後的說法）；隱藏的看不到", seen.some((o) => o.id === o1.id) && !seen.some((o) => o2 && o.id === o2.id) && (!o3 || seen.some((o) => o.id === o3.id && o.value === "EDITMARK 改過的說法")), JSON.stringify(seen.map((o) => [o.id.slice(0, 4), o.value])))
-        check("ITV-3 · 負責人拿不到 lily 的原始回答與 AI 原本的說法", !JSON.stringify(yzAfter).includes("Amy") && !JSON.stringify(seen).includes("aiValue") && !(o2 && JSON.stringify(seen).includes(hiddenValue) && !seen.some((o) => o.value === hiddenValue)))
-        const m3After = JSON.stringify(await sitv.getStatusInterviewView(m3A, inWin))
-        check("ITV-3 · 別的成員在確認後仍然看不到 lily 的任何一筆", !m3After.includes(o1.id) && !m3After.includes("EDITMARK") && !m3After.includes(t23))
-        const lilyView = await sitv.getStatusInterviewView(lilyA, inWin)
-        check("ITV-3 · 本人看得到自己全部（含隱藏的）與原始回答", lilyView.me.observations.length === obs.length && JSON.stringify(lilyView.me.session).includes("Amy"))
-        check("ITV-5 · 實況 WIP：等外部另計（只算本人確認過的）", (teamOf(yzAfter).find((t) => t.seat === "lily")?.waiting ?? 0) >= 1)
-        check("ITV-5 · 不寫共用備註（operating_comments 沒有這次的內容）", (await db.operatingComment.count({ where: { workspaceId, body: { contains: "等客戶簽回" } } })) === 0)
-
-        // 帳本與追問上限（第 23 輪第一次修正）：並行、改答、重送、模型丟錯
-        {
-          const w2 = lib.windowOfWeekContaining(new Date(Date.UTC(2031, 5, 18, 4)))
-          const at2 = new Date(w2.opensAt.getTime() + 60 * 60 * 1000)
-          const s2 = await db.statusInterviewSession.create({ data: { workspaceId, seat: "lily", week: w2.week, templateVersion: 1, opensAt: w2.opensAt, closesAt: w2.closesAt } })
-          let calls = 0
-          const perQ: Record<string, number> = {}
-          const ai2 = {
-            followup: async (x: { question: { key: string } }) => {
-              calls++
-              perQ[x.question.key] = (perQ[x.question.key] ?? 0) + 1
-              await new Promise((r) => setTimeout(r, 15))
-              return { raw: { ask: true, question: "可以再具體一點嗎？" }, usage: { costMicroUsd: 1000, model: "mock", mock: true } }
-            },
-            coder: async () => {
-              throw new Error("model down")
-            },
-          }
-          const ledger = async () => ((await db.statusInterviewSession.findUniqueOrThrow({ where: { id: s2.id } })).usage ?? []) as Array<{ step: string; questionKey: string; pending?: boolean; error?: boolean; costMicroUsd: number }>
-          const par = await Promise.allSettled(
-            ["done", "stuck", "next", "done", "stuck", "next"].map((k, i) => sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: k, text: `並行 ${k} ${i}` }, ai2, at2)),
-          )
-          let l = await ledger()
-          check("ITV-23 修正 · 並行 6 次作答：全部成功（首次作答撞唯一鍵不回 500）", par.every((x) => x.status === "fulfilled"), JSON.stringify(par.filter((x) => x.status === "rejected").map((x) => String((x as PromiseRejectedResult).reason).slice(0, 80))))
-          console.log(`ITV-23 修正 · 並行 6 次作答：模型呼叫 ${calls} 次、帳本 ${l.length} 筆`)
-          check("ITV-23 修正 · 並行作答後帳本筆數＝模型呼叫次數（沒有掉帳、沒有懸著的預留）", l.length === calls && l.every((u) => !u.pending), JSON.stringify({ calls, ledger: l.length }))
-          for (let i = 0; i < 5; i++) await sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "stuck", text: `改答 ${i}` }, ai2, at2)
-          l = await ledger()
-          check("ITV-23 修正 · 改答 5 次後同一題模型呼叫仍 ≤ 2（上限照帳本算）", (perQ.stuck ?? 0) <= 2 && l.filter((u) => u.questionKey === "stuck").length === (perQ.stuck ?? 0), JSON.stringify(perQ))
-          const before = calls
-          for (let i = 0; i < 5; i++) await sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "next", text: "同一段文字" }, ai2, at2)
-          const afterFirst = calls
-          const fuNext = ((await db.statusAnswer.findUniqueOrThrow({ where: { sessionId_questionKey: { sessionId: s2.id, questionKey: "next" } } })).followups ?? []) as unknown[]
-          check("ITV-23 修正 · 同一段文字重送 5 次：模型最多多呼叫 1 次（第一次改答），之後不再呼叫、追問不被清掉", afterFirst - before <= 1 && fuNext.length >= 0 && (perQ.next ?? 0) <= 2, JSON.stringify({ before, afterFirst, perQ }))
-          const p2 = await Promise.allSettled([sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "confidence", text: "3" }, ai2, at2), sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "confidence", text: "3" }, ai2, at2)])
-          check("ITV-23 修正 · 同題同文並行首次作答：兩個都成功、只有一筆回答", p2.every((x) => x.status === "fulfilled") && (await db.statusAnswer.count({ where: { sessionId: s2.id, questionKey: "confidence" } })) === 1)
-          check("ITV-23 修正 · clientRef：同一個只處理一次", (await sitv.claimClientRef(s2.id, "ref-1")) && !(await sitv.claimClientRef(s2.id, "ref-1")) && (await sitv.claimClientRef(s2.id, "ref-2")))
-          const subs = await Promise.allSettled([sitv.submitSession(lilyA, s2.id, ai2, at2), sitv.submitSession(lilyA, s2.id, ai2, at2)])
-          l = await ledger()
-          const obs2 = await db.statusObservation.count({ where: { sessionId: s2.id } })
-          check("ITV-23 修正 · 並行送出只編碼一次（另一個回 closed）", subs.filter((x) => x.status === "fulfilled").length === 1 && subs.some((x) => x.status === "rejected" && (x.reason as { code?: string }).code === "closed"))
-          check("ITV-23 修正 · 編碼模型丟錯：退回規則版（有觀察）、帳本記一筆 0 元錯誤", obs2 > 0 && l.filter((u) => u.step === "code").length === 1 && l.some((u) => u.step === "code" && u.error === true && u.costMicroUsd === 0), JSON.stringify({ obs2, code: l.filter((u) => u.step === "code") }))
-          console.log(`ITV-23 修正 · 改答 5 次＋重送 5 次後：stuck 呼叫 ${perQ.stuck ?? 0} 次、next 呼叫 ${perQ.next ?? 0} 次；全部模型呼叫 ${calls + 1} 次、帳本 ${l.length} 筆`)
-          check("ITV-23 修正 · 最後帳本筆數＝全部模型呼叫次數（追問＋編碼）", l.length === calls + 1, JSON.stringify({ calls, ledger: l.length }))
-        }
-
-        // 關窗後不能再作答；排程把沒作答的場次改成 expired
-        check("ITV-2 · 關窗後不能再作答", (await denied(() => sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "next", text: "x" }, ai, after))) === "closed")
-        const yzSess = await sitv.getStatusInterviewView(yzA, inWin)
-        const yzSid = yzSess.me.session?.id ?? ""
-        const m1 = await sitv.runStatusInterviewMaintenance(after)
-        check("ITV-6 · 排程：過了關窗時間沒作答的場次改成 expired（不追討、不刪）", !!yzSid && (await db.statusInterviewSession.findUnique({ where: { id: yzSid } }))?.status === "expired" && m1.expired >= 1)
-
-        // 封存：90 天後只標 archived_at，原文還在；AI 不讀封存的原文
-        const answersBefore = await db.statusAnswer.count({ where: { sessionId: sid } })
-        const day91 = new Date(win.closesAt.getTime() + 91 * 24 * 60 * 60 * 1000)
-        await sitv.runStatusInterviewMaintenance(day91)
-        const archived = await db.statusAnswer.findMany({ where: { sessionId: sid } })
-        check("ITV-6 · 90 天後：回答與場次只標封存，原文一筆都沒少", archived.length === answersBefore && archived.every((a) => !!a.archivedAt && a.text.length > 0) && !!(await db.statusInterviewSession.findUnique({ where: { id: sid } }))?.archivedAt)
-        check("ITV-6 · 原文表外鍵 RESTRICT：刪場次會被資料庫擋下", (await db.statusInterviewSession.delete({ where: { id: sid } }).then(() => "deleted", () => "blocked")) === "blocked")
-        check("ITV-6 · 封存後本人與負責人仍看得到原本看得到的觀察", (await db.statusObservation.count({ where: { sessionId: sid } })) === obs.length)
-        const readable = lib.answerSources(sid, "2031-W19", archived)
-        check("ITV-6 · 封存後 AI 不讀原文（送 AI 的來源是空的）", readable.length === 0 && archived.every((a) => !lib.aiReadable(a, { archivedAt: null })))
-      } finally {
-        await cleanup()
-        if (settingBefore) await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY, value: settingBefore.value as never }, update: { value: settingBefore.value as never } })
-        else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } })
-        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: P23 } } })
     // AI-19（新版介面第 19 輪 · A-06～A-08 · Owner #26、#31）：長期記憶、技能（工具組開關）、對話習慣。
     // 三種身分：負責人 yz、參與成員 lily（在 PJ19 有一筆工作）、沒參與的成員 ken（另一個 Profile，席位字串同為成員）。
     // 全程示範模式（JOURNAL_AI_PROVIDER=mock），不呼叫任何外部模型。
@@ -2691,6 +2491,209 @@ async function main() {
         await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PJ19, PY19] } } } })
         if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
         else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
+    // ITV-23（新版介面第 23 輪 · RES-048 ITV-1～6；Owner 2026-12-06）：實況訪談。全程規則版或測試注入的假 AI，不呼叫外部模型。
+    // 三種身分：lily（受訪者本人）、yz（負責人）、m3（沒參與的另一位成員）。用 2031 年的週，不碰真的資料。
+    {
+      const sitv = await import("../src/lib/services/status-interview.service")
+      const lib = await import("../src/lib/status-interview/status-interview")
+      const teamOf = (v: Awaited<ReturnType<typeof sitv.getStatusInterviewView>>) => ("team" in v ? v.team : [])
+      const R = `R23-${ts}`
+      const P23 = `PRJ-${R}`
+      const I23 = `ISS-${R}`
+      const t23 = `R23 測試項目甲乙丙 ${ts}`
+      const win = lib.windowOfWeekContaining(new Date(Date.UTC(2031, 4, 7, 4)))
+      const thu = new Date(win.opensAt.getTime() - 20 * 60 * 60 * 1000)
+      const inWin = new Date(win.opensAt.getTime() + 60 * 60 * 1000)
+      const after = new Date(win.closesAt.getTime() + 60 * 1000)
+      const lilyA = { seat: "lily", owner: false, workspaceId, profileId: lilyProfile.id }
+      const yzA = { seat: "yz", owner: true, workspaceId, profileId: yzProfile.id }
+      const m3A = { seat: "m3", owner: false, workspaceId, profileId: yzProfile.id }
+      const settingKey = { orgKey_key: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } }
+      const settingBefore = await db.organizationSetting.findUnique({ where: settingKey })
+      const journalDays = [lib.taipeiDate(new Date(win.opensAt.getTime() - 24 * 60 * 60 * 1000))]
+      const fuCalls: string[] = []
+      const coderSources: string[] = []
+      const ai = {
+        followup: async (x: { question: { key: string }; text: string }) => {
+          fuCalls.push(x.text)
+          return { raw: { ask: true, question: "在等誰？" }, usage: { costMicroUsd: 1234, model: "mock", mock: true } }
+        },
+        coder: async (x: { sources: Array<{ ref: string; kind: string; text: string }> }) => {
+          coderSources.push(JSON.stringify(x.sources))
+          const stuck = x.sources.find((s) => s.ref.endsWith("#stuck"))
+          const j = x.sources.find((s) => s.kind === "journal")
+          const done = x.sources.find((s) => s.ref.endsWith("#done"))
+          const conf = x.sources.find((s) => s.ref.endsWith("#confidence"))
+          return {
+            raw: {
+              observations: [
+                ...(stuck ? [{ code: "waiting", item: t23, value: "等客戶簽回", source: stuck.ref, quote: "等客戶簽回" }] : []),
+                ...(j ? [{ code: "waiting", item: t23, value: "客戶延到週五", source: j.ref, quote: "客戶延到週五" }] : []),
+                ...(done ? [{ code: "done", item: "教育訓練簡報", value: "本週完成", source: done.ref, quote: "教育訓練簡報" }] : []),
+                ...(conf ? [{ code: "confidence", item: "本週", value: "進度信心 4 / 5", source: conf.ref, quote: "4", confidence: 4 }] : []),
+                { code: "mood", item: "士氣", value: "累", source: stuck?.ref ?? "", quote: "累" },
+              ],
+            },
+            usage: { costMicroUsd: 2000, model: "mock", mock: true },
+          }
+        },
+      }
+      const cleanup = async () => {
+        const sess = await db.statusInterviewSession.findMany({ where: { workspaceId, opensAt: { gte: new Date(Date.UTC(2031, 0, 1)), lt: new Date(Date.UTC(2032, 0, 1)) } }, select: { id: true } })
+        const ids = sess.map((s) => s.id)
+        await db.statusObservation.deleteMany({ where: { sessionId: { in: ids } } })
+        await db.statusAnswer.deleteMany({ where: { sessionId: { in: ids } } })
+        await db.statusInterviewSession.deleteMany({ where: { id: { in: ids } } })
+        await db.operatingJournalEntry.deleteMany({ where: { workspaceId, authorId: lilyProfile.id, onDate: { in: journalDays.map((d) => new Date(`${d}T00:00:00.000Z`)) } } })
+      }
+      await cleanup()
+      try {
+        const setup = await run("yz", `rt-r23-setup-${ts}`, [
+          { collection: "projects", id: P23, op: "create", after: { id: P23, t: `R23 專案 ${ts}`, client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
+          { collection: "issues", id: I23, op: "create", after: { ...issue(I23, P23, "lily", "Doing"), t: t23 } },
+        ])
+        check("ITV-23 setup: lily 的一件進行中工作", setup.applied, JSON.stringify(setup.rejected ?? ""))
+        const jd = new Date(`${journalDays[0]}T00:00:00.000Z`)
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd, visibility: "company", blocks: [{ id: "j1", t: "p", text: `${t23}：客戶延到週五` }] } })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd, visibility: "private", blocks: [{ id: "p1", t: "p", text: "PRIVMARK 私人想法" }] } })
+
+        const v0 = await sitv.getStatusInterviewView(lilyA, thu)
+        check("ITV-2 · 週四：作答窗還沒開、沒有場次", !v0.window.open && v0.me.session === null)
+        const v1 = await sitv.getStatusInterviewView(lilyA, inWin)
+        const sid = v1.me.session?.id ?? ""
+        check("ITV-2 · 週五 09:00 後：開了這週的場次（48 小時）", !!sid && v1.me.session?.status === "open" && new Date(v1.me.session!.closesAt!).getTime() - new Date(v1.me.session!.opensAt!).getTime() === 48 * 3600 * 1000)
+
+        // 越權：負責人與別的成員都動不了 lily 的場次（回應一律「找不到」，不透露有這一場）
+        const denied = async (fn: () => Promise<unknown>) => fn().then(() => "ok", (e: { code?: string }) => e?.code ?? "error")
+        check("ITV-2 · 負責人不能替 lily 作答", (await denied(() => sitv.answerQuestion(yzA, { sessionId: sid, questionKey: "stuck", text: "代答" }, ai, inWin))) === "not_found")
+        check("ITV-2 · 別的成員不能替 lily 作答、也不能讓她跳過", (await denied(() => sitv.answerQuestion(m3A, { sessionId: sid, questionKey: "done", text: "x" }, ai, inWin))) === "not_found" && (await denied(() => sitv.skipSession(m3A, sid, inWin))) === "not_found")
+        check("ITV-2 · 清單外的題目、超出 1～5 的信心被拒", (await denied(() => sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "salary", text: "x" }, ai, inWin))) === "bad_question" && (await denied(() => sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "confidence", text: "9" }, ai, inWin))) === "bad_scale")
+
+        await sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "stuck", text: `${t23}：等客戶簽回` }, ai, inWin)
+        await sitv.answerFollowup(lilyA, { sessionId: sid, questionKey: "stuck", text: "客戶的窗口 Amy" }, ai, inWin)
+        await sitv.answerFollowup(lilyA, { sessionId: sid, questionKey: "stuck", text: "週三前" }, ai, inWin)
+        const stuckRow = await db.statusAnswer.findUnique({ where: { sessionId_questionKey: { sessionId: sid, questionKey: "stuck" } } })
+        const fus = (stuckRow?.followups ?? []) as Array<{ a: string | null }>
+        check("ITV-2 · AI 追問每題最多 2 次（第 3 次不問）", fus.length === 2 && fus.every((f) => !!f.a) && fuCalls.length === 2, JSON.stringify(fus))
+        check("ITV-2 · 追問都答完後再回答 → 沒有待回答的追問", (await denied(() => sitv.answerFollowup(lilyA, { sessionId: sid, questionKey: "stuck", text: "x" }, ai, inWin))) === "no_followup")
+        await sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "confidence", text: "4" }, ai, inWin)
+        check("ITV-2 · 進度信心不追問", fuCalls.length === 2)
+        // 組織設定關掉 AI：不呼叫模型（規則版也只在「卡在哪」沒寫等誰時問一次）
+        await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY, value: false }, update: { value: false } })
+        await sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "done", text: "教育訓練簡報" }, ai, inWin)
+        check("ITV-2 · 負責人關掉 ai.statusInterview：不呼叫模型", fuCalls.length === 2)
+        await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } })
+
+        const yzBefore = JSON.stringify(await sitv.getStatusInterviewView(yzA, inWin))
+        const m3Before = JSON.stringify(await sitv.getStatusInterviewView(m3A, inWin))
+        check("ITV-3 · 送出前：負責人與別的成員都看不到 lily 的原文", !yzBefore.includes("等客戶簽回") && !yzBefore.includes("Amy") && !m3Before.includes("等客戶簽回") && !m3Before.includes(sid))
+        check("ITV-3 · 別的成員的回應沒有 team（看不到任何人的實況）", !("team" in JSON.parse(m3Before)))
+
+        await sitv.submitSession(lilyA, sid, ai, inWin)
+        const sent = coderSources.join("\n")
+        check("ITV-4 · 送 AI 的只有本人的回答＋本人圓展空間日誌；私人日誌、任務資料不送", sent.includes("等客戶簽回") && sent.includes("客戶延到週五") && !sent.includes("PRIVMARK") && !sent.includes("tk:") && !sent.includes(I23), sent.slice(0, 300))
+        check("ITV-4 · 來源代號是 sitv:，研究訪談撤回排程的規則抓不到", sent.includes("sitv:") && !/interview:(\d{1,12})/.test(sent))
+        const obs = await db.statusObservation.findMany({ where: { sessionId: sid } })
+        const w23 = obs.find((o) => o.itemRef === `tk:${I23}` && o.code === "waiting")
+        const wq = (w23?.quotes ?? []) as Array<{ kind: string }>
+        check("ITV-3 · 編成待確認的觀察；codebook 外（情緒）的丟掉", obs.length === 3 && obs.every((o) => o.personState === "pending") && !obs.some((o) => o.itemLabel === "士氣"), JSON.stringify(obs.map((o) => [o.code, o.itemLabel])))
+        check("ITV-4 · 訪談＋日誌＋任務狀態交叉：同一件合成一筆、強度＝訊號、附三種來源", !!w23 && w23.strength === "signal" && ["answer", "journal", "task"].every((k) => wq.some((q) => q.kind === k)), JSON.stringify(w23))
+        const sess = await db.statusInterviewSession.findUniqueOrThrow({ where: { id: sid } })
+        check("ITV-2 · 用量記在場次上（算進公司 AI 月預算，記在受訪者那一份）", Array.isArray(sess.usage) && (sess.usage as Array<{ by: string }>).length === 3 && (sess.usage as Array<{ by: string }>).every((u) => u.by === "lily") && sess.status === "answered")
+
+        const yzPending = await sitv.getStatusInterviewView(yzA, inWin)
+        const lilyTeam = teamOf(yzPending).find((t) => t.seat === "lily")
+        check("ITV-3 · 本人還沒確認：負責人看不到任何一筆、WIP 0", !!lilyTeam && lilyTeam.observations.length === 0 && lilyTeam.wip === 0 && !JSON.stringify(yzPending).includes("等客戶簽回"))
+
+        // 本人確認／修改／隱藏；別人動不了
+        const [o1, o2, o3] = obs
+        check("ITV-3 · 負責人不能替 lily 確認或隱藏", (await denied(() => sitv.decideObservation(yzA, { id: o1.id, action: "confirm" }))) === "not_found" && (await denied(() => sitv.decideObservation(m3A, { id: o1.id, action: "hide" }))) === "not_found")
+        await sitv.decideObservation(lilyA, { id: o1.id, action: "confirm" })
+        if (o2) await sitv.decideObservation(lilyA, { id: o2.id, action: "hide" })
+        if (o3) await sitv.decideObservation(lilyA, { id: o3.id, action: "edit", text: "EDITMARK 改過的說法" })
+        const yzAfter = await sitv.getStatusInterviewView(yzA, inWin)
+        const seen = teamOf(yzAfter).find((t) => t.seat === "lily")?.observations ?? []
+        const hiddenValue = o2 ? o2.value : "___"
+        check("ITV-3 · 負責人只看本人確認／修改過的（修改的看到修改後的說法）；隱藏的看不到", seen.some((o) => o.id === o1.id) && !seen.some((o) => o2 && o.id === o2.id) && (!o3 || seen.some((o) => o.id === o3.id && o.value === "EDITMARK 改過的說法")), JSON.stringify(seen.map((o) => [o.id.slice(0, 4), o.value])))
+        check("ITV-3 · 負責人拿不到 lily 的原始回答與 AI 原本的說法", !JSON.stringify(yzAfter).includes("Amy") && !JSON.stringify(seen).includes("aiValue") && !(o2 && JSON.stringify(seen).includes(hiddenValue) && !seen.some((o) => o.value === hiddenValue)))
+        const m3After = JSON.stringify(await sitv.getStatusInterviewView(m3A, inWin))
+        check("ITV-3 · 別的成員在確認後仍然看不到 lily 的任何一筆", !m3After.includes(o1.id) && !m3After.includes("EDITMARK") && !m3After.includes(t23))
+        const lilyView = await sitv.getStatusInterviewView(lilyA, inWin)
+        check("ITV-3 · 本人看得到自己全部（含隱藏的）與原始回答", lilyView.me.observations.length === obs.length && JSON.stringify(lilyView.me.session).includes("Amy"))
+        check("ITV-5 · 實況 WIP：等外部另計（只算本人確認過的）", (teamOf(yzAfter).find((t) => t.seat === "lily")?.waiting ?? 0) >= 1)
+        check("ITV-5 · 不寫共用備註（operating_comments 沒有這次的內容）", (await db.operatingComment.count({ where: { workspaceId, body: { contains: "等客戶簽回" } } })) === 0)
+
+        // 帳本與追問上限（第 23 輪第一次修正）：並行、改答、重送、模型丟錯
+        {
+          const w2 = lib.windowOfWeekContaining(new Date(Date.UTC(2031, 5, 18, 4)))
+          const at2 = new Date(w2.opensAt.getTime() + 60 * 60 * 1000)
+          const s2 = await db.statusInterviewSession.create({ data: { workspaceId, seat: "lily", week: w2.week, templateVersion: 1, opensAt: w2.opensAt, closesAt: w2.closesAt } })
+          let calls = 0
+          const perQ: Record<string, number> = {}
+          const ai2 = {
+            followup: async (x: { question: { key: string } }) => {
+              calls++
+              perQ[x.question.key] = (perQ[x.question.key] ?? 0) + 1
+              await new Promise((r) => setTimeout(r, 15))
+              return { raw: { ask: true, question: "可以再具體一點嗎？" }, usage: { costMicroUsd: 1000, model: "mock", mock: true } }
+            },
+            coder: async () => {
+              throw new Error("model down")
+            },
+          }
+          const ledger = async () => ((await db.statusInterviewSession.findUniqueOrThrow({ where: { id: s2.id } })).usage ?? []) as Array<{ step: string; questionKey: string; pending?: boolean; error?: boolean; costMicroUsd: number }>
+          const par = await Promise.allSettled(
+            ["done", "stuck", "next", "done", "stuck", "next"].map((k, i) => sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: k, text: `並行 ${k} ${i}` }, ai2, at2)),
+          )
+          let l = await ledger()
+          check("ITV-23 修正 · 並行 6 次作答：全部成功（首次作答撞唯一鍵不回 500）", par.every((x) => x.status === "fulfilled"), JSON.stringify(par.filter((x) => x.status === "rejected").map((x) => String((x as PromiseRejectedResult).reason).slice(0, 80))))
+          console.log(`ITV-23 修正 · 並行 6 次作答：模型呼叫 ${calls} 次、帳本 ${l.length} 筆`)
+          check("ITV-23 修正 · 並行作答後帳本筆數＝模型呼叫次數（沒有掉帳、沒有懸著的預留）", l.length === calls && l.every((u) => !u.pending), JSON.stringify({ calls, ledger: l.length }))
+          for (let i = 0; i < 5; i++) await sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "stuck", text: `改答 ${i}` }, ai2, at2)
+          l = await ledger()
+          check("ITV-23 修正 · 改答 5 次後同一題模型呼叫仍 ≤ 2（上限照帳本算）", (perQ.stuck ?? 0) <= 2 && l.filter((u) => u.questionKey === "stuck").length === (perQ.stuck ?? 0), JSON.stringify(perQ))
+          const before = calls
+          for (let i = 0; i < 5; i++) await sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "next", text: "同一段文字" }, ai2, at2)
+          const afterFirst = calls
+          const fuNext = ((await db.statusAnswer.findUniqueOrThrow({ where: { sessionId_questionKey: { sessionId: s2.id, questionKey: "next" } } })).followups ?? []) as unknown[]
+          check("ITV-23 修正 · 同一段文字重送 5 次：模型最多多呼叫 1 次（第一次改答），之後不再呼叫、追問不被清掉", afterFirst - before <= 1 && fuNext.length >= 0 && (perQ.next ?? 0) <= 2, JSON.stringify({ before, afterFirst, perQ }))
+          const p2 = await Promise.allSettled([sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "confidence", text: "3" }, ai2, at2), sitv.answerQuestion(lilyA, { sessionId: s2.id, questionKey: "confidence", text: "3" }, ai2, at2)])
+          check("ITV-23 修正 · 同題同文並行首次作答：兩個都成功、只有一筆回答", p2.every((x) => x.status === "fulfilled") && (await db.statusAnswer.count({ where: { sessionId: s2.id, questionKey: "confidence" } })) === 1)
+          check("ITV-23 修正 · clientRef：同一個只處理一次", (await sitv.claimClientRef(s2.id, "ref-1")) && !(await sitv.claimClientRef(s2.id, "ref-1")) && (await sitv.claimClientRef(s2.id, "ref-2")))
+          const subs = await Promise.allSettled([sitv.submitSession(lilyA, s2.id, ai2, at2), sitv.submitSession(lilyA, s2.id, ai2, at2)])
+          l = await ledger()
+          const obs2 = await db.statusObservation.count({ where: { sessionId: s2.id } })
+          check("ITV-23 修正 · 並行送出只編碼一次（另一個回 closed）", subs.filter((x) => x.status === "fulfilled").length === 1 && subs.some((x) => x.status === "rejected" && (x.reason as { code?: string }).code === "closed"))
+          check("ITV-23 修正 · 編碼模型丟錯：退回規則版（有觀察）、帳本記一筆 0 元錯誤", obs2 > 0 && l.filter((u) => u.step === "code").length === 1 && l.some((u) => u.step === "code" && u.error === true && u.costMicroUsd === 0), JSON.stringify({ obs2, code: l.filter((u) => u.step === "code") }))
+          console.log(`ITV-23 修正 · 改答 5 次＋重送 5 次後：stuck 呼叫 ${perQ.stuck ?? 0} 次、next 呼叫 ${perQ.next ?? 0} 次；全部模型呼叫 ${calls + 1} 次、帳本 ${l.length} 筆`)
+          check("ITV-23 修正 · 最後帳本筆數＝全部模型呼叫次數（追問＋編碼）", l.length === calls + 1, JSON.stringify({ calls, ledger: l.length }))
+        }
+
+        // 關窗後不能再作答；排程把沒作答的場次改成 expired
+        check("ITV-2 · 關窗後不能再作答", (await denied(() => sitv.answerQuestion(lilyA, { sessionId: sid, questionKey: "next", text: "x" }, ai, after))) === "closed")
+        const yzSess = await sitv.getStatusInterviewView(yzA, inWin)
+        const yzSid = yzSess.me.session?.id ?? ""
+        const m1 = await sitv.runStatusInterviewMaintenance(after)
+        check("ITV-6 · 排程：過了關窗時間沒作答的場次改成 expired（不追討、不刪）", !!yzSid && (await db.statusInterviewSession.findUnique({ where: { id: yzSid } }))?.status === "expired" && m1.expired >= 1)
+
+        // 封存：90 天後只標 archived_at，原文還在；AI 不讀封存的原文
+        const answersBefore = await db.statusAnswer.count({ where: { sessionId: sid } })
+        const day91 = new Date(win.closesAt.getTime() + 91 * 24 * 60 * 60 * 1000)
+        await sitv.runStatusInterviewMaintenance(day91)
+        const archived = await db.statusAnswer.findMany({ where: { sessionId: sid } })
+        check("ITV-6 · 90 天後：回答與場次只標封存，原文一筆都沒少", archived.length === answersBefore && archived.every((a) => !!a.archivedAt && a.text.length > 0) && !!(await db.statusInterviewSession.findUnique({ where: { id: sid } }))?.archivedAt)
+        check("ITV-6 · 原文表外鍵 RESTRICT：刪場次會被資料庫擋下", (await db.statusInterviewSession.delete({ where: { id: sid } }).then(() => "deleted", () => "blocked")) === "blocked")
+        check("ITV-6 · 封存後本人與負責人仍看得到原本看得到的觀察", (await db.statusObservation.count({ where: { sessionId: sid } })) === obs.length)
+        const readable = lib.answerSources(sid, "2031-W19", archived)
+        check("ITV-6 · 封存後 AI 不讀原文（送 AI 的來源是空的）", readable.length === 0 && archived.every((a) => !lib.aiReadable(a, { archivedAt: null })))
+      } finally {
+        await cleanup()
+        if (settingBefore) await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY, value: settingBefore.value as never }, update: { value: settingBefore.value as never } })
+        else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: P23 } } })
       }
     }
 
