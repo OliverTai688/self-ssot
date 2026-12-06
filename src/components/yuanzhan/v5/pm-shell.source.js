@@ -390,12 +390,25 @@ function pmLegacyIndex() {
   const sub = pmSub(key);
   return sub in PM_SUB_LEGACY ? PM_SUB_LEGACY[sub] : -1;
 }
+/**
+ * 畫面上真正的分頁（新 index）。enhanceView 期間 S.tab 暫時換成舊 index 給既有掛勾，
+ * 自己的掛勾一律用 pmFaceIs(鍵名, 子視圖) 判斷，不寫死分頁數字（第 9 輪：分頁變 8 個後
+ * extensions 的 S.tab===2／3 會對到錯的分頁）。
+ */
+var PM_REAL_TAB = null;
+function pmFaceIs(key, sub) {
+  if (S.wb !== 'project' || S.pmList || !DB.projects.length) return false;
+  const t = PM_REAL_TAB == null ? S.tab : PM_REAL_TAB;
+  if ((PM_TABS[t] || PM_TABS[0])[0] !== key) return false;
+  return !sub || pmSub(key) === sub;
+}
 const pmBaseEnhance = enhanceView;
 enhanceView = function () {
   if (S.wb === 'project') {
     const real = S.tab;
+    PM_REAL_TAB = real;
     S.tab = pmLegacyIndex();
-    try { pmBaseEnhance(); } finally { S.tab = real; }
+    try { pmBaseEnhance(); } finally { S.tab = real; PM_REAL_TAB = null; }
   } else {
     pmBaseEnhance();
   }

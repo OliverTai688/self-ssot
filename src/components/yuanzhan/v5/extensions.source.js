@@ -82,7 +82,7 @@ function enhanceView(){
  root.querySelectorAll('.rail-i').forEach(e=>{if(!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.querySelector('em')?.textContent||e.title)});
  if(S.wb==='money'&&cfKey()==='ledger'&&S.ledgerView==='表格')enhanceLedger();
  if(S.wb==='capacity'&&S.tab===3)enhanceTimesheet();
- if(S.wb==='project'&&S.tab===2)enhanceThread();
+ if(pmFaceIs('chat','threads'))enhanceThread();
  root.querySelectorAll('.row,.rline,.sig,.blk-i,.cmdk-i,.tree .f,.rel .tt,.clause').forEach(e=>{if(e.querySelector('input,textarea,select'))return;if(e.tabIndex<0){e.tabIndex=0;e.setAttribute('role','button');e.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();e.click()}})}});
  $('#tabs').setAttribute('role','tablist');root.querySelectorAll('#tabs .tab').forEach((el,i)=>{el.setAttribute('role','tab');el.setAttribute('aria-selected',String(S.tab===i));el.tabIndex=S.tab===i?0:-1;el.onkeydown=e=>{const n=WB.find(w=>w.id===S.wb).tabs.length;let next;if(e.key==='ArrowRight')next=(i+1)%n;if(e.key==='ArrowLeft')next=(i+n-1)%n;if(e.key==='Home')next=0;if(e.key==='End')next=n-1;if(next!=null){e.preventDefault();setTab(next);$('#tabs').children[next].focus()}}});
 }
@@ -272,7 +272,7 @@ const baseEnhanceView=enhanceView;
 enhanceView=function(){baseEnhanceView();
  if(S.wb==='money'&&cfKey()==='ledger'&&S.ledgerView==='表格')applyLedgerFilter();
  if(S.wb==='desk'&&S.tab===2||S.wb==='commit'){const a=$('#inner > .source-actions');if(a){a.classList.add('header-extra');$('#wbRule').replaceChildren(a)}}
- if(S.wb==='project'&&S.tab===3){const r=DB.repos[S.proj];if(r)root.querySelectorAll('.tree .f').forEach(el=>{const entry=r.tree.find(f=>f.f===el.textContent);if(entry?.fileId){el.onclick=()=>{S.fileVersion={id:entry.fileId,index:entry.version-1};openDrawer('file',entry.fileId)};}});}
+ if(pmFaceIs('drive','evidence')){const r=DB.repos[S.proj];if(r)root.querySelectorAll('.tree .f').forEach(el=>{const entry=r.tree.find(f=>f.f===el.textContent);if(entry?.fileId){el.onclick=()=>{S.fileVersion={id:entry.fileId,index:entry.version-1};openDrawer('file',entry.fileId)};}});}
 };
 // Keep command palette entries consistent with the original {t,h,ic,run} contract.
 const completeCmdk=buildCmdk;buildCmdk=()=>completeCmdk().map(item=>({...item,h:item.h||item.s||'',ic:item.ic||'goto'}));
@@ -322,7 +322,7 @@ function highlightSummon(){root.querySelectorAll('.summon-i').forEach((el,i)=>el
 function highlightCommand(){root.querySelectorAll('.cmdk-i').forEach((el,i)=>el.classList.toggle('on',i===cmdkSel))}
 const scopeEnhance=enhanceView;
 enhanceView=function(){scopeEnhance();if(isOwner())return;
- if(S.wb==='project'&&S.tab===0&&!can('projectFinance',S.proj)){const panel=[...root.querySelectorAll('.panel')].find(p=>p.querySelector('h3')?.textContent==='錢');if(panel)panel.querySelector('.panel-b').innerHTML=MASK('專案財務限參與者查看');}
+ if(pmFaceIs('overview')&&!can('projectFinance',S.proj)){const panel=[...root.querySelectorAll('.panel')].find(p=>p.querySelector('h3')?.textContent==='錢');if(panel)panel.querySelector('.panel-b').innerHTML=MASK('專案財務限參與者查看');}
  if(S.wb==='money'&&cfKey()==='project')root.querySelectorAll('table.tbl tbody tr').forEach(row=>{const p=DB.projects.find(p=>p.t===row.firstElementChild?.textContent);if(p&&!can('budget',p.id))row.remove()});
 };
 const scopeDrawer=enhanceDrawer;

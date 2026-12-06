@@ -1,0 +1,220 @@
+/* 專案 › 總覽 P-06、工作項檢查器 P-08、計劃 P-09、里程碑 P-10（第 9 輪）。顏色只用 token。 */
+.pmd-sp{flex:1}
+.pmd-none{margin:6px 0;font-size:12px}
+.pmd-link{border:0;background:none;padding:0;color:var(--pri,#6cb6ff);font:inherit;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+.pmd-link:hover{text-decoration:underline}
+.pmd-link.dim{color:var(--text-3,#626b77)}
+.pmd-link:focus-visible,.pmd-act:focus-visible,.pmd-step:focus-visible,.pmd-gbar:focus-visible,.pmd-gdia:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px;border-radius:4px}
+.pmd-late{color:var(--danger,#f47067)}
+.pmd-warn-t{color:var(--danger,#f47067);font-size:12px}
+.pmd-sec{margin-top:18px}
+.pmd-sec-h{display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:13px}
+.pmd-sec-h b{font-weight:600}
+.pmd-sec-h span{color:var(--text-3,#626b77);font-size:12px}
+
+/* 麵包屑 */
+.pmd-crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 6px;font-size:12px;color:var(--text-3,#626b77)}
+.pmd-cb{border:0;background:none;padding:0;color:var(--text-2,#99a2af);font:inherit;cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmd-cb:hover{color:var(--pri,#6cb6ff)}
+.pmd-cb-on{color:var(--text-2,#99a2af)}
+
+/* P-06 下一步一行 */
+.pmd-next{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 14px;border-radius:12px;background:var(--pri-bg,#13233a);margin:4px 0 4px}
+.pmd-next.none .pmd-next-t{color:var(--text-3,#626b77)}
+.pmd-next-k{flex:0 0 auto;color:var(--pri,#6cb6ff);font-size:13px}
+.pmd-next-t{flex:1;min-width:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.pmd-next-in{flex:1;min-width:0;height:30px;padding:0 8px;border:0;border-bottom:1px solid var(--pri,#6cb6ff);border-radius:6px 6px 0 0;background:var(--surface,#111418);color:var(--text,#e9ecf1);font:inherit;font-size:14px;outline:none}
+.pmd-desc{margin:4px 2px 0;color:var(--text-2,#99a2af);font-size:12px;line-height:1.6}
+
+/* 五個數字 */
+.pmd-nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:16px 0 8px}
+.pmd-num{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pmd-num-k{font-size:12px;color:var(--text-3,#626b77)}
+.pmd-num-v{font-size:22px;font-weight:600;line-height:1.2;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.pmd-num-v.warn{color:var(--warn,#f2b95e)}
+.pmd-num-v.danger{color:var(--danger,#f47067)}
+.pmd-num-chip{align-self:flex-start}
+
+/* 期階梯細條 */
+.pmd-ladder{margin-top:12px}
+.pmd-ladder-h{display:flex;align-items:center;gap:10px;font-size:13px;margin-bottom:6px}
+.pmd-ladder-h span{color:var(--text-3,#626b77)}
+.pmd-ladder-none{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text-3,#626b77);margin-top:12px}
+.pmd-steps{display:grid;gap:10px}
+.pmd-step{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:4px 0 0;border:0;background:none;color:var(--text-2,#99a2af);font:inherit;text-align:left;cursor:pointer}
+.pmd-step-t{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600}
+.pmd-step-m{font-size:11px;color:var(--text-3,#626b77);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pmd-step-bar{display:block;width:100%;height:3px;border-radius:2px;margin-top:4px;background:var(--border,#232931)}
+.pmd-step.done .pmd-step-t{color:var(--ok,#57ab5a)}
+.pmd-step.done .pmd-step-bar{background:var(--ok,#57ab5a)}
+.pmd-step.now .pmd-step-t{color:var(--pri,#6cb6ff)}
+.pmd-step.now .pmd-step-bar{background:var(--pri,#6cb6ff)}
+.pmd-step.late .pmd-step-t{color:var(--danger,#f47067)}
+.pmd-step.late .pmd-step-bar{background:var(--danger,#f47067)}
+.pmd-step:hover .pmd-step-t{text-decoration:underline}
+
+/* 現在要處理 */
+.pmd-act{border:0;background:none;padding:0 2px;color:var(--pri,#6cb6ff);font:inherit;font-size:12px;cursor:pointer}
+.pmd-act:hover{text-decoration:underline}
+.pmd-act.pri{font-weight:600}
+.pmd-act-sep{color:var(--text-3,#626b77);margin:0 2px}
+.pmd-ck-ic{display:inline-flex;color:var(--text-3,#626b77)}
+
+/* 最近發生 */
+.pmd-recent{display:flex;flex-direction:column;gap:2px}
+.pmd-rc{display:flex;align-items:center;gap:8px;min-width:0;padding:5px 2px;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer;border-radius:6px}
+.pmd-rc:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pmd-rc-d{flex:0 0 42px;color:var(--text-3,#626b77);font-family:var(--mono,monospace);font-size:12px}
+.pmd-rc svg{flex:0 0 auto;color:var(--text-3,#626b77)}
+.pmd-rc-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 檢查器 */
+.pmd-insp{gap:10px}
+.pmd-kv{grid-template-columns:76px minmax(0,1fr)}
+.pmd-kv dd{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.pmd-in{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.pmd-in.pmd-num-in{width:84px}
+.pmd-dates{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.pmd-dates .pmd-date{width:130px}
+.pmd-goal{color:var(--pri,#6cb6ff)}
+.pmd-goal-ctx{width:100%;font-size:11px}
+.pmd-notes{display:flex;flex-direction:column;gap:6px}
+.pmd-rule{margin:0;font-size:12px;line-height:1.6;color:var(--text-2,#99a2af)}
+.pmd-perm{font-size:12px;color:var(--text-2,#99a2af)}
+.pmd-perm p{margin:4px 0 0;line-height:1.6}
+.pmd-del{align-self:flex-start;border:0;background:none;padding:0;color:var(--danger,#f47067);font:inherit;font-size:12px;cursor:pointer}
+.pmd-del:hover{text-decoration:underline}
+.pmd-x{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--text-3,#626b77);cursor:pointer;flex:0 0 auto}
+.pmd-x:hover{background:var(--hover-overlay,rgba(127,127,127,.08));color:var(--danger,#f47067)}
+
+/* P-08 工作項 */
+.pmd-issue{display:flex;flex-direction:column;gap:10px}
+.pmd-itabs{align-self:stretch;justify-content:space-between}
+.pmd-itabs button{flex:1}
+.pmd-ih{display:flex;align-items:flex-start;gap:8px}
+.pmd-ih h4{flex:1}
+.pmd-title-in{flex:1;min-width:0;padding:2px 0;border:0;border-bottom:1px solid transparent;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:17px;font-weight:600;outline:none}
+.pmd-title-in:hover{border-bottom-color:var(--border-2,#333b45)}
+.pmd-title-in:focus{border-bottom-color:var(--pri,#6cb6ff)}
+.pmd-bar{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;background:var(--surface-2,#161a20);font-size:13px}
+.pmd-bar.warn{background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e)}
+.pmd-bar.danger{background:var(--danger-bg,#2d1517);color:var(--danger,#f47067)}
+.pmd-bar.ok{background:var(--ok-bg,#132416);color:var(--ok,#57ab5a)}
+.pmd-bar.pri{background:var(--pri-bg,#13233a);color:var(--pri,#6cb6ff)}
+.pmd-bar-a{display:flex;gap:6px;flex-wrap:wrap}
+.pmd-src{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--text,#e9ecf1);font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.pmd-src:hover .pmd-src-t{text-decoration:underline}
+.pmd-src-t{color:var(--text-2,#99a2af)}
+.pmd-stat{font-size:11px}
+.pmd-cfs,.pmd-subs,.pmd-rels{display:flex;flex-direction:column;gap:4px}
+.pmd-cf{display:flex;align-items:center;gap:6px;font-size:13px}
+.pmd-cf-k{flex:0 0 76px;color:var(--text-3,#626b77);overflow-wrap:anywhere}
+.pmd-cf-add .pmd-in{flex:1}
+.pmd-sub{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px}
+.pmd-sub.done .pmd-sub-t{color:var(--text-3,#626b77);text-decoration:line-through}
+.pmd-sub-t{flex:1;min-width:0;overflow-wrap:anywhere}
+.pmd-rel .pmd-rel-t{border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer;color:var(--text,#e9ecf1)}
+.pmd-rel .pmd-rel-t:hover{color:var(--pri,#6cb6ff)}
+.pmd-ifoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border,#232931);font-size:12px}
+.pmd-ifoot .ssot-dim{margin-left:auto}
+
+/* P-09 樹狀表 */
+.pmd-tree td{vertical-align:middle}
+.pmd-tr.on>td{background:var(--pri-bg,#13233a)}
+.pmd-tr{cursor:pointer}
+.pmd-tn{min-width:0}
+.pmd-tn>*{vertical-align:middle}
+.pmd-tt{margin-left:4px;overflow-wrap:anywhere}
+.pmd-cy .pmd-tt{font-weight:700}
+.pmd-ph .pmd-tt{font-weight:600}
+.pmd-tk.done .pmd-tt{color:var(--text-3,#626b77);text-decoration:line-through}
+.pmd-fold{display:inline-flex}
+.pmd-fold-sp{display:inline-block;width:20px}
+.pmd-dia{display:inline-flex;color:var(--text-3,#626b77)}
+.pmd-dia.done{color:var(--ok,#57ab5a)}
+.pmd-lock{display:inline-flex;margin-left:4px;color:var(--text-3,#626b77)}
+.pmd-add-stage{margin-left:10px}
+.pmd-prog{display:inline-block;width:72px;height:6px;border-radius:3px;background:var(--border,#232931);vertical-align:middle;overflow:hidden}
+.pmd-prog i{display:block;height:100%;border-radius:3px;background:var(--pri,#6cb6ff)}
+.pmd-pct{margin-left:6px;font-style:normal;font-size:12px;color:var(--text-3,#626b77)}
+.pmd-q td{cursor:default}
+.pmd-quick{display:flex;align-items:center;gap:8px}
+.pmd-quick input{flex:1}
+.pmd-grp td{color:var(--text-3,#626b77);font-size:12px}
+.pmd-tr[draggable="true"]{cursor:grab}
+
+/* P-09 甘特 */
+.pmd-gwrap{overflow-x:auto;margin-top:8px}
+.pmd-gantt{min-width:640px}
+.pmd-ghead,.pmd-grow{display:flex;align-items:center;min-height:34px}
+.pmd-gl{flex:0 0 120px;font-size:13px;color:var(--text,#e9ecf1);padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmd-gcy .pmd-gl{font-weight:700}
+.pmd-gt{position:relative;flex:1;height:34px}
+.pmd-gm{position:absolute;top:8px;font-size:12px;color:var(--text-3,#626b77);transform:translateX(4px)}
+.pmd-gbody{position:relative}
+.pmd-ggrid{position:absolute;inset:0 0 0 120px;pointer-events:none}
+.pmd-ggrid i{position:absolute;top:0;bottom:0;width:1px;background:var(--border,#232931)}
+.pmd-today{position:absolute;top:-22px;bottom:0;width:2px;background:var(--danger,#f47067)}
+.pmd-today em{position:absolute;top:0;left:4px;font-style:normal;font-size:11px;white-space:nowrap;color:var(--danger,#f47067)}
+.pmd-gbar{position:absolute;top:8px;height:18px;padding:0;border:0;border-left:3px solid var(--text-3,#626b77);border-radius:4px;background:var(--surface-2,#161a20);cursor:pointer;touch-action:none}
+.pmd-gbar.cy{background:var(--pri-bg,#13233a);border-left-color:var(--pri,#6cb6ff);cursor:default}
+.pmd-gbar.done{background:var(--ok-bg,#132416);border-left-color:var(--ok,#57ab5a)}
+.pmd-gbar.now{background:var(--pri-bg,#13233a);border-left-color:var(--pri,#6cb6ff)}
+.pmd-gbar.late{background:var(--danger-bg,#2d1517);border-left-color:var(--danger,#f47067)}
+.pmd-gbar.on{box-shadow:0 0 0 2px var(--pri,#6cb6ff)}
+.pmd-gbar.drag{opacity:.75;cursor:grabbing}
+.pmd-gdia{position:absolute;top:8px;display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:none;font:inherit;font-size:12px;color:var(--text-2,#99a2af);transform:translateX(-6px);cursor:pointer;white-space:nowrap}
+.pmd-gdia svg{color:var(--warn,#f2b95e)}
+.pmd-gdia.done svg{color:var(--ok,#57ab5a)}
+.pmd-gdia.late svg{color:var(--danger,#f47067)}
+
+/* P-10 里程碑 */
+.pmd-confirm{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:12px;background:var(--surface-2,#161a20);box-shadow:var(--shadow,0 6px 24px rgba(0,0,0,.35));font-size:13px}
+.pmd-confirm ul{margin:0;padding-left:18px;line-height:1.7}
+.pmd-confirm p{margin:0;font-size:12px}
+.pmd-ms,.pmd-stage,.pmd-cycle{display:flex;flex-direction:column;gap:10px}
+.pmd-mst{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.pmd-mst-t{color:var(--text,#e9ecf1);font-size:13px;text-align:left}
+.pmd-goal-l{max-width:100%}
+
+@media(max-width:1100px){.pmd-nums{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+  .pmd-nums{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pmd-num-v{font-size:18px}
+  .pmd-steps{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))!important}
+  .pmd-tree th:nth-child(4),.pmd-tree td:nth-child(4){display:none}
+  .pmd-kv{grid-template-columns:64px minmax(0,1fr)}
+}
+/* 樹狀表的期／階段列沿用 pm-pl-*-h 這兩個類別（既有檢查用它找狀態籤），但它們是表格列。 */
+tr.pmd-tr.pm-pl-cycle-h,tr.pmd-tr.pm-pl-stage-h{display:table-row;padding:0;gap:0}
+.pmd-td{white-space:nowrap}
+@media(max-width:1320px) and (min-width:1101px){
+  .pmd.ssot-split.open{grid-template-columns:minmax(0,1fr) minmax(260px,300px)}
+  /* 樹狀表要寬：這個寬度檢查器排到表格下面（與 1100 以下相同） */
+  .pmd-pl.ssot-split.open{grid-template-columns:minmax(0,1fr)}
+  .pmd-pl .ssot-insp{position:static;max-height:none}
+}
+@media(max-width:760px){
+  .pmd-ov .ssot-tbl [data-col="src"],.pmd-msv .ssot-tbl [data-col="ph"],.pmd-msv .ssot-tbl [data-col="goal"],.pmd-msv .ssot-tbl [data-col="tk"]{display:none}
+  .pmd-tree th:nth-child(3),.pmd-tree td:nth-child(3){display:none}
+}
+/* after 對照：麵包屑那一行右邊是「已保存」與視圖切換（膠囊） */
+.pmd-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.pmd-top .pmd-crumb{margin:0}
+.pmd-top .pm-subnav{margin:0;border:0;padding:2px;gap:2px;border-radius:999px;background:var(--surface-2,#161a20)}
+.pmd-top .pm-subnav button{margin:0;padding:3px 12px;border:0;border-radius:999px;font-size:12px}
+.pmd-top .pm-subnav button.on{background:var(--surface,#111418);color:var(--text,#e9ecf1);box-shadow:var(--shadow-sm,0 1px 2px rgba(0,0,0,.25))}
+.pmd-saved{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-3,#626b77)}
+.pmd-saved svg{color:var(--ok,#57ab5a)}
+.pmd-saved.err,.pmd-saved.err svg{color:var(--danger,#f47067)}
+/* 標題列：「所有專案」與麵包屑重複、重要度在檢查器，收起；切換專案只在左樹收起的窄螢幕出現 */
+.pm-ph .pm-ph-back,.pm-ph-title .pm-tier{display:none}
+@media(min-width:1101px){.pm-ph .pm-ph-switch{display:none}}
+.pmd-jk{margin:10px 2px 0;font-size:12px}
+.pmd-ih input.pmd-title-in{height:auto;padding:2px 0;border:0;border-bottom:1px solid transparent;border-radius:0;background:none;box-shadow:none}
+.pmd-gdia svg{fill:currentColor}
+.pmd-sseg{align-self:stretch}
+.pmd-sseg button{flex:1}
+/* 「標為已達成」確認：貼著按鈕的小浮層 */
+.pmd-anchor{position:relative}
+.pmd-confirm.pmd-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:min(320px,calc(100vw - 40px))}
