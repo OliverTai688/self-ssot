@@ -1285,6 +1285,37 @@ async function main() {
       eq("H1 · the lead's frozen repo did not move", await repoOf(plId), frozenPl)
       const ownerPl = await run("yz", `rt-h1-repo-owner-pl-${ts}`, [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "負責人解凍", frozen: false, version: "v1.1" }) }])
       check("H1 · the owner can unfreeze the lead's repo", ownerPl.applied && (JSON.parse(await repoOf(plId)) as { frozen?: boolean } | null)?.frozen === false, JSON.stringify(ownerPl.rejected ?? ""))
+
+      // H1 B1：負責人凍結並刪除帶領人專案的 repo 後，帶領人不能用同一個專案「重建」蓋掉它（重建＝復活，要過還原的規則）。
+      const svcH1 = await import("../src/lib/services/operating-commands.service")
+      const restoreH1 = async (who: "yz" | "lily", ref: string, collection: string, id: string) => {
+        extraRefs.push(ref)
+        try {
+          const res = await svcH1.restoreOperatingRow(who === "yz" ? user : lilyUser, who === "yz" ? seat : lilySeat, { clientRef: ref, collection, id })
+          version = res.version
+          return { ok: true, error: "" }
+        } catch (error) {
+          return { ok: false, error: error instanceof svcH1.RestoreNotFoundError ? "not_found" : String(error) }
+        }
+      }
+      const reFreeze = await run("yz", `rt-h1-b1-freeze-${ts}`, [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "負責人凍結的證據", frozen: true, version: "v1.0" }) }])
+      const ownerDelPl = await run("yz", `rt-h1-b1-del-${ts}`, [{ collection: "repos", id: PL, op: "delete" }])
+      const buriedPl = await repoOf(plId)
+      check("H1 B1 setup: the owner freezes and deletes the lead's repo", reFreeze.applied && ownerDelPl.applied && (JSON.parse(buriedPl) as { deletedAt?: string | null } | null)?.deletedAt != null, JSON.stringify([reFreeze.rejected, ownerDelPl.rejected, buriedPl]))
+      const leadRevive = await run("lily", `rt-h1-b1-revive-${ts}`, [{ collection: "repos", id: PL, op: "create", after: repo({ readme: "帶領人重建蓋掉" }) }])
+      check("H1 B1 · the lead cannot re-create (revive) a repo the owner deleted", !leadRevive.applied && leadRevive.rejected?.code === "forbidden", JSON.stringify(leadRevive.rejected ?? "applied"))
+      eq("H1 B1 · the deleted frozen repo did not move", await repoOf(plId), buriedPl)
+      const leadRestore = await restoreH1("lily", `rt-h1-b1-lead-restore-${ts}`, "repos", PL)
+      check("H1 B1 · the lead cannot restore it either (same not-found)", !leadRestore.ok && leadRestore.error === "not_found", JSON.stringify(leadRestore))
+      const ownerRestorePl = await restoreH1("yz", `rt-h1-b1-owner-restore-${ts}`, "repos", PL)
+      const restoredPl = JSON.parse(await repoOf(plId)) as { frozen?: boolean; readme?: string; deletedAt?: string | null } | null
+      check("H1 B1 · the owner can still restore the frozen repo afterwards", ownerRestorePl.ok && restoredPl?.deletedAt === null && restoredPl.frozen === true && restoredPl.readme === "負責人凍結的證據", JSON.stringify([ownerRestorePl, restoredPl]))
+      // 正當的：帶領人刪掉自己還沒凍結的 repo，再用同一個專案重建（本人刪的）照常可以。
+      const ownerOpen = await run("yz", `rt-h1-b1-open-${ts}`, [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "再次開放", frozen: false, version: "v1.1" }) }])
+      const leadDelOwn = await run("lily", `rt-h1-b1-lead-del-${ts}`, [{ collection: "repos", id: PL, op: "delete" }])
+      const leadRecreate = await run("lily", `rt-h1-b1-lead-recreate-${ts}`, [{ collection: "repos", id: PL, op: "create", after: repo({ readme: "帶領人重建自己刪的" }) }])
+      const recreated = JSON.parse(await repoOf(plId)) as { readme?: string; deletedAt?: string | null } | null
+      check("H1 B1 · the lead can re-create a repo she deleted herself", ownerOpen.applied && leadDelOwn.applied && leadRecreate.applied && recreated?.deletedAt === null && recreated.readme === "帶領人重建自己刪的", JSON.stringify([ownerOpen.rejected, leadDelOwn.rejected, leadRecreate.rejected, recreated]))
       await db.operatingEvidenceRepo.deleteMany({ where: { projectId: { in: [paId, plId] } } })
     }
 
@@ -2075,7 +2106,56 @@ async function main() {
       const ownerEdit = await run("yz", `rt-h1-rh-owner-edit-${ts}`, [{ collection: "rhythms", id: `RH-${K}-N`, op: "update", after: rhythm(`RH-${K}-N`, [], { title: "負責人改的節奏" }) }])
       const ownerDel = await run("yz", `rt-h1-rh-owner-del-${ts}`, [{ collection: "rhythms", id: `RH-${K}-N`, op: "delete" }])
       check("H1 · the owner can still edit and delete an ownerless rhythm", ownerEdit.applied && ownerDel.applied && softDeleted(await db.rhythm.findFirst({ where: { workspaceId, workbenchRef: `RH-${K}-N` } })), JSON.stringify([ownerEdit.rejected, ownerDel.rejected]))
-      await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RH-${K}-N`, `RH-${K}-M`] } } })
+
+      // H1 B3：非負責人只能動自己是參與者的節奏——負責人的節奏不能接管、清空、改名、刪除；共同參與者照常可以改。
+      const seedB3 = await run("yz", `rt-h1-b3-seed-${ts}`, [
+        { collection: "rhythms", id: `RH-${K}-O`, op: "create", after: rhythm(`RH-${K}-O`, ["yz"]) },
+        { collection: "rhythms", id: `RH-${K}-C`, op: "create", after: rhythm(`RH-${K}-C`, ["yz", "lily"]) },
+      ])
+      check("H1 B3 setup: an owner-only rhythm and a rhythm lily co-owns", seedB3.applied, JSON.stringify(seedB3.rejected ?? ""))
+      const beforeO = await rhRow(`RH-${K}-O`)
+      const b3Denied: Array<[string, Change[]]> = [
+        ["a member cannot take over the owner's rhythm", [{ collection: "rhythms", id: `RH-${K}-O`, op: "update", after: rhythm(`RH-${K}-O`, ["lily"]) }]],
+        ["a member cannot empty the owner's rhythm's participants", [{ collection: "rhythms", id: `RH-${K}-O`, op: "update", after: rhythm(`RH-${K}-O`, []) }]],
+        ["a member cannot rename the owner's rhythm", [{ collection: "rhythms", id: `RH-${K}-O`, op: "update", after: rhythm(`RH-${K}-O`, ["yz"], { title: "成員改掉的名字" }) }]],
+        ["a member cannot delete the owner's rhythm", [{ collection: "rhythms", id: `RH-${K}-O`, op: "delete" }]],
+      ]
+      for (const [i, [label, changes]] of b3Denied.entries()) {
+        const res = await run("lily", `rt-h1-b3-deny-${i}-${ts}`, changes)
+        check(`H1 B3 · ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      eq("H1 B3 · the owner's rhythm did not move", await rhRow(`RH-${K}-O`), beforeO)
+      const coEdit = await run("lily", `rt-h1-b3-co-${ts}`, [{ collection: "rhythms", id: `RH-${K}-C`, op: "update", after: rhythm(`RH-${K}-C`, ["yz", "lily"], { title: "共同參與者改的名字" }) }])
+      check("H1 B3 · a co-participant can still edit the rhythm", coEdit.applied && JSON.parse(await rhRow(`RH-${K}-C`))?.title === "共同參與者改的名字", JSON.stringify(coEdit.rejected ?? ""))
+
+      // H1 B2：負責人刪掉的無參與者節奏（含一筆場次），成員不能用同代號重建接管它、把場次一起復活。
+      const rhB = `RH-${K}-B`
+      const seedB2 = await run("yz", `rt-h1-b2-seed-${ts}`, [
+        { collection: "rhythms", id: rhB, op: "create", after: rhythm(rhB, []) },
+        { collection: "sessions", id: `${rhB}|2026-12-14`, op: "create", after: { rhythmId: rhB, occurrenceDate: "2026-12-14", state: "done", note: "負責人的場次紀錄" } },
+      ])
+      const delB2 = await run("yz", `rt-h1-b2-del-${ts}`, [{ collection: "rhythms", id: rhB, op: "delete" }])
+      const buriedB = await rhRow(rhB)
+      check("H1 B2 setup: the owner deletes an ownerless rhythm with a session", seedB2.applied && delB2.applied && JSON.parse(buriedB)?.deletedAt !== null, JSON.stringify([seedB2.rejected, delB2.rejected, buriedB]))
+      const svcB2 = await import("../src/lib/services/operating-commands.service")
+      const memberRestore = await svcB2.restoreOperatingRow(lilyUser, lilySeat, { clientRef: `rt-h1-b2-mrestore-${ts}`, collection: "rhythms", id: rhB }).then(() => "restored", (e) => (e instanceof svcB2.RestoreNotFoundError ? "not_found" : String(e)))
+      extraRefs.push(`rt-h1-b2-mrestore-${ts}`)
+      check("H1 B2 · the member cannot restore it", memberRestore === "not_found", memberRestore)
+      const memberRevive = await run("lily", `rt-h1-b2-revive-${ts}`, [{ collection: "rhythms", id: rhB, op: "create", after: rhythm(rhB, ["lily"], { title: "成員重建接管" }) }])
+      check("H1 B2 · the member cannot re-create (revive) it with the same code", !memberRevive.applied && memberRevive.rejected?.code === "forbidden", JSON.stringify(memberRevive.rejected ?? "applied"))
+      eq("H1 B2 · the deleted rhythm did not move", await rhRow(rhB), buriedB)
+      const sessionNote = async () => (await db.rhythmSession.findFirst({ where: { rhythm: { workbenchRef: rhB } }, select: { note: true, deletedAt: true } }))?.note
+      eq("H1 B2 · the owner's session record is untouched", await sessionNote(), "負責人的場次紀錄")
+      const ownerRestoreB = await svcB2.restoreOperatingRow(user, seat, { clientRef: `rt-h1-b2-orestore-${ts}`, collection: "rhythms", id: rhB }).then((r) => { version = r.version; return "restored" }, (e) => String(e))
+      extraRefs.push(`rt-h1-b2-orestore-${ts}`)
+      const restoredB = JSON.parse(await rhRow(rhB)) as { deletedAt?: string | null; ownerIds?: string[]; title?: string } | null
+      check("H1 B2 · the owner can still restore it afterwards (owners and title as before)", ownerRestoreB === "restored" && restoredB?.deletedAt === null && restoredB.ownerIds?.length === 0 && restoredB.title === JSON.parse(buriedB)?.title, JSON.stringify([ownerRestoreB, restoredB]))
+      // 正當的：成員刪掉自己的節奏，再用同代號重建（本人刪的）照常可以。
+      const delOwn = await run("lily", `rt-h1-b2-del-own-${ts}`, [{ collection: "rhythms", id: `RH-${K}-M`, op: "delete" }])
+      const reOwn = await run("lily", `rt-h1-b2-re-own-${ts}`, [{ collection: "rhythms", id: `RH-${K}-M`, op: "create", after: rhythm(`RH-${K}-M`, ["lily"], { title: "成員重建自己刪的" }) }])
+      check("H1 B2 · a member can re-create a rhythm she deleted herself", delOwn.applied && reOwn.applied && JSON.parse(await rhRow(`RH-${K}-M`))?.deletedAt === null, JSON.stringify([delOwn.rejected, reOwn.rejected]))
+      await db.rhythmSession.deleteMany({ where: { rhythm: { workbenchRef: rhB } } })
+      await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RH-${K}-N`, `RH-${K}-M`, `RH-${K}-O`, `RH-${K}-C`, rhB] } } })
     }
 
     // 安全線 H1：ai.statusInterview（與第 25 輪的 ai.dailyNotes 同一條）只給負責人——成員讀設定時值與目錄都不含它，
@@ -2097,6 +2177,9 @@ async function main() {
         check("H1 · the owner's catalog still lists them", OWNER_ONLY.every((k) => ownerCatalog.org.some((f) => f.key === k) && ownerCatalog.all.some((f) => f.key === k)))
         let memberWriteBlocked = false
         try { await settingsSvc.updateOperatingSetting(lilyUser, lilySeat, "ai.statusInterview", true) } catch (error) { memberWriteBlocked = error instanceof settingsSvc.SettingsAuthorizationError }
+        let invalidAsMember = ""
+        try { await settingsSvc.updateOperatingSetting(lilyUser, lilySeat, "ai.statusInterview", "不是布林值") } catch (error) { invalidAsMember = error instanceof settingsSvc.SettingsAuthorizationError ? "forbidden" : error instanceof Error ? error.name : "error" }
+        check("H1 · a member sending an invalid value for an org setting gets 403 (permission before validation)", invalidAsMember === "forbidden", invalidAsMember)
         const stored = await db.organizationSetting.findUnique({ where: orgKeyOf("ai.statusInterview"), select: { value: true } })
         check("H1 · a member cannot turn ai.statusInterview back on (value unchanged)", memberWriteBlocked && stored?.value === false, JSON.stringify(stored))
       } finally {
@@ -3246,6 +3329,9 @@ async function main() {
 
         const v0 = await sitv.getStatusInterviewView(lilyA, thu)
         check("ITV-2 · 週四：作答窗還沒開、沒有場次", !v0.window.open && v0.me.session === null)
+        // 安全線 H1：組織開關 ai.statusInterview 的狀態只給負責人（成員畫面不讀它）。
+        const ownerV0 = await sitv.getStatusInterviewView({ seat: "yz", owner: true, workspaceId, profileId: yzProfile.id }, thu)
+        check("H1 · the status-interview view omits aiEnabled for a member, keeps it for the owner", !("aiEnabled" in v0) && typeof (ownerV0 as { aiEnabled?: unknown }).aiEnabled === "boolean", JSON.stringify([Object.keys(v0), (ownerV0 as { aiEnabled?: unknown }).aiEnabled]))
         const v1 = await sitv.getStatusInterviewView(lilyA, inWin)
         const sid = v1.me.session?.id ?? ""
         check("ITV-2 · 週五 09:00 後：開了這週的場次（48 小時）", !!sid && v1.me.session?.status === "open" && new Date(v1.me.session!.closesAt!).getTime() - new Date(v1.me.session!.opensAt!).getTime() === 48 * 3600 * 1000)

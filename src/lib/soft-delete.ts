@@ -140,6 +140,11 @@ export type SoftDeleteScope = {
   actorProfileId?: string | null
   /** 重建（同一個業務代號打到已刪的列）時記下 model 名稱，交給稽核。 */
   revived?: string[]
+  /**
+   * 重建之前的權限檢查（安全線 H1）：同代號重建＝復活一列，誰能復活要跟「還原」同一條規則。
+   * 丟錯就不復活、整筆命令失敗。沒設定（負責人、命令管線以外的寫入）照舊。
+   */
+  beforeRevive?: (model: string, key: unknown) => Promise<void>
   restore?: {
     since: Date
     /** 有值＝只能還原這個人刪的（成員）；null＝負責人，不限刪除者。 */
@@ -364,6 +369,7 @@ function wrapDelegate(delegate: Delegate, model: string): Delegate {
           if (!unique) return call(args)
           const buried = (await target.findUnique({ where: { ...(unique as Where), deletedAt: { not: null } }, select: { [pk]: true } })) as Record<string, unknown> | null
           if (!buried) return call(args)
+          await scope()?.beforeRevive?.(model, buried[pk])
           // 同一個業務代號重建（Owner D2）：以新內容復活。create 的純量欄位一起寫回，
           // 等價於「硬刪後重新建立」（作者等欄位以這次為準），子列也跟著回來。
           scope()?.revived?.push(model)

@@ -12,7 +12,7 @@ import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/services/operating-spine.service"
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
-import { SOFT_DELETE_RESTORE_DAYS, delegateNameOf, primaryKeyOf, withSoftDeleteScope } from "@/lib/soft-delete"
+import { SOFT_DELETE_RESTORE_DAYS, delegateNameOf, primaryKeyOf, withSoftDeleteScope, type SoftDeleteScope } from "@/lib/soft-delete"
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
@@ -646,21 +646,22 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
   await syncOccasion(q(), id)
 }
 
-const RHYTHM_OWNERLESS_OWNER_ONLY = "這個節奏還沒有參與者，只有負責人能修改或刪除。"
+const RHYTHM_PARTICIPANT_ONLY = "只有負責人或這個節奏的參與者能修改或刪除。"
 
 async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("rhythms", change.id)
   const existing = await q().rhythm.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
-  // 節奏的規則、設定與刪除只有負責人或這個節奏的參與者能做（與畫面 omCanRhythmOwner／omCanRhEdit 同一條，第 36 輪 · O-08）；
-  // 標記每一次走 sessions。沒有參與者的舊節奏照舊。刪除也在這一條之後（第 36 輪安全驗證：刪除曾在守門之前 return）。
+  // 非負責人只能動自己是參與者的節奏（與畫面 omCanRhythmOwner＝isOwner() || ownerIds.includes(me)、omCanRhEdit 同一條）。
+  // 有參與者、自己不在裡面：一律拒（第 36 輪 · O-08，較嚴的那條，連內容沒變的列也不收）；標記每一次走 sessions。
+  // 刪除也在這一條之後（第 36 輪安全驗證：刪除曾在守門之前 return）。
   if (existing && !isOwnerActor(ctx) && existing.ownerIds.length && !existing.ownerIds.includes(actorProfileId(ctx))) {
     throw new ForbiddenChangeError("只有這個節奏的參與者能改它的規則。")
   }
-  // 沒有參與者的舊節奏（ownerIds 空）：只有負責人能改或刪（安全線 H1）。
-  const ownerlessLocked = !!existing && existing.ownerIds.length === 0 && !isOwnerActor(ctx)
+  // 沒有參與者的舊節奏（ownerIds 空）因此只有負責人能改或刪（安全線 H1；順手帶上、內容沒變的列照舊放行）。
+  const rhythmLocked = !!existing && !isOwnerActor(ctx) && !existing.ownerIds.includes(actorProfileId(ctx))
 
   if (change.op === "delete") {
-    if (ownerlessLocked) throw new ForbiddenChangeError(RHYTHM_OWNERLESS_OWNER_ONLY)
+    if (rhythmLocked) throw new ForbiddenChangeError(RHYTHM_PARTICIPANT_ONLY)
     guardDerived(existing, null, null, ctx)
     await q().rhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
@@ -696,10 +697,10 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
     { title: data.title, kind: data.kind, scope: data.scope, rrule: data.rrule, dtstart: data.dtstart, until: "until" in data ? data.until : (existing?.until ?? null), derivedFrom: data.derivedFrom },
     ctx,
   )
-  if (ownerlessLocked) {
+  if (rhythmLocked) {
     // 畫面順手帶上、內容沒變的列當作沒動；真的有改值才拒絕。
     if (unchanged(existing, data)) return
-    throw new ForbiddenChangeError(RHYTHM_OWNERLESS_OWNER_ONLY)
+    throw new ForbiddenChangeError(RHYTHM_PARTICIPANT_ONLY)
   }
 
   await q().rhythm.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
@@ -3766,8 +3767,14 @@ export async function applyOperatingCommands(
             ctx.auditNotes = []
             // 第 40 輪（#57）：刪除一律是軟刪除，記下刪除者；同代號重建已刪的列要留在稽核（只記數量，不記內容）。
             const revived: string[] = []
-            await withSoftDeleteScope({ actorProfileId: user.id, revived }, async () => {
+            // 安全線 H1：非負責人用同代號重建（＝復活）已刪的列，要先過「還原」的同一條規則（revivePermitted）。
+            let current: RowChange | null = null
+            const beforeRevive = isOwnerActor(ctx)
+              ? undefined
+              : (model: string, key: unknown) => assertRevivePermitted(current, model, key, ctx, { profileId: user.id, actorKey: seat.actor })
+            await withSoftDeleteScope({ actorProfileId: user.id, revived, beforeRevive }, async () => {
               for (const change of orderByDependency(command.changes)) {
+                current = change
                 await guardProjectMembership(change, ctx)
                 await HANDLERS[change.collection]!(change, ctx)
               }
@@ -3894,6 +3901,63 @@ export class RestoreConflictError extends Error {}
 
 const RESTORE_NOT_FOUND = "找不到可以還原的資料：可能已超過 30 天、已經還原，或不是你刪的。"
 
+type RestoreScope = NonNullable<SoftDeleteScope["restore"]>
+
+/**
+ * 「還原」的權限本體：可見性關卡＋以還原模式重跑這個集合的刪除分支（刪除守門、本人刪的、私人只本人都在這裡）。
+ * restoreOperatingRow 與同代號重建的檢查（assertRevivePermitted）共用。
+ */
+async function runRestoreDelete(collection: PersistedCollection, id: string, ctx: ApplyContext, restore: RestoreScope, owner: boolean, profileId: string): Promise<void> {
+  const change = { collection, id, op: "delete" } as RowChange
+  // 第 39 輪可見性關卡（guardProjectMembership 的同一條）：已經不在專案裡的成員，不能還原那個專案裡的東西。
+  // 「碰到哪些專案」要在還原模式找（看得到已刪的那一列）；「還算不算參與」要用在用的資料判斷——
+  // 否則被刪掉的那筆工作自己就會讓人看起來仍是參與者（projectAccess 的 hasTask）。
+  if (!owner) {
+    const touched = await withSoftDeleteScope({ actorProfileId: profileId, restore: { ...restore, restored: [] } }, () => projectsTouchedBy(change, ctx))
+    for (const projectId of touched) {
+      const access = await projectAccess(ctx, projectId)
+      if (access.inWorkspace && !access.viewer) throw new ForbiddenChangeError(NOT_PARTICIPANT)
+    }
+  }
+  await withSoftDeleteScope({ actorProfileId: profileId, restore }, () => HANDLERS[collection]!(change, ctx))
+}
+
+let reviveSavepoint = 0
+
+/**
+ * 同代號重建（第 40 輪 Owner D2）的權限（安全線 H1 B1／B2）：重建會把已刪的那一列連同子列復活，
+ * 所以非負責人要過與 restoreOperatingRow 完全相同的規則——以這筆變更的（集合, 代號）在還原模式重跑一次刪除，
+ * 而且那次還原必須正好復活這一列。檢查在 SAVEPOINT 裡做、做完一律退回，不留任何寫入。
+ * 不通過：整筆命令拒絕（forbidden），訊息與「找不到可以還原的資料」相同，不透露那個代號被誰刪過。
+ */
+async function assertRevivePermitted(change: RowChange | null, model: string, key: unknown, ctx: ApplyContext, who: { profileId: string; actorKey: string }): Promise<void> {
+  const tx = commandTx.getStore()
+  if (!change || !tx || !isPersistedCollection(change.collection) || !HANDLERS[change.collection]) throw new ForbiddenChangeError(RESTORE_NOT_FOUND)
+  const restore: RestoreScope = {
+    since: new Date(Date.now() - SOFT_DELETE_RESTORE_DAYS * 24 * 60 * 60 * 1000),
+    deletedBy: who.profileId,
+    who,
+    restored: [],
+  }
+  const savepoint = `h1_revive_${++reviveSavepoint}`
+  const notes = ctx.auditNotes ? [...ctx.auditNotes] : undefined
+  let permitted = false
+  await tx.$executeRawUnsafe(`SAVEPOINT ${savepoint}`)
+  try {
+    await runRestoreDelete(change.collection, change.id, ctx, restore, false, who.profileId)
+    permitted = restore.restored.some((hit) => hit.model === model && hit.ids.includes(String(key)))
+  } catch (error) {
+    if (!(error instanceof ForbiddenChangeError)) {
+      await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`)
+      throw error
+    }
+  }
+  await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`)
+  await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${savepoint}`)
+  ctx.auditNotes = notes
+  if (!permitted) throw new ForbiddenChangeError(RESTORE_NOT_FOUND)
+}
+
 /** 私人內容：只有本人能還原，負責人也不行（Owner D3；私人日誌、脈絡）。逐列的私人判斷在 soft-delete.ts 的 PRIVATE_ROWS。 */
 const PRIVATE_RESTORE_COLLECTIONS = new Set<string>(["privateJournal", "dayLogs"])
 
@@ -3937,19 +4001,8 @@ export async function restoreOperatingRow(
             who: { profileId: user.id, actorKey: seat.actor },
             restored: [] as Array<{ model: string; ids: string[] }>,
           }
-          const change = { collection, id: input.id, op: "delete" } as RowChange
           try {
-            // 第 39 輪可見性關卡（guardProjectMembership 的同一條）：已經不在專案裡的成員，不能還原那個專案裡的東西。
-            // 「碰到哪些專案」要在還原模式找（看得到已刪的那一列）；「還算不算參與」要用在用的資料判斷——
-            // 否則被刪掉的那筆工作自己就會讓人看起來仍是參與者（projectAccess 的 hasTask）。
-            if (!owner) {
-              const touched = await withSoftDeleteScope({ actorProfileId: user.id, restore: { ...restore, restored: [] } }, () => projectsTouchedBy(change, ctx))
-              for (const projectId of touched) {
-                const access = await projectAccess(ctx, projectId)
-                if (access.inWorkspace && !access.viewer) throw new ForbiddenChangeError(NOT_PARTICIPANT)
-              }
-            }
-            await withSoftDeleteScope({ actorProfileId: user.id, restore }, () => HANDLERS[collection]!(change, ctx))
+            await runRestoreDelete(collection, input.id, ctx, restore, owner, user.id)
           } catch (error) {
             // 刪除守門拒絕＝你不能還原它。回與「找不到」相同的固定訊息：不讓人用還原去試某個代號存不存在、是誰的。
             if (error instanceof ForbiddenChangeError) throw new RestoreNotFoundError(RESTORE_NOT_FOUND)

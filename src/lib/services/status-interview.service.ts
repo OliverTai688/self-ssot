@@ -157,7 +157,8 @@ export async function getStatusInterviewView(actor: SitvActor, now = new Date())
   const answers = session ? await db.statusAnswer.findMany({ where: { sessionId: session.id }, orderBy: { createdAt: "asc" } }) : []
   const week = displayWeek(now)
   const mineRows = await db.statusObservation.findMany({ where: { workspaceId: actor.workspaceId, seat: actor.seat }, orderBy: [{ week: "desc" }, { createdAt: "asc" }], take: 200 })
-  const aiOn = await statusInterviewAiEnabled()
+  // 組織開關（ai.statusInterview）只給負責人（安全線 H1，與設定頁同一條）；成員畫面不讀這個欄位。
+  const aiOn = actor.owner ? await statusInterviewAiEnabled() : null
   const me = {
     seat: actor.seat,
     session:
@@ -184,7 +185,7 @@ export async function getStatusInterviewView(actor: SitvActor, now = new Date())
     window: { week: win.week, open: win.open, opensAt: iso(win.opensAt), closesAt: iso(win.closesAt), next: { week: win.next.week, label: weekLabel(win.next.week), opensAt: iso(win.next.opensAt), closesAt: iso(win.next.closesAt) } },
     questions: WEEKLY_QUESTIONS,
     maxFollowups: MAX_FOLLOWUPS,
-    aiEnabled: aiOn,
+    ...(aiOn === null ? {} : { aiEnabled: aiOn }),
     me,
   }
   if (!actor.owner) return base

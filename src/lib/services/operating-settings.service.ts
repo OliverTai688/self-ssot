@@ -220,13 +220,14 @@ export async function updateOperatingSetting(
     throw new SettingsValidationError("這個設定不存在。")
   }
 
+  // 先看權限再驗格式（安全線 H1）：成員送組織設定一律 403，不因格式錯誤回出帶欄位標籤的訊息。
+  if (field.section === "org" && !canWriteOrg(seat)) {
+    throw new SettingsAuthorizationError("組織設定只有負責人可以修改。")
+  }
+
   const parsed = parseSettingValue(field, rawValue)
   if (!parsed.ok) {
     throw new SettingsValidationError(parsed.error)
-  }
-
-  if (field.section === "org" && !canWriteOrg(seat)) {
-    throw new SettingsAuthorizationError("組織設定只有負責人可以修改。")
   }
 
   try {

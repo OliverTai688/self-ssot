@@ -219,8 +219,10 @@ function staticChecks() {
     const model = delegate.charAt(0).toUpperCase() + delegate.slice(1)
     check(`command delete site is soft: ${delegate}`, !!SOFT_DELETE_MODELS[model]?.own || delegate === "timeSpine")
   }
-  check("command handlers run inside the soft-delete scope (deleter recorded)", /withSoftDeleteScope\(\{ actorProfileId: user\.id, revived \}/.test(cmd))
-  check("restore re-runs the delete guards in restore mode", /withSoftDeleteScope\(\{ actorProfileId: user\.id, restore \}/.test(cmd) && /PRIVATE_RESTORE_COLLECTIONS/.test(cmd))
+  // assert-change: 安全線 H1——命令管線的軟刪除範圍多了 beforeRevive（同代號重建要過還原的規則），還原的刪除守門抽成 runRestoreDelete 由還原與重建共用；斷言同時要求兩者都在（比原本更嚴）。
+  check("command handlers run inside the soft-delete scope (deleter recorded)", /withSoftDeleteScope\(\{ actorProfileId: user\.id, revived, beforeRevive \}/.test(cmd) && /assertRevivePermitted\(current, model, key, ctx/.test(cmd))
+  check("restore re-runs the delete guards in restore mode", /withSoftDeleteScope\(\{ actorProfileId: profileId, restore \}, \(\) => HANDLERS\[collection\]/.test(cmd) && /await runRestoreDelete\(collection, input\.id, ctx, restore, owner, user\.id\)/.test(cmd) && /PRIVATE_RESTORE_COLLECTIONS/.test(cmd))
+  check("re-creating a deleted row (revive) asks the soft-delete scope first", /await scope\(\)\?\.beforeRevive\?\.\(model, buried\[pk\]\)/.test(read("src/lib/soft-delete.ts")))
 
   const rawGuardedTables = Object.entries(SOFT_DELETE_MODELS)
     .filter(([, spec]) => spec.reads)
