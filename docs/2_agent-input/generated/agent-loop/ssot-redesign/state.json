@@ -128,7 +128,16 @@
         "J-09"
       ],
       "scope": "行內留言與回覆、觸發選單、召喚表單與物件檢查器改右側、文件物件畫布、貼紙",
-      "status": "todo"
+      "status": "done",
+      "result": "check-journal-objects 118/118（舊 runtime 86 項失敗）；四支日誌保存檢查無 diff 全過；ops:check、tsc、build；獨立驗證第一次 FAIL（平板寬度按鈕跑出畫面、窄螢幕回覆、換日後建立錯天），修正後複驗 PASS（820／1024／1180 寬實測、DB 模式換日建立：交易一筆在召喚日、另一天 blocks md5 不變、兩次保存 200）",
+      "carry": [
+        "journal-objects.source.js:345-346 舊 JSDoc 未刪",
+        "文件頁打的字回日誌後卡片要換日才更新（舊版同樣）",
+        "回覆並結案後對話串不保留",
+        "停靠時連續點物件會疊進 S.stack",
+        "決策檢查器沒有刪除（既有）",
+        "同事行回覆框 placeholder 在 1440 被截斷"
+      ]
     },
     {
       "n": 8,
@@ -432,6 +441,11 @@
     {
       "round": 6,
       "at": "2026-12-06T06:51",
+      "verdict": "PASS"
+    },
+    {
+      "round": 7,
+      "at": "2026-12-06T08:34",
       "verdict": "PASS"
     }
   ]

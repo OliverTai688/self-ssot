@@ -149,7 +149,8 @@ openDrawer = function (type, id, replace) {
 /* Esc 先關表單視窗。用 document 的捕獲階段攔截，因為原型與 extensions
    都在冒泡階段掛了 Escape -> closeDrawer()，那會把背後的詳情一起關掉。 */
 doc.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || !formModalOpen()) return;
+  // 注音選字中的 Esc 只是取消選字，不是放棄這張表（日誌第 7 輪：表單停靠在右側時尤其容易誤觸）。
+  if (e.key !== 'Escape' || e.isComposing || !formModalOpen()) return;
   if ($('#modalWrap.on') || $('#cmdkWrap.on') || $('#summon.on')) return;
   e.preventDefault();
   e.stopPropagation();

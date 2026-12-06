@@ -1,0 +1,115 @@
+/* 日誌 › 今天：物件、留言與回覆（新版介面第 7 輪 · J-04～J-09）。
+   顏色只用 token，fallback 是黑佈景的值。 */
+
+/* ---- 檢查器分頁：格子撐滿面板，停靠的抽屜／表單貼在格子上 ---- */
+.jd-side .jo-insp{display:flex;flex-direction:column;gap:12px}
+.jo-slot{flex:1;min-height:320px}
+.jo-empty{display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.6;color:var(--text-2,#99a2af)}
+.jo-empty p{margin:0}
+.jo-trig{display:flex;align-items:center;gap:10px}
+.jo-trig-k{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--surface-2,#151a20);color:var(--pri,#6cb6ff);font:600 12.5px var(--mono)}
+.jo-trig b{display:block;font-weight:600;color:var(--text,#e9ecf1)}
+.jo-trig em{display:block;font-style:normal;font-size:11.5px;color:var(--text-3,#626b77)}
+
+/* 停靠的抽屜：不變暗、不浮在畫布上；位置由 joPlace() 跟著格子走 */
+#drawer.jo-dock{min-width:0;max-width:none;max-height:none;transform:none;transition:none;box-shadow:none;border:0;border-radius:12px;background:var(--surface,#11151a);z-index:20;right:auto;bottom:auto}
+#drawer.jo-dock.jo-off{visibility:hidden;pointer-events:none}
+#drawer.jo-dock .dr-top{min-height:36px;padding:6px 8px;border-bottom:0}
+#drawer.jo-dock .dr-body{padding:8px 14px 14px}
+#drawer.jo-dock .dr-foot{border-top:0;padding:10px 14px}
+.jo-src{font-size:12px;color:var(--text-3,#626b77);margin-bottom:4px}
+.jo-stbtn{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.jo-stbtn:hover .chip,.jo-stbtn:focus-visible .chip{filter:brightness(1.08)}
+.jo-stbtn:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px;border-radius:6px}
+.jo-deny{display:flex;align-items:center;gap:8px;padding:12px;border-radius:10px;background:var(--surface-2,#151a20);color:var(--text-2,#99a2af);font-size:13px}
+
+/* 文件頁：貼在中間畫布上，上方麵包屑；底部按鈕搬到右側檢查器 */
+#drawer.jo-dock.jo-canvas{border-radius:0;border-right:1px solid var(--border,#252b33)}
+#drawer.jo-dock.jo-canvas .dr-foot{display:none}
+#drawer.jo-dock.jo-canvas .dr-body{padding:6px 36px 28px}
+#drawer.jo-dock.jo-canvas #drBack{display:none}
+.jo-back{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border:0;border-radius:6px;background:none;color:var(--pri,#6cb6ff);font:inherit;font-size:13px;cursor:pointer}
+.jo-back:hover{background:var(--pri-bg,#11212e)}
+.jo-bc{margin-left:14px;font-size:12.5px;color:var(--text-3,#626b77)}
+.jo-doc{display:flex;flex-direction:column;gap:10px}
+.jo-h{margin:0;font-size:15px;font-weight:620;color:var(--text,#e9ecf1)}
+.jo-fs{display:flex;flex-direction:column;gap:6px}
+.jo-f{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;font-size:13px}
+.jo-f .k{color:var(--text-3,#626b77)}
+.jo-f .v{color:var(--text,#e9ecf1);min-width:0;overflow-wrap:anywhere}
+.jo-sync{padding:1px 8px;border-radius:999px;background:var(--ok-bg,#0f2620);color:var(--ok,#7fd19b);font-size:12px}
+.jo-lc{display:flex;gap:8px;font-size:13px;color:var(--text,#e9ecf1)}
+.jo-doc-f{display:flex;align-items:center;gap:6px;margin-top:6px}
+.jo-doc-f .sp{flex:1}
+.jo-dgr{color:var(--danger,#ef8a82)}
+
+/* ---- J-06 新建表單：停靠在右側格子，不變暗 ---- */
+.fm-wrap.jo-dock{display:block;background:transparent;pointer-events:none;padding:0;z-index:20}
+.fm-wrap.jo-dock .fm{position:fixed;pointer-events:auto;max-height:none;max-width:none;border:0;border-radius:12px;box-shadow:none;animation:none}
+.fm-wrap.jo-dock.jo-off .fm{visibility:hidden;pointer-events:none}
+.fm-wrap.jo-dock .fm-h{border-bottom:0;padding:12px 14px 6px}
+.fm-wrap.jo-dock .fm-b{padding:8px 14px}
+.fm-wrap.jo-dock .fm-f{border-top:0;background:none;flex-wrap:wrap}
+.jo-home{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--warn-bg,#2a2213);color:var(--warn,#e0b25a);font-size:11.5px;font-weight:500;vertical-align:middle}
+.jo-fkeys{flex-basis:100%;font-size:11.5px;color:var(--text-3,#626b77)}
+.jo-fkeys kbd,.jo-pv kbd{padding:0 4px;border:1px solid var(--border-2,#2e3540);border-radius:4px;font:10.5px var(--mono);color:var(--text-2,#99a2af)}
+/* 那一行：建立中 · 右側填表 */
+.eb.jo-pending{background:var(--pri-bg,#11212e);border-radius:8px}
+.jo-pend{flex:none;display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:12px;color:var(--pri,#6cb6ff);white-space:nowrap;user-select:none}
+
+/* ---- J-05 # 選單：左清單右預覽 ---- */
+.summon.jo-wide{width:min(620px,calc(100vw - 16px));max-height:440px;display:none;grid-template-columns:minmax(0,1fr) 260px;grid-template-rows:minmax(0,1fr) auto;padding:6px}
+.summon.jo-wide.on{display:grid}
+.summon.jo-wide #summonList{grid-column:1;grid-row:1;overflow:auto;min-height:0}
+.summon.jo-wide .summon-f{grid-column:1/-1;grid-row:2}
+.jo-pv{grid-column:2;grid-row:1;overflow:auto;padding:8px 10px 8px 14px;border-left:1px solid var(--border,#252b33);font-size:12.5px;line-height:1.6;color:var(--text-2,#99a2af)}
+.jo-pv p{margin:6px 0}
+.jo-pv-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-size:14px;color:var(--text,#e9ecf1)}
+.jo-pv-s{margin-top:10px;font-size:11.5px;color:var(--text-3,#626b77)}
+.jo-pv-r{display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px}
+.jo-pv-r span{color:var(--text-3,#626b77)}
+.jo-pv-r b{font-weight:500;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.jo-pv-m{margin-top:10px;color:var(--warn,#e0b25a)}
+::highlight(jo-trigger){background-color:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+@media(max-width:760px){
+ .summon.jo-wide{grid-template-columns:1fr;width:min(320px,calc(100vw - 16px))}
+ .jo-pv{grid-column:1;grid-row:auto;border-left:0;border-top:1px solid var(--border,#252b33);padding:6px 8px;max-height:96px}
+ .jo-pv .jo-pv-s,.jo-pv .jo-pv-r{display:none}
+}
+
+/* ---- J-04 行內對話串、回覆框、右側回覆清單、整頁留言 ---- */
+.jc-lcs{border-left:2px solid var(--pri,#6cb6ff);padding-left:10px}
+.jo-ask .rq-thread{display:flex;flex-direction:column;gap:8px}
+.jo-reply .rq-ta{width:100%}
+.jo-reply-a{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.jo-rg-h.late{color:var(--danger,#ef8a82)}
+.jo-rr{display:flex;flex-direction:column;gap:4px}
+.jo-rr-h{display:flex;align-items:flex-start;gap:8px}
+.jo-rr-t{flex:1;min-width:0;padding:0;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.jo-rr-t:hover{text-decoration:underline}
+.jo-rr-m{font-size:11.5px;color:var(--text-3,#626b77)}
+.jo-rr-a{display:flex;flex-wrap:wrap;gap:6px}
+.jo-cap{flex:none;cursor:help}
+.jo-defer{display:flex;gap:6px}
+.jo-defer .om-in{flex:1;min-width:0}
+.jo-note{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:none;color:var(--text,#e9ecf1);font:inherit;text-align:left;cursor:pointer}
+.jo-note:hover{background:var(--hover-overlay,rgba(255,255,255,.035))}
+.jo-note b{font-size:12.5px;font-weight:500}
+.jo-note em{font-style:normal;font-size:11.5px;color:var(--text-3,#626b77)}
+.jo-page{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:8px}
+.jo-page-in{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--border-2,#2e3540);border-radius:999px;background:var(--surface,#11151a);color:var(--text-3,#626b77)}
+.jo-page-in .rq-ta{flex:1;min-width:0;border:0;background:none;resize:none}
+.jo-page-l{display:flex;flex-direction:column;gap:6px}
+
+/* ---- J-09 正在做（兩人）與完成的小事 ---- */
+.jo-doing{align-items:center}
+.jo-doing-x{display:flex;flex-direction:column;flex:1;min-width:0}
+.jo-doing-x em{font-style:normal;font-size:11.5px;color:var(--text-3,#626b77)}
+.jo-doing-x em.jo-carry{color:var(--warn,#e0b25a)}
+.jo-both{font-style:normal;font-size:12px;color:var(--pri,#6cb6ff)}
+.jo-stk-note{margin-top:8px;font-size:11.5px;line-height:1.6;color:var(--text-3,#626b77)}
+.jo-pop-f{margin-top:4px;font-size:11.5px;color:var(--text-3,#626b77)}
+
+/* ---- 日曆：兩人都寫過的那天，點加大、用較深的頭像色 ---- */
+.jd-dots.both .jd-dot{width:6px;height:6px;background:var(--av-yz-fg,#9ecbf5)}
+.jd-dots.both .jd-dot.av-lily{background:var(--av-lily-fg,#c4a2f5)}

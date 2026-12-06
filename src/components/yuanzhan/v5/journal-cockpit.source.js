@@ -250,7 +250,7 @@ function jcPickerHtml(){
   const by=jdWrittenBy(d);
   const cls='jc-dp-d'+(d===S.jday?' on':'')+(d===TODAY?' today':'')+(written.has(d)?' has':'');
   // 點分兩色：誰寫過那一天（J-03 ②）；hover 看那天的摘要（③）。
-  cells+=`<button class="${cls}" data-jd-day="${d}" aria-label="${d} ${jcWeek(d)}${by.length?' · '+by.map(w=>jcShort(w)).join('、')+'寫過':''}" ${bind('mouseenter',(event,element)=>jdDayPop(d,element))} ${bind('mouseleave',()=>jdPopLater())} ${bind('focus',(event,element)=>jdDayPop(d,element))} ${bind('blur',()=>jdPopLater())} onclick="jcPickDay('${d}')">${i}${by.length?`<span class="jd-dots">${by.map(w=>`<i class="jd-dot ${DB.people[w]?.cls||''}"></i>`).join('')}</span>`:''}</button>`;
+  cells+=`<button class="${cls}" data-jd-day="${d}" aria-label="${d} ${jcWeek(d)}${by.length?' · '+by.map(w=>jcShort(w)).join('、')+'寫過':''}" ${bind('mouseenter',(event,element)=>jdDayPop(d,element))} ${bind('mouseleave',()=>jdPopLater())} ${bind('focus',(event,element)=>jdDayPop(d,element))} ${bind('blur',()=>jdPopLater())} onclick="jcPickDay('${d}')">${i}${by.length?`<span class="jd-dots${by.length>1?' both':''}">${by.map(w=>`<i class="jd-dot ${DB.people[w]?.cls||''}"></i>`).join('')}</span>`:''}</button>`;
  }
  return `<div class="jc-dp-bd" aria-hidden="true" onclick="jcClosePicker()"></div>
  <div class="jc-dp" id="jcPicker" role="dialog" aria-label="選擇日誌日期">

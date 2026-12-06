@@ -26,7 +26,7 @@ const JD = {
   view: 'side',
   /** 左樹：在今天預設收起，讓兩欄放得下 */
   tree: false,
-  /** 右側面板分頁：today｜reply｜peer（窄螢幕才有 peer） */
+  /** 右側面板分頁：today｜reply｜insp（檢查器，第 7 輪）｜peer（窄螢幕才有 peer） */
   side: 'today',
   /** 要並排的同事；空字串＝第一位同事 */
   peer: '',
@@ -40,7 +40,11 @@ const JD = {
   adjust: null,
   /** 從別處跳進來：{ from, what, back, backLabel, bid } */
   arrive: null,
-  narrow: false
+  narrow: false,
+  /** 點一下固定開著的明細浮層（例如 'slot:standup'）：hover 離開、失焦都不收 */
+  pin: '',
+  /** 把焦點還給節奏格時不重開浮層 */
+  quiet: false
 };
 const JD_SNOOZE_MS = 60 * 60e3;
 
@@ -266,7 +270,7 @@ function jdRhythmHtml() {
     rows += `<div class="jd-rh-row st-${v.cls}" data-jd-slot="${s.k}" tabindex="0" role="button" aria-label="${esc(s.t + ' ' + s.nm + (v.right ? '：' + v.right : ''))}"
       ${bind('mouseenter', (event, element) => jdSlotPop(s.k, element))} ${bind('mouseleave', () => jdPopLater())}
       ${bind('focus', (event, element) => jdSlotPop(s.k, element))} ${bind('blur', () => jdPopLater())}
-      ${bind('click', (event, element) => jdSlotPop(s.k, element, true))}>
+      ${bind('click', (event, element) => jdSlotPop(s.k, element, true))} ${bind('keydown', (event, element) => jdSlotKey(s.k, event, element))} aria-haspopup="dialog">
       <span class="jd-rh-t">${s.t}</span><i class="jd-rh-dot"></i><span class="jd-rh-nm">${esc(s.nm)}</span><span class="jd-rh-a">${esc(v.right)}</span></div>`;
   }
   if (!nowShown) rows += nowLine();
@@ -285,7 +289,9 @@ function jdAdjustHtml() {
   </div>`;
 }
 
-/* ---- hover 一格看明細（浮在面板左邊，不被側欄的捲動區裁掉）---- */
+/* ---- hover 一格看明細（浮在面板左邊，不被側欄的捲動區裁掉）----
+   點一下固定開著（再點一下或 Esc 收起）；鍵盤：Enter／空白固定並進到浮層，Tab 從那一格進到浮層的按鈕，
+   浮層最後一顆再 Tab 回到下一格；Esc 收起並回到那一格。 */
 let jdPopTimer = 0;
 function jdPopEl() {
   let el = root.querySelector('#jdPop');
@@ -294,11 +300,14 @@ function jdPopEl() {
     el = root.querySelector('#jdPop');
     el.addEventListener('mouseenter', () => { clearTimeout(jdPopTimer); }, { signal: controller.signal });
     el.addEventListener('mouseleave', () => jdPopLater(), { signal: controller.signal });
+    el.addEventListener('focusin', () => { clearTimeout(jdPopTimer); }, { signal: controller.signal });
+    el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) jdPopLater(); }, { signal: controller.signal });
+    el.addEventListener('keydown', e => jdPopKey(e), { signal: controller.signal });
   }
   return el;
 }
-function jdPopHide() { clearTimeout(jdPopTimer); const el = root.querySelector('#jdPop'); if (el) { el.hidden = true; el.innerHTML = ''; delete el.dataset.for; } }
-function jdPopLater() { clearTimeout(jdPopTimer); jdPopTimer = setTimeout(jdPopHide, 180); }
+function jdPopHide() { clearTimeout(jdPopTimer); JD.pin = ''; const el = root.querySelector('#jdPop'); if (el) { el.hidden = true; el.innerHTML = ''; delete el.dataset.for; } }
+function jdPopLater() { clearTimeout(jdPopTimer); if (JD.pin) return; jdPopTimer = setTimeout(jdPopHide, 180); }
 function jdPopShow(key, html, anchor, side) {
   clearTimeout(jdPopTimer);
   const el = jdPopEl();
@@ -311,13 +320,69 @@ function jdPopShow(key, html, anchor, side) {
   el.style.left = Math.round(left) + 'px';
   el.style.top = Math.round(Math.max(8, r.top - 8)) + 'px';
 }
+function jdPopFocusables() { return [...(root.querySelector('#jdPop:not([hidden])')?.querySelectorAll('button:not([disabled]), a[href], input, [tabindex="0"]') || [])]; }
+function jdSlotRow(k) { return root.querySelector(`#jdSide [data-jd-slot="${CSS.escape(k)}"]`); }
 function jdSlotPop(k, anchor, pin) {
-  const el = root.querySelector('#jdPop');
-  if (pin && el && !el.hidden && el.dataset.for === 'slot:' + k) return jdPopHide();
+  const key = 'slot:' + k, el = root.querySelector('#jdPop'), open = !!el && !el.hidden && el.dataset.for === key;
+  if (pin) {
+    // 點一下：固定開著；固定中再點一下才收起。
+    if (open && JD.pin === key) return jdPopHide();
+    JD.pin = key;
+    if (open) { clearTimeout(jdPopTimer); return; }
+  } else if (JD.quiet || (JD.pin && JD.pin !== key)) return;
   const s = jdRhythm().find(x => x.k === k);
   if (!s) return;
-  jdPopShow('slot:' + k, jdSlotDetail(s), anchor, 'left');
+  const pinned = JD.pin;
+  jdPopShow(key, jdSlotDetail(s), anchor, 'left');
+  JD.pin = pinned;
 }
+/** 節奏格上的鍵盤：Enter／空白固定並進到浮層；Tab 進到浮層；Esc 收起。 */
+function jdSlotKey(k, event, element) {
+  if (event.isComposing) return;
+  const key = 'slot:' + k, el = root.querySelector('#jdPop'), open = !!el && !el.hidden && el.dataset.for === key;
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    if (!(open && JD.pin === key)) jdSlotPop(k, element, true);
+    const first = jdPopFocusables()[0];
+    if (first) first.focus();
+    return;
+  }
+  if (event.key === 'Tab' && !event.shiftKey && open) {
+    const first = jdPopFocusables()[0];
+    if (first) { event.preventDefault(); clearTimeout(jdPopTimer); first.focus(); }
+    return;
+  }
+  if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); jdPopHide(); }
+}
+/** 把焦點還給那一格，但不要因為 focus 又把浮層打開。 */
+function jdQuietFocus(el) {
+  if (!el) return;
+  JD.quiet = true;
+  try { el.focus(); } finally { JD.quiet = false; }
+}
+function jdPopKey(e) {
+  const el = root.querySelector('#jdPop');
+  const key = el?.dataset.for || '';
+  const row = key.startsWith('slot:') ? jdSlotRow(key.slice(5)) : null;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); jdPopHide(); jdQuietFocus(row); return; }
+  if (e.key !== 'Tab' || !row) return;
+  const list = jdPopFocusables(), i = list.indexOf(shadow.activeElement);
+  if (e.shiftKey && i <= 0) { e.preventDefault(); row.focus(); return; }
+  if (!e.shiftKey && i === list.length - 1) {
+    e.preventDefault();
+    let next = row.nextElementSibling;
+    while (next && !next.hasAttribute('data-jd-slot')) next = next.nextElementSibling;
+    jdPopHide();
+    if (next) next.focus(); else jdQuietFocus(row);
+  }
+}
+/* 固定開著的浮層：點到浮層與那一格以外的地方就收起。 */
+root.addEventListener('mousedown', e => {
+  if (!JD.pin) return;
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  if (t && t.closest && (t.closest('#jdPop') || t.closest('[data-jd-slot]'))) return;
+  jdPopHide();
+}, { capture: true, signal: controller.signal });
 function jdReqRow(r) {
   const mine = r.to === DB.me, late = rqState(r) === 'late';
   const who = mine ? (r.kind === 'decision' ? person(r.from) + ' 的決策卡' : person(r.from) + ' 問你') : '你問 ' + rqName(r.to);
@@ -465,12 +530,13 @@ function jdSideHtml() {
   let tab = JD.side;
   if (tab === 'peer' && !(narrow && peer)) tab = 'today';
   const late = rqLate().length, pend = late + rqToMe().filter(r => rqState(r) !== 'late').length;
-  const tabs = [['today', past ? '那天' : '今天', ''], ['reply', '回覆', pend ? `<em class="${late ? 'warn' : ''}" title="${late} 件逾期">${pend}</em>` : '']];
+  const tabs = [['today', past ? '那天' : '今天', ''], ['reply', '回覆', pend ? `<em class="${late ? 'warn' : ''}" title="${late} 件逾期">${pend}</em>` : ''], ['insp', '檢查器', '']];
   if (narrow && peer) tabs.push(['peer', jcShort(peer), '']);
   return `<aside class="jc-side jd-side" id="jdSide" data-jd-tab="${tab}">
     <div class="jd-stabs" role="tablist" aria-label="右側面板">${tabs.map(([k, l, b]) => `<button type="button" role="tab" class="jd-stab${k === tab ? ' on' : ''}" aria-selected="${k === tab}" data-jd-stab="${k}" ${jdKeep()} ${bind('click', () => jdSetSide(k))}>${esc(l)}${b}</button>`).join('')}</div>
     <div class="jc-side-b" data-jd-pane="today"${tab === 'today' ? '' : ' hidden'}>${jdTodayPane()}</div>
     <div class="jc-side-b" data-jd-pane="reply"${tab === 'reply' ? '' : ' hidden'}>${past ? `<div class="jd-past">${svg('clock', 13)}<span>回覆追蹤與今日議題依今天計算</span></div>` : ''}${rqSideBody()}</div>
+    <div class="jc-side-b jo-insp" data-jd-pane="insp"${tab === 'insp' ? '' : ' hidden'}>${joInspPane()}</div>
     ${narrow && peer ? `<div class="jc-side-b jd-side-peer" data-jd-pane="peer"${tab === 'peer' ? '' : ' hidden'}>${jcPeerColumn(peer)}</div>` : ''}
   </aside>`;
 }
@@ -699,7 +765,9 @@ doc.addEventListener('keydown', e => {
     return;
   }
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || jdBusy()) return;
-  if (root.querySelector('#modalWrap.on, #cmdkWrap.on, #summon.on, #formModalWrap.on, #drawer.on')) return;
+  // 停靠在右側的檢查器（第 7 輪）不擋 ← → T；焦點在檢查器裡時才不攔。
+  if (root.querySelector('#modalWrap.on, #cmdkWrap.on, #summon.on, #formModalWrap.on:not(.jo-dock), #drawer.on:not(.jo-dock)')) return;
+  if (shadow.activeElement?.closest?.('#drawer, #formModalWrap')) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); jcShift(-1); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); jcShift(1); }
   else if (e.key === 't' || e.key === 'T') { e.preventDefault(); jcToday(); }
