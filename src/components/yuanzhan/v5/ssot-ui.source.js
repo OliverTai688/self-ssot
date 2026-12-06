@@ -115,10 +115,19 @@ function ssotCell(col, row, tableId) {
  *   after(row, span)：這一列下面要接的 HTML（例如列內展開的小表）；回傳空字串就沒有。
  *   sort:   { k, dir:'asc'|'desc', onSort(k) } —— 有給就把 sort:true 的欄位表頭變成排序按鈕。
  *   每個 th／td 帶 data-col＝欄位 k，窄螢幕可以用 CSS 收欄。
+ *
+ *   欄寬規則（工具輪：表格欄寬統一，見下方 ssotFit）：
+ *     primary:true    主要欄：最小寬度預設 SSOT_FIT.primary（160px），永遠不收起，橫捲時固定在左側。
+ *                     沒有任何欄標 primary 時，自動挑第一個沒有固定寬度的 text 欄（再退而求其次：
+ *                     第一個沒有固定寬度的 text／html／note／tags 欄）—— 舊呼叫端不必改。
+ *     minWidth:N      這一欄的最小寬度（px）；沒寫就依型別給預設（數字、日期、狀態較小）。
+ *     optional／opt   容器（不是視窗）放不下時先收起這一欄；priority:N 也算可收，數字小的先收。
+ *   容器變窄：先收可收的欄 → 還放不下就在表格框內橫捲，主要欄固定在左側；被截斷的格子自動帶 title。
  */
 function ssotTable(cfg) {
   const id = cfg.id || 'ssot';
   const cols = (cfg.cols || []).filter(c => !(cfg.compact && c.opt));
+  const fit = ssotFitMeta(cols, !!cfg.pick);
   const rows = cfg.rows || [];
   const groups = cfg.groups && cfg.groups.length ? cfg.groups : null;
   const ordered = [];
@@ -132,14 +141,14 @@ function ssotTable(cfg) {
   const allKeys = ordered.map(r => r.key);
   const allOn = !!pick && allKeys.length > 0 && allKeys.every(k => pick.has(k));
   const pickHead = pick
-    ? `<th class="ssot-h-pick"><input type="checkbox" class="ssot-pick" aria-label="全選" ${allOn ? 'checked' : ''} ${bind('click', (event, element) => {
+    ? `<th class="ssot-h-pick"${fit.pickStk}><input type="checkbox" class="ssot-pick" aria-label="全選" ${allOn ? 'checked' : ''} ${bind('click', (event, element) => {
         event.stopPropagation();
         pick.all(allKeys, element.checked);
       })}></th>`
     : '';
   const pickCell = r =>
     pick
-      ? `<td class="ssot-d-pick"><input type="checkbox" class="ssot-pick" aria-label="選取：${esc(String(r.title || r.key))}" ${pick.has(r.key) ? 'checked' : ''} ${bind('click', (event, element) => {
+      ? `<td class="ssot-d-pick"${fit.pickStk}><input type="checkbox" class="ssot-pick" aria-label="選取：${esc(String(r.title || r.key))}" ${pick.has(r.key) ? 'checked' : ''} ${bind('click', (event, element) => {
           event.stopPropagation();
           pick.toggle(r.key, element.checked);
         })}></td>`
@@ -153,13 +162,13 @@ function ssotTable(cfg) {
       on ? svg(sort.dir === 'asc' ? 'chevronUp' : 'chevronDown', 11) : ''
     }</button>`;
   };
-  const head = `<thead><tr>${pickHead}${cols.map(c => `<th class="ssot-h-${esc(c.type || 'text')}" data-col="${esc(c.k || '')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}${
+  const head = `<thead><tr>${pickHead}${cols.map((c, i) => `<th class="ssot-h-${esc(c.type || 'text')}" data-col="${esc(c.k || '')}"${c.w ? ` style="width:${esc(String(c.w))}"` : ''}${fit.th[i]}${
     sort && sort.k === c.k ? ` aria-sort="${sort.dir === 'asc' ? 'ascending' : 'descending'}"` : ''
   }>${headLabel(c)}</th>`).join('')}</tr></thead>`;
   const rowHtml = r => `<tr class="ssot-r${r.key === cfg.selected ? ' on' : ''}${pick && pick.has(r.key) ? ' picked' : ''}" data-ssot-key="${esc(r.key)}" aria-selected="${r.key === cfg.selected}" ${bind(
     'click',
     (event, element) => ssotRowActivate(id, r.key, { open: true, via: 'click' }, element)
-  )}>${pickCell(r)}${cols.map(c => `<td class="ssot-d-${esc(c.type || 'text')}" data-col="${esc(c.k || '')}">${ssotCell(c, r, id)}</td>`).join('')}</tr>${
+  )}>${pickCell(r)}${cols.map((c, i) => `<td class="ssot-d-${esc(c.type || 'text')}" data-col="${esc(c.k || '')}"${fit.td[i]}>${ssotCell(c, r, id)}</td>`).join('')}</tr>${
     cfg.after ? cfg.after(r, span) || '' : ''
   }`;
   const body = sections
@@ -171,7 +180,199 @@ function ssotTable(cfg) {
     .join('');
   const empty = rows.length ? '' : `<div class="ssot-empty">${esc(cfg.empty || '沒有符合篩選的項目')}</div>`;
   const keys = cfg.keyNav === false ? '' : bind('keydown', (event, element) => ssotTableKey(id, event, element));
-  return `<div class="ssot-tbl-wrap${cfg.compact ? ' compact' : ''}"><table class="ssot-tbl" data-ssot-tbl="${esc(id)}" tabindex="0" role="grid" aria-label="${esc(cfg.label || '表格')}" ${keys}>${head}<tbody>${body}</tbody></table>${empty}</div>`;
+  return `<div class="ssot-tbl-wrap${cfg.compact ? ' compact' : ''}" data-ssot-fit><table class="ssot-tbl" data-ssot-tbl="${esc(id)}" tabindex="0" role="grid" aria-label="${esc(cfg.label || '表格')}" ${keys}>${head}<tbody>${body}</tbody></table>${empty}<div class="ssot-fit-probe" aria-hidden="true"></div></div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 欄寬規則（工具輪：第 7、10、11、14 輪各修一次的「主要欄被擠成 0」統一收在這裡）   */
+/* ------------------------------------------------------------------ */
+
+/** 各型別欄位的預設最小寬度（px）。主要欄另計（adopted：模組自己組的表的主要欄）；有固定寬度 w 的欄取兩者較小值。 */
+const SSOT_FIT = { primary: 160, adopted: 140, text: 100, note: 120, html: 64, tags: 72, person: 72, status: 72, icon: 64, money: 72, date: 56, pick: 34, stick: 4 };
+const ssotPx = w => (typeof w === 'number' ? w : /^\s*\d+(\.\d+)?px\s*$/.test(String(w || '')) ? parseFloat(w) : 0);
+
+/** 依欄位宣告算出每一欄的最小寬度、主要欄、可收順序，以及 th／td 要帶的屬性字串。 */
+function ssotFitMeta(cols, hasPick) {
+  const flex = c => !c.w && !c.opt && !c.optional;
+  let p = cols.findIndex(c => c.primary);
+  if (p < 0) p = cols.findIndex(c => (c.type || 'text') === 'text' && flex(c));
+  if (p < 0) p = cols.findIndex(c => /^(text|html|note|tags)$/.test(c.type || 'text') && flex(c));
+  if (p < 0) p = cols.findIndex(c => (c.type || 'text') === 'text' && !c.opt && !c.optional);
+  const off = hasPick ? 1 : 0;
+  // 主要欄左邊的欄（含勾選欄）一起固定，最多 SSOT_FIT.stick 欄；再多就不固定，只橫捲。
+  const stick = p >= 0 && p + off < SSOT_FIT.stick;
+  const min = cols.map((c, i) => {
+    const own = Number(c.minWidth);
+    if (own > 0) return Math.round(own);
+    if (i === p) return SSOT_FIT.primary;
+    const d = SSOT_FIT[c.type || 'text'] || SSOT_FIT.html;
+    const w = ssotPx(c.w);
+    return w ? Math.min(w, d) : d;
+  });
+  const th = cols.map((c, i) => {
+    let a = ` data-min="${min[i]}"`;
+    if (i === p) a += ' data-primary';
+    else if (c.opt || c.optional || typeof c.priority === 'number') a += ` data-hide="${typeof c.priority === 'number' ? Number(c.priority) : 0}"`;
+    if (stick && i <= p) a += ` data-stk="${i + off}"`;
+    return a;
+  });
+  const td = cols.map((c, i) => (i === p ? ' data-primary' : '') + (stick && i <= p ? ` data-stk="${i + off}"` : ''));
+  return { p, min, th, td, pickStk: stick && hasPick ? ' data-stk="0"' : '' };
+}
+
+/** 表頭那一列以外、格數跟表頭一樣的列（分組列、列內展開列不算）。 */
+const ssotFitRows = tbl => [...tbl.querySelectorAll(':scope > tbody > tr')].filter(tr => tr.cells.length === tbl.tHead.rows[0].cells.length);
+
+/** 不是 ssotTable 畫的表（各模組自己組的 <table class="ssot-tbl">）：補上主要欄與固定欄標記。
+ *  主要欄＝第一個沒有固定寬度、不是數字欄、表頭有字、也不是序號／日期／金額／狀態這類短欄的欄。 */
+const SSOT_FIT_META = /^(#|列|No\.?|日期|時間|期限|到期|金額|含稅|未稅|狀態|結果|方向|號碼|型別|類別|種類|進度)$/;
+function ssotFitAdopt(tbl) {
+  const ths = [...tbl.tHead.rows[0].cells];
+  const cols = tbl.querySelector(':scope > colgroup') ? [...tbl.querySelectorAll(':scope > colgroup > col')] : [];
+  const fixed = (th, i) => /width/.test(th.getAttribute('style') || '') || (cols[i] && /width/.test(cols[i].getAttribute('style') || ''));
+  const meta = th => th.classList.contains('num') || !(th.textContent || '').trim() || SSOT_FIT_META.test((th.textContent || '').trim());
+  let p = ths.findIndex((th, i) => !meta(th) && !fixed(th, i) && (th.colSpan || 1) === 1);
+  if (p < 0) p = ths.findIndex(th => !meta(th));
+  tbl.setAttribute('data-ssot-adopted', '');
+  if (p < 0) return;
+  ths[p].setAttribute('data-primary', '');
+  // 模組自己組的表欄寬已經各自排過（colgroup、固定寬度），保底給小一點，避免原本放得下的表變成要橫捲
+  ths[p].setAttribute('data-min', String(SSOT_FIT.adopted));
+  if (ths.slice(0, p + 1).some(th => (th.colSpan || 1) !== 1) || p >= SSOT_FIT.stick) return;
+  for (let i = 0; i <= p; i++) ths[i].setAttribute('data-stk', String(i));
+  ssotFitRows(tbl).forEach(tr => {
+    for (let i = 0; i <= p; i++) tr.cells[i].setAttribute('data-stk', String(i));
+    tr.cells[p].setAttribute('data-primary', '');
+  });
+}
+
+/** 一張表依「它的容器」寬度排欄：先收可收的欄，還放不下就框內橫捲、主要欄固定在左側。 */
+function ssotFit(wrap) {
+  const tbl = wrap.querySelector(':scope > table.ssot-tbl');
+  if (!tbl || !tbl.tHead || !tbl.tHead.rows.length) return;
+  const avail = wrap.clientWidth;
+  if (!avail) return; // 看不到（隱藏的分頁）就先不排，出現時 ResizeObserver 會再叫一次
+  if (!tbl.hasAttribute('data-ssot-tbl') && !tbl.hasAttribute('data-ssot-adopted')) ssotFitAdopt(tbl);
+  const ths = [...tbl.tHead.rows[0].cells];
+  // 最小寬度記在 data-min（th 的 style 只留呼叫端給的 width，表頭 HTML 跟以前一樣），這裡才補上
+  ths.forEach(th => {
+    const m = th.getAttribute('data-min');
+    if (m && th.style.minWidth !== m + 'px') th.style.minWidth = m + 'px';
+  });
+  const pth = ths.find(th => th.hasAttribute('data-primary'));
+  const pmin = pth ? Number(pth.getAttribute('data-min')) || SSOT_FIT.primary : 0;
+  const cells = k => tbl.querySelectorAll(`:scope > thead > tr > [data-col="${CSS.escape(k)}"], :scope > tbody > tr > [data-col="${CSS.escape(k)}"]`);
+  // 1. 回到原狀再量（ssot-fitted：全域外殼給所有表的 600px 保底改由這裡的規則接手，見 ssot-ui.css）
+  wrap.classList.add('ssot-fitted');
+  tbl.querySelectorAll(':scope > thead > tr > .ssot-xh, :scope > tbody > tr > .ssot-xh').forEach(el => el.classList.remove('ssot-xh'));
+  tbl.style.minWidth = '';
+  wrap.classList.remove('ssot-scroll');
+  const shown = th => th.getClientRects().length > 0;
+  const pw = () => (pth && shown(pth) ? pth.getBoundingClientRect().width : Infinity);
+  const fits = () => tbl.getBoundingClientRect().width <= wrap.clientWidth + 1 && pw() >= pmin - 1;
+  // 2. 先收可收的欄：數字小的先收，同級從右邊收
+  if (!fits()) {
+    const order = ths
+      .map((th, i) => ({ th, i, rank: Number(th.getAttribute('data-hide')) }))
+      .filter(x => x.th.hasAttribute('data-hide') && x.th.dataset.col && shown(x.th))
+      .sort((a, b) => a.rank - b.rank || b.i - a.i);
+    for (const x of order) {
+      cells(x.th.dataset.col).forEach(el => el.classList.add('ssot-xh'));
+      if (fits()) break;
+    }
+  }
+  // 3. 還放不下：主要欄撐到最小寬度，整張表在框內橫捲，主要欄（與它左邊的欄）固定在左側
+  if (!fits()) {
+    // 加寬的部分會分給所有沒定寬的欄，主要欄只拿到一份：差多少補多少、還不夠就加倍
+    for (let n = 0, k = 1; n < 6 && pw() < pmin - 1; n++, k *= 2) tbl.style.minWidth = Math.ceil(tbl.getBoundingClientRect().width + (pmin - pw()) * k) + 'px';
+    if (tbl.getBoundingClientRect().width > wrap.clientWidth + 1) {
+      wrap.classList.add('ssot-scroll');
+      const stk = ths.filter(th => th.hasAttribute('data-stk') && shown(th));
+      const span = stk.reduce((sum, th) => sum + th.getBoundingClientRect().width, 0);
+      // 固定欄超過框寬六成就不固定，不然剩下的欄沒有地方捲
+      wrap.classList.toggle('ssot-stk-off', span > wrap.clientWidth * 0.6);
+      let left = 0;
+      stk.forEach(th => {
+        wrap.style.setProperty('--ssot-l' + th.getAttribute('data-stk'), left + 'px');
+        left += th.getBoundingClientRect().width;
+      });
+      if (!wrap.style.getPropertyValue('--ssot-stk-bg')) {
+        // 固定欄要有底色蓋住捲過去的格子：沿用表格所在面板的不透明底色（token 算出來的值，不寫死）；
+        // 一路上都是半透明（毛玻璃）就用 CSS 的 --surface 退路。
+        let el = wrap;
+        let bg = '';
+        while (el && !bg) {
+          const c = getComputedStyle(el).backgroundColor;
+          if (/^rgb\(/.test(c) || /^rgba\([^)]*,\s*1\)$/.test(c)) bg = c;
+          el = el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
+        }
+        if (bg) wrap.style.setProperty('--ssot-stk-bg', bg);
+      }
+    }
+  }
+  ssotFitTitles(tbl);
+}
+
+/** 被截斷的格子帶 title（滑過看全文）；不再被截斷時拿掉自己加的 title。 */
+function ssotFitTitles(tbl) {
+  ssotFitRows(tbl).forEach(tr => {
+    for (const td of tr.cells) {
+      if (td.classList.contains('ssot-xh') || td.classList.contains('ssot-d-pick')) continue;
+      const auto = td.hasAttribute('data-ssot-autotitle');
+      if (td.hasAttribute('title') && !auto) continue;
+      let cut = td.scrollWidth > td.clientWidth + 1;
+      if (!cut) {
+        const kids = td.querySelectorAll('*');
+        if (kids.length <= 16) for (const el of kids) if (el.clientWidth && el.scrollWidth > el.clientWidth + 1 && !el.hasAttribute('title')) { cut = true; break; }
+      }
+      const text = cut ? (td.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (text) {
+        td.setAttribute('title', text);
+        td.setAttribute('data-ssot-autotitle', '');
+      } else if (auto) {
+        td.removeAttribute('title');
+        td.removeAttribute('data-ssot-autotitle');
+      }
+    }
+  });
+}
+
+/** 每張表的外框都交給 ResizeObserver：量的是容器寬度，不是視窗寬度。
+ *  新畫出來的表（重畫、換分頁）由 MutationObserver 接上；沒有 ResizeObserver（jsdom）就只靠 th 的最小寬度。 */
+const SSOT_FIT_SEEN = new WeakSet();
+// 觀察的是外框裡一個高度 0 的探針（只跟外框寬度有關）：收欄會改變外框高度，直接觀察外框會觸發
+// 「ResizeObserver loop」錯誤。ssotTable 畫的表自帶探針；模組自己組的表由這裡補一個。
+const ssotFitRo = typeof ResizeObserver === 'function' ? new ResizeObserver(list => list.forEach(e => e.target.parentElement && ssotFit(e.target.parentElement))) : null;
+function ssotFitScan(records) {
+  if (!ssotFitRo) return;
+  root.querySelectorAll('.ssot-tbl-wrap').forEach(w => {
+    if (SSOT_FIT_SEEN.has(w)) return;
+    SSOT_FIT_SEEN.add(w);
+    let probe = w.querySelector(':scope > .ssot-fit-probe');
+    if (!probe) {
+      probe = doc.createElement('div');
+      probe.className = 'ssot-fit-probe';
+      probe.setAttribute('aria-hidden', 'true');
+      w.appendChild(probe);
+    }
+    ssotFitRo.observe(probe);
+  });
+  // 同一個外框裡的表格內容換了（寬度沒變，ResizeObserver 不會叫）：重排那一張
+  const again = new Set();
+  (records || []).forEach(r => {
+    const w = r.target && r.target.closest ? r.target.closest('.ssot-tbl-wrap') : null;
+    if (w && SSOT_FIT_SEEN.has(w)) again.add(w);
+  });
+  again.forEach(ssotFit);
+}
+if (ssotFitRo) {
+  const mo = new MutationObserver(ssotFitScan);
+  mo.observe(root, { childList: true, subtree: true });
+  controller.signal.addEventListener('abort', () => {
+    mo.disconnect();
+    ssotFitRo.disconnect();
+  });
+  ssotFitScan();
 }
 
 function ssotRowActivate(id, key, how, element) {

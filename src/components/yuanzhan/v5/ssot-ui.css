@@ -50,6 +50,23 @@
 .ssot-d-money,.ssot-h-money{text-align:right}
 .ssot-tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;margin-right:4px;border-radius:5px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font-size:11.5px;white-space:nowrap}
 
+/* 欄寬規則（工具輪，ssotFit）：可收的欄被收起、放不下時框內橫捲、主要欄與它左邊的欄固定在左側。
+   最小寬度記在 th 的 data-min（ssotTable 依欄位型別算），ssotFit 補成 style；量的是表格外框寬度，不是視窗寬度。 */
+.ssot-tbl>thead>tr>.ssot-xh,.ssot-tbl>tbody>tr>.ssot-xh{display:none}
+.ssot-fit-probe{height:0;margin:0;padding:0;overflow:hidden;pointer-events:none}
+.ssot-tbl-wrap.ssot-scroll.ssot-scroll{overflow-x:auto}
+/* 全域外殼（global-shell.css）給每張表 600px 保底、文字欄 160px，是同一個問題的前一版修法；
+   有 ssotFit 接手的表改用逐欄最小寬度，放得下就不必橫捲。 */
+.ssot-tbl-wrap.ssot-fitted.ssot-fitted>.ssot-tbl{min-width:0}
+.ssot-scroll:not(.ssot-stk-off)>.ssot-tbl>thead>tr>[data-stk],.ssot-scroll:not(.ssot-stk-off)>.ssot-tbl>tbody>tr>[data-stk]{position:sticky;z-index:1;background-color:var(--ssot-stk-bg,var(--surface,#111418))}
+.ssot-scroll:not(.ssot-stk-off)>.ssot-tbl>thead>tr>[data-stk]{z-index:2}
+.ssot-scroll:not(.ssot-stk-off)>.ssot-tbl>tbody>tr.ssot-r:hover>[data-stk]{background-image:linear-gradient(var(--hover-overlay,rgba(255,255,255,.035)),var(--hover-overlay,rgba(255,255,255,.035)))}
+.ssot-scroll:not(.ssot-stk-off)>.ssot-tbl>tbody>tr.ssot-r.on>[data-stk]{background-image:linear-gradient(var(--pri-bg,#11212e),var(--pri-bg,#11212e))}
+.ssot-scroll [data-stk="0"]{left:var(--ssot-l0,0px)}
+.ssot-scroll [data-stk="1"]{left:var(--ssot-l1,0px)}
+.ssot-scroll [data-stk="2"]{left:var(--ssot-l2,0px)}
+.ssot-scroll [data-stk="3"]{left:var(--ssot-l3,0px)}
+
 /* 狀態籤：表格、浮層、檢查器共用 */
 .ssot-st{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:12px;white-space:nowrap;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af)}
 .ssot-st.pri,.ssot-tag.pri{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}

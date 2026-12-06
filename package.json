@@ -133,6 +133,7 @@
     "ui:yuanzhan:v5:compare": "node scripts/compare-yuanzhan-v5.cjs",
     "ops:spine:check": "tsx scripts/check-operating-spine.ts",
     "ops:runtime:check": "tsx scripts/check-operating-runtime.mts",
+    "ops:table-widths:check": "tsx scripts/check-table-widths.mts",
     "ops:fin:check": "tsx scripts/check-fin.ts",
     "ops:store-scope:check": "tsx scripts/check-store-scope.mts",
     "ops:viewer-gate:check": "tsx scripts/check-viewer-gate.mts",
