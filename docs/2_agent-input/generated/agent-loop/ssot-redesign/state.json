@@ -339,8 +339,18 @@
         "F-22"
       ],
       "scope": "洞察各頁；RES-048 ART-1～4：Artifact／ArtifactTemplate／ArtifactExtraction／ConfirmedFact（只新增）、系統預設範本（docxtemplater 核心）、上傳定稿、內容控制項讀回／AI 附原文、逐欄確認（可自核）、讀取改走確認層；成員只看自己那一列；本輪必做的新能力（fidelity/new-capabilities.json，不能只做畫面）：確認文件 AI 抽取欄位（獎金單、預算單；附原文頁碼）＋逐欄確認、可自核／獎金單／預算單範本產生（docxtemplater）／確認層（三種來源、差額、確認後有變動）；讀取改走確認層／對外報告「核准並匯出 PDF」（拆輪：本輪只做 F-19, F-20, F-21, F-22，後半在第 34 輪）",
-      "status": "todo",
-      "lane": "B"
+      "status": "done",
+      "lane": "B",
+      "result": "check-finance-lens 通過；CI（GitHub Actions 6 組＋roundtrip 498）PASS；畫面驗證第一次 PASS；安全驗證第一次 FAIL 四項（AI 抽取費用不進帳本可繞過月上限、壓縮炸彈守門取檔頭可偽造、正規表示式二次方回溯、既有斷言改字未註記），修正後複驗剩「讀不到欄位時費用不記帳」，主 agent 修（讀不到欄位也記一筆費用列、草稿清單排除）後窄複驗 PASS（連送 6 次：前 3 次記帳、第 4 次起 429、模型只呼叫 3 次）",
+      "carry": [
+        "定稿原檔沒存 R2（只留 sha256、檔名、大小與讀回欄位），爭議時無法重現原文件",
+        "並發送出同一檔時 precheck 與交易之間的競態，其餘模型費用不記帳（需刻意並發）",
+        "負責人用 id 直接讀費用列回 500（應改 404，無外洩）",
+        "AI 草稿交接不檢查已結帳月份（確認與上傳仍會擋）",
+        "成員那一列含 note、sys，是否給成員看待 Owner 確認",
+        "formData 先整包讀進記憶體再檢查大小（Vercel 4.5 MB 上限可擋）",
+        "文件編號並發時可能 500（unique index 擋下，不寫壞）"
+      ]
     },
     {
       "n": 34,
@@ -765,6 +775,11 @@
     {
       "round": 11,
       "at": "2026-12-06T19:46",
+      "verdict": "PASS"
+    },
+    {
+      "round": 15,
+      "at": "2026-12-06T20:38",
       "verdict": "PASS"
     }
   ]
