@@ -93,7 +93,9 @@ function prepareServerRoot(port: number): string {
   }
   for (const name of ["node_modules", "docs", "prisma"]) {
     const link = path.join(root, name)
-    if (!fs.existsSync(link)) fs.symlinkSync(path.join(REPO_ROOT, name), link, "dir")
+    // 每次都重建：暫存目錄依 port 給所有 worktree 共用，舊連結可能指到別條線（別線的 Prisma client／docs）
+    fs.rmSync(link, { recursive: true, force: true })
+    fs.symlinkSync(path.join(REPO_ROOT, name), link, "dir")
   }
   return root
 }
