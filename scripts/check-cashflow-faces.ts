@@ -175,21 +175,26 @@ async function main() {
     await m.click(m.button('帳務', '.cf-faces'))
     check('面切換回到上次停留的分頁', m.tab() === '對帳', m.tab())
     await m.click(m.button('帳本', '.cf-subtabs'))
-    check('帳本上方出現待歸帳', m.text('.cf-strip').includes('待歸帳 1'), m.text('.cf-strip'))
-    await m.click(m.button('歸帳', '.cf-strip'))
+    // 第 13 輪 F-12：待歸帳不再是帳本上方的條帶＋「歸帳」鍵，而是帳本最上面一組預覽列（標題旁一顆「待歸帳 N」）。
+    // 下面每一條都是原本驗的同一個行為（預覽列＝同一組欄位、缺的標在那一欄、補齊才放行、確認才入帳），改在新位置驗。
+    check('帳本上方出現待歸帳', m.text('[data-fb-unchip]').includes('待歸帳 1') && m.text('table.tbl').includes('待歸帳 · 1'), m.text('[data-fb-unchip]'))
     check('按歸帳在帳本長出一列預覽，不是一排 chip', Boolean(m.root.querySelector('table.tbl tr.cf-fil')) && !m.root.querySelector('.cf-strip .chipset'))
     check('預覽列的欄位和表頭一一對齊',
       m.all('table.tbl thead th').length === m.all('tr.cf-fil > td').length,
       `${m.all('table.tbl thead th').length} 欄 vs ${m.all('tr.cf-fil > td').length} 格`)
     check('預覽列帶著收件的摘要與金額', m.text('tr.cf-fil').includes('客戶餐敘') && m.text('tr.cf-fil').includes('2,400'), m.text('tr.cf-fil'))
-    check('預覽列說自己還沒入帳', m.text('tr.cf-fil').includes('預覽 · 尚未入帳'), m.text('tr.cf-fil'))
-    check('缺的欄位標在它該在的那一欄', Boolean(m.cell('類別', 'tr.cf-fil')) && m.text('tr.cf-fil-h').includes('還缺'), m.text('tr.cf-fil-h'))
-    check('欄位沒填完不能入帳', (m.button('確認入帳', 'tr.cf-fil') as HTMLButtonElement | null)?.disabled === true)
+    check('預覽列說自己還沒入帳', m.text('tr.cf-fil').includes('預覽') && m.text('tr.cf-fil').includes('還沒寫進帳本'), m.text('tr.cf-fil'))
+    check('缺的欄位標在它該在的那一欄', Boolean(m.cell('類別', 'tr.cf-fil')?.classList.contains('cf-gap')) && m.text('[data-fb-filbar]').includes('補齊琥珀色格子'), m.text('[data-fb-filbar]'))
+    check('欄位沒填完不能入帳', (m.button('確認入帳', '[data-fb-filbar]') as HTMLButtonElement | null)?.disabled === true)
     check('預覽列還沒寫進帳本', (m.db().txns as unknown[]).length === 3)
     check('預覽不進 changelog', !(m.db().changelog as Array<{ ent: string }>).some((c) => c.ent === '歸帳'))
-    check('填類別走的是表格欄位', await m.fill('類別', '場地', 'tr.cf-fil'))
-    check('欄位齊了才放行', (m.button('確認入帳', 'tr.cf-fil') as HTMLButtonElement | null)?.disabled === false)
-    await m.click(m.button('確認入帳', 'tr.cf-fil'))
+    // 類別格開的是固定清單的浮層（F-12 ②），不是自由輸入
+    await m.click(m.cell('類別', 'tr.cf-fil'))
+    const catChip = m.all('#fbPop [data-fb-cat]').find((b) => b.getAttribute('data-fb-cat') === '場地')
+    await m.click(catChip)
+    check('填類別走的是表格欄位', Boolean(catChip) && m.text('tr.cf-fil').includes('場地'), m.text('tr.cf-fil'))
+    check('欄位齊了才放行', (m.button('確認入帳', '[data-fb-filbar]') as HTMLButtonElement | null)?.disabled === false)
+    await m.click(m.button('確認入帳', '[data-fb-filbar]'))
     const posted = (m.db().txns as Array<{ t: string; cat: string; amt: number; note: string }>).find((t) => t.t === '客戶餐敘')
     check('確認後才建立交易，類別由記帳者選', posted?.cat === '場地' && posted?.amt === -2400, JSON.stringify(posted))
     check('收件狀態變成已入帳', (m.db().intake as Array<{ st: string }>)[0].st === 'posted')
@@ -258,11 +263,10 @@ async function main() {
     await m.click(m.button('帳本', '.cf-subtabs'))
     check('已結帳月份的交易顯示 ⑤', m.text('table.tbl').includes('⑤ 已結帳'))
     await m.click(m.root.querySelector('tr[data-tx="T2"]') as HTMLElement)
-    check('交易抽屜說明能做什麼', m.text('#drawer').includes('可以加註與補憑證'), m.text('#drawer').slice(0, 80))
-    await m.click(m.all('#drawer button').find((b) => b.textContent?.includes('加註')))
-    // 表單開在哪裡（抽屜或置中視窗）由 form-modal 決定，這裡只斷言開的是加註表單。
-    const formText = `${m.text('#formModalWrap')} ${m.text('#drawer')}`
-    check('已結帳的編輯改成加註表單', formText.includes('在已結帳的交易上加註'), formText.slice(0, 60))
+    // 第 13 輪 F-10-b：抽屜改成右側檢查器；已結帳時說清楚六欄唯讀，加註框就地寫（不再開表單）。
+    check('交易抽屜說明能做什麼', m.text('[data-fb-tinsp="T2"]').includes('六欄唯讀') && m.text('[data-fb-tinsp="T2"]').includes('補上憑證'), m.text('[data-fb-tinsp="T2"]').slice(0, 80))
+    const noteIn = m.root.querySelector('[data-fb-tinsp="T2"] textarea[aria-label="加註"]') as HTMLTextAreaElement | null
+    check('已結帳的編輯改成加註表單', Boolean(noteIn) && Boolean(m.button('加註', '[data-fb-tinsp="T2"] .fb-notein')), m.text('[data-fb-tinsp="T2"] [data-fb-notes]').slice(0, 60))
     await m.click(m.button('月結', '.cf-subtabs'))
     await m.click(m.button('解鎖', '#inner'))
     check('沒寫原因不能解鎖', (m.db().periods as Array<{ st: string }>)[0].st === 'closed')
@@ -297,7 +301,8 @@ async function main() {
     await m.click(m.button('確認，下一張', '.fc-card'))
     const item = (m.db().intake as Array<{ id: string; st: string; amt: number; reimb: string }>).find((x) => x.id === 'I2')
     check('送出後進入待歸帳並建立代墊報帳', item?.st === 'unfiled' && item?.amt === 320 && Boolean(item?.reimb), JSON.stringify(item))
-    check('最近送出顯示等待核准', m.text().includes('等待核准'))
+    // 第 13 輪 F-06：「最近送出」改成底部表格，進度寫出等誰（等宇星核准）
+    check('最近送出顯示等待核准', m.text('[data-fb-sent]').includes('等宇星核准'), m.text('[data-fb-sent]'))
 
     check('清空後是成績單，不是一張空卡片', m.text('.cf-cleared').includes('收件匣清空了'), m.text('.cf-cleared').slice(0, 60))
 

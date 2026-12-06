@@ -406,7 +406,8 @@ async function mount(seat: YuanzhanSeat, store: Record<string, unknown>) {
   await m.click(m.one('tr[data-fc-row="IJ3"] .fc-more button'))
   await m.click(m.button('逐張', '.cf-seg'))
   const cur = () => m.one('[data-fc-card]')?.getAttribute('data-fc-card')
-  check('J 進度：i / n', /^1 \/ 4/.test(m.text('.fc-card .fc-sheet-h h3')), m.text('.fc-card .fc-sheet-h'))
+  // 第 13 輪 F-06：進度寫成「第 i 張 / 共 n 張」＋進度點（同一個 i／n）
+  check('J 進度：i / n', /^第 1 張 \/ 共 4 張/.test(m.text('.fc-card .fc-sheet-h h3')), m.text('.fc-card .fc-sheet-h'))
   check('J 隊列：待你核准的代墊排第一張', cur() === 'RJ1' && m.one('.fc-card')?.getAttribute('data-fc-kind') === 'appr', cur())
   await m.click(m.button('晚點再說', '.fc-card'))
   check('J 晚點再說：排到隊尾、換到下一張', cur() === 'IJ1' && /4 \/ 4|1 \/ 4/.test(m.text('.fc-card .fc-sheet-h')), cur())
@@ -433,7 +434,7 @@ async function mount(seat: YuanzhanSeat, store: Record<string, unknown>) {
   check('J 金額、日期、品名、歸屬一張卡片填完，Enter＝確認', ij1?.st === 'unfiled' && ij1?.amt === 180 && ij1?.d === d(7) && ij1?.t === '計程車 回公司' && ij1?.p === 'PRJ-J03', ij1)
   const r1 = (m.db().reimb || []).find((r) => r.t === '計程車 回公司')
   check('J 送出建立報帳，負責人自核＝已核', r1?.st === '已核', r1)
-  check('J 確認後跳到下一張、進度跟著變', cur() === 'IJ2' && /\/ 3$/.test(m.text('.fc-card .fc-sheet-h h3')), [cur(), m.text('.fc-card .fc-sheet-h h3')])
+  check('J 確認後跳到下一張、進度跟著變', cur() === 'IJ2' && /共 3 張$/.test(m.text('.fc-card .fc-sheet-h h3')), [cur(), m.text('.fc-card .fc-sheet-h h3')])
   check('J 沒附檔：卡片上可以補上收據', !!m.button('補上收據', '.fc-card'))
   await m.click(m.button('補上收據', '.fc-card'))
   await m.feed([m.file('文具.jpg')], 60)

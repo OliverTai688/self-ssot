@@ -1,0 +1,232 @@
+/* ==================================================================
+   金流 › 收單與帳務（第 13 輪 · F-06～F-12，並補 F-01／F-02）。
+   顏色只用 token，fallback 是黑佈景的值；紫色＝建議／AI（--info）。
+   ================================================================== */
+
+/* 左樹：金流的節奏／收單／帳務／洞察；舊的面切換器收起來（DOM 留給指令面板與既有導覽） */
+#tabs.cf-hide,#tabs.tabs.cf-tabs.cf-hide:has(.cf-face){display:none}
+.cf-shell{grid-template-columns:196px minmax(0,1fr)}
+@media(max-width:1100px){.cf-shell{grid-template-columns:minmax(0,1fr)}.cf-tree{flex-direction:row;flex-wrap:wrap;gap:4px}.cf-tree .om-th{width:100%;margin:6px 6px 0}.cf-tree .om-ti{width:auto}}
+
+/* 共用：標題列右側按鈕、列首勾選、列號 */
+.fb-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fb-seg button{white-space:nowrap}
+.fb-page .ssot-tbl td.num,.fb-page .ssot-tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
+.fb-rn{width:34px;color:var(--text-3,#626b77);font-variant-numeric:tabular-nums}
+.fb-new{color:var(--warn,#f2b95e);font-weight:500}
+.fb-pchip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font-size:12px;white-space:nowrap}
+.fb-pchip.prj{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+.fb-hint{font-size:12px}
+.fb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* 小浮層（類別清單、更多選單、規則清單） */
+.fb-popwrap{position:fixed;inset:0;z-index:60;display:none}
+.fb-popwrap.on{display:block}
+.fb-pop{position:fixed;max-height:70vh;overflow:auto;padding:10px;border-radius:14px;background:var(--surface,#111418);box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55));box-sizing:border-box}
+.fb-pop-h{margin:2px 4px 8px;font-size:12px;color:var(--text-3,#626b77)}
+.fb-cats{display:flex;flex-wrap:wrap;gap:6px}
+.fb-cat{height:28px;padding:0 12px;border:0;border-radius:999px;background:var(--surface-2,#161a20);color:var(--text,#e9ecf1);font:inherit;font-size:13px;cursor:pointer}
+.fb-cat:hover{background:var(--surface-3,#1d232b)}
+.fb-cat.on{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+.fb-cat.sug{box-shadow:inset 0 0 0 1px var(--info,#a78bf5);color:var(--info,#a78bf5)}
+.fb-sug{display:flex;align-items:center;gap:6px;width:100%;margin-top:10px;padding:6px 4px;border:0;background:none;color:var(--info,#a78bf5);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.fb-sug:hover{text-decoration:underline}
+.fb-menu{display:flex;flex-direction:column;gap:2px}
+.fb-menu button{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:0;border-radius:8px;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.fb-menu button:hover,.fb-menu button:focus-visible{background:var(--hover-overlay,rgba(255,255,255,.06));outline:none}
+.fb-menu button.dgr{color:var(--danger,#ef8a82)}
+.fb-rules .fb-rule{flex-direction:column;align-items:flex-start;gap:0}
+.fb-rules .fb-rule small{font-size:11.5px;color:var(--text-3,#626b77)}
+.fb-rules .fb-rule.off{opacity:.6}
+.fb-rules .fb-add{color:var(--pri,#6cb6ff)}
+
+/* F-01 規則浮層：貼著那一列，不是右側整份清單 */
+.fb-rpop-bg{position:fixed;inset:0;z-index:55}
+.fb-rpop{position:fixed;z-index:56;top:120px;left:40%;width:320px;max-height:calc(100vh - 24px);overflow:auto;border-radius:14px;box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55))}
+.fb-rpop .ssot-insp{position:static;max-height:none;gap:8px}
+.fb-rpop .fr-form small{display:none}
+.fb-rpop .fr-form label:focus-within small{display:block}
+
+/* F-06 逐張卡片（寬螢幕左照片右欄位） */
+.fb-cardn{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fb-dots{display:inline-flex;gap:6px}
+.fb-dots i{width:24px;height:6px;border-radius:999px;background:var(--surface-3,#1d232b)}
+.fb-dots i.done{background:var(--ok,#5fd09a)}
+.fb-dots i.now{background:var(--pri,#6cb6ff)}
+.fb-keys{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--text-3,#626b77)}
+.fb-keys kbd{padding:1px 6px;border-radius:6px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font:inherit;font-size:11.5px}
+@media(min-width:1024px){
+  .fc-card.fb-wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,1fr);column-gap:28px;align-items:start}
+  .fc-card.fb-wide>.fc-sheet-h{grid-column:1/-1}
+  .fc-card.fb-wide>.fc-card-shot{grid-column:1;grid-row:2/span 6;min-height:360px}
+  .fc-card.fb-wide>:not(.fc-sheet-h):not(.fc-card-shot){grid-column:2}
+}
+.fb-back{display:flex;align-items:center;gap:6px;margin-bottom:8px;padding:8px 10px;border-radius:10px;background:var(--danger-bg,#2b1614);color:var(--danger,#ef8a82);font-size:13px}
+.fb-sent{margin-top:22px}
+.fb-mini{width:100%;border-collapse:collapse;font-size:13px}
+.fb-mini th{padding:6px 8px;text-align:left;font-weight:400;color:var(--text-3,#626b77);font-size:12px}
+.fb-mini td{padding:9px 8px;border-top:1px solid var(--border,#232931);color:var(--text,#e9ecf1)}
+.fb-mini .num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* F-07 報帳進度 */
+.fb-track{display:inline-flex;align-items:center}
+.fb-track i{position:relative;width:12px;height:12px;border-radius:50%;box-sizing:border-box;border:2px solid var(--border-3,#465060);background:var(--surface,#111418)}
+.fb-track i+i{margin-left:14px}
+.fb-track i+i::before{content:'';position:absolute;right:10px;top:3px;width:16px;height:2px;background:var(--border-2,#333b45)}
+.fb-track i.done{border-color:var(--ok,#5fd09a);background:var(--ok,#5fd09a)}
+.fb-track i.done+i::before,.fb-track i.done+i.done::before{background:var(--ok,#5fd09a)}
+.fb-track i.now{border-color:var(--pri,#6cb6ff)}
+.fb-bulk,.fb-filbar{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px 8px 16px;border-radius:999px;background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font-size:13px}
+.fb-bulk .sp,.fb-filbar .sp,.fb-miss .sp,.fb-fx .sp,.fb-map .sp{flex:1}
+.fb-trail{display:flex;flex-direction:column;gap:0}
+.fb-tn{position:relative;display:grid;grid-template-columns:22px 1fr;column-gap:10px;padding-bottom:14px}
+.fb-tn::before{content:'';position:absolute;left:10px;top:20px;bottom:0;width:2px;background:var(--border-2,#333b45)}
+.fb-tn:last-child::before{display:none}
+.fb-tn.done::before{background:var(--ok,#5fd09a)}
+.fb-tn .bul{grid-row:1/span 2;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;box-sizing:border-box;border:2px solid var(--border-3,#465060);background:var(--surface,#111418);color:var(--on-pri,#04121f)}
+.fb-tn.done .bul{border-color:var(--ok,#5fd09a);background:var(--ok,#5fd09a)}
+.fb-tn.now .bul{border-color:var(--pri,#6cb6ff);box-shadow:inset 0 0 0 4px var(--surface,#111418);background:var(--pri,#6cb6ff)}
+.fb-tn b{font-weight:500;color:var(--text,#e9ecf1)}
+.fb-tn.now b{color:var(--pri,#6cb6ff)}
+.fb-tn small{color:var(--text-3,#626b77);font-size:12px}
+.fb-shot{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:0;border-radius:12px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.fb-shot.none{cursor:default}
+.fb-backf{display:flex;flex-direction:column;gap:6px}
+.fb-backf .om-in{max-width:none}
+.fb-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fb-col{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--surface-2,#161a20)}
+.fb-col-h{font-size:12px;color:var(--text-3,#626b77)}
+.fb-col-h em{font-style:normal;margin-left:4px}
+.fb-card{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:0;border-radius:10px;background:var(--surface,#111418);color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.fb-card span{font-size:12px;color:var(--text-3,#626b77)}
+.fb-card.on{box-shadow:inset 0 0 0 1px var(--pri,#6cb6ff)}
+.fb-log{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.fb-log>div{display:flex;gap:8px;flex-wrap:wrap}
+.fb-log span{color:var(--text-3,#626b77)}
+.fb-log em{font-style:normal;color:var(--text-2,#99a2af)}
+
+/* F-08 憑證庫 */
+.fb-miss{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 10px 8px 14px;border-radius:999px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font-size:13px}
+.fb-miss em{font-style:normal}
+.fb-vault{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.fb-vt{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer;min-width:0}
+.fb-vt b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fb-vt-img{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border-radius:12px;background:var(--surface-2,#161a20);color:var(--text-3,#626b77);overflow:hidden}
+.fb-vt-img .cf-thumb{width:100%;height:100%;border-radius:0;background:none}
+.fb-vt:hover .fb-vt-img{background:var(--surface-3,#1d232b)}
+.fb-vt.on .fb-vt-img{background:var(--pri-bg,#11212e);box-shadow:inset 0 0 0 1px var(--pri-br,#2d5a7d)}
+.fb-pdf{position:absolute;left:8px;top:8px;padding:1px 6px;border-radius:6px;background:var(--danger-bg,#2b1614);color:var(--danger,#ef8a82);font-size:11px}
+.fb-vadd .fb-vt-img{border:1px dashed var(--border-3,#465060);background:none}
+.fb-vframe{display:block;width:100%;padding:0;border:0;border-radius:12px;background:var(--surface-2,#161a20);cursor:zoom-in;overflow:hidden}
+.fb-vbig{display:block;width:100%;min-height:200px}
+.fb-vbig img{width:100%;height:auto;object-fit:contain}
+.fb-vnone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:200px;color:var(--text-3,#626b77);font-size:12.5px}
+
+/* F-09 帳本 */
+.fb-unchip{margin-left:10px;padding:2px 10px;border:0;border-radius:999px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font:inherit;font-size:13px;font-weight:400;vertical-align:middle;cursor:pointer}
+.fb-fx{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:8px 14px;border-radius:12px;background:var(--surface-2,#161a20);font-size:13px;color:var(--text,#e9ecf1)}
+.fb-fx-ref{color:var(--text-3,#626b77);font-size:12px}
+.fb-fx i{font-style:italic;color:var(--text-2,#99a2af)}
+.fb-fx code{font-family:var(--mono,ui-monospace,monospace)}
+.fb-fx small{color:var(--text-3,#626b77);font-size:12px}
+.fb-ledger .fb-lr{cursor:pointer}
+.fb-ledger tr.on td,.fb-ledger tr.sel td{background:var(--pri-bg,#11212e)}
+.fb-ledger tr.picked td{background:var(--pri-bg,#11212e)}
+.fb-ledger tr.locked td{color:var(--text-2,#99a2af)}
+.fb-ledger .fb-g td{padding-top:12px;font-size:12px;color:var(--text-3,#626b77)}
+.fb-ledger .fb-fil td{background:var(--warn-bg,#2a2111)}
+.fb-ledger .fb-fil.on td{box-shadow:inset 0 1px 0 var(--warn,#f2b95e),inset 0 -1px 0 var(--warn,#f2b95e)}
+.fb-ledger .cf-gap.fb-hassug{border-color:var(--info,#a78bf5)}
+.fb-pos,.fb-lockamt.pos{color:var(--ok,#5fd09a)}
+.fb-pass,.fb-lockamt.pass{color:var(--text-3,#626b77)}
+.fb-lockamt{position:relative;display:inline-flex;align-items:center;gap:4px;cursor:help;font-variant-numeric:tabular-nums}
+.fb-lockamt svg{color:var(--text-3,#626b77)}
+.fb-tip{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;display:none;width:max-content;max-width:300px;padding:6px 10px;border-radius:10px;background:var(--surface,#111418);box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55));color:var(--text,#e9ecf1);font-size:12.5px;font-weight:400;white-space:normal;text-align:left}
+.fb-lockamt:hover .fb-tip,.fb-lockamt:focus .fb-tip,.fb-prev:hover .fb-tip,.fb-prev:focus .fb-tip{display:block}
+.fb-prev{position:relative;cursor:help}
+.fb-vn{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font-size:12px;box-sizing:border-box}
+.fb-vn.miss{background:var(--danger-bg,#2b1614);color:var(--danger,#ef8a82)}
+.fb-nopick{color:var(--text-3,#626b77)}
+.fb-more .miniact{opacity:.5}
+.fb-ledger tr:hover .fb-more .miniact{opacity:1}
+.fb-net.pos{color:var(--ok,#5fd09a)}
+.fb-net.neg{color:var(--danger,#ef8a82)}
+.fb-addbtn{display:flex;align-items:center;gap:6px;width:100%;padding:8px 6px;border:0;border-radius:10px;background:none;color:var(--pri,#6cb6ff);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.fb-addbtn:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fb-addrow.on td{background:var(--surface-2,#161a20)}
+.fb-addrow .om-in{max-width:none}
+
+/* F-10 交易檢查器 */
+.fb-ih{display:flex;align-items:center;gap:8px}
+.fb-ih h4{flex:1;margin:0}
+.fb-lockbox{display:flex;gap:6px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#161a20);color:var(--text-2,#99a2af);font-size:13px}
+.fb-kv .tc-v,.fb-kv .cf-gap{max-width:100%}
+.fb-fml{margin-left:10px;color:var(--text-2,#99a2af)}
+.fb-rec{display:inline-flex;align-items:center;gap:4px;color:var(--text,#e9ecf1)}
+.fb-rec svg{color:var(--ok,#5fd09a)}
+.fb-sec{display:flex;flex-direction:column;gap:8px}
+.fb-sec-h{font-size:12px;color:var(--text-3,#626b77)}
+.fb-warnbox{padding:6px 10px;border-radius:10px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font-size:12.5px}
+.fb-vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fb-vth{display:grid;place-items:center;width:64px;height:64px;padding:0;border:0;border-radius:10px;background:var(--surface-2,#161a20);color:var(--text-3,#626b77);cursor:pointer;overflow:hidden}
+.fb-vth .cf-thumb{width:100%;height:100%;background:none}
+.fb-vplus{color:var(--pri,#6cb6ff);width:auto;min-width:64px;padding:0 10px;font:inherit;font-size:13px;display:inline-flex;gap:4px}
+.fb-vk{display:inline-flex;align-items:center;gap:2px}
+.fb-x{display:inline-grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:none;color:var(--text-3,#626b77);cursor:pointer}
+.fb-x:hover{color:var(--danger,#ef8a82)}
+.fb-note{display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+.fb-note p{grid-column:1/-1;margin:0 0 0 30px;color:var(--text,#e9ecf1);font-size:13px;white-space:pre-wrap}
+.fb-note em{font-style:normal;font-size:12px;color:var(--text-3,#626b77)}
+.fb-note.old p{margin-left:0}
+.fb-note.old b{font-weight:400;font-size:12px;color:var(--text-3,#626b77)}
+.fb-notein{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--surface-2,#161a20)}
+.fb-notein:focus-within{box-shadow:inset 0 0 0 1px var(--pri,#6cb6ff)}
+.fb-notein .om-in{max-width:none;height:auto;min-height:44px;padding:6px;background:none;resize:vertical}
+.fb-notein .btn{align-self:flex-end}
+.fb-recrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border,#232931);font-size:13px}
+.fb-recrow b{margin-left:auto;font-weight:400;font-variant-numeric:tabular-nums}
+.fb-confirm{width:100%;padding:10px;border-radius:10px;background:var(--danger-bg,#2b1614);color:var(--text,#e9ecf1)}
+.fb-confirm p{margin:0 0 6px;font-size:12.5px}
+
+/* F-11 貼上預覽 */
+.fb-pastein{max-width:none;width:100%;height:auto;min-height:160px;font-family:var(--mono,ui-monospace,monospace);font-size:12.5px}
+.fb-map{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:8px 14px;border-radius:999px;background:var(--surface-2,#161a20);font-size:13px;color:var(--text-2,#99a2af)}
+.fb-map b{padding:2px 10px;border-radius:999px;background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font-weight:400}
+.fb-paste tr.fb-p-fix td{background:var(--warn-bg,#2a2111)}
+.fb-bad{padding:2px 10px;border:0;border-radius:999px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font:inherit;font-size:13px;cursor:pointer}
+.fb-blocked{color:var(--danger,#ef8a82)}
+.fb-pdate{max-width:150px}
+.fb-exist{margin-top:22px}
+
+@media(max-width:820px){
+  .fb-board{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fb-ledger th:nth-child(8),.fb-ledger td:nth-child(8),.fb-ledger th:nth-child(9),.fb-ledger td:nth-child(9){display:none}
+}
+@media(max-width:480px){
+  .fb-ledger th:nth-child(5),.fb-ledger td:nth-child(5),.fb-ledger th:nth-child(6),.fb-ledger td:nth-child(6){display:none}
+  .fb-map{border-radius:14px}
+}
+
+/* 規則浮層：欄名在左、值在右，像 after 的小浮層；說明小字只在聚焦時出現 */
+.fb-rpop .fr-form{display:flex;flex-direction:column;gap:6px}
+.fb-rpop .fr-form>label{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;column-gap:10px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.fb-rpop .fr-form>label>small{grid-column:2}
+.fb-rpop .fr-form>label.fr-cb{display:flex}
+.fb-rpop .fr-form .om-in{max-width:none}
+.fb-rpop h4{margin:0}
+.fb-ledger td:nth-child(3){white-space:nowrap;width:70px}
+.fb-ledger td:nth-child(3) .tc-v{max-width:none;overflow:visible}
+/* 檢查器開著時帳本收成 after F-10 的欄位：#、日期、摘要、專案、金額、狀態（類別、代收付、憑證、更多收起來，仍可在檢查器改）；
+   待歸帳的右側（F-12）開著時類別要留著，那是要補的格子 */
+.fb-page.open.fb-tside .fb-ledger th:nth-child(6),.fb-page.open.fb-tside .fb-ledger td:nth-child(6),
+.fb-page.open .fb-ledger th:nth-child(8),.fb-page.open .fb-ledger td:nth-child(8),
+.fb-page.open .fb-ledger th:nth-child(9),.fb-page.open .fb-ledger td:nth-child(9),
+.fb-page.open .fb-ledger th:nth-child(11),.fb-page.open .fb-ledger td:nth-child(11){display:none}
+.fb-ledger td.k .tc-v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.fb-ledger td.num .tc-v{max-width:none;overflow:visible}
+@media(max-width:480px){.fb-ledger td:nth-child(10),.fb-ledger th:nth-child(10){display:none}.fb-filbar{flex-wrap:wrap;border-radius:14px}}
+.fb-amthist{display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font-size:12.5px}
+.fb-amthist{flex-direction:column;align-items:stretch}
+.fb-amthist>div{display:flex;align-items:center;gap:6px}
+.fb-loglist{margin:4px 0 0;padding-left:18px;color:var(--text-2,#99a2af)}
+.fb-loglist b{font-weight:500;color:var(--text,#e9ecf1)}

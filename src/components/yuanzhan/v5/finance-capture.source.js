@@ -245,20 +245,30 @@ cfSubmit = function (id, opts) {
   if (miss.length) { S.cfErr = '還差' + miss.join('與') + '。'; render(); return false; }
   const before = { ...x };
   const selfApproved = isOwner();
-  const r = { id: nid('RMB'), who: DB.me, t, amt, st: selfApproved ? '已核' : '已送', d: day };
+  // 每一步誰、何時（報帳進度的狀態軸 F-07）。被退回補件的那一張重送時沿用同一筆報帳，退回紀錄留著。
+  const stamp = { at: TODAY + ' ' + nowts().slice(0, 5), by: DB.me, amt };
+  const back = x.reimb ? DB.reimb.find(y => y.id === x.reimb && y.st === '待送' && y.steps && y.steps.returned) : null;
+  const backBefore = back ? { ...back } : null;
+  // 歷程只追加（伺服器擋改寫）：這次送出一筆；負責人自己的單同時記核准。
+  const adds = [{ act: 'sent', ...stamp }, ...(selfApproved ? [{ act: 'approved', ...stamp }] : [])];
+  const r = back || { id: nid('RMB'), who: DB.me, t, amt, st: selfApproved ? '已核' : '已送', d: day, steps: { sent: stamp, ...(selfApproved ? { approved: stamp } : {}), log: adds } };
   S.cfErr = '';
   S.cfChecked = S.cfChecked.filter(i => i !== id);
   S.cfQueueTail = S.cfQueueTail.filter(i => i !== id);
   commit('update', '收件', t + ' 送出', () => {
     Object.assign(x, { amt, p, t, d: day, st: 'unfiled' });
-    DB.reimb.unshift(r);
+    if (back) Object.assign(back, { t, amt, d: day, st: selfApproved ? '已核' : '已送', steps: { ...back.steps, sent: stamp, ...(selfApproved ? { approved: stamp } : {}), log: [...((back.steps && back.steps.log) || []), ...adds] } });
+    else DB.reimb.unshift(r);
     x.reimb = r.id;
+    // 退回補件後重送：第一句就是金額前後值（進命令紀錄的 detail），伺服器另外再記一次。
+    if (back) return [`退回補件後重送：金額 ${cfAmtChain(back, backBefore.amt)}`, selfApproved ? '已送出 → 帳本的<b>待歸帳</b>' : '已送出，等負責人再核准一次'];
     return selfApproved
       ? ['已送出 → 帳本的<b>待歸帳</b>', '同時記進<b>報帳</b>，等付款']
       : ['已送出，等負責人核准代墊', '核准後進入帳本的待歸帳'];
   }, () => {
     Object.assign(x, before);
-    DB.reimb = DB.reimb.filter(y => y.id !== r.id);
+    if (back) Object.assign(back, backBefore);
+    else DB.reimb = DB.reimb.filter(y => y.id !== r.id);
   });
   if (!quiet) toast(selfApproved ? '已送出，出現在帳本的待歸帳' : '已送出，等負責人核准');
   return true;

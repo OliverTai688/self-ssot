@@ -594,6 +594,91 @@ async function main() {
     const ownerDelete = await run("yz", `rt-d19-owner-delete-${ts}`, [{ collection: "txns", id: `T-${D}`, op: "delete" }])
     check("D19 · the owner can still delete a ledger transaction", ownerDelete.applied, JSON.stringify(ownerDelete.rejected ?? ""))
 
+    // 第 13 輪（新版介面 F-07、F-10）：加註只新增、已勾稽的金額鎖定、解除勾稽只有負責人、退回補件只有負責人記。
+    {
+      const R = `R13-${ts}`
+      const n1 = { at: "2026-11-20 10:00", by: "yz", text: "第一則" }
+      const n2 = { at: "2026-11-21 11:00", by: "yz", text: "第二則" }
+      const tx = (amt: number, notes?: unknown[]) => ({ id: `T-${R}`, d: "2026-11-20", t: "R13 交易", p: "公司層級", cat: "外包", amt, pass: false, v: [], files: [], note: "", ...(notes ? { notes } : {}) })
+      const bk = (m: string) => ({ id: `B-${R}`, d: "2026-11-20", t: "R13 明細", amt: -2000, m })
+      const rb = (st: string, steps: Record<string, unknown>, amt = 400) => ({ id: `RMB-${R}`, who: "lily", t: "R13 報帳", amt, st, d: "2026-11-21", steps })
+      // 歷程（steps.log）只追加：送出、退回補件、重送、核准各一筆
+      const L1 = { act: "sent", at: "2026-11-21 09:00", by: "lily", amt: 400 }
+      const L2 = { act: "returned", at: "2026-11-22 09:30", by: "yz", amt: 400, why: "收據看不清楚，請重拍" }
+      const L3 = { act: "sent", at: "2026-11-22 10:00", by: "lily", amt: 450 }
+      const L4 = { act: "returned", at: "2026-11-23 09:00", by: "yz", amt: 450, why: "第二張收據也要附" }
+      const L5 = { act: "sent", at: "2026-11-23 11:00", by: "lily", amt: 480 }
+      const L6 = { act: "approved", at: "2026-11-24 09:00", by: "yz", amt: 480 }
+      const stepsOf = (log: Record<string, unknown>[]) => {
+        const last = (act: string) => [...log].reverse().find((e) => e.act === act)
+        const pick = (e?: Record<string, unknown>) => (e ? { at: e.at, by: e.by, amt: e.amt, ...(e.why ? { why: e.why } : {}) } : undefined)
+        return { sent: pick(last("sent")), returned: pick(last("returned")), approved: pick(last("approved")), log }
+      }
+      const sent = { at: "2026-11-21 09:00", by: "lily", amt: 400 }
+      const s13 = await run("yz", `rt-r13-setup-${ts}`, [
+        { collection: "txns", id: `T-${R}`, op: "create", after: tx(-2000, [n1]) },
+        { collection: "bank", id: `B-${R}`, op: "create", after: bk(`T-${R}`) },
+      ])
+      // 報帳由成員自己送出（歷程第一筆是她的「送出」；別人不能替她寫）
+      const s13r = await run("lily", `rt-r13-setup-r-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "create", after: rb("已送", stepsOf([L1])) }])
+      check("R13 setup: the member files her own reimbursement, history starts with her send", s13r.applied, JSON.stringify(s13r.rejected ?? ""))
+      check("R13 setup: a transaction with one note, matched to a bank line; a submitted reimbursement", s13.applied, JSON.stringify(s13.rejected ?? ""))
+      const lockAmt = await run("yz", `rt-r13-lockamt-${ts}`, [{ collection: "txns", id: `T-${R}`, op: "update", after: tx(-2500, [n1]) }])
+      check("R13 · CASH-04 a matched amount is locked, even for the owner", !lockAmt.applied && lockAmt.rejected?.code === "forbidden", JSON.stringify(lockAmt.rejected ?? "applied"))
+      const addNote = await run("yz", `rt-r13-note-${ts}`, [{ collection: "txns", id: `T-${R}`, op: "update", after: tx(-2000, [n1, n2]) }])
+      check("R13 · the owner can append a note", addNote.applied, JSON.stringify(addNote.rejected ?? ""))
+      const forged = await run("yz", `rt-r13-forge-${ts}`, [{ collection: "txns", id: `T-${R}`, op: "update", after: tx(-2000, [n1, n2, { at: "2026-11-22 09:00", by: "lily", text: "冒名的加註" }]) }])
+      check("R13 · a note can only be added in your own name", !forged.applied && forged.rejected?.code === "forbidden", JSON.stringify(forged.rejected ?? "applied"))
+      const memberNote = await run("lily", `rt-r13-mnote-${ts}`, [{ collection: "txns", id: `T-${R}`, op: "update", after: tx(-2000, [n1, n2, { at: "2026-11-22 09:00", by: "lily", text: "成員的加註" }]) }])
+      check("R13 · a member cannot write notes on the ledger", !memberNote.applied && memberNote.rejected?.code === "forbidden", JSON.stringify(memberNote.rejected ?? "applied"))
+      const memberUnmatch = await run("lily", `rt-r13-munmatch-${ts}`, [{ collection: "bank", id: `B-${R}`, op: "update", after: bk("") }])
+      check("R13 · a member cannot unmatch a bank line", !memberUnmatch.applied && memberUnmatch.rejected?.code === "forbidden", JSON.stringify(memberUnmatch.rejected ?? "applied"))
+      const memberReturn = await run("lily", `rt-r13-mreturn-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", { sent, returned: { at: "2026-11-22 09:00", by: "lily", why: "自己退回" } }) }])
+      check("R13 · a member cannot record a return (or approval) step", !memberReturn.applied && memberReturn.rejected?.code === "forbidden", JSON.stringify(memberReturn.rejected ?? "applied"))
+      const noAmtReturn = await run("yz", `rt-r13-return0-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", stepsOf([L1, { ...L2, amt: undefined }])) }])
+      check("R13 · a return must record the amount at the time of return", !noAmtReturn.applied && noAmtReturn.rejected?.code === "forbidden", JSON.stringify(noAmtReturn.rejected ?? "applied"))
+      const memberReturn2 = await run("lily", `rt-r13-mreturn2-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", stepsOf([L1, { ...L2, by: "lily" }])) }])
+      check("R13 · a member cannot append a return to the history", !memberReturn2.applied && memberReturn2.rejected?.code === "forbidden", JSON.stringify(memberReturn2.rejected ?? "applied"))
+      const ret1 = await run("yz", `rt-r13-return-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", stepsOf([L1, L2])) }])
+      check("R13 · the owner can return a reimbursement with a reason", ret1.applied, JSON.stringify(ret1.rejected ?? ""))
+      const rewrite = await run("lily", `rt-r13-rewrite-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("已送", stepsOf([{ ...L1, amt: 450 }, L2, L3]), 450) }])
+      check("R13 · the member cannot rewrite the first history entry", !rewrite.applied && rewrite.rejected?.code === "forbidden", JSON.stringify(rewrite.rejected ?? "applied"))
+      const silent = await run("lily", `rt-r13-silent-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("已送", stepsOf([L1, L2, { ...L3, amt: undefined }]), 450) }])
+      check("R13 · a resend must record the amount it sends", !silent.applied && silent.rejected?.code === "forbidden", JSON.stringify(silent.rejected ?? "applied"))
+      const resend = await run("lily", `rt-r13-resend-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("已送", stepsOf([L1, L2, L3]), 450) }])
+      check("R13 · the member can resend the same reimbursement (400 → 450), keeping the return note", resend.applied, JSON.stringify(resend.rejected ?? ""))
+      const log13 = await db.operatingCommandLog.findFirst({ where: { workspaceId, label: `rt-r13-resend-${ts}` }, select: { detail: true } })
+      check("R13 · the command log carries the before/after amount (400 → 450)", /400 → 450/.test(log13?.detail ?? ""), JSON.stringify(log13))
+      const ret2 = await run("yz", `rt-r13-return2-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", stepsOf([L1, L2, L3, L4]), 450) }])
+      check("R13 · the same reimbursement can be returned a second time (history appends)", ret2.applied, JSON.stringify(ret2.rejected ?? ""))
+      const ownerRewrite = await run("yz", `rt-r13-orewrite-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", stepsOf([L1, { ...L2, why: "改掉原因" }, L3, L4]), 450) }])
+      check("R13 · even the owner cannot rewrite an existing history entry", !ownerRewrite.applied && ownerRewrite.rejected?.code === "forbidden", JSON.stringify(ownerRewrite.rejected ?? "applied"))
+      const ownerDrop = await run("yz", `rt-r13-odrop-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("待送", stepsOf([L1, L2, L3]), 450) }])
+      check("R13 · nobody can delete a history entry", !ownerDrop.applied && ownerDrop.rejected?.code === "forbidden", JSON.stringify(ownerDrop.rejected ?? "applied"))
+      const resend2 = await run("lily", `rt-r13-resend2-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("已送", stepsOf([L1, L2, L3, L4, L5]), 480) }])
+      const approve = await run("yz", `rt-r13-approve-${ts}`, [{ collection: "reimb", id: `RMB-${R}`, op: "update", after: rb("已核", stepsOf([L1, L2, L3, L4, L5, L6]), 480) }])
+      check("R13 · resend again (480) and approve", resend2.applied && approve.applied, JSON.stringify([resend2.rejected, approve.rejected]))
+      const unmatch = await run("yz", `rt-r13-unmatch-${ts}`, [{ collection: "bank", id: `B-${R}`, op: "update", after: bk("") }])
+      const amtAfter = await run("yz", `rt-r13-amt-${ts}`, [{ collection: "txns", id: `T-${R}`, op: "update", after: tx(-2500, [n1, n2]) }])
+      check("R13 · after the owner unmatches, the amount can change", unmatch.applied && amtAfter.applied, JSON.stringify([unmatch.rejected, amtAfter.rejected]))
+      const t13 = await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${R}` }, select: { amount: true, notes: true } })
+      check("R13 · stored: two notes in order, the new amount", t13?.amount === -2500 && JSON.stringify(t13?.notes) === JSON.stringify([n1, n2]), JSON.stringify(t13))
+      const r13 = await db.operatingReimbursement.findFirst({ where: { workspaceId, workbenchRef: `RMB-${R}` }, select: { status: true, steps: true } })
+      const lg13 = ((r13?.steps as { log?: Array<{ act: string; amt?: number }> } | null)?.log ?? [])
+      const acts = lg13.map((e) => e.act).join(",")
+      const amts = [...new Set(lg13.filter((e) => e.act === "sent").map((e) => e.amt))].join(",")
+      check("R13 · stored: approved, history in order (sent, returned, sent, returned, sent, approved), three amounts 400/450/480", r13?.status === "已核" && acts === "sent,returned,sent,returned,sent,approved" && amts === "400,450,480" && lg13.filter((e) => e.act === "returned").length === 2, JSON.stringify(r13))
+      // 已勾稽的交易不能直接刪（刪掉再用同一個代號重建＝繞過金額鎖）；同一筆命令先解除再刪可以。
+      const rematch = await run("yz", `rt-r13-rematch-${ts}`, [{ collection: "bank", id: `B-${R}`, op: "update", after: { ...bk(`T-${R}`), amt: -2500 } }])
+      const delMatched = await run("yz", `rt-r13-delm-${ts}`, [{ collection: "txns", id: `T-${R}`, op: "delete" }])
+      check("R13 · CASH-04 a matched transaction cannot be deleted (no delete-and-recreate around the lock)", rematch.applied && !delMatched.applied && delMatched.rejected?.code === "forbidden", JSON.stringify([rematch.rejected, delMatched.rejected ?? "applied"]))
+      const unmatchAndDelete = await run("yz", `rt-r13-undel-${ts}`, [
+        { collection: "txns", id: `T-${R}`, op: "delete" },
+        { collection: "bank", id: `B-${R}`, op: "update", after: { ...bk(""), amt: -2500 } },
+      ])
+      check("R13 · unmatching and deleting in one command works (bank applies first)", unmatchAndDelete.applied && !(await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${R}` } })), JSON.stringify(unmatchAndDelete.rejected ?? ""))
+    }
+
     // PROJ-03：專案參與者與權限（Owner 2026-12-05）。只有負責人能改；設成「檢視」的人就算有工作也不能整理。
     const memberAccessOf = async (ref: string) =>
       JSON.stringify((await db.operatingProjectProfile.findFirst({ where: { workbenchRef: ref }, select: { memberAccess: true } }))?.memberAccess ?? null)

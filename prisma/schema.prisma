@@ -2081,6 +2081,8 @@ model OperatingTransaction {
   /// 另開一欄而不是把 vouchers 改型別：既有列不需要搬資料，種類標籤與檔案可以各自存在。
   attachments Json     @default("[]")
   note        String?
+  /// 新版 F-10：加註串 [{ at, by, text }]——只新增、留時間與作者（伺服器擋改刪別人的）
+  notes       Json?
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -2099,6 +2101,8 @@ model OperatingReimbursement {
   /// 待送 / 已核 / 已付
   status      String   @default("待送")
   onDate      DateTime? @map("on_date") @db.Date
+  /// 新版 F-07：狀態軸 { sent, approved, paid, returned }，每一步 { at, by }；退回補件多 why
+  steps       Json?
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 

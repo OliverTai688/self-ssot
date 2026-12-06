@@ -1,6 +1,7 @@
 import { referenceSeed } from './v5-seed'
 import { parseUiDataMode } from './mode'
 import { attachOperatingTracks, type V5Data } from './operating-tracks-seed'
+import { attachFinanceShowcase } from './finance-showcase-seed'
 import type { YuanzhanSeat } from '@/lib/auth/yuanzhan-actor'
 import type { SettingField, SettingValue } from '@/lib/settings/operating-settings.catalog'
 import type { OperatingSettingsSnapshot } from '@/lib/services/operating-settings.service'
@@ -94,7 +95,8 @@ export function createV5State(
 ): V5State {
   parseUiDataMode(mode)
   // 三軌在清空迴圈之前掛上，empty 模式才會一併被清成空陣列（ARC-040）。
-  const data = attachOperatingTracks(referenceSeed())
+  // 金流示範資料（第 13 輪）也在清空之前接上：empty／database 模式會一併清掉。
+  const data = attachFinanceShowcase(attachOperatingTracks(referenceSeed()))
   // database 模式一律先清空再覆蓋：UI_DATA_MODE 不得把 fixture 注入正式資料（ARC-042 §8）。
   // 沒清空的話，資料庫裡沒有的那些集合會保留 showcase 的假資料，看起來像真的。
   if (mode === 'empty' || dataSource === 'database') {

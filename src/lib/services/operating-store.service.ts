@@ -610,6 +610,7 @@ export async function loadOperatingStoreWithPrivacy(
       files: Array.isArray(row.attachments) ? row.attachments : [],
       note: row.note ?? "",
       ...(row.taxAmount == null ? {} : { tax: row.taxAmount }),
+      ...(Array.isArray(row.notes) && row.notes.length ? { notes: row.notes } : {}),
     })),
 
     intake: withRef(intakeRows).map((row) => ({
@@ -765,6 +766,7 @@ export async function loadOperatingStoreWithPrivacy(
       amt: row.amount,
       st: row.status,
       d: iso(row.onDate),
+      ...(row.steps && typeof row.steps === "object" ? { steps: row.steps } : {}),
     })),
 
     bank: withRef(bankRows).map((row) => ({

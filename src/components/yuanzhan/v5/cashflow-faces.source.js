@@ -381,7 +381,13 @@ function cfSubmit(id) {
   // 送出一律留下報帳單，「我的報帳」才看得到自己的錢走到哪。
   // 負責人不需要自我核准：直接落在「已核」，後面只剩付款那一步。
   const selfApproved = isOwner();
-  const r = { id: nid('RMB'), who: DB.me, t, amt, st: selfApproved ? '已核' : '已送', d: x.d || TODAY };
+  // 每一步誰、何時（報帳進度的狀態軸 F-07）。退回補件的那一張重送時沿用同一筆報帳，退回紀錄留著。
+  const stamp = { at: TODAY + ' ' + nowts().slice(0, 5), by: DB.me, amt };
+  const back = x.reimb ? DB.reimb.find(y => y.id === x.reimb && y.st === '待送' && y.steps && y.steps.returned) : null;
+  const backBefore = back ? { ...back } : null;
+  // 歷程只追加（伺服器擋改寫）：這次送出一筆；負責人自己的單同時記核准。
+  const adds = [{ act: 'sent', ...stamp }, ...(selfApproved ? [{ act: 'approved', ...stamp }] : [])];
+  const r = back || { id: nid('RMB'), who: DB.me, t, amt, st: selfApproved ? '已核' : '已送', d: x.d || TODAY, steps: { sent: stamp, ...(selfApproved ? { approved: stamp } : {}), log: adds } };
   S.cfEditing = null;
   S.cfStep = '';
   S.cfErr = '';
@@ -389,16 +395,29 @@ function cfSubmit(id) {
   S.cfQueueTail = S.cfQueueTail.filter(i => i !== id);
   commit('update', '收件', t + ' 送出', () => {
     Object.assign(x, { amt, p, t, st: 'unfiled' });
-    DB.reimb.unshift(r);
+    if (back) Object.assign(back, { t, amt, st: selfApproved ? '已核' : '已送', steps: { ...back.steps, sent: stamp, ...(selfApproved ? { approved: stamp } : {}), log: [...((back.steps && back.steps.log) || []), ...adds] } });
+    else DB.reimb.unshift(r);
     x.reimb = r.id;
+    if (back) return [`退回補件後重送：金額 ${cfAmtChain(back, backBefore.amt)}`, selfApproved ? '已送出 → 帳本的<b>待歸帳</b>' : '已送出，等負責人再核准一次'];
     return selfApproved
       ? ['已送出 → 帳本的<b>待歸帳</b>', '同時記進<b>報帳</b>，等付款']
       : ['已送出，等負責人核准代墊', '核准後進入帳本的待歸帳'];
   }, () => {
     Object.assign(x, before);
-    DB.reimb = DB.reimb.filter(y => y.id !== r.id);
+    if (back) Object.assign(back, backBefore);
+    else DB.reimb = DB.reimb.filter(y => y.id !== r.id);
   });
   toast(selfApproved ? '已送出，出現在帳本的待歸帳' : '已送出，等負責人核准');
+}
+/** 報帳歷程裡的金額一路變化（送出、退回、重送），連續相同的只寫一次：400 → 450 → 480。 */
+function cfAmtChain(r, first) {
+  const list = (((r && r.steps && r.steps.log) || []).filter(e => typeof e.amt === 'number' && (e.act === 'sent' || e.act === 'returned')).map(e => e.amt));
+  if (first != null && list[0] !== Number(first)) list.unshift(Number(first));
+  return list.filter((v, i) => i === 0 || v !== list[i - 1]).map(v => nt(v)).join(' → ');
+}
+/** 報帳歷程追加一筆（只追加，伺服器擋改寫與刪除）。 */
+function cfStepLog(r, act, extra) {
+  return [...((r && r.steps && r.steps.log) || []), { act, at: TODAY + ' ' + nowts().slice(0, 5), by: DB.me, ...(extra || {}) }];
 }
 function cfDiscard(id) {
   const x = DB.intake.find(y => y.id === id);
@@ -695,12 +714,15 @@ advReimb = id => {
   const x = linked ? null : { id: nid('INT'), who: r.who, t: r.t, amt: r.amt, d: r.d || TODAY, p: '', st: 'unfiled', file: null, reimb: r.id, txn: '', at: Date.now() };
   S.cfQueueTail = S.cfQueueTail.filter(i => i !== id);
   S.cfChecked = S.cfChecked.filter(i => i !== id);
+  const stepsBefore = r.steps;
   commit('update', '報帳狀態', r.t + ' → 已核', () => {
     r.st = '已核';
+    r.steps = { ...(r.steps || {}), approved: { at: TODAY + ' ' + nowts().slice(0, 5), by: DB.me, amt: Number(r.amt) || 0 }, log: cfStepLog(r, 'approved', { amt: Number(r.amt) || 0 }) };
     if (x) DB.intake.unshift(x);
     return ['核准 → 進入帳本的<b>待歸帳</b>，補上類別後入帳'];
   }, () => {
     r.st = '已送';
+    r.steps = stepsBefore;
     if (x) DB.intake = DB.intake.filter(y => y.id !== x.id);
   });
 };

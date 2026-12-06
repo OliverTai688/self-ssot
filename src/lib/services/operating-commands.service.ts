@@ -235,6 +235,8 @@ type ApplyContext = {
   actorKey: string
   /** 已結帳的月份（YYYY-MM）。一批命令內懶載入一次，月結變更時同步更新。 */
   closedPeriods?: Set<string>
+  /** 伺服器自己補進命令紀錄 detail 的事實（例如報帳金額前後值）；每一筆命令重新開始。 */
+  auditNotes?: string[]
 }
 
 /** 已結帳月份的交易只能加註、補憑證；金額、日期、歸屬唯讀（RES-032 §5.4 B-3）。 */
@@ -1301,6 +1303,11 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
     if (existing && !isOwnerActor(ctx)) throw new ForbiddenChangeError(CASH_OWNER_ONLY)
     const locked = await lockedMonth(ctx, existing?.onDate)
     if (locked) throw new PeriodClosedError(locked)
+    // CASH-04：已勾稽的交易不能直接刪——刪掉再用同一個代號重建，就繞過了金額鎖。要先解除勾稽。
+    // 同一筆命令裡先解除再刪（復原「月結助理勾稽並建立」那類）可以：銀行明細先套用（APPLY_PRIORITY）。
+    if (existing && (await q().operatingBankEntry.findFirst({ where: { workspaceId: ctx.workspaceId, matchedRef: change.id }, select: { id: true } }))) {
+      throw new ForbiddenChangeError("已和銀行勾稽的交易不能刪除；要先解除勾稽。")
+    }
     await q().operatingTransaction.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -1326,12 +1333,20 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
 
   // 已結帳月份：只允許加註與補憑證。比對的是資料庫裡的現值，不是客戶端說的「之前」。
   const existing = await q().operatingTransaction.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  // 新版 F-10：加註串（只新增、留時間與作者）。沒帶 notes 的舊客戶端不動這一欄。
+  const notes = "notes" in row ? toTxnNotes(row.notes) : undefined
   // 帳本只有負責人寫（RES-032：成員的單據走收件匣與報帳，由負責人歸帳）。
   if (!isOwnerActor(ctx)) {
-    if (unchanged(existing, data)) return
+    if (unchanged(existing, data) && (notes === undefined || stableJson(existing?.notes ?? null) === stableJson(notes))) return
     throw new ForbiddenChangeError(CASH_OWNER_ONLY)
   }
   const locked = await lockedMonth(ctx, existing?.onDate, onDate)
+  if (notes !== undefined) assertNotesAppendOnly(existing?.notes, notes, ctx.actorKey, !!locked)
+  // CASH-04：已和銀行勾稽的交易，金額鎖定；要改先解除勾稽（解除只有負責人、已結帳月份不能動，見 applyBankEntry）。
+  if (existing && existing.amount !== data.amount) {
+    const matched = await q().operatingBankEntry.findFirst({ where: { workspaceId: ctx.workspaceId, matchedRef: change.id }, select: { id: true } })
+    if (matched) throw new ForbiddenChangeError("已和銀行勾稽，金額鎖定；要改先解除勾稽。")
+  }
   if (locked) {
     const frozenChanged =
       !existing ||
@@ -1344,7 +1359,45 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
     if (frozenChanged) throw new PeriodClosedError(locked)
   }
 
-  await q().operatingTransaction.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  const notesData = notes === undefined ? {} : { notes: notes && notes.length ? (notes as unknown as Prisma.InputJsonValue) : Prisma.DbNull }
+  await q().operatingTransaction.upsert({ where: { id }, create: { id, ...data, ...notesData, workbenchRef: change.id }, update: { ...data, ...notesData, workbenchRef: change.id } })
+}
+
+type TxnNote = { at: string; by: string; text: string }
+const TXN_NOTE_MAX = 200
+/** 加註串：每則 { at, by, text }；格式不對的丟掉，最多 200 則。 */
+function toTxnNotes(value: unknown): TxnNote[] | null {
+  if (!Array.isArray(value)) return null
+  const out: TxnNote[] = []
+  for (const n of value) {
+    if (!n || typeof n !== "object") continue
+    const r = n as Record<string, unknown>
+    const text = typeof r.text === "string" ? r.text.trim().slice(0, 2000) : ""
+    const by = typeof r.by === "string" ? r.by.slice(0, 40) : ""
+    const at = typeof r.at === "string" ? r.at.slice(0, 40) : ""
+    if (text && by && at) out.push({ at, by, text })
+  }
+  if (out.length > TXN_NOTE_MAX) throw new ForbiddenChangeError(`一筆交易最多 ${TXN_NOTE_MAX} 則加註。`)
+  return out
+}
+/**
+ * 只新增：別人寫的不能改或刪；新的一則只能用自己的名義。
+ * 自己寫的那一則可以收回（復原），但已結帳月份連自己的也不能拿掉——那是記帳士問過、留下的紀錄。
+ */
+function assertNotesAppendOnly(prev: unknown, next: TxnNote[] | null, actorKey: string, locked: boolean): void {
+  const before = toTxnNotes(prev) ?? []
+  const after = next ?? []
+  const key = (n: TxnNote) => `${n.at}\u0000${n.by}\u0000${n.text}`
+  const afterKeys = new Set(after.map(key))
+  const beforeKeys = new Set(before.map(key))
+  for (const n of before) {
+    if (afterKeys.has(key(n))) continue
+    if (n.by !== actorKey) throw new ForbiddenChangeError("加註只能新增：別人的加註不能改或刪。")
+    if (locked) throw new ForbiddenChangeError("已結帳月份的加註只能新增，不能收回。")
+  }
+  for (const n of after) {
+    if (!beforeKeys.has(key(n)) && n.by !== actorKey) throw new ForbiddenChangeError("加註只能用自己的名義新增。")
+  }
 }
 
 async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -1370,9 +1423,48 @@ async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise
     status,
     onDate: toDateOnly(row.d),
   }
+  // 新版 F-07：每一步誰、何時（送出／核准／付款／退回補件與原因）。沒帶 steps 的舊客戶端不動這一欄。
+  const steps = "steps" in row ? toReimbSteps(row.steps) : undefined
+  // 報帳歷程（steps.log）只追加：每次送出、退回補件、重送、核准、付款各一筆（動作、金額、誰、何時、原因）。
+  // 既有的每一筆不能改、不能刪；新的一筆只能用自己的名義。可以無限次「退回 → 重送」，每輪金額都留著。
+  const prevSteps = toReimbSteps(existing?.steps)
+  if (steps !== undefined) {
+    const before = prevSteps?.log ?? []
+    const after = steps?.log ?? []
+    if (after.length < before.length || before.some((e, i) => stableJson(e) !== stableJson(after[i]))) {
+      throw new ForbiddenChangeError("報帳歷程只能追加：既有的紀錄不能改或刪。")
+    }
+    const added = after.slice(before.length)
+    for (const e of added) {
+      if (e.by !== ctx.actorKey) throw new ForbiddenChangeError("報帳歷程只能用自己的名義追加。")
+      if (!isOwnerActor(ctx) && e.act !== "sent") throw new ForbiddenChangeError("核准、付款與退回補件由負責人記錄。")
+    }
+    if (existing) {
+      const last = added[added.length - 1]
+      // 退回補件：要記下退回當時的金額與原因
+      if (existing.status === "已送" && data.status === "待送" && isOwnerActor(ctx)) {
+        if (!last || last.act !== "returned" || last.amt !== existing.amount || !last.why) throw new ForbiddenChangeError("退回補件要在歷程記下當時金額與原因。")
+      }
+      // 退回後重送：要記下這次送出的金額
+      if (existing.status === "待送" && data.status !== "待送" && before.some((e) => e.act === "returned")) {
+        if (!added.some((e) => e.act === "sent" && e.amt === data.amount)) throw new ForbiddenChangeError("重送要在歷程記下這次送出的金額。")
+      }
+    }
+  }
+  if (existing && existing.amount !== data.amount) {
+    const amts = [...(prevSteps?.log ?? []), ...((steps?.log ?? []).slice((prevSteps?.log ?? []).length))].filter((e) => e.act === "sent" && typeof e.amt === "number").map((e) => e.amt)
+    ctx.auditNotes?.push(`報帳金額 ${existing.amount} → ${data.amount}${amts.length > 1 ? `（歷程 ${amts.join(" → ")}）` : ""}`)
+  }
+  if (!isOwnerActor(ctx) && steps !== undefined) {
+    const prev = (prevSteps ?? {}) as Record<string, unknown>
+    const next = (steps ?? {}) as Record<string, unknown>
+    for (const k of ["approved", "paid", "returned"]) {
+      if (stableJson(prev[k] ?? null) !== stableJson(next[k] ?? null)) throw new ForbiddenChangeError("核准、付款與退回補件由負責人記錄。")
+    }
+  }
   if (!isOwnerActor(ctx)) {
     if (existing && existing.actorKey !== ctx.actorKey) {
-      if (unchanged(existing, data)) return
+      if (unchanged(existing, data) && (steps === undefined || stableJson(toReimbSteps(existing.steps)) === stableJson(steps))) return
       throw new ForbiddenChangeError("只能修改自己送出的報帳。")
     }
     if (data.actorKey !== ctx.actorKey) throw new ForbiddenChangeError("報帳只能用自己的名義送出。")
@@ -1383,7 +1475,51 @@ async function applyReimbursement(change: RowChange, ctx: ApplyContext): Promise
       throw new ForbiddenChangeError("報帳核准後內容與金額不能修改；需要更正請找負責人。")
     }
   }
-  await q().operatingReimbursement.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  const stepsData = steps === undefined ? {} : { steps: steps ? (steps as unknown as Prisma.InputJsonValue) : Prisma.DbNull }
+  await q().operatingReimbursement.upsert({ where: { id }, create: { id, ...data, ...stepsData, workbenchRef: change.id }, update: { ...data, ...stepsData, workbenchRef: change.id } })
+}
+
+type ReimbStep = { at: string; by: string; why?: string; amt?: number }
+type ReimbLogEntry = { act: "sent" | "returned" | "approved" | "paid"; at: string; by: string; amt?: number; why?: string }
+type ReimbSteps = Partial<Record<(typeof REIMB_STEP_KEYS)[number], ReimbStep>> & { log?: ReimbLogEntry[] }
+const REIMB_STEP_KEYS = ["sent", "approved", "paid", "returned"] as const
+const REIMB_LOG_ACTS = new Set(["sent", "returned", "approved", "paid"])
+const REIMB_LOG_MAX = 200
+const toStepAmt = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : undefined)
+/**
+ * 報帳狀態軸：{ sent, approved, paid, returned } 是每一步最近一次（畫面的狀態軸用）；
+ * log 是只追加的歷程，每一筆 { act, at, by, amt?, why? }。
+ */
+function toReimbSteps(value: unknown): ReimbSteps | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const r = value as Record<string, unknown>
+  const out: ReimbSteps = {}
+  for (const k of REIMB_STEP_KEYS) {
+    const v = r[k]
+    if (!v || typeof v !== "object") continue
+    const x = v as Record<string, unknown>
+    const at = typeof x.at === "string" ? x.at.slice(0, 40) : ""
+    const by = typeof x.by === "string" ? x.by.slice(0, 40) : ""
+    if (!at || !by) continue
+    const amt = toStepAmt(x.amt)
+    out[k] = { at, by, ...(k === "returned" && typeof x.why === "string" ? { why: x.why.trim().slice(0, 200) } : {}), ...(amt === undefined ? {} : { amt }) }
+  }
+  if (Array.isArray(r.log)) {
+    const log: ReimbLogEntry[] = []
+    for (const e of r.log) {
+      if (!e || typeof e !== "object") continue
+      const x = e as Record<string, unknown>
+      const act = typeof x.act === "string" && REIMB_LOG_ACTS.has(x.act) ? (x.act as ReimbLogEntry["act"]) : null
+      const at = typeof x.at === "string" ? x.at.slice(0, 40) : ""
+      const by = typeof x.by === "string" ? x.by.slice(0, 40) : ""
+      if (!act || !at || !by) continue
+      const amt = toStepAmt(x.amt)
+      log.push({ act, at, by, ...(amt === undefined ? {} : { amt }), ...(typeof x.why === "string" && x.why.trim() ? { why: x.why.trim().slice(0, 200) } : {}) })
+    }
+    if (log.length > REIMB_LOG_MAX) throw new ForbiddenChangeError(`一筆報帳的歷程最多 ${REIMB_LOG_MAX} 筆。`)
+    if (log.length) out.log = log
+  }
+  return Object.keys(out).length ? out : null
 }
 
 async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -2900,6 +3036,8 @@ const APPLY_PRIORITY: Partial<Record<PersistedCollection, number>> = {
   objectives: 14,
   // 狀態變更會在同一筆命令裡建立專案主頻道並寫一則系統訊息；頻道要先落地。
   chatChannels: 15,
+  // 解除勾稽要先於交易的刪除與改金額落地（已勾稽的交易不能刪、金額鎖定；見 applyTransaction）。
+  bank: 18,
 }
 
 function orderByDependency(changes: RowChange[]): RowChange[] {
@@ -2961,6 +3099,7 @@ export async function applyOperatingCommands(
         (tx) =>
           commandTx.run(tx, async () => {
             await assertJournalDeletesAreEmpty(command.changes, ctx)
+            ctx.auditNotes = []
             for (const change of orderByDependency(command.changes)) {
               await HANDLERS[change.collection]!(change, ctx)
             }
@@ -2976,7 +3115,7 @@ export async function applyOperatingCommands(
                 // 兩者都只擋長度與控制字元，不動內容（使用者打的 < > 是內容）。
                 // 沒有「改了什麼」就存 NULL，不拿別的欄位頂替。
                 label: command.label.slice(0, MAX_COMMAND_LABEL),
-                detail: cleanAuditText(command.detail, MAX_COMMAND_DETAIL) || null,
+                detail: cleanAuditText([command.detail, ...(ctx.auditNotes ?? [])].filter(Boolean).join(" · "), MAX_COMMAND_DETAIL) || null,
                 collections: [...new Set(command.changes.map((change) => change.collection))],
                 changeCount: command.changes.length,
                 riskLevel: riskLevelFor(command.changes),
