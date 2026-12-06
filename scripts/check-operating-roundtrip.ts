@@ -1855,6 +1855,25 @@ async function main() {
     check("JRN-12 · the question is intact and the reply landed", rRow?.text === "燈具預算可以到 15,000 嗎？" && JSON.stringify(rRow.payload).includes("可以"), JSON.stringify(rRow))
     const dRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: `DOC-${J}` }, select: { title: true, payload: true } })
     check("JRN-12 · the object title is intact and the discussion landed", dRow?.title === "宇星的議題" && JSON.stringify(dRow.payload).includes("週三前"), JSON.stringify(dRow))
+    // 第 50 輪：非作者結案時，區段沿用資料庫值，只有議題的結論段（secs[1]）由負責人或被指派的人寫入
+    {
+      const ag = (id: string, author: string, owner: string, secs: unknown[], doneAt = 0) => ({ id, type: "agenda", title: `結論測試 ${id}`, titleAuto: false, author, day: "2026-12-06", space: "team", secs, agenda: { owner, due: "2026-12-10", bornDay: "2026-12-06", carried: [], doneAt, watcher: "", msgs: [], files: [], fileIds: [], issueId: "" } })
+      const s0 = { h: "說明", blocks: [{ id: "b1", t: "p", text: "作者的說明" }] }
+      const s1 = (text: string) => ({ h: "結論", blocks: text ? [{ id: "c1", t: "p", text }] : [] })
+      const LC = `DOC-${J}-LC`, YC = `DOC-${J}-YC`
+      const mk = await run("lily", `rt-h50-mk-${ts}`, [{ collection: "docObjects", id: LC, op: "create", after: ag(LC, "lily", "lily", [s0, s1("")]) }])
+      const mk2 = await run("yz", `rt-h50-mk2-${ts}`, [{ collection: "docObjects", id: YC, op: "create", after: ag(YC, "yz", "yz", [s0, s1("")]) }])
+      check("H50 setup", mk.applied && mk2.applied, JSON.stringify([mk.rejected, mk2.rejected]))
+      const close = await run("yz", `rt-h50-close-${ts}`, [{ collection: "docObjects", id: LC, op: "update", after: ag(LC, "lily", "lily", [{ h: "說明", blocks: [] }, s1("負責人寫的結論")], 1764900500000) }])
+      const lcRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: LC }, select: { payload: true } })
+      const lcSecs = ((lcRow?.payload ?? {}) as { secs?: Array<{ blocks?: Array<{ text?: string }> }> }).secs ?? []
+      check("H50 · 負責人結別人的議題：結論段存進去、說明段沿用作者的", close.applied && lcSecs[1]?.blocks?.[0]?.text === "負責人寫的結論" && lcSecs[0]?.blocks?.[0]?.text === "作者的說明", JSON.stringify(lcSecs))
+      const mem = await run("lily", `rt-h50-mem-${ts}`, [{ collection: "docObjects", id: YC, op: "update", after: ag(YC, "yz", "yz", [s0, s1("成員寫的結論")]) }])
+      const ycRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: YC }, select: { payload: true } })
+      const ycSecs = ((ycRow?.payload ?? {}) as { secs?: Array<{ blocks?: unknown[] }> }).secs ?? []
+      check("H50 · 非負責人、非被指派的成員送的結論段被忽略", mem.applied && (ycSecs[1]?.blocks ?? []).length === 0, JSON.stringify(ycSecs))
+      await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [LC, YC] } } })
+    }
     await db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: { in: [`CMT-${J}`, `CMT-${J}-L`, `CMT-${J}-L2`] } } })
     await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: `REQ-${J}` } })
     await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: `DOC-${J}` } })

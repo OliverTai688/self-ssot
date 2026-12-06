@@ -2206,7 +2206,13 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     const sameShape = existingDoc.kind === (str(row.type) ?? "note") && (existingDoc.subKind ?? null) === (str(row.subType) ?? null) && existingDoc.authorKey === str(row.author)
     const titleOk = existingDoc.title === (str(row.title) ?? "（未命名）") || isOwnerActor(ctx)
     if (!sameShape || !titleOk) throw new ForbiddenChangeError("只有建立的人可以修改這個物件的內容。")
-    row.secs = before.secs ?? []
+    // 區段沿用資料庫現值；議題的「結論」段（secs[1]）例外：負責人或被指派負責的人結案時寫的結論要存進去（第 50 輪驗證）
+    const dbSecs = Array.isArray(before.secs) ? [...(before.secs as unknown[])] : []
+    const sentSecs = Array.isArray(row.secs) ? (row.secs as unknown[]) : []
+    const agendaBefore = (before.agenda ?? {}) as Record<string, unknown>
+    const mayConclude = existingDoc.kind === "agenda" && (isOwnerActor(ctx) || (typeof agendaBefore.owner === "string" && agendaBefore.owner === ctx.actorKey))
+    if (mayConclude && sentSecs.length > 1 && dbSecs.length >= 1) dbSecs[1] = sentSecs[1]
+    row.secs = dbSecs
   }
   const agenda = await agendaWithProject(row.agenda, existingDoc, ctx)
   const data = {
