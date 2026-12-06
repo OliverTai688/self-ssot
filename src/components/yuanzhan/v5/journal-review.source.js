@@ -179,7 +179,7 @@ function jrCell(w, day, extra) {
 function jrDual() {
   const shown = jrShown(), days = jrDayList();
   if (!days.length) return `<div class="ssot-empty">這段期間沒有符合的日子。${jrQ || jrObj ? ` <button type="button" class="jd-link" ${bind('click', () => { jrQ = ''; jrObj = false; render(); })}>清除條件</button>` : ''}</div>`;
-  const head = `<thead><tr><th class="jr-dcol">日期</th>${shown.map(w => `<th>${rqAv(w)} ${esc(person(w))}</th>`).join('')}</tr></thead>`;
+  const head = `<thead><tr><th class="jr-dcol">日期</th>${shown.map(w => `<th data-min="200">${rqAv(w)} ${esc(person(w))}</th>`).join('')}</tr></thead>`;
   const rows = days.map(day => {
     const on = day === S.jday;
     const go = on ? `<button type="button" class="jd-link jr-go" data-jr-go ${bind('click', (event) => { event.stopPropagation(); jrGoto(day, ''); })}>到這一天</button>` : '';

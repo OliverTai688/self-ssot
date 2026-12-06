@@ -6,7 +6,8 @@
 
      1440／1180／1024／820 四個寬度 × 日誌、營運、專案、金流、訊號每一個左側節點（或分頁）
      × 「剛進來」與「點了第一列（檢查器打開）」兩種狀態，
-     畫面上每一張 table.ssot-tbl 的主要欄都要 ≥ 120px，且看得到。
+     畫面上每一張 table.ssot-tbl 的主要欄都要 ≥ 120px、看得到；其他內容欄（沒有固定寬度、不是
+     序號／日期／金額／狀態這類短欄）也要 ≥ 120px，格子裡被截斷的字不能被擠到 < 60px。
 
    主要欄：th[data-primary]（ssotTable／ssotFit 標的）；舊版沒有這個標記時，用同一套規則推：
      第一個沒有固定寬度的文字欄 → 第一個沒有固定寬度的 text／html／note／tags 欄
@@ -77,6 +78,34 @@ const PROBE = `((min) => {
     if (!out.narrowest || w < out.narrowest.w) out.narrowest = { tbl: name, w }
     if (!th.getClientRects().length) out.bad.push({ tbl: name, col: label, w: 0, why: '主要欄被收起' })
     else if (w < min) out.bad.push({ tbl: name, col: label, w, why: '主要欄 ' + w + 'px < ' + min + 'px' })
+    // 內容欄（沒有固定寬度、不是序號／日期／金額／狀態這類短欄）：每一欄都要 ≥ min，
+    // 而且格子裡被截斷的字不能被擠到 < 60px（例如日誌回顧的物件膠囊只剩「Sta…」）。
+    const cols = [...t.querySelectorAll(':scope > colgroup > col')]
+    const rows = [...t.querySelectorAll(':scope > tbody > tr')].filter((tr) => tr.cells.length === ths.length).slice(0, 30)
+    const content = (c, i) => {
+      if (i === p) return true
+      const txt = (c.textContent || '').trim()
+      if (!txt || c.classList.contains('num') || META.test(txt) || widthStyled(c) || widthStyled(cols[i]) || (c.colSpan || 1) !== 1) return false
+      if (t.hasAttribute('data-ssot-tbl')) return /\\bssot-h-(text|html|note|tags)\\b/.test(c.className)
+      // 模組自己組的表：格子裡真的有一段字（最長 ≥ 8 字）才算內容欄；「建立 9/12」「代收付」這類短欄不算
+      return rows.some((tr) => tr.cells[i] && (tr.cells[i].textContent || '').replace(/\\s+/g, ' ').trim().length >= 8)
+    }
+    ths.forEach((c, i) => {
+      if (!content(c, i) || !c.getClientRects().length) return
+      const cw = Math.round(c.getBoundingClientRect().width)
+      const cl = (c.textContent || '').trim().slice(0, 10) || '#' + i
+      if (i !== p && cw < min) out.bad.push({ tbl: name, col: cl, w: cw, why: '內容欄 ' + cw + 'px < ' + min + 'px' })
+      for (const tr of rows) {
+        const td = tr.cells[i]
+        if (!td || !td.getClientRects().length) continue
+        // 4px 以下是給讀屏軟體的隱藏字（sr-only），不算
+        const hit = [td, ...td.querySelectorAll('*')].find((el) => el.clientWidth >= 4 && el.clientWidth < 60 && el.scrollWidth > el.clientWidth + 1 && (el.textContent || '').trim().length > 2)
+        if (hit) {
+          out.bad.push({ tbl: name, col: cl, w: hit.clientWidth, why: '格子裡的字被擠到 ' + hit.clientWidth + 'px（' + (hit.textContent || '').trim().slice(0, 12) + '）' })
+          break
+        }
+      }
+    })
   }
   return out
 })`
@@ -161,7 +190,8 @@ async function runWidth(w: number) {
         label: '專案細節',
         enter: async () => {
           await goModule(m)
-          await clickSel('[data-pm-open]', 900)
+          // 總表的專案名按鈕（[data-pm-open]）；新版改成左樹的專案節點
+          await clickSel('[data-pm-open]', 900).catch(() => clickSel('[data-pm-tree-proj]', 900))
         }
       })
     }

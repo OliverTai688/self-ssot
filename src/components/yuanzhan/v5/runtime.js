@@ -20108,7 +20108,7 @@ function jrDual() {
     jrObj = false;
     render();
   })}>清除條件</button>` : ''}</div>`;
-  const head = `<thead><tr><th class="jr-dcol">日期</th>${shown.map(w => `<th>${rqAv(w)} ${esc(person(w))}</th>`).join('')}</tr></thead>`;
+  const head = `<thead><tr><th class="jr-dcol">日期</th>${shown.map(w => `<th data-min="200">${rqAv(w)} ${esc(person(w))}</th>`).join('')}</tr></thead>`;
   const rows = days.map(day => {
     const on = day === S.jday;
     const go = on ? `<button type="button" class="jd-link jr-go" data-jr-go ${bind('click', event => {
@@ -34590,6 +34590,7 @@ function ssotTable(cfg) {
 const SSOT_FIT = {
   primary: 160,
   adopted: 140,
+  content: 120,
   text: 100,
   note: 120,
   html: 64,
@@ -34618,6 +34619,8 @@ function ssotFitMeta(cols, hasPick) {
     const own = Number(c.minWidth);
     if (own > 0) return Math.round(own);
     if (i === p) return SSOT_FIT.primary;
+    // 沒有固定寬度的內容欄（文字、html、備註、標籤）也是內容，保底 SSOT_FIT.content
+    if (!c.w && /^(text|html|note|tags)$/.test(c.type || 'text')) return Math.max(SSOT_FIT.content, SSOT_FIT[c.type || 'text'] || 0);
     const d = SSOT_FIT[c.type || 'text'] || SSOT_FIT.html;
     const w = ssotPx(c.w);
     return w ? Math.min(w, d) : d;
@@ -34649,13 +34652,22 @@ function ssotFitAdopt(tbl) {
   const cols = tbl.querySelector(':scope > colgroup') ? [...tbl.querySelectorAll(':scope > colgroup > col')] : [];
   const fixed = (th, i) => /width/.test(th.getAttribute('style') || '') || cols[i] && /width/.test(cols[i].getAttribute('style') || '');
   const meta = th => th.classList.contains('num') || !(th.textContent || '').trim() || SSOT_FIT_META.test((th.textContent || '').trim());
+  // 內容欄：沒有固定寬度、不是序號／日期／金額這類短欄。每一欄都要保底（不只主要欄），
+  // 不然像日誌回顧那種「每個人一欄」的表，主要欄以外的人欄會被擠到卡片只剩一兩個字。
+  // 格子裡真的有一段字（最長 ≥ 8 字）才算內容欄：「建立 9/12」「代收付」這類短欄不保底
+  const rows = ssotFitRows(tbl).slice(0, 30);
+  const long = i => rows.some(tr => tr.cells[i] && (tr.cells[i].textContent || '').replace(/\s+/g, ' ').trim().length >= 8);
+  const flex = ths.map((th, i) => !meta(th) && !fixed(th, i) && (th.colSpan || 1) === 1 && long(i));
   let p = ths.findIndex((th, i) => !meta(th) && !fixed(th, i) && (th.colSpan || 1) === 1);
   if (p < 0) p = ths.findIndex(th => !meta(th));
   tbl.setAttribute('data-ssot-adopted', '');
   if (p < 0) return;
   ths[p].setAttribute('data-primary', '');
-  // 模組自己組的表欄寬已經各自排過（colgroup、固定寬度），保底給小一點，避免原本放得下的表變成要橫捲
-  ths[p].setAttribute('data-min', String(SSOT_FIT.adopted));
+  // 模組自己組的表欄寬已經各自排過（colgroup、固定寬度），保底給小一點，避免原本放得下的表變成要橫捲；
+  // 模組在 th 上自己寫了 data-min 就照它的。
+  ths.forEach((th, i) => {
+    if ((i === p || flex[i]) && !th.hasAttribute('data-min')) th.setAttribute('data-min', String(i === p ? SSOT_FIT.adopted : SSOT_FIT.content));
+  });
   if (ths.slice(0, p + 1).some(th => (th.colSpan || 1) !== 1) || p >= SSOT_FIT.stick) return;
   for (let i = 0; i <= p; i++) ths[i].setAttribute('data-stk', String(i));
   ssotFitRows(tbl).forEach(tr => {
@@ -34687,7 +34699,13 @@ function ssotFit(wrap) {
   wrap.classList.remove('ssot-scroll');
   const shown = th => th.getClientRects().length > 0;
   const pw = () => pth && shown(pth) ? pth.getBoundingClientRect().width : Infinity;
-  const fits = () => tbl.getBoundingClientRect().width <= wrap.clientWidth + 1 && pw() >= pmin - 1;
+  // 每一個看得到、有 data-min 的欄都要到最小寬度（主要欄也在裡面）；回傳差最多的那一欄差多少
+  const mins = ths.filter(th => th.hasAttribute('data-min')).map(th => ({
+    th,
+    min: Number(th.getAttribute('data-min')) || 0
+  }));
+  const short = () => mins.reduce((d, x) => shown(x.th) ? Math.max(d, x.min - x.th.getBoundingClientRect().width) : d, pth && shown(pth) ? pmin - pw() : 0);
+  const fits = () => tbl.getBoundingClientRect().width <= wrap.clientWidth + 1 && short() <= 1;
   // 2. 先收可收的欄：數字小的先收，同級從右邊收
   if (!fits()) {
     const order = ths.map((th, i) => ({
@@ -34703,7 +34721,7 @@ function ssotFit(wrap) {
   // 3. 還放不下：主要欄撐到最小寬度，整張表在框內橫捲，主要欄（與它左邊的欄）固定在左側
   if (!fits()) {
     // 加寬的部分會分給所有沒定寬的欄，主要欄只拿到一份：差多少補多少、還不夠就加倍
-    for (let n = 0, k = 1; n < 6 && pw() < pmin - 1; n++, k *= 2) tbl.style.minWidth = Math.ceil(tbl.getBoundingClientRect().width + (pmin - pw()) * k) + 'px';
+    for (let n = 0, k = 1; n < 6 && short() > 1; n++, k *= 2) tbl.style.minWidth = Math.ceil(tbl.getBoundingClientRect().width + short() * k) + 'px';
     if (tbl.getBoundingClientRect().width > wrap.clientWidth + 1) {
       wrap.classList.add('ssot-scroll');
       const stk = ths.filter(th => th.hasAttribute('data-stk') && shown(th));
