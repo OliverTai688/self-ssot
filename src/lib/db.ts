@@ -2,20 +2,34 @@ import { PrismaClient } from "@prisma/client"
 import { Pool } from "pg"
 import { PrismaPg } from "@prisma/adapter-pg"
 
+import { withSoftDelete } from "@/lib/soft-delete"
+
 const connectionString = process.env.DATABASE_URL
 const pool = new Pool({ connectionString })
 const adapter = new PrismaPg(pool)
 
 const globalForPrisma = global as unknown as { prisma: PrismaClient }
 
-export const db =
+const baseClient =
   globalForPrisma.prisma ||
   new PrismaClient({
     adapter,
     log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
   })
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = baseClient
+
+/**
+ * 全站用的 client：登記為軟刪除的 model，刪除改成寫 deleted_at、讀取自動排除已刪列
+ * （第 40 輪 Owner #57；規則與登記表在 src/lib/soft-delete.ts）。交易裡的 tx 也一樣。
+ */
+export const db: PrismaClient = withSoftDelete(baseClient)
+
+/**
+ * 真的刪除用的 client（不經軟刪除）。**只給 30 天清除排程與測試清理用**；
+ * 請求路徑一律用 `db`。`scripts/check-soft-delete.mjs` 會擋其他檔案引用它。
+ */
+export const hardDeleteDb: PrismaClient = baseClient
 
 let databaseDisposal: Promise<void> | null = null
 
@@ -39,7 +53,7 @@ export function disposeDatabaseConnections(): Promise<void> {
   }
 
   databaseDisposal ??= (async () => {
-    await db.$disconnect()
+    await baseClient.$disconnect()
     await pool.end()
   })()
 

@@ -12,6 +12,7 @@ import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/services/operating-spine.service"
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
+import { SOFT_DELETE_RESTORE_DAYS, delegateNameOf, primaryKeyOf, withSoftDeleteScope } from "@/lib/soft-delete"
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
 import {
   HIGH_RISK_COLLECTIONS,
@@ -3104,9 +3105,9 @@ function toCycleStatus(value: unknown): CycleStatus {
 /**
  * 「期」的一列。
  *
- * 刪除是硬刪而不是軟刪：階段的 phase_cycle_id 是 ON DELETE SET NULL，所以硬刪之後
- * 階段會回到「沒有期」的狀態，也就是 v5 既有 `phases` 集合本來的樣子。
- * 軟刪反而會讓階段繼續指著一個看不見的期，於是「這個階段屬於哪一期」有兩個答案。
+ * 刪除（第 40 輪 #57 起）是軟刪，30 天內可還原。階段的 phase_cycle_id 仍指著那一期，
+ * 但讀取端（store 的 cycleRefById）只認在用的期，所以畫面上與硬刪時一樣是「沒有期」；
+ * 期數的唯一鍵在 DB 層只約束在用的列，刪掉的期不佔期數。
  */
 async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("phaseCycles", change.id)
@@ -3194,7 +3195,9 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
   if (change.op === "delete") {
     await q().projectChatChannel.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
-      data: { deletedAt: new Date(), isArchived: true },
+      // 第 40 輪（#57）：刪除只寫 deletedAt（讀取已排除），不再順手設 isArchived——30 天內還原時，
+      // 頻道回到刪除前的封存狀態，而不是被刪除動作改成「已封存」。
+      data: { deletedAt: new Date() },
     })
     return
   }
@@ -3686,10 +3689,15 @@ export async function applyOperatingCommands(
           commandTx.run(tx, async () => {
             await assertJournalDeletesAreEmpty(command.changes, ctx)
             ctx.auditNotes = []
-            for (const change of orderByDependency(command.changes)) {
-              await guardProjectMembership(change, ctx)
-              await HANDLERS[change.collection]!(change, ctx)
-            }
+            // 第 40 輪（#57）：刪除一律是軟刪除，記下刪除者；同代號重建已刪的列要留在稽核（只記數量，不記內容）。
+            const revived: string[] = []
+            await withSoftDeleteScope({ actorProfileId: user.id, revived }, async () => {
+              for (const change of orderByDependency(command.changes)) {
+                await guardProjectMembership(change, ctx)
+                await HANDLERS[change.collection]!(change, ctx)
+              }
+            })
+            if (revived.length) ctx.auditNotes.push(`重建已刪除的 ${revived.length} 筆`)
             // 紀錄與變更在同一個交易：套用失敗就兩者都不留，重試不會被冪等檢查擋下。
             await tx.operatingCommandLog.create({
               data: {
@@ -3784,6 +3792,128 @@ export async function runOperatingSideCommand<T>(
   )
   const version = await bumpVersion(user.id, base)
   return { result, version }
+}
+
+/* ------------------------------------------------------------------ */
+/* 30 天內還原（第 40 輪 Owner #57）                                     */
+/* ------------------------------------------------------------------ */
+
+export class RestoreNotFoundError extends Error {}
+export class RestoreConflictError extends Error {}
+
+const RESTORE_NOT_FOUND = "找不到可以還原的資料：可能已超過 30 天、已經還原，或不是你刪的。"
+
+/** 私人內容：只有本人能還原，負責人也不行（Owner D3；私人日誌、脈絡）。逐列的私人判斷在 soft-delete.ts 的 PRIVATE_ROWS。 */
+const PRIVATE_RESTORE_COLLECTIONS = new Set<string>(["privateJournal", "dayLogs"])
+
+/**
+ * 還原一筆 30 天內刪除的資料。
+ *
+ * 權限不另寫一套：以「還原模式」重跑這個集合的刪除分支 —— 誰能刪、月結鎖、衍生列、
+ * 已勾稽等守門與刪除完全相同（Owner D3「權限＝原物件的寫入權限」），只是最後那一步
+ * 從「設 deleted_at」變成「把 30 天內刪的那一列清回在用」。另外：成員只能還原自己刪的，
+ * 私人內容只有本人；上層（例如專案）還在刪除狀態時拒絕，請先還原上層。
+ * 與命令管線同一個交易寫稽核（op＝restore，只存代號不存內容），成功後推進版本號。
+ */
+export async function restoreOperatingRow(
+  user: AuthenticatedUser,
+  seat: YuanzhanSeat,
+  input: { clientRef: string; collection: string; id: string },
+): Promise<{ version: number; restored: number }> {
+  if (!isPersistedCollection(input.collection) || !HANDLERS[input.collection] || !WRITE_ENABLED_COLLECTIONS.includes(input.collection)) {
+    throw new RestoreNotFoundError("這種資料不能還原。")
+  }
+  const collection = input.collection
+  const workspaceId = await ensureOperatingWorkspace(user)
+  const actors = await buildActorMap()
+  const ctx: ApplyContext = { workspaceId, actors, profileId: user.id, actorKey: seat.actor, auditNotes: [] }
+  const owner = isOwnerActor(ctx)
+  const base = await readVersion()
+  const clientRefHash = createHash("sha256").update(input.clientRef).digest("hex")
+
+  let restored = 0
+  try {
+    restored = await db.$transaction(
+      (tx) =>
+        commandTx.run(tx, async () => {
+          const seen = await tx.operatingCommandLog.findUnique({ where: { workspaceId_clientRefHash: { workspaceId, clientRefHash } }, select: { id: true } })
+          if (seen) throw new ForbiddenChangeError("這個動作已經處理過了。")
+
+          const restore = {
+            since: new Date(Date.now() - SOFT_DELETE_RESTORE_DAYS * 24 * 60 * 60 * 1000),
+            deletedBy: owner && !PRIVATE_RESTORE_COLLECTIONS.has(collection) ? null : user.id,
+            // 私人列（私人檔、個人資料夾、私人文件物件與連結、私人日誌、脈絡）逐列判斷：只有作者本人且本人刪的（#60）。
+            who: { profileId: user.id, actorKey: seat.actor },
+            restored: [] as Array<{ model: string; ids: string[] }>,
+          }
+          const change = { collection, id: input.id, op: "delete" } as RowChange
+          try {
+            // 第 39 輪可見性關卡（guardProjectMembership 的同一條）：已經不在專案裡的成員，不能還原那個專案裡的東西。
+            // 「碰到哪些專案」要在還原模式找（看得到已刪的那一列）；「還算不算參與」要用在用的資料判斷——
+            // 否則被刪掉的那筆工作自己就會讓人看起來仍是參與者（projectAccess 的 hasTask）。
+            if (!owner) {
+              const touched = await withSoftDeleteScope({ actorProfileId: user.id, restore: { ...restore, restored: [] } }, () => projectsTouchedBy(change, ctx))
+              for (const projectId of touched) {
+                const access = await projectAccess(ctx, projectId)
+                if (access.inWorkspace && !access.viewer) throw new ForbiddenChangeError(NOT_PARTICIPANT)
+              }
+            }
+            await withSoftDeleteScope({ actorProfileId: user.id, restore }, () => HANDLERS[collection]!(change, ctx))
+          } catch (error) {
+            // 刪除守門拒絕＝你不能還原它。回與「找不到」相同的固定訊息：不讓人用還原去試某個代號存不存在、是誰的。
+            if (error instanceof ForbiddenChangeError) throw new RestoreNotFoundError(RESTORE_NOT_FOUND)
+            throw error
+          }
+          const total = restore.restored.reduce((sum, hit) => sum + hit.ids.length, 0)
+          if (!total) throw new RestoreNotFoundError(RESTORE_NOT_FOUND)
+
+          for (const hit of restore.restored) {
+            // 回到一般模式再數一次：上層還在刪除狀態的話，還原了也看不到。
+            const delegate = (q() as unknown as Record<string, { count: (a: unknown) => Promise<number> }>)[delegateNameOf(hit.model)]
+            const visible = await delegate.count({ where: { [primaryKeyOf(hit.model)]: { in: hit.ids } } })
+            if (visible !== hit.ids.length) throw new ForbiddenChangeError("它所屬的上層（例如專案）已刪除，請先還原上層。")
+            for (const rowId of hit.ids) {
+              if (hit.model === "Occasion") await syncOccasion(q(), rowId)
+              else if (hit.model === "RhythmSession") await syncSession(q(), rowId)
+              else if (hit.model === "ProjectMilestone") await syncMilestone(q(), rowId)
+              else if (hit.model === "ProjectChatMessage") {
+                const message = await q().projectChatMessage.findUnique({ where: { id: rowId }, select: { channelId: true } })
+                if (message) await syncChannelCounters(message.channelId)
+              }
+            }
+          }
+
+          await tx.operatingCommandLog.create({
+            data: {
+              workspaceId,
+              clientRefHash,
+              actorProfileId: user.id,
+              actorKey: seat.actor,
+              op: "restore",
+              entity: collection,
+              // 只有集合代號：私人日誌、脈絡的內容不進稽核（G-18 遮蔽規則）。
+              label: `還原已刪除的資料（${collection}）`.slice(0, MAX_COMMAND_LABEL),
+              detail: null,
+              collections: [collection],
+              rowRefs: commandRowRefs([{ collection, id: input.id }]),
+              changeCount: total,
+              riskLevel: riskLevelFor([{ collection, id: input.id, op: "delete" } as RowChange]),
+            },
+          })
+          return total
+        }),
+      COMMAND_TX_OPTIONS,
+    )
+  } catch (error) {
+    // 次要唯一鍵（期數、發票號碼、週期、會議資料夾）已被在用的列佔住。
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new RestoreConflictError("已經有同一個（例如同期數或同發票號碼）在用，不能還原；請先處理那一筆。")
+    }
+    throw error
+  }
+
+  const version = await bumpVersion(user.id, base)
+  return { version, restored }
 }
 
 export { OWNER_ACTOR as OPERATING_OWNER_ACTOR }

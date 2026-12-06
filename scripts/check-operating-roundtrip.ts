@@ -119,6 +119,14 @@ function check(name: string, condition: boolean, detail = "") {
   }
 }
 
+/**
+ * 第 40 輪（Owner #57）起刪除是軟刪除：這支腳本用自己的 PrismaClient（不經 src/lib/db.ts 的軟刪除），
+ * 所以「刪掉了」要看成「列還在、deletedAt 有值」——比「找不到」更嚴：同時證明沒有被硬刪。
+ */
+function softDeleted(row: { deletedAt?: Date | null } | null | undefined): boolean {
+  return !!row && row.deletedAt instanceof Date
+}
+
 function eq(name: string, actual: unknown, expected: unknown) {
   check(name, JSON.stringify(actual) === JSON.stringify(expected), `got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`)
 }
@@ -216,6 +224,9 @@ async function main() {
   // finally 需要它來精確刪除本次寫入的列，所以宣告在 try 之外。
   let workspaceId = ""
   const extraRefs: string[] = []
+  // 第 40 輪：讀取端（工作台 store）看不看得到某一列——軟刪除後要看不到。
+  const storeHas = async (profileId: string, col: string, id: string) =>
+    (((await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>)[col] ?? []).some((row) => row.id === id)
   const user = { id: yzProfile.id, email: yzProfile.email, role: "OWNER" as const }
   const seat = { email: yzProfile.email, actor: "yz" as const, role: "owner" as const, canSwitchActor: false }
 
@@ -609,7 +620,7 @@ async function main() {
       const rowOf = (ref: string) =>
         db.operatingIntakeItem.findFirst({
           where: { workspaceId, workbenchRef: ref },
-          select: { actorKey: true, title: true, amount: true, onDate: true, projectRef: true, status: true, file: true, reimbRef: true, postedRef: true },
+          select: { actorKey: true, title: true, amount: true, onDate: true, projectRef: true, status: true, file: true, reimbRef: true, postedRef: true, deletedAt: true },
         })
       const snap = async (ref: string) => JSON.stringify(await rowOf(ref))
       const forbidden = (res: { applied: boolean; rejected?: { code?: string } }) => !res.applied && res.rejected?.code === "forbidden"
@@ -622,7 +633,8 @@ async function main() {
         const r1b = await rowOf(IL)
         check("INTAKE-27 · a member can edit her own unposted intake", u1.applied && r1b?.amount === 320 && r1b.status === "unfiled", JSON.stringify([u1.rejected ?? "", r1b]))
         const d1 = await run("lily", `rt-int27-del-${ts}`, [{ collection: "intake", id: IL, op: "delete" }])
-        check("INTAKE-27 · a member can delete her own unposted intake", d1.applied && !(await rowOf(IL)), JSON.stringify(d1.rejected ?? ""))
+        // assert-change: 第 40 輪 Owner #57 刪除改為軟刪除——從「找不到列」改成「列還在且 deletedAt 有值」（更嚴：同時證明沒有被硬刪；在用的讀取一律排除它，見 R40 段）
+        check("INTAKE-27 · a member can delete her own unposted intake", d1.applied && softDeleted(await rowOf(IL)) && !(await storeHas(lilyProfile.id, "intake", IL)), JSON.stringify(d1.rejected ?? ""))
 
         // 2. 負責人歸帳後，成員的每一種改動都被拒，DB 那一列不動
         const c2 = await run("lily", `rt-int27-recreate-${ts}`, [{ collection: "intake", id: IL, op: "create", after: intake(IL, "lily") }])
@@ -660,7 +672,8 @@ async function main() {
         const ro = await rowOf(IL)
         check("INTAKE-27 · the owner can correct a posted intake (amount, file, reimbursement link)", ownerEdit.applied && ro?.amount === 350 && (ro.file as { objectKey?: string } | null)?.objectKey === fileB.objectKey && ro.reimbRef === `RMB-${K}` && ro.actorKey === "lily", JSON.stringify([ownerEdit.rejected ?? "", ro]))
         const ownerDel = await run("yz", `rt-int27-owner-del-${ts}`, [{ collection: "intake", id: IL, op: "delete" }])
-        check("INTAKE-27 · the owner can delete a posted intake", ownerDel.applied && !(await rowOf(IL)), JSON.stringify(ownerDel.rejected ?? ""))
+        // assert-change: 第 40 輪 Owner #57 刪除改為軟刪除——從「找不到列」改成「列還在且 deletedAt 有值」（更嚴：同時證明沒有被硬刪；在用的讀取一律排除它，見 R40 段）
+        check("INTAKE-27 · the owner can delete a posted intake", ownerDel.applied && softDeleted(await rowOf(IL)) && !(await storeHas(yzProfile.id, "intake", IL)) && !(await storeHas(lilyProfile.id, "intake", IL)), JSON.stringify(ownerDel.rejected ?? ""))
 
         // 5. 成員不能改別人的收件（未入帳的也一樣）
         const cy = await run("yz", `rt-int27-owner-own-${ts}`, [{ collection: "intake", id: IY, op: "create", after: intake(IY, "yz", { t: "INTAKE-27 負責人的收件" }) }])
@@ -991,7 +1004,8 @@ async function main() {
         { collection: "txns", id: `T-${R}`, op: "delete" },
         { collection: "bank", id: `B-${R}`, op: "update", after: { ...bk(""), amt: -2500 } },
       ])
-      check("R13 · unmatching and deleting in one command works (bank applies first)", unmatchAndDelete.applied && !(await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${R}` } })), JSON.stringify(unmatchAndDelete.rejected ?? ""))
+      // assert-change: 第 40 輪 Owner #57 刪除改為軟刪除——從「找不到列」改成「列還在且 deletedAt 有值」（更嚴：同時證明沒有被硬刪；在用的讀取一律排除它，見 R40 段）
+      check("R13 · unmatching and deleting in one command works (bank applies first)", unmatchAndDelete.applied && softDeleted(await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${R}` } })) && !(await storeHas(yzProfile.id, "txns", `T-${R}`)), JSON.stringify(unmatchAndDelete.rejected ?? ""))
     }
 
     // 第 14 輪（F-14）：銀行明細帶對帳單餘額（只新增的可空欄位 balance）；
@@ -1563,9 +1577,11 @@ async function main() {
     const lilyFr = await frStore(lilyProfile.id)
     check("F-01 · a member reads no rules and no period records", (lilyFr.finRhythms ?? []).length === 0 && (lilyFr.finRuns ?? []).length === 0, JSON.stringify({ r: lilyFr.finRhythms?.length, n: lilyFr.finRuns?.length }))
     const fundo = await run("yz", `rt-fr-undo-${ts}`, [{ collection: "finRuns", id: frunId, op: "delete" }])
-    check("F-02 · the owner can undo a completion", fundo.applied && !(await db.operatingFinanceRhythmRun.findFirst({ where: { workspaceId, workbenchRef: frunId } })), JSON.stringify(fundo.rejected ?? ""))
+    // assert-change: 第 40 輪 Owner #57 刪除改為軟刪除——從「找不到列」改成「列還在且 deletedAt 有值」（更嚴：同時證明沒有被硬刪；在用的讀取一律排除它，見 R40 段）
+    check("F-02 · the owner can undo a completion", fundo.applied && softDeleted(await db.operatingFinanceRhythmRun.findFirst({ where: { workspaceId, workbenchRef: frunId } })) && !(await storeHas(yzProfile.id, "finRuns", frunId)), JSON.stringify(fundo.rejected ?? ""))
     const fdel = await run("yz", `rt-fr-del-${ts}`, [{ collection: "finRhythms", id: FRT, op: "delete" }])
-    check("F-01 · the owner can delete a custom rule", fdel.applied && !(await db.operatingFinanceRhythm.findFirst({ where: { workspaceId, workbenchRef: FRT } })), JSON.stringify(fdel.rejected ?? ""))
+    // assert-change: 第 40 輪 Owner #57 刪除改為軟刪除——從「找不到列」改成「列還在且 deletedAt 有值」（更嚴：同時證明沒有被硬刪；在用的讀取一律排除它，見 R40 段）
+    check("F-01 · the owner can delete a custom rule", fdel.applied && softDeleted(await db.operatingFinanceRhythm.findFirst({ where: { workspaceId, workbenchRef: FRT } })) && !(await storeHas(yzProfile.id, "finRhythms", FRT)), JSON.stringify(fdel.rejected ?? ""))
     await db.operatingFinanceRhythm.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: FRT } } })
     await db.operatingFinanceRhythmRun.deleteMany({ where: { workspaceId, rhythmRef: { startsWith: FRT } } })
 
@@ -1651,7 +1667,8 @@ async function main() {
     check("S-04 · only the person reminded can mark the in-site notice read", rSeen.applied && !!(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: `${RT}-S` } }))?.seenAt && rSeenOther.applied && !(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } }))?.seenAt, JSON.stringify({ rSeen, rSeenOther }))
     await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: `${RT}-S` } })
     const rDel = await run("yz", `rt-rm-del-${ts}`, [{ collection: "reminders", id: RT, op: "delete" }, { collection: "reminders", id: `${RT}-P`, op: "delete" }])
-    check("S-04 · the setter can delete", rDel.applied && !(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })), JSON.stringify(rDel.rejected ?? ""))
+    // assert-change: 第 40 輪 Owner #57 刪除改為軟刪除——從「找不到列」改成「列還在且 deletedAt 有值」（更嚴：同時證明沒有被硬刪；在用的讀取一律排除它，見 R40 段）
+    check("S-04 · the setter can delete", rDel.applied && softDeleted(await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: RT } })) && !(await storeHas(yzProfile.id, "reminders", RT)), JSON.stringify(rDel.rejected ?? ""))
     await db.operatingReminder.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: RT } } })
 
     // S-09（新版介面第 17 輪；PLN-077 #48）：個人 LINE 私訊——每日摘要、收工摘要、回覆快到期、逾期、@我。
@@ -3173,6 +3190,207 @@ async function main() {
       "the next page continues with older rows only",
       second.rows.length >= 1 && second.rows.every((row) => !first.rows.some((seen) => seen.id === row.id) && row.at < first.rows[1].at),
     )
+
+    // ---- 第 40 輪（Owner #57）：全面軟刪除與 30 天還原 ----
+    // 真的命令管線：刪除 → 讀不到 → 還原 → 讀得到 → 第 31 天排程處理 → 讀不到；成員不能還原別人刪的；唯一鍵重建。
+    {
+      const { restoreOperatingRow, RestoreNotFoundError, RestoreConflictError } = await import("../src/lib/services/operating-commands.service")
+      const { runSoftDeletePurge } = await import("../src/lib/services/soft-delete-purge.service")
+      const { db: serviceDb } = await import("../src/lib/db")
+      const K = `R40-${ts}`
+      const storeOf = async (profileId: string) => (await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>
+      const has = async (profileId: string, col: string, id: string) => ((await storeOf(profileId))[col] ?? []).some((row) => row.id === id)
+      const restoreAs = async (who: "yz" | "lily", ref: string, collection: string, id: string) => {
+        extraRefs.push(ref)
+        try {
+          const res = await restoreOperatingRow(who === "yz" ? user : lilyUser, who === "yz" ? seat : lilySeat, { clientRef: ref, collection, id })
+          version = res.version
+          return { ok: true as const, restored: res.restored, error: "" }
+        } catch (error) {
+          return { ok: false as const, restored: 0, error: error instanceof RestoreNotFoundError ? "not_found" : error instanceof RestoreConflictError ? "conflict" : error instanceof Error ? error.name || "error" : "error" }
+        }
+      }
+      const OCC = `OCC-${K}`
+      const occ = (title: string) => ({ id: OCC, title, cat: "company_event", onDate: "2026-12-21" })
+      const occId = resolveWorkbenchRowId("occasions", OCC)
+
+      const c = await run("yz", `rt-r40-occ-create-${ts}`, [{ collection: "occasions", id: OCC, op: "create", after: occ("R40 活動") }])
+      check("R40 · setup: the owner creates an event", c.applied && (await has(yzProfile.id, "occasions", OCC)), JSON.stringify(c.rejected ?? ""))
+      const del = await run("yz", `rt-r40-occ-delete-${ts}`, [{ collection: "occasions", id: OCC, op: "delete" }])
+      const raw1 = await db.occasion.findUnique({ where: { id: occId } })
+      check("R40 · delete is soft: the row stays with deletedAt and the deleter", del.applied && softDeleted(raw1) && raw1?.deletedById === yzProfile.id, JSON.stringify(raw1))
+      check("R40 · a deleted event is gone from the workbench store", !(await has(yzProfile.id, "occasions", OCC)))
+      check("R40 · service reads (findUnique/count/inside $transaction) exclude the deleted row",
+        !(await serviceDb.occasion.findUnique({ where: { id: occId } })) &&
+          (await serviceDb.occasion.count({ where: { id: occId } })) === 0 &&
+          (await serviceDb.$transaction(async (tx) => tx.occasion.count({ where: { id: occId } }))) === 0)
+      const lilyTry = await restoreAs("lily", `rt-r40-occ-restore-lily-${ts}`, "occasions", OCC)
+      check("R40 · a member cannot restore what someone else deleted", !lilyTry.ok && (await has(yzProfile.id, "occasions", OCC)) === false, JSON.stringify(lilyTry))
+      const back = await restoreAs("yz", `rt-r40-occ-restore-${ts}`, "occasions", OCC)
+      const raw2 = await db.occasion.findUnique({ where: { id: occId } })
+      check("R40 · the owner restores within 30 days and it reads back", back.ok && back.restored === 1 && raw2?.deletedAt === null && raw2?.deletedById === null && (await has(yzProfile.id, "occasions", OCC)), JSON.stringify(back))
+      const restoreLog = await db.operatingCommandLog.findUnique({ where: { workspaceId_clientRefHash: { workspaceId, clientRefHash: createHash("sha256").update(`rt-r40-occ-restore-${ts}`).digest("hex") } } })
+      check("R40 · the restore is audited (op restore, row code only, no content)", restoreLog?.op === "restore" && restoreLog.rowRefs.some((r) => r.includes(OCC)) && !`${restoreLog.label} ${restoreLog.detail ?? ""}`.includes("R40 活動"), JSON.stringify(restoreLog))
+      const again = await restoreAs("yz", `rt-r40-occ-restore-again-${ts}`, "occasions", OCC)
+      check("R40 · restoring a live row is refused (nothing to restore)", !again.ok && again.error === "not_found", JSON.stringify(again))
+
+      // 同代號重建（D2）：刪掉再用同一個代號建立＝以新內容復活，稽核記下「重建」。
+      await run("yz", `rt-r40-occ-delete2-${ts}`, [{ collection: "occasions", id: OCC, op: "delete" }])
+      const rebuild = await run("yz", `rt-r40-occ-rebuild-${ts}`, [{ collection: "occasions", id: OCC, op: "create", after: occ("R40 重建") }])
+      const raw3 = await db.occasion.findUnique({ where: { id: occId } })
+      const rebuildLog = await db.operatingCommandLog.findUnique({ where: { workspaceId_clientRefHash: { workspaceId, clientRefHash: createHash("sha256").update(`rt-r40-occ-rebuild-${ts}`).digest("hex") } } })
+      check("R40 · re-creating the same code revives the row with the new content", rebuild.applied && raw3?.deletedAt === null && raw3?.title === "R40 重建" && (await has(yzProfile.id, "occasions", OCC)), JSON.stringify(raw3))
+      check("R40 · the revive is audited", (rebuildLog?.detail ?? "").includes("重建已刪除"), JSON.stringify(rebuildLog?.detail))
+
+      // 第 31 天：不能還原；排程 dry-run 只計數；明確開啟才硬刪。
+      await run("yz", `rt-r40-occ-delete3-${ts}`, [{ collection: "occasions", id: OCC, op: "delete" }])
+      await db.occasion.update({ where: { id: occId }, data: { deletedAt: new Date(Date.now() - 31 * 24 * 3600e3) } })
+      const late = await restoreAs("yz", `rt-r40-occ-restore-late-${ts}`, "occasions", OCC)
+      check("R40 · after 30 days it can no longer be restored", !late.ok && late.error === "not_found", JSON.stringify(late))
+      const dry = await runSoftDeletePurge({ enabled: false })
+      check("R40 · the purge is a dry-run unless explicitly enabled (counts only, row kept)", !dry.hardPurgeEnabled && (dry.models.find((m) => m.model === "Occasion")?.expired ?? 0) >= 1 && dry.totals.purged === 0 && !!(await db.occasion.findUnique({ where: { id: occId } })), JSON.stringify(dry.totals))
+      const applied = await runSoftDeletePurge({ enabled: true })
+      check("R40 · enabled purge hard-deletes the expired row (hard class) and it never reads back", applied.totals.purged >= 1 && !(await db.occasion.findUnique({ where: { id: occId } })) && !(await has(yzProfile.id, "occasions", OCC)), JSON.stringify(applied.totals))
+
+      // 封存類（帳本）不會被清掉：刪一筆交易、拉到 31 天前、開啟清除，列還在。
+      const TX = `T-${K}`
+      const txc = await run("yz", `rt-r40-txn-${ts}`, [{ collection: "txns", id: TX, op: "create", after: { id: TX, d: "2026-11-20", t: "R40 交易", p: PA, cat: "外包", amt: -10, pass: false, v: [], files: [], note: "" } }])
+      const txd = await run("yz", `rt-r40-txn-del-${ts}`, [{ collection: "txns", id: TX, op: "delete" }])
+      const txId = resolveWorkbenchRowId("txns", TX)
+      await db.operatingTransaction.update({ where: { id: txId }, data: { deletedAt: new Date(Date.now() - 40 * 24 * 3600e3) } })
+      await runSoftDeletePurge({ enabled: true })
+      check("R40 · archive class (ledger) is never purged", txc.applied && txd.applied && softDeleted(await db.operatingTransaction.findUnique({ where: { id: txId } })))
+
+      // 專案刪除：底下的工作跟著看不到（子列不改），還原專案就一起回來；include／_count 也排除。
+      const PR = `PRJ-${K}`
+      const ISS = `ISS-${K}`
+      const pc = await run("yz", `rt-r40-prj-${ts}`, [
+        { collection: "projects", id: PR, op: "create", after: project(PR, "yz", "R40 專案") },
+        { collection: "issues", id: ISS, op: "create", after: issue(ISS, PR, "yz", "Todo") },
+      ])
+      const prId = resolveWorkbenchRowId("projects", PR)
+      const issId = resolveWorkbenchRowId("issues", ISS)
+      const pd = await run("yz", `rt-r40-prj-del-${ts}`, [{ collection: "projects", id: PR, op: "delete" }])
+      const afterPrj = await storeOf(yzProfile.id)
+      check("R40 · deleting a project hides it and its tasks without touching the task rows",
+        pc.applied && pd.applied && !afterPrj.projects.some((r) => r.id === PR) && !afterPrj.issues.some((r) => r.id === ISS) && (await db.projectTask.findUnique({ where: { id: issId } }))?.deletedAt === null)
+      const taskRestore = await restoreAs("yz", `rt-r40-task-restore-${ts}`, "issues", ISS)
+      check("R40 · a child cannot be restored on its own while its parent is deleted", !taskRestore.ok, JSON.stringify(taskRestore))
+      const pr = await restoreAs("yz", `rt-r40-prj-restore-${ts}`, "projects", PR)
+      const afterBack = await storeOf(yzProfile.id)
+      check("R40 · restoring the project brings its tasks back", pr.ok && afterBack.projects.some((r) => r.id === PR) && afterBack.issues.some((r) => r.id === ISS), JSON.stringify(pr))
+      const td = await run("yz", `rt-r40-task-del-${ts}`, [{ collection: "issues", id: ISS, op: "delete" }])
+      const withTasks = await serviceDb.project.findUnique({ where: { id: prId }, include: { tasks: true, _count: { select: { tasks: true } } } })
+      check("R40 · include and _count of a relation exclude deleted children", td.applied && !!withTasks && withTasks.tasks.length === 0 && withTasks._count.tasks === 0, JSON.stringify(withTasks?._count))
+
+      // 成員自己刪的自己能還原；私人（脈絡）連負責人也不能還原別人的。
+      const DL = `DL-${K}`
+      const lc = await run("lily", `rt-r40-dl-${ts}`, [{ collection: "dayLogs", id: DL, op: "create", after: { id: DL, day: "2026-12-06", w: "lily", t: "10:00", at: 1764900000000, kind: "act", text: "R40 Lily 的脈絡" } }])
+      const ld = await run("lily", `rt-r40-dl-del-${ts}`, [{ collection: "dayLogs", id: DL, op: "delete" }])
+      const ownerPriv = await restoreAs("yz", `rt-r40-dl-restore-yz-${ts}`, "dayLogs", DL)
+      check("R40 · the owner cannot restore a member's private day log", lc.applied && ld.applied && !ownerPriv.ok, JSON.stringify(ownerPriv))
+      const lilyOwn = await restoreAs("lily", `rt-r40-dl-restore-lily-${ts}`, "dayLogs", DL)
+      check("R40 · a member restores her own deletion", lilyOwn.ok && (await has(lilyProfile.id, "dayLogs", DL)), JSON.stringify(lilyOwn))
+
+      // 唯一鍵：刪掉的期不佔期數；用同一期數建新的一期可以，回頭還原舊的會被擋下（不會出現兩個第 1 期）。
+      const CA = `CY-${K}-A`
+      const CB = `CY-${K}-B`
+      const cyc = (id: string) => ({ id, projectId: PR, ordinal: 1, title: "R40 第一期", budget: 1000, startOn: "2026-11-01", endOn: "2026-12-31", status: "ACTIVE", note: "" })
+      const ca = await run("yz", `rt-r40-cy-a-${ts}`, [{ collection: "phaseCycles", id: CA, op: "create", after: cyc(CA) }])
+      const cad = await run("yz", `rt-r40-cy-a-del-${ts}`, [{ collection: "phaseCycles", id: CA, op: "delete" }])
+      const cb = await run("yz", `rt-r40-cy-b-${ts}`, [{ collection: "phaseCycles", id: CB, op: "create", after: cyc(CB) }])
+      check("R40 · a deleted cycle does not hold its ordinal (partial unique index)", ca.applied && cad.applied && cb.applied, JSON.stringify([ca.rejected, cad.rejected, cb.rejected]))
+      const cyRestore = await restoreAs("yz", `rt-r40-cy-a-restore-${ts}`, "phaseCycles", CA)
+      check("R40 · restoring into an occupied ordinal is refused as a conflict", !cyRestore.ok && cyRestore.error === "conflict", JSON.stringify(cyRestore))
+
+      // #60：私人物件只有本人——負責人不能還原成員自己刪的私人檔與個人資料夾（回應與「找不到」相同、DB 不動），本人可以。
+      const LF = `LIB-${K}`
+      const LD = `FLD-${K}-P`
+      const lfId = resolveWorkbenchRowId("files", LF)
+      const ldId = resolveWorkbenchRowId("folders", LD)
+      // 個人資料夾要掛在她參與的專案上（第 39 輪關卡）：先給她一筆工作。
+      const ILP = `ISS-${K}-LP`
+      const lp = await run("yz", `rt-r40-priv-member-${ts}`, [{ collection: "issues", id: ILP, op: "create", after: issue(ILP, PR, "lily", "Todo") }])
+      check("R40 · setup: the member gets a task in the project", lp.applied, JSON.stringify(lp.rejected))
+      const pc1 = await run("lily", `rt-r40-priv-create-${ts}`, [
+        { collection: "files", id: LF, op: "create", after: { id: LF, name: "R40 Lily 私人檔", category: "material", tags: "", space: "private", author: "lily", versions: [] } },
+        { collection: "folders", id: LD, op: "create", after: { id: LD, projectId: PR, parentId: "", kind: "GENERIC", visibility: "INTERNAL_ONLY", name: "R40 Lily 個人", sortOrder: 30, isSystem: false, space: "personal", author: "lily", note: "" } },
+      ])
+      const pd1 = await run("lily", `rt-r40-priv-delete-${ts}`, [
+        { collection: "files", id: LF, op: "delete" },
+        { collection: "folders", id: LD, op: "delete" },
+      ])
+      const privRows = async () => JSON.stringify([await db.operatingLibraryFile.findUnique({ where: { id: lfId }, select: { deletedAt: true, deletedById: true } }), await db.projectFolder.findUnique({ where: { id: ldId }, select: { deletedAt: true, deletedById: true } })])
+      const privBefore = await privRows()
+      check("R40 · setup: a member creates and deletes her private file and personal folder", pc1.applied && pd1.applied && softDeleted(await db.operatingLibraryFile.findUnique({ where: { id: lfId } })) && softDeleted(await db.projectFolder.findUnique({ where: { id: ldId } })), JSON.stringify([pc1.rejected, pd1.rejected]))
+      const ownerFile = await restoreAs("yz", `rt-r40-priv-yz-file-${ts}`, "files", LF)
+      const ownerFolder = await restoreAs("yz", `rt-r40-priv-yz-folder-${ts}`, "folders", LD)
+      const ghost = await restoreAs("yz", `rt-r40-priv-yz-ghost-${ts}`, "files", `${LF}-NOPE`)
+      check("R40 · #60: the owner cannot restore a member's private file or personal folder (same answer as not found, DB unchanged)",
+        !ownerFile.ok && ownerFile.error === "not_found" && !ownerFolder.ok && ownerFolder.error === "not_found" && ghost.error === "not_found" && (await privRows()) === privBefore,
+        JSON.stringify([ownerFile, ownerFolder]))
+      const lilyFile = await restoreAs("lily", `rt-r40-priv-lily-file-${ts}`, "files", LF)
+      const lilyFolder = await restoreAs("lily", `rt-r40-priv-lily-folder-${ts}`, "folders", LD)
+      check("R40 · #60: the author restores her own private file and folder",
+        lilyFile.ok && lilyFolder.ok && (await db.operatingLibraryFile.findUnique({ where: { id: lfId } }))?.deletedAt === null && (await db.projectFolder.findUnique({ where: { id: ldId } }))?.deletedAt === null,
+        JSON.stringify([lilyFile, lilyFolder]))
+      await db.operatingLibraryFile.deleteMany({ where: { id: lfId } }).catch(() => {})
+      await db.projectFolder.deleteMany({ where: { id: ldId } }).catch(() => {})
+
+      // 第 39 輪可見性關卡：成員在專案裡刪了自己的工作，之後被移出專案（她在這個專案已沒有負責的工作），就不能再還原它。
+      const IL1 = `ISS-${K}-L1`
+      const IL2 = `ISS-${K}-L2`
+      const il1Id = resolveWorkbenchRowId("issues", IL1)
+      const mk2 = await run("yz", `rt-r40-mem-setup-${ts}`, [
+        { collection: "issues", id: IL1, op: "create", after: issue(IL1, PR, "lily", "Todo") },
+        { collection: "issues", id: IL2, op: "create", after: issue(IL2, PR, "lily", "Todo") },
+      ])
+      const ld1 = await run("lily", `rt-r40-mem-del-${ts}`, [{ collection: "issues", id: IL1, op: "delete" }])
+      const stillIn = await restoreAs("lily", `rt-r40-mem-restore-in-${ts}`, "issues", IL1)
+      check("R40 · a participant restores the task she deleted", mk2.applied && ld1.applied && stillIn.ok, JSON.stringify([mk2.rejected, ld1.rejected, stillIn]))
+      const ld2 = await run("lily", `rt-r40-mem-del2-${ts}`, [{ collection: "issues", id: IL1, op: "delete" }])
+      const moved = await run("yz", `rt-r40-mem-remove-${ts}`, [
+        { collection: "issues", id: IL2, op: "update", after: issue(IL2, PR, "yz", "Todo") },
+        { collection: "issues", id: ILP, op: "update", after: issue(ILP, PR, "yz", "Todo") },
+      ])
+      const memBefore = JSON.stringify(await db.projectTask.findUnique({ where: { id: il1Id }, select: { deletedAt: true, deletedById: true, ownerKey: true } }))
+      const outRestore = await restoreAs("lily", `rt-r40-mem-restore-out-${ts}`, "issues", IL1)
+      const memAfter = JSON.stringify(await db.projectTask.findUnique({ where: { id: il1Id }, select: { deletedAt: true, deletedById: true, ownerKey: true } }))
+      check("R40 · after being removed from the project she cannot restore it (same 404, DB unchanged)",
+        ld2.applied && moved.applied && !outRestore.ok && outRestore.error === "not_found" && memBefore === memAfter && softDeleted(await db.projectTask.findUnique({ where: { id: il1Id } })),
+        JSON.stringify([ld2.rejected, moved.rejected, outRestore, memBefore, memAfter]))
+
+      // 主鍵不是 id 的表（證據庫：一個專案一列，主鍵 projectId）：刪除、同代號重建、還原都要走得通。
+      const repoRow = await run("yz", `rt-r40-repo-${ts}`, [{ collection: "repos", id: PR, op: "create", after: { version: "v1", frozen: false, readme: "R40 證據庫", versions: [], tree: [] } }])
+      const repoDel = await run("yz", `rt-r40-repo-del-${ts}`, [{ collection: "repos", id: PR, op: "delete" }])
+      const repoGone = softDeleted(await db.operatingEvidenceRepo.findUnique({ where: { projectId: prId } }))
+      const repoBack = await run("yz", `rt-r40-repo-rebuild-${ts}`, [{ collection: "repos", id: PR, op: "create", after: { version: "v2", frozen: false, readme: "R40 重建", versions: [], tree: [] } }])
+      const repoRev = await db.operatingEvidenceRepo.findUnique({ where: { projectId: prId } })
+      await run("yz", `rt-r40-repo-del2-${ts}`, [{ collection: "repos", id: PR, op: "delete" }])
+      const repoRestore = await restoreAs("yz", `rt-r40-repo-restore-${ts}`, "repos", PR)
+      check("R40 · a table keyed by projectId (evidence repo) deletes softly, revives on re-create, and restores",
+        repoRow.applied && repoDel.applied && repoGone && repoBack.applied && repoRev?.deletedAt === null && repoRev?.version === "v2" && repoRestore.ok && (await db.operatingEvidenceRepo.findUnique({ where: { projectId: prId } }))?.deletedAt === null,
+        JSON.stringify([repoRow.rejected, repoDel.rejected, repoBack.rejected, repoRestore]))
+
+      // 聊天頻道：刪除不再順手設「已封存」，還原後回到刪除前的狀態。
+      const CH = `CH-${K}`
+      const chId = resolveWorkbenchRowId("chatChannels", CH)
+      const chc = await run("yz", `rt-r40-ch-${ts}`, [{ collection: "chatChannels", id: CH, op: "create", after: { id: CH, projectId: PR, kind: "TOPIC", name: "R40 頻道", topic: "", readOnly: false, archived: false, sortOrder: 9, author: "yz" } }])
+      const chd = await run("yz", `rt-r40-ch-del-${ts}`, [{ collection: "chatChannels", id: CH, op: "delete" }])
+      const chr = await restoreAs("yz", `rt-r40-ch-restore-${ts}`, "chatChannels", CH)
+      const chRow = await db.projectChatChannel.findUnique({ where: { id: chId } })
+      check("R40 · a restored chat channel comes back as it was (not archived by the delete)", chc.applied && chd.applied && chr.ok && chRow?.deletedAt === null && chRow?.isArchived === false, JSON.stringify([chr, chRow?.isArchived]))
+      await db.projectChatChannel.deleteMany({ where: { id: chId } }).catch(() => {})
+
+      // 收拾（測試專用的硬刪管道：這支腳本自己的 client 不經軟刪除）。
+      await db.projectPhaseCycle.deleteMany({ where: { id: { in: [CA, CB].map((x) => resolveWorkbenchRowId("phaseCycles", x)) } } }).catch(() => {})
+      await db.operatingDayLog.deleteMany({ where: { id: resolveWorkbenchRowId("dayLogs", DL) } }).catch(() => {})
+      await db.operatingTransaction.deleteMany({ where: { id: txId } }).catch(() => {})
+      await db.operatingEvidenceRepo.deleteMany({ where: { projectId: prId } }).catch(() => {})
+      await db.project.deleteMany({ where: { id: prId } }).catch(() => {})
+      const leftovers = (await db.occasion.count({ where: { id: occId } })) + (await db.project.count({ where: { id: prId } })) + (await db.operatingTransaction.count({ where: { id: txId } }))
+      check("R40 · test cleanup really removes the rows (hard-delete channel)", leftovers === 0, String(leftovers))
+    }
   } finally {
     // workspaceId 為空代表第一批命令就失敗了，沒有東西需要收拾。
     if (workspaceId) {

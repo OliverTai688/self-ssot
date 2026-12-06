@@ -13,7 +13,7 @@ import type { Project, ProjectTask, ProjectNote, ProjectDeliverable, ProjectMile
  * 也不要求它們。少了這個 Omit，刻意只 select 舊欄位的呼叫端（team-workspace 的相容
  * 路徑，為了在尚未遷移的資料庫上不去查不存在的欄）就得為了型別多查四個用不到的欄。
  */
-type DbProjectForView = Omit<DbProject, "lifecycleStage" | "phaseRound" | "legacyFolderNo" | "priorityTier">
+type DbProjectForView = Omit<DbProject, "lifecycleStage" | "phaseRound" | "legacyFolderNo" | "priorityTier" | "deletedAt" | "deletedById">
 
 type ProjectProgressSource = {
   tasks?: Pick<DbProjectTask, "status">[]

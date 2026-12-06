@@ -26,6 +26,10 @@
     {
       "path": "/api/cron/status-interview",
       "schedule": "7 * * * *"
+    },
+    {
+      "path": "/api/cron/soft-delete-purge",
+      "schedule": "33 19 * * *"
     }
   ]
 }
