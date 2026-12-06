@@ -1,0 +1,38 @@
+# ops-checks.yml 各 job 共用：裝 pnpm＋Node、還原或安裝 node_modules，最後 prisma generate。
+#
+# 直接快取 node_modules（pnpm 的 virtual store 在 node_modules/.pnpm 裡，整包可搬），
+# 鍵是 lockfile＋pnpm-workspace.yaml＋Node/pnpm 版本：相依一變就重裝，命中時省掉 install。
+# generated client 也在 node_modules 裡，但 schema 可能變了，所以每次都重跑 prisma generate。
+#
+# GitHub 的快取以分支為範圍：ci/* 暫時分支只讀得到 main 的快取，自己存的別人用不到。
+# 所以只在 main 上存（手動 gh workflow run ops-checks.yml --ref main；lockfile 變了再跑一次），
+# ci/* 只讀不存，免得每次推送都多存一份、擠掉別的快取。沒命中就照常 install（約多 10 秒）。
+name: setup-node-pnpm
+description: 安裝 pnpm、Node 與相依套件（node_modules 快取）
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 12.26.0
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - id: nm
+      uses: actions/cache/restore@v4
+      with:
+        path: node_modules
+        key: nm-${{ runner.os }}-node24-pnpm12.26-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+    # 與本機相同：相依套件的 build script 一律不跑（pnpm 12 在 CI 預設遇到就報錯）。
+    # 本專案只需要根目錄的 postinstall（prisma generate）。
+    - if: steps.nm.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile --config.strict-dep-builds=false
+    - if: steps.nm.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v4
+      with:
+        path: node_modules
+        key: ${{ steps.nm.outputs.cache-primary-key }}
+    - if: steps.nm.outputs.cache-hit == 'true'
+      shell: bash
+      run: pnpm exec prisma generate

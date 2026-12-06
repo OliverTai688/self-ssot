@@ -1,0 +1,121 @@
+# 機械檢查搬到 GitHub Actions 分組平行跑（本機六條線同時跑時太慢、會誤報）。
+#
+# 觸發：只有 push 到 ci/** 暫時分支與手動執行。main 與其他分支不跑，省分鐘數。
+# 平常由 loopkit 的 ci-check.sh 把 worktree 目前狀態推成 ci/<標籤>、等結果、再刪分支。
+#
+# 這個 repo 是公開的，執行紀錄任何人都看得到：這裡不用任何 secrets，
+# roundtrip 只打 job 內臨時起的 postgres service（用完即丟）。
+#
+# 結果：summary job 的 job summary 與 annotation 會有一行 CI: PASS|FAIL（gh run view 看得到）。
+
+name: ops-checks
+
+on:
+  push:
+    branches:
+      - "ci/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  prepare:
+    name: prepare（generate 可重現＋tsc）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: 重產 v5 runtime
+        run: node scripts/generate-yuanzhan-v5.mjs
+      - name: runtime 可重現（重產後不應有差異）
+        run: |
+          if ! git diff --exit-code --stat; then
+            echo "::error title=runtime 不可重現::重新產生後 src/components/yuanzhan/v5 有差異：有手改 runtime.js/styles.ts 或忘了重產"
+            exit 1
+          fi
+      - name: tsc
+        run: pnpm exec tsc --noEmit --pretty false
+
+  checks:
+    name: ops:check 第 ${{ matrix.shard }} 組
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 分組數＝這個清單的長度（腳本吃 strategy.job-total，不用另外改）。
+        # 每組再同時跑 OPS_SHARD_JOBS 支；分組依 scripts/ci/ops-timings.json 平衡。
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      OPS_SHARD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: 跑這一組
+        run: node scripts/ci/run-ops-shard.mjs ${{ matrix.shard }} ${{ strategy.job-total }}
+      - name: 上傳結果
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ops-shard-${{ matrix.shard }}
+          path: ci-out/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  roundtrip:
+    name: ops:roundtrip（臨時 postgres）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: proof
+          POSTGRES_DB: operating_proof
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      OPERATING_PROOF_DATABASE_URL: postgresql://postgres:proof@localhost:5432/operating_proof
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: 推 schema（prisma migrate deploy 到臨時庫）
+        run: pnpm ops:proof:migrate
+      - name: ops:roundtrip（測試自己補 Profile；workspace 由服務第一次寫入時建立）
+        env:
+          PERSONAL_OS_OPERATING_PROOF_ALLOW_WRITES: "1"
+          PERSONAL_OS_OPERATING_PROOF_CONFIRM: I_UNDERSTAND_THIS_WRITES_TEST_DATA
+        run: pnpm ops:roundtrip
+
+  summary:
+    name: summary
+    if: always()
+    needs: [prepare, checks, roundtrip]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ops-shard-*
+          path: ci-shards
+      - name: CI 結果
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/ci/summarize.mjs ci-shards
