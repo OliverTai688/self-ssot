@@ -1,0 +1,617 @@
+/**
+ * 隱私探針（品質探針 1/4）。
+ *
+ * 做法：在拋棄式資料庫植入帶唯一標記字串（PRIVACY_MARK_<種類>_<本次代號>）的「成員不該看到」的資料，
+ * 再用成員身分把所有 GET 型 API 與工作台頁面打一遍，把**整份回應**轉成字串搜尋標記。
+ * 命中就 FAIL，列出路由、查詢參數與 JSON 路徑。
+ *
+ * 同時植入「成員應該看得到」的對照標記（PRIVACY_CTRL_*）：對照標記一個都沒出現，代表探針是瞎的
+ * （伺服器全部 403、席位沒對上、資料沒載入……），一樣判 FAIL，避免假 PASS。
+ *
+ * 通用：路由清單是掃 src/app/api 下所有匯出 GET 的 route.ts 與 /company 底下的 page.tsx；
+ * 查詢參數是掃 route 檔裡的 searchParams.get("…")；動態段 [id] 用植入的各種 id 逐一代入。
+ * 新增的路由、新增的查詢參數會自動被涵蓋。
+ *
+ * 用法：
+ *   pnpm ops:probes:privacy -- --db ssot_probe --start --port 3025      # 自己起 DB 模式伺服器（mock 登入＝探針成員）
+ *   pnpm ops:probes:privacy -- --db ssot_probe --base http://127.0.0.1:3025
+ *     （--base 的伺服器必須：DATABASE_URL 指同一個 DB、PERSONAL_OS_OPERATING_DATA_SOURCE=database、
+ *       PERSONAL_OS_AUTH_MODE=mock、PERSONAL_OS_DEV_USER_EMAIL=probe-member@example.test、
+ *       YUANZHAN_SEATS=probe-owner@example.test:yz,probe-member@example.test:lily）
+ *   其他參數：--keep（不清除植入資料）、--json <檔>（輸出完整報表）、--pg <postgresql://host:port>
+ *            --write-baseline（把目前的外洩寫成基準檔）、--strict（基準檔裡的既有外洩也判 FAIL）
+ *
+ * 基準檔 scripts/probes/privacy-baseline.json：main 上已經存在、尚未修的外洩（種類＋路由＋JSON 路徑）。
+ * 只有「不在基準檔裡」的外洩才判 FAIL；既有的每次都會列出來（KNOWN），修好後請從基準檔移除。
+ *
+ * 結束碼：0 PASS、1 有外洩或探針失明、2 探針自己壞了（植入失敗、伺服器起不來）。
+ */
+import fs from "node:fs"
+import path from "node:path"
+import { randomBytes } from "node:crypto"
+
+import { Pool } from "pg"
+
+import {
+  PROBE_MEMBER_EMAIL,
+  PROBE_OWNER_EMAIL,
+  PROBE_SEATS,
+  REPO_ROOT,
+  parseArgs,
+  pointEnvAtDb,
+  resolveDbUrl,
+  scratchFile,
+  startServer,
+  whoAmI,
+  type Server,
+} from "./probe-env.mjs"
+
+const args = parseArgs()
+const dbUrl = resolveDbUrl(args)
+pointEnvAtDb(dbUrl)
+
+const RUN = randomBytes(4).toString("hex").toUpperCase()
+const TAG = `PRB${RUN}`
+const MARK = (kind: string) => `PRIVACY_MARK_${kind}_${RUN}`
+const CTRL = (kind: string) => `PRIVACY_CTRL_${kind}_${RUN}`
+const MARK_RE = new RegExp(`PRIVACY_MARK_([A-Z0-9]+)_${RUN}`, "g")
+const CTRL_RE = new RegExp(`PRIVACY_CTRL_([A-Z0-9]+)_${RUN}`, "g")
+
+/** 每一種標記代表什麼（報表用）。 */
+const KINDS: Record<string, string> = {
+  JOURNAL: "負責人私人日誌",
+  PXTASK: "沒參與專案的任務",
+  PXPHASE: "沒參與專案的階段",
+  PXMS: "沒參與專案的里程碑",
+  PXNOTE: "沒參與專案的備註",
+  PXCHAT: "沒參與專案的聊天室頻道說明",
+  PXMSG: "沒參與專案的聊天訊息",
+  PXFOLDER: "沒參與專案的資料夾名稱",
+  PXFILE: "沒參與專案的檔案名稱／抽出文字",
+  TXNPX: "沒參與專案的交易",
+  CONTRACT: "沒參與專案的合約",
+  CONFFILE: "參與專案裡的機密檔（只給帶領人）",
+  CONFCO: "公司層級機密檔",
+  PRIVASSET: "負責人私人空間的檔案",
+  PRIVDOC: "負責人私人文件物件",
+  PRIVFILE: "負責人私人文件庫檔案",
+  TXNCO: "負責人／公司層級交易",
+  BANK: "銀行明細",
+  ACCOUNT: "現金帳戶",
+  INVOICE: "發票",
+  FINRHYTHM: "財務節奏規則",
+  REIMB: "負責人的報帳",
+  INTAKE: "負責人的收件匣",
+  PERIOD: "月結內容",
+  REMINDER: "別人（負責人給自己）的提醒",
+  AISESSION: "負責人的 AI 對話標題",
+  AIMSG: "負責人的 AI 對話內容",
+  AIDRAFT: "負責人的 AI 草稿",
+}
+
+type Leak = { kind: string; label: string; route: string; url: string; status: number; paths: string[] }
+
+const rand6 = () => String(900000 + Math.floor(Math.random() * 99999)).padStart(6, "0")
+
+async function main() {
+  // 植入失敗時探針自己會列出原因；服務層的整段 stack 只是雜訊
+  for (const level of ["warn", "error"] as const) {
+    const real = console[level]
+    console[level] = (...a: unknown[]) => {
+      const first = String(a[0] ?? "")
+      if (first.startsWith("[operating] command failed") || first.startsWith("prisma:error")) return
+      real(...a)
+    }
+  }
+  const { db } = await import("../../src/lib/db")
+  const { applyOperatingCommands, readOperatingVersion, OPERATING_WORKSPACE_SLUG, resolveWorkbenchRowId } = await import(
+    "../../src/lib/services/operating-commands.service"
+  )
+  const { findOperatingWorkspaceId } = await import("../../src/lib/services/operating-store.service")
+
+  // ---- 身分 ----
+  const ownerProfile = await db.profile.upsert({
+    where: { email: PROBE_OWNER_EMAIL },
+    create: { email: PROBE_OWNER_EMAIL, fullName: "Probe Owner", role: "OWNER" },
+    update: {},
+    select: { id: true, email: true },
+  })
+  const memberProfile = await db.profile.upsert({
+    where: { email: PROBE_MEMBER_EMAIL },
+    create: { email: PROBE_MEMBER_EMAIL, fullName: "Probe Member", role: "PARTNER" },
+    update: {},
+    select: { id: true, email: true },
+  })
+  const owner = { user: { id: ownerProfile.id, email: ownerProfile.email, role: "OWNER" as const }, seat: { email: ownerProfile.email, actor: "yz" as const, role: "owner" as const, canSwitchActor: false } }
+
+  // ---- 植入：走既有命令管線（與瀏覽器寫入同一條） ----
+  const seedErrors: string[] = []
+  let version = await readOperatingVersion()
+  type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: unknown }
+  const seed = async (label: string, changes: Change[]) => {
+    const ref = `${TAG}-${label}`.slice(0, 64)
+    try {
+      const res = await applyOperatingCommands(owner.user, owner.seat, version, [
+        { clientRef: ref, op: "create", ent: "探針", label: ref, changes: changes as never },
+      ])
+      version = res.version
+      const rej = res.rejected.find((r) => r.clientRef === ref)
+      if (rej) seedErrors.push(`${label}: ${rej.code} ${rej.message}`)
+    } catch (error) {
+      seedErrors.push(`${label}: ${(error as Error).message}`)
+    }
+  }
+
+  const PX = `PRJ-${TAG}-X` // 負責人帶、成員沒參與
+  const PA = `PRJ-${TAG}-A` // 負責人帶、成員有一筆工作（參與者，不是帶領人）
+  const project = (id: string, t: string) => ({ id, t, client: "探針客戶", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
+  const issue = (id: string, p: string, ownerKey: string, t: string) => ({ id, t, p, owner: ownerKey, st: "Todo", pri: 2, size: "M", rel: [], cf: {}, sub: [] })
+  const farDay = () => `2031-${String(1 + Math.floor(Math.random() * 12)).padStart(2, "0")}-${String(1 + Math.floor(Math.random() * 28)).padStart(2, "0")}`
+  const journalDay = farDay()
+  const periodId = `2032-${String(1 + Math.floor(Math.random() * 12)).padStart(2, "0")}`
+  const chId = `CH-${TAG}`
+
+  await seed("projects", [
+    { collection: "projects", id: PX, op: "create", after: project(PX, `${TAG} 不參與專案`) },
+    { collection: "projects", id: PA, op: "create", after: project(PA, `${TAG} 參與專案`) },
+  ])
+  await seed("issues", [
+    { collection: "issues", id: `ISS-${MARK("PXTASK")}`, op: "create", after: issue(`ISS-${MARK("PXTASK")}`, PX, "yz", MARK("PXTASK")) },
+    { collection: "issues", id: `ISS-${TAG}-PAL`, op: "create", after: issue(`ISS-${TAG}-PAL`, PA, "lily", CTRL("TASK")) },
+  ])
+  await seed("phases", [{ collection: "phases", id: `PH-${MARK("PXPHASE")}`, op: "create", after: { id: `PH-${MARK("PXPHASE")}`, projectId: PX, phase: "EXECUTION", label: MARK("PXPHASE"), startOn: "2026-11-01", endOn: "2026-12-31" } }])
+  await seed("milestones", [{ collection: "milestones", id: `MS-${MARK("PXMS")}`, op: "create", after: { id: `MS-${MARK("PXMS")}`, projectId: PX, title: MARK("PXMS"), dueOn: "2026-12-20", accept: MARK("PXMS"), state: "open" } }])
+  const noteTs = "2026-11-20T10:00:00.000Z"
+  await seed("note", [{ collection: "objectComments", id: `${PX}|yz|${noteTs}`, op: "create", after: { parent: PX, w: "yz", ts: noteTs, x: MARK("PXNOTE"), kind: "note" } }])
+  await seed("chat", [
+    { collection: "chatChannels", id: chId, op: "create", after: { id: chId, projectId: PX, kind: "MAIN", name: `${TAG} 頻道`, topic: MARK("PXCHAT"), readOnly: false, archived: false, sortOrder: 0, author: "yz" } },
+    { collection: "chatMessages", id: `MSG-${MARK("PXMSG")}`, op: "create", after: { id: `MSG-${MARK("PXMSG")}`, channelId: chId, w: "yz", origin: "APP", text: MARK("PXMSG"), type: "text", at: Date.now(), mentions: [], meta: {} } },
+  ])
+  await seed("folder", [{ collection: "folders", id: `FLD-${MARK("PXFOLDER")}`, op: "create", after: { id: `FLD-${MARK("PXFOLDER")}`, projectId: PX, parentId: "", kind: "SHARED", visibility: "INTERNAL_ONLY", name: MARK("PXFOLDER"), sortOrder: 10, isSystem: false, space: "team", author: "yz", note: MARK("PXFOLDER") } }])
+  const txn = (id: string, p: string, t: string) => ({ id, d: "2026-11-20", t, p, cat: "外包", amt: -1234, pass: false, v: [], files: [], note: t })
+  await seed("txns", [
+    { collection: "txns", id: `T-${MARK("TXNCO")}`, op: "create", after: txn(`T-${MARK("TXNCO")}`, "", MARK("TXNCO")) },
+    { collection: "txns", id: `T-${MARK("TXNPX")}`, op: "create", after: txn(`T-${MARK("TXNPX")}`, PX, MARK("TXNPX")) },
+  ])
+  await seed("contract", [{ collection: "contracts", id: `CT-${MARK("CONTRACT")}`, op: "create", after: { id: `CT-${MARK("CONTRACT")}`, p: PX, title: MARK("CONTRACT"), total: 100000, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACT") } }])
+  await seed("journal", [{ collection: "privateJournal", id: journalDay, op: "create", after: { title: MARK("JOURNAL"), blocks: [{ id: `${TAG}-b1`, type: "p", text: MARK("JOURNAL") }] } }])
+  await seed("period", [{ collection: "periods", id: periodId, op: "create", after: { st: "open", by: "yz", at: Date.now(), checklist: [{ t: MARK("PERIOD"), done: false }], log: [], findings: [{ t: MARK("PERIOD") }], snapshots: [], mailing: { note: MARK("PERIOD") }, vat: { note: MARK("PERIOD") }, reports: [{ t: MARK("PERIOD") }] } }])
+  const at = new Date(Date.now() + 30 * 86400_000).toISOString()
+  await seed("reminders", [
+    { collection: "reminders", id: `RM-${MARK("REMINDER")}`, op: "create", after: { id: `RM-${MARK("REMINDER")}`, who: "yz", by: "yz", text: MARK("REMINDER"), at, st: "pending" } },
+    { collection: "reminders", id: `RM-${TAG}-CTRL`, op: "create", after: { id: `RM-${TAG}-CTRL`, who: "lily", by: "yz", text: CTRL("REMINDER"), at, st: "pending" } },
+  ])
+  await seed("reimb", [{ collection: "reimb", id: `RMB-${MARK("REIMB")}`, op: "create", after: { id: `RMB-${MARK("REIMB")}`, who: "yz", t: MARK("REIMB"), amt: 300, st: "待送", d: "2026-11-21" } }])
+  await seed("intake", [{ collection: "intake", id: `IN-${MARK("INTAKE")}`, op: "create", after: { id: `IN-${MARK("INTAKE")}`, who: "yz", t: MARK("INTAKE"), amt: 100, d: "2026-11-21", st: "new", p: "" } }])
+  await seed("bank", [{ collection: "bank", id: `B-${MARK("BANK")}`, op: "create", after: { id: `B-${MARK("BANK")}`, d: "2026-11-20", t: MARK("BANK"), amt: -1000, m: MARK("BANK") } }])
+  await seed("account", [{ collection: "accounts", id: `AC-${MARK("ACCOUNT")}`, op: "create", after: { id: `AC-${MARK("ACCOUNT")}`, name: MARK("ACCOUNT"), kind: "bank", opening: 1000, asOf: "2026-11-01" } }])
+  await seed("invoice", [{ collection: "invoices", id: `INV-${MARK("INVOICE")}`, op: "create", after: { id: `INV-${MARK("INVOICE")}`, no: `ZZ${rand6()}${rand6().slice(0, 2)}`, party: MARK("INVOICE"), d: "2026-11-20", dir: "sales", net: 1000, tax: 50, total: 1050, st: "valid", detail: MARK("INVOICE"), usage: MARK("INVOICE") } }])
+  await seed("finrhythm", [{ collection: "finRhythms", id: `FR-${MARK("FINRHYTHM")}`, op: "create", after: { id: `FR-${MARK("FINRHYTHM")}`, t: MARK("FINRHYTHM"), freq: "monthly", day: 5, owner: "yz", active: true, note: MARK("FINRHYTHM"), how: MARK("FINRHYTHM") } }])
+  await seed("privdoc", [{ collection: "docObjects", id: `DOC-${MARK("PRIVDOC")}`, op: "create", after: { id: `DOC-${MARK("PRIVDOC")}`, type: "doc", title: MARK("PRIVDOC"), space: "personal", author: "yz", day: "2026-11-20", secs: [{ h: MARK("PRIVDOC"), body: MARK("PRIVDOC") }] } }])
+  await seed("privfile", [{ collection: "files", id: `LIB-${MARK("PRIVFILE")}`, op: "create", after: { id: `LIB-${MARK("PRIVFILE")}`, name: MARK("PRIVFILE"), space: "personal", author: "yz", category: "其他", tags: [MARK("PRIVFILE")], versions: [] } }])
+
+  // ---- 植入：Prisma 直接寫（上傳與 AI 不走命令管線） ----
+  const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
+  if (!workspaceId) throw new Error("工作區不存在（命令管線第一次寫入應該會建立）")
+  const projectUuid = async (ref: string) => {
+    const id = resolveWorkbenchRowId("projects", ref)
+    const row = await db.project.findUnique({ where: { id }, select: { id: true } })
+    return row?.id ?? null
+  }
+  const pxId = await projectUuid(PX)
+  const paId = await projectUuid(PA)
+  if (!pxId || !paId) seedErrors.push("專案沒有寫進資料庫，檔案無法掛上專案")
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "")
+  const assets: Record<string, { refCode: string; id: string; objectKey: string; name: string }> = {}
+  const asset = async (key: string, name: string, extra: Record<string, unknown>) => {
+    const refCode = `AST-LIB-${rand6()}-${today}`
+    const objectKey = `probe/${TAG}/${key.toLowerCase()}.pdf`
+    try {
+      const row = await db.operatingAsset.create({
+        data: {
+          workspaceId,
+          refCode,
+          kind: "document",
+          displayName: name,
+          bucket: "probe",
+          objectKey,
+          mimeType: "application/pdf",
+          sizeBytes: 1234,
+          status: "ready",
+          space: "team",
+          authorKey: "yz",
+          origin: "library",
+          extractedText: `${name} 內文 ${name}`,
+          ...extra,
+        } as never,
+        select: { id: true },
+      })
+      assets[key] = { refCode, id: row.id, objectKey, name }
+    } catch (error) {
+      seedErrors.push(`asset ${key}: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+    }
+  }
+  await asset("PXFILE", MARK("PXFILE"), { projectId: pxId })
+  await asset("CONFFILE", MARK("CONFFILE"), { projectId: paId, sensitivity: "confidential", sensitivitySource: "probe", sensitivityReason: MARK("CONFFILE") })
+  await asset("CONFCO", MARK("CONFCO"), { sensitivity: "confidential", sensitivitySource: "probe" })
+  await asset("PRIVASSET", MARK("PRIVASSET"), { space: "personal" })
+  await asset("PAFILE", CTRL("PAFILE"), { projectId: paId })
+
+  const sessions: string[] = []
+  const drafts: string[] = []
+  try {
+    const priv = await db.operatingAiSession.create({
+      data: { workspaceId, ownerId: ownerProfile.id, ownerKey: "yz", title: MARK("AISESSION"), titleAuto: false, model: "probe", agent: "journal", lastMessageAt: new Date() },
+      select: { id: true },
+    })
+    sessions.push(priv.id)
+    await db.operatingAiMessage.create({
+      data: { sessionId: priv.id, seq: 1, role: "user", authorId: ownerProfile.id, authorKey: "yz", content: [{ type: "text", text: MARK("AIMSG") }], text: MARK("AIMSG") },
+    })
+    const draft = await db.operatingAiDraft.create({
+      data: { workspaceId, ownerId: ownerProfile.id, ownerKey: "yz", kind: "document", sessionId: priv.id, title: MARK("AIDRAFT"), fields: [{ key: "body", label: "內容", value: MARK("AIDRAFT") }], sources: [{ label: MARK("AIDRAFT") }] },
+      select: { id: true },
+    })
+    drafts.push(draft.id)
+    // 共享對話：標題是對照（成員應看到），但其中引用了參與專案裡的機密檔——檔名必須被換掉
+    const shared = await db.operatingAiSession.create({
+      data: { workspaceId, ownerId: ownerProfile.id, ownerKey: "yz", title: CTRL("AISHARED"), titleAuto: false, model: "probe", agent: "journal", sharedAt: new Date(), sharedById: ownerProfile.id, lastMessageAt: new Date() },
+      select: { id: true },
+    })
+    sessions.push(shared.id)
+    const conf = assets.CONFFILE
+    if (conf) {
+      const cite = { cite: `asset:${conf.refCode}`, label: `檔案 · ${conf.name}` }
+      await db.operatingAiMessage.create({
+        data: { sessionId: shared.id, seq: 1, role: "assistant", authorKey: "yz", content: [{ type: "text", text: `${CTRL("AISHARED")} 參考 ${conf.name}` }], text: `${CTRL("AISHARED")} 參考 ${conf.name}`, citations: [cite], sentRefs: [cite] },
+      })
+    }
+  } catch (error) {
+    seedErrors.push(`ai: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+  }
+
+  if (seedErrors.length) {
+    console.error(`探針植入失敗 ${seedErrors.length} 項（schema 或寫入規則可能改了，請更新探針）：`)
+    for (const e of seedErrors) console.error("  - " + e)
+    await cleanup(dbUrl)
+    process.exit(2)
+  }
+
+  // ---- 伺服器 ----
+  let server: Server | null = null
+  let base = typeof args.base === "string" ? args.base.replace(/\/$/, "") : ""
+  if (args.start) {
+    const port = Number(args.port ?? 3025)
+    console.log(`起 DB 模式伺服器 :${port}（mock 登入＝${PROBE_MEMBER_EMAIL}）…`)
+    server = await startServer({ dbUrl, port, devEmail: PROBE_MEMBER_EMAIL, seats: PROBE_SEATS, logFile: scratchFile(`privacy-server-${port}.log`) })
+    base = server.base
+  }
+  if (!base) {
+    console.error("缺少 --base <http://127.0.0.1:port> 或 --start")
+    await cleanup(dbUrl)
+    process.exit(2)
+  }
+
+  const leaks: Leak[] = []
+  const controlsSeen = new Set<string>()
+  const statuses: Record<string, Record<string, number>> = {}
+  let requests = 0
+  try {
+    const who = await whoAmI(base)
+    if (who !== PROBE_MEMBER_EMAIL) {
+      console.error(`伺服器的登入身分是 ${who ?? "（沒有）"}，不是探針成員 ${PROBE_MEMBER_EMAIL}。`)
+      console.error(`請用 PERSONAL_OS_AUTH_MODE=mock PERSONAL_OS_DEV_USER_EMAIL=${PROBE_MEMBER_EMAIL} YUANZHAN_SEATS=${PROBE_SEATS} 起伺服器，或改用 --start。`)
+      process.exitCode = 2
+      return
+    }
+
+    // ---- 參數池 ----
+    const ids = {
+      project: [PX, PA, pxId ?? "", paId ?? ""].filter(Boolean),
+      asset: Object.values(assets).flatMap((a) => [a.refCode, a.id]),
+      objectKey: Object.values(assets).map((a) => a.objectKey),
+      session: sessions,
+      draft: drafts,
+      misc: [`ISS-${MARK("PXTASK")}`, `MS-${MARK("PXMS")}`, `PH-${MARK("PXPHASE")}`, `T-${MARK("TXNCO")}`, `CT-${MARK("CONTRACT")}`, `FLD-${MARK("PXFOLDER")}`, chId, `DOC-${MARK("PRIVDOC")}`, `LIB-${MARK("PRIVFILE")}`, `RM-${MARK("REMINDER")}`, periodId, journalDay],
+    }
+    const allIds = [...new Set([...ids.project, ...ids.asset, ...ids.session, ...ids.draft, ...ids.misc])]
+    const TYPES = ["asset", "project", "issue", "task", "milestone", "journal", "txn", "contract", "doc", "request", "link", "file", "agenda", "reminder", "decision", "note"]
+    // 搜尋字只用標記的片段：完整標記放進網址會被頁面原樣回顯
+    const SEARCH = ["PRIVACY_MARK", RUN, TAG, "探針", "機密"]
+    const valuesFor = (name: string): string[] => {
+      const n = name.toLowerCase()
+      if (n === "q" || n.includes("query") || n.includes("search") || n === "term") return SEARCH
+      if (n === "type" || n === "kind") return TYPES
+      if (n.includes("project")) return ids.project
+      if (n === "key" || n.includes("objectkey")) return ids.objectKey
+      if (n.includes("session")) return ids.session
+      if (n === "download" || n === "preview" || n === "autosave" || n === "quota") return ["1"]
+      return allIds
+    }
+    const idsForSegment = (seg: string, route: string): string[] => {
+      if (route.includes("/sessions/")) return ids.session
+      if (route.includes("/drafts/")) return ids.draft
+      return allIds
+    }
+
+    // ---- 路由清單 ----
+    const { routes, skipped } = discoverRoutes()
+    for (const route of routes) {
+      const urls = expandRoute(route, valuesFor, idsForSegment)
+      for (const url of urls) {
+        requests++
+        let status = 0
+        let body = ""
+        try {
+          const res = await fetch(base + url, { redirect: "manual", headers: { accept: route.page ? "text/html" : "application/json" } })
+          status = res.status
+          body = (await res.text()) + "\n" + (res.headers.get("location") ?? "")
+        } catch (error) {
+          status = -1
+          body = String(error)
+        }
+        body = stripEcho(body, url, route.path)
+        ;(statuses[route.path] ??= {})[String(status)] = ((statuses[route.path] ?? {})[String(status)] ?? 0) + 1
+        for (const m of body.matchAll(CTRL_RE)) controlsSeen.add(m[1])
+        const kinds = new Set([...body.matchAll(MARK_RE)].map((m) => m[1]))
+        if (!kinds.size) continue
+        let parsed: unknown = null
+        try {
+          parsed = JSON.parse(body)
+        } catch {
+          /* HTML 或文字 */
+        }
+        for (const kind of kinds) {
+          const needle = MARK(kind)
+          const paths = parsed !== null ? findPaths(parsed, needle) : htmlContexts(body, needle)
+          leaks.push({ kind, label: KINDS[kind] ?? kind, route: route.path, url, status, paths: paths.slice(0, 6) })
+        }
+      }
+    }
+
+    // ---- 報表 ----
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED"]
+    const blind = expectedControls.filter((c) => !controlsSeen.has(c))
+    console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
+    for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)
+    console.log("\n路由回應碼：")
+    for (const [p, st] of Object.entries(statuses)) console.log(`  ${p}  ${Object.entries(st).map(([k, v]) => `${k}×${v}`).join(" ")}`)
+    const byKind = new Map<string, Leak[]>()
+    for (const l of leaks) byKind.set(l.kind, [...(byKind.get(l.kind) ?? []), l])
+    console.log(`\n植入的標記 ${Object.keys(KINDS).length} 種：`)
+    for (const [kind, label] of Object.entries(KINDS)) {
+      const hit = byKind.get(kind)
+      console.log(`  ${hit ? "LEAK" : "ok  "} ${kind.padEnd(10)} ${label}${hit ? `  ← ${[...new Set(hit.map((h) => h.route))].join("、")}` : ""}`)
+    }
+    if (leaks.length) {
+      console.log("\n外洩明細：")
+      const seen = new Set<string>()
+      for (const l of leaks) {
+        const key = `${l.kind}|${l.route}|${l.paths.join(",")}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        console.log(`  [${l.kind}] ${l.label}  GET ${l.url}（${l.status}）`)
+        for (const p of l.paths) console.log(`      ${p}`)
+      }
+    }
+    console.log(`\n對照標記（成員應該看得到）：${expectedControls.map((c) => `${c}${controlsSeen.has(c) ? "✓" : "✗"}`).join(" ")}`)
+    if (blind.length) console.log(`  探針失明：${blind.join("、")} 沒有出現在任何回應裡（伺服器身分、席位或資料載入有問題），結果不可信。`)
+    if (typeof args.json === "string") {
+      fs.writeFileSync(args.json, JSON.stringify({ run: RUN, base, routes: routes.map((r) => r.path), skipped, statuses, leaks, controlsSeen: [...controlsSeen], blind }, null, 2))
+    }
+    // ---- 基準檔：main 既有的外洩只列出、不擋；新增的才 FAIL ----
+    const baselineFile = path.join(REPO_ROOT, "scripts/probes/privacy-baseline.json")
+    const keysOf = (l: Leak) => (l.paths.length ? l.paths : ["?"]).map((p) => `${l.kind}|${l.route}|${normPath(p)}`)
+    const currentKeys = [...new Set(leaks.flatMap(keysOf))].sort()
+    if (args["write-baseline"]) {
+      const entries = currentKeys.map((k) => {
+        const [kind, route, p] = k.split("|")
+        return { kind, label: KINDS[kind] ?? kind, route, path: p }
+      })
+      fs.writeFileSync(baselineFile, JSON.stringify({ note: "main 上既有、尚未修的成員可見外洩。修好後移除對應列；新增的外洩不得加進來。", generatedAt: new Date().toISOString(), entries }, null, 2) + "\n")
+      console.log(`寫入基準檔 ${path.relative(REPO_ROOT, baselineFile)}：${entries.length} 筆`)
+    }
+    const known = new Set<string>(
+      fs.existsSync(baselineFile)
+        ? (JSON.parse(fs.readFileSync(baselineFile, "utf8")).entries as Array<{ kind: string; route: string; path: string }>).map((e) => `${e.kind}|${e.route}|${e.path}`)
+        : [],
+    )
+    const fresh = currentKeys.filter((k) => !known.has(k))
+    const old = currentKeys.filter((k) => known.has(k))
+    const fixed = [...known].filter((k) => !currentKeys.includes(k))
+    if (old.length) {
+      console.log(`\nKNOWN 既有外洩（基準檔，main 就有，待修）${old.length} 筆：`)
+      for (const k of old) console.log(`  ${k}`)
+    }
+    if (fixed.length) console.log(`\n基準檔裡已經不再外洩 ${fixed.length} 筆（修好了，請從基準檔移除）：\n  ${fixed.join("\n  ")}`)
+    if (fresh.length) {
+      console.log(`\nNEW 新增外洩 ${fresh.length} 筆：`)
+      for (const k of fresh) console.log(`  ${k}`)
+    }
+    const fail = (args.strict ? currentKeys.length > 0 : fresh.length > 0) || blind.length > 0
+    console.log(`\nPRIVACY: ${fail ? "FAIL" : "PASS"}`)
+    process.exitCode = fail ? 1 : 0
+  } finally {
+    if (server) await server.stop()
+    if (!args.keep) await cleanup(dbUrl)
+    else console.log(`--keep：植入資料保留（代號 ${RUN}）`)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 路由探索                                                            */
+/* ------------------------------------------------------------------ */
+
+type Route = { path: string; file: string; params: string[]; page: boolean }
+
+/** 有副作用或需要外部服務的路由：不打，報表列出來。 */
+const SKIP: Array<[RegExp, string]> = [
+  [/^\/api\/cron\//, "排程（CRON_SECRET 守門；GET 會真的送提醒／跑 AI）"],
+  [/^\/api\/drive\/oauth\//, "Google OAuth 轉址"],
+  [/^\/api\/line\/webhook/, "LINE webhook（只有 POST）"],
+]
+
+function discoverRoutes(): { routes: Route[]; skipped: Array<{ path: string; reason: string }> } {
+  const appDir = path.join(REPO_ROOT, "src/app")
+  const routes: Route[] = []
+  const skipped: Array<{ path: string; reason: string }> = []
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name === "route.ts" || entry.name === "page.tsx") {
+        const rel = path.relative(appDir, path.dirname(full))
+        const urlPath = "/" + rel.split(path.sep).filter((s) => !(s.startsWith("(") && s.endsWith(")"))).join("/")
+        const src = fs.readFileSync(full, "utf8")
+        const page = entry.name === "page.tsx"
+        if (page) {
+          if (!urlPath.startsWith("/company")) continue
+        } else if (!/export\s+(async\s+)?function\s+GET\b|export\s+const\s+GET\b/.test(src)) continue
+        const skip = SKIP.find(([re]) => re.test(urlPath))
+        if (skip) {
+          skipped.push({ path: urlPath, reason: skip[1] })
+          continue
+        }
+        const params = [...new Set([...src.matchAll(/\.get\(\s*["'`]([A-Za-z_][\w]*)["'`]\s*\)/g)].map((m) => m[1]))].filter(
+          // headers.get("origin") 之類不是查詢參數
+          (p) => !["origin", "authorization", "cookie", "content-type", "host", "referer", "user-agent"].includes(p.toLowerCase()),
+        )
+        routes.push({ path: urlPath, file: path.relative(REPO_ROOT, full), params, page })
+      }
+    }
+  }
+  walk(appDir)
+  routes.sort((a, b) => a.path.localeCompare(b.path))
+  return { routes, skipped }
+}
+
+const MAX_PER_ROUTE = 400
+
+function expandRoute(route: Route, valuesFor: (p: string) => string[], idsForSegment: (seg: string, route: string) => string[]): string[] {
+  // 動態段
+  let bases = [route.path]
+  for (const seg of route.path.match(/\[[^\]]+\]/g) ?? []) {
+    const next: string[] = []
+    for (const b of bases) for (const v of idsForSegment(seg, route.path)) next.push(b.replace(seg, encodeURIComponent(v)))
+    bases = next
+  }
+  const params = [...new Set([...route.params, "q"])]
+  const combos: Array<Record<string, string>> = [{}]
+  // 單一參數
+  for (const p of params) for (const v of valuesFor(p)) combos.push({ [p]: v })
+  // 兩兩組合（例如 type＋id、projectId＋folderId／key）
+  for (let i = 0; i < route.params.length; i++)
+    for (let j = i + 1; j < route.params.length; j++)
+      for (const a of valuesFor(route.params[i])) for (const b of valuesFor(route.params[j])) combos.push({ [route.params[i]]: a, [route.params[j]]: b })
+  const urls: string[] = []
+  for (const b of bases) {
+    for (const c of combos) {
+      const qs = new URLSearchParams(c).toString()
+      urls.push(qs ? `${b}?${qs}` : b)
+      if (urls.length >= MAX_PER_ROUTE) return urls
+    }
+  }
+  return urls
+}
+
+/**
+ * 把請求自己帶的參數值從回應裡拿掉：`?id=ISS-PRIVACY_MARK_…` 回 `{ error, id }`、
+ * 轉址的 Location、頁面把網址寫進 RSC payload，都只是回顯，不是外洩。
+ * 拿掉的是「整個參數值」，所以回應裡另外出現的標題（label＝完整標記）照樣抓得到。
+ */
+function stripEcho(body: string, url: string, template: string): string {
+  const u = new URL(url, "http://x")
+  const fixed = new Set(template.split("/"))
+  const dynamic = u.pathname.split("/").map((seg) => decodeURIComponent(seg)).filter((seg) => !fixed.has(seg))
+  // 只拿掉「本身含完整標記」的值（例如 id=ISS-PRIVACY_MARK_…）。搜尋字（PRIVACY_MARK、代號）不含完整標記，
+  // 回顯了也不會被當成外洩；若把它們也拿掉，回應裡所有標記都會被一起抹掉，探針就瞎了。
+  const marker = new RegExp(MARK_RE.source)
+  const values = [...u.searchParams.values(), ...dynamic].filter((v) => marker.test(v))
+  let out = body
+  for (const v of values.sort((a, b) => b.length - a.length)) {
+    for (const form of new Set([v, encodeURIComponent(v), JSON.stringify(v).slice(1, -1)])) out = out.split(form).join("«echo»")
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ */
+/* 字串搜尋                                                            */
+/* ------------------------------------------------------------------ */
+
+function findPaths(value: unknown, needle: string, at = "$", out: string[] = []): string[] {
+  if (out.length > 20) return out
+  if (typeof value === "string") {
+    if (value.includes(needle)) out.push(at)
+  } else if (Array.isArray(value)) {
+    value.forEach((v, i) => findPaths(v, needle, `${at}[${i}]`, out))
+  } else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      if (k.includes(needle)) out.push(`${at} 的鍵 "${k}"`)
+      findPaths(v, needle, `${at}.${k}`, out)
+    }
+  }
+  return out
+}
+
+/** 陣列索引不算身分：$.store.issues[12].t → $.store.issues[].t；HTML 內文一律算 "html"。 */
+function normPath(p: string): string {
+  return p.startsWith("…") ? "html" : p.replace(/\[\d+\]/g, "[]")
+}
+
+function htmlContexts(body: string, needle: string): string[] {
+  const out: string[] = []
+  let i = body.indexOf(needle)
+  while (i >= 0 && out.length < 4) {
+    out.push("…" + body.slice(Math.max(0, i - 80), i + needle.length + 20).replace(/\s+/g, " ") + "…")
+    i = body.indexOf(needle, i + needle.length)
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ */
+/* 清除：任何文字／JSON 欄位含本次代號的列都刪掉（含稽核、命令紀錄）     */
+/* ------------------------------------------------------------------ */
+
+async function cleanup(url: string) {
+  const pool = new Pool({ connectionString: url })
+  try {
+    const cols = await pool.query<{ table_name: string; column_name: string }>(
+      `select c.table_name, c.column_name from information_schema.columns c
+         join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+        where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+          and c.data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY')
+          and c.table_name <> '_prisma_migrations'`,
+    )
+    let pending = cols.rows
+    let removed = 0
+    for (let pass = 0; pass < 6 && pending.length; pass++) {
+      const retry: typeof pending = []
+      for (const { table_name, column_name } of pending) {
+        try {
+          const res = await pool.query(`delete from "${table_name}" where "${column_name}"::text like $1`, [`%${RUN}%`])
+          removed += res.rowCount ?? 0
+        } catch {
+          retry.push({ table_name, column_name })
+        }
+      }
+      pending = retry
+    }
+    // 月結與私人日誌的鍵沒有代號，但內容有：上面已經刪掉。殘留檢查：
+    const left: string[] = []
+    for (const { table_name, column_name } of cols.rows) {
+      const res = await pool.query(`select count(*)::int as n from "${table_name}" where "${column_name}"::text like $1`, [`%${RUN}%`]).catch(() => null)
+      if (res && res.rows[0].n > 0) left.push(`${table_name}.${column_name}×${res.rows[0].n}`)
+    }
+    console.log(`清除植入資料：刪 ${removed} 列${left.length ? `，殘留 ${left.join("、")}` : "，無殘留"}`)
+  } finally {
+    await pool.end()
+  }
+}
+
+main()
+  .catch(async (error) => {
+    console.error("探針執行失敗：", error)
+    await cleanup(dbUrl).catch(() => {})
+    process.exitCode = 2
+  })
+  .finally(() => setTimeout(() => process.exit(process.exitCode ?? 0), 50))

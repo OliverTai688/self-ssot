@@ -14,6 +14,10 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
+import { settled, trackTimers } from './runtime-test-wait'
+
+// 穩定化：等待一律等「runtime 畫完」（短計時器跑完、DOM 不再變），不賭固定毫秒數；負載下也一樣。
+trackTimers()
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--runtime')
@@ -179,6 +183,7 @@ check('原因備註跟狀態同一筆 commit()（變更紀錄寫進備註串）'
 // ---- 備註輸入框：@ 提及與送出 ----
 taskRow()?.click()
 await tick()
+await settled(r.root)
 const box = () => r.root.querySelector('#ssotNoteIn') as HTMLTextAreaElement | null
 const input = box()
 if (input) {
@@ -187,10 +192,12 @@ if (input) {
   input.dispatchEvent(new win.Event('input', { bubbles: true }))
 }
 await tick()
+await settled(r.root)
 const mention = r.root.querySelector('#ssotMention') as HTMLElement | null
 check('打 @ 出現提及候選', !!mention && !mention.hidden && text(mention).includes('Lily'), mention?.outerHTML)
 key(box(), 'Enter')
 await tick()
+await settled(r.root)
 check('Enter 選提及：換成「@Lily 」', box()?.value === '請 @Lily ', box()?.value)
 if (box()) box()!.value = '請 @Lily 週一前回覆設計稿'
 key(box(), 'Enter')

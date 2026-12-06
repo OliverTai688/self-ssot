@@ -1,0 +1,168 @@
+/**
+ * 品質探針共用的環境與伺服器工具（scripts/probes/*）。
+ *
+ * - 只接受本機拋棄式資料庫（127.0.0.1／localhost／::1）。正式庫不是測試場。
+ * - 在 import 任何 src/ 模組之前就把 DATABASE_URL／DIRECT_URL／DIRECT_DATABASE_URL 指到拋棄式 DB，
+ *   因為 src/lib/db.ts 在載入那一刻就讀環境變數。
+ * - `--start` 時自己起一個 DB 模式的 next dev（mock 登入，身分＝探針的成員帳號），結束時關掉。
+ */
+import { spawn, type ChildProcess } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
+
+export const PROBE_OWNER_EMAIL = "probe-owner@example.test"
+export const PROBE_MEMBER_EMAIL = "probe-member@example.test"
+/** 探針自己的席位：負責人 yz、成員 lily。伺服器也必須用同一份（--start 會自動設定）。 */
+export const PROBE_SEATS = `${PROBE_OWNER_EMAIL}:yz,${PROBE_MEMBER_EMAIL}:lily`
+
+export type Args = Record<string, string | boolean>
+
+export function parseArgs(argv = process.argv.slice(2)): Args {
+  const out: Args = {}
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (!a.startsWith("--")) continue
+    const [k, inline] = a.slice(2).split("=", 2)
+    if (inline !== undefined) out[k] = inline
+    else if (argv[i + 1] && !argv[i + 1].startsWith("--")) out[k] = argv[++i]
+    else out[k] = true
+  }
+  return out
+}
+
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"])
+
+/** `--db ssot_probe` 或完整 URL。非本機一律拒絕。 */
+export function resolveDbUrl(args: Args): string {
+  const raw = String(args.db ?? process.env.PROBE_DB ?? "")
+  if (!raw) throw new Error("缺少 --db <拋棄式資料庫名稱或 postgresql:// URL>")
+  const base = String(args.pg ?? process.env.PROBE_PG ?? "postgresql://postgres@127.0.0.1:5546")
+  const url = raw.includes("://") ? raw : `${base.replace(/\/$/, "")}/${raw}`
+  const host = new URL(url).hostname
+  if (!LOCAL_HOSTS.has(host)) throw new Error(`探針只對本機拋棄式資料庫執行，拒絕 ${host}`)
+  return url
+}
+
+/** 在 import src/ 之前呼叫。 */
+export function pointEnvAtDb(url: string, seats = PROBE_SEATS) {
+  process.env.DATABASE_URL = url
+  process.env.DIRECT_URL = url
+  process.env.DIRECT_DATABASE_URL = url
+  process.env.PERSONAL_OS_OPERATING_DATA_SOURCE = "database"
+  process.env.YUANZHAN_SEATS = seats
+}
+
+export type Server = { base: string; stop: () => Promise<void>; log: string }
+
+async function waitFor(url: string, ms: number, child?: ChildProcess): Promise<void> {
+  const until = Date.now() + ms
+  while (Date.now() < until) {
+    if (child && child.exitCode !== null) throw new Error(`伺服器提早結束（exit ${child.exitCode}）`)
+    try {
+      const res = await fetch(url, { redirect: "manual" })
+      if (res.status < 500) return
+    } catch {
+      /* 還沒起來 */
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new Error(`等不到 ${url}（${ms / 1000}s）`)
+}
+
+/**
+ * 起一個 DB 模式的 next dev。身分固定為 `devEmail`（PERSONAL_OS_AUTH_MODE=mock）。
+ * 同一個 worktree 已有 next dev 在跑時 Next 16 會拒絕第二個，那時請改用 --base。
+ */
+/**
+ * 伺服器跑在一份暫存的專案副本（src 與設定檔複製、node_modules／docs／prisma 用連結）：
+ * Next 16 一個專案目錄只允許一個 next dev，而 worktree 本身可能已經有人在跑示範站。
+ */
+function prepareServerRoot(port: number): string {
+  const root = path.join(os.tmpdir(), `personal-os-probe-server-${port}`)
+  fs.mkdirSync(root, { recursive: true })
+  for (const name of ["src", "public"]) {
+    fs.rmSync(path.join(root, name), { recursive: true, force: true })
+    fs.cpSync(path.join(REPO_ROOT, name), path.join(root, name), { recursive: true })
+  }
+  for (const name of ["package.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs", "components.json", "next-env.d.ts"]) {
+    if (fs.existsSync(path.join(REPO_ROOT, name))) fs.copyFileSync(path.join(REPO_ROOT, name), path.join(root, name))
+  }
+  for (const name of ["node_modules", "docs", "prisma"]) {
+    const link = path.join(root, name)
+    if (!fs.existsSync(link)) fs.symlinkSync(path.join(REPO_ROOT, name), link, "dir")
+  }
+  return root
+}
+
+export async function startServer(opts: { dbUrl: string; port: number; devEmail: string; seats?: string; logFile: string }): Promise<Server> {
+  const out = fs.openSync(opts.logFile, "w")
+  const root = prepareServerRoot(opts.port)
+  const child = spawn(
+    process.execPath,
+    [path.join(REPO_ROOT, "node_modules/next/dist/bin/next"), "dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(opts.port)],
+    {
+      cwd: root,
+      stdio: ["ignore", out, out],
+      detached: true,
+      env: {
+        ...process.env,
+        NODE_ENV: "development",
+        DATABASE_URL: opts.dbUrl,
+        DIRECT_URL: opts.dbUrl,
+        DIRECT_DATABASE_URL: opts.dbUrl,
+        PERSONAL_OS_OPERATING_DATA_SOURCE: "database",
+        PERSONAL_OS_UI_DATA_MODE: "empty",
+        PERSONAL_OS_AUTH_MODE: "mock",
+        PERSONAL_OS_DEV_USER_EMAIL: opts.devEmail,
+        YUANZHAN_SEATS: opts.seats ?? PROBE_SEATS,
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+  )
+  const base = `http://127.0.0.1:${opts.port}`
+  const stop = async () => {
+    if (child.exitCode !== null) return
+    try {
+      process.kill(-child.pid!, "SIGTERM")
+    } catch {
+      /* 已經結束 */
+    }
+    const until = Date.now() + 8000
+    while (child.exitCode === null && Date.now() < until) await new Promise((r) => setTimeout(r, 200))
+    if (child.exitCode === null) {
+      try {
+        process.kill(-child.pid!, "SIGKILL")
+      } catch {
+        /* 已經結束 */
+      }
+    }
+  }
+  try {
+    await waitFor(`${base}/auth/status`, 180_000, child)
+  } catch (error) {
+    await stop()
+    throw error
+  }
+  return { base, stop, log: opts.logFile }
+}
+
+/** 伺服器現在把我們當成誰。拿不到就回 null。 */
+export async function whoAmI(base: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${base}/auth/status`, { headers: { accept: "application/json" } })
+    const body = (await res.json()) as { profile?: { email?: string } | null }
+    return body?.profile?.email?.toLowerCase() ?? null
+  } catch {
+    return null
+  }
+}
+
+export function scratchFile(name: string): string {
+  const dir = process.env.PROBE_OUT_DIR || path.join(os.tmpdir(), "personal-os-probes")
+  fs.mkdirSync(dir, { recursive: true })
+  return path.join(dir, name)
+}

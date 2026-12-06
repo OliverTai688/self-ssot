@@ -23,6 +23,10 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
+import { settled, trackTimers } from './runtime-test-wait'
+
+// 穩定化：等待一律等「runtime 畫完」（短計時器跑完、DOM 不再變），不賭固定毫秒數；負載下也一樣。
+trackTimers()
 import { scopeOperatingStore } from '../src/lib/services/operating-store-scope'
 import * as privateObjects from '../src/lib/services/operating-private-objects'
 
@@ -191,6 +195,7 @@ async function upload(scope: HTMLElement | null, name: string, mime: string) {
   Object.defineProperty(input, 'files', { value: [file] })
   input.dispatchEvent(new win.Event('change', { bubbles: true }))
   await tick(200)
+  await settled(win.document)
   return true
 }
 check('G 選檔案（沿用收件匣的上傳路徑）', await upload(ins(), '401_2026-07-08.pdf', 'application/pdf'))
@@ -203,6 +208,8 @@ const sales = one('input[aria-label="銷售額（未稅）"]', ins()) as HTMLInp
 await type(sales, '1200000')
 sales?.dispatchEvent(new win.Event('change', { bubbles: true }))
 await tick(20)
+// 等 change 引起的重畫真的跑完再看（負載下 20ms 不一定夠；整頁重畫的話這裡就會抓到）
+await settled(win.document)
 check('G 第一格按 Tab 之後焦點的那一格還在（不整頁重畫）', !!sales && sales.isConnected && one('input[aria-label="銷售額（未稅）"]', ins()) === sales)
 const purchase = one('input[aria-label="進項金額（未稅）"]', ins()) as HTMLInputElement | null
 await type(purchase, '318400')

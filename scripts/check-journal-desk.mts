@@ -24,6 +24,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
 import { OPERATING_SETTING_FIELDS, parseSettingValue } from '../src/lib/settings/operating-settings.catalog'
+import { settled, trackTimers, withFixedClock } from './runtime-test-wait'
+
+// 穩定化：等待一律等「runtime 畫完」（短計時器跑完、DOM 不再變），不賭固定毫秒數；負載下也一樣。
+trackTimers()
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--runtime')
@@ -85,7 +89,7 @@ async function mount(opts: { database?: boolean; settings?: Record<string, strin
   }
   if (typeof w.Element.prototype.scrollIntoView !== 'function') w.Element.prototype.scrollIntoView = function () {}
   r.workbench.navigate('journal', 0)
-  await tick(60)
+  await settled(r.root)
   return r
 }
 
@@ -96,7 +100,9 @@ const all = (sel: string, scope: ParentNode | null = r.root) => (scope ? Array.f
 const one = (sel: string, scope: ParentNode | null = r.root) => (scope ? scope.querySelector(sel) : null) as HTMLElement | null
 const click = async (el: Element | null | undefined, ms = 40) => {
   ;(el as HTMLElement | null)?.click()
+  // 先讓原本的最短等待過去，再等畫完：不會比原本等得少
   await tick(ms)
+  await settled(r.root)
 }
 const key = async (k: string, init: Record<string, unknown> = {}, target: EventTarget = docu) => {
   target.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }))
@@ -456,7 +462,8 @@ check('J 開始之後模板入口收起來', !one('#jcMine .jd-start'))
 r.workbench.destroy()
 
 /* K. 成員視角（Lily）：自己的畫布是 Lily 的，同事是宇星；節奏與小提示是 Lily 自己的 ---------- */
-r = await mount({ me: 'lily' })
+// 「還沒做的節奏」依現在幾點出現（收工前 30 分鐘起就有收工提示）：K 固定在中午量，不依跑檢查的真實時間。
+r = await withFixedClock('12:00', () => mount({ me: 'lily' }))
 win = r.root.ownerDocument.defaultView as unknown as Window & typeof globalThis
 docu = r.root.ownerDocument
 check('K 成員：自己的畫布是自己的、同事欄是負責人且唯讀', one('#jcMine')?.getAttribute('data-author') === 'lily' && one('#jcPeer')?.getAttribute('data-author') === 'yz' && !one('#jcPeer [contenteditable="true"]'))

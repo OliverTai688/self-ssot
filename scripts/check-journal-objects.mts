@@ -24,6 +24,10 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
+import { settled, trackTimers } from './runtime-test-wait'
+
+// 穩定化：等待一律等「runtime 畫完」（短計時器跑完、DOM 不再變），不賭固定毫秒數；負載下也一樣。
+trackTimers()
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--runtime')
@@ -57,14 +61,17 @@ const one = (sel: string) => r.root.querySelector(sel) as HTMLElement | null
 const click = async (el: Element | null | undefined, ms = 40) => {
   ;(el as HTMLElement | null)?.click()
   await tick(ms)
+  await settled(r?.root)
 }
 const key = async (target: EventTarget | null | undefined, k: string, init: Record<string, unknown> = {}) => {
   ;(target || docu).dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, composed: true, ...init }))
   await tick(40)
+  await settled(r?.root)
 }
 const fire = async (el: Element | null | undefined, type: string, ms = 30) => {
   el?.dispatchEvent(new win.Event(type, { bubbles: true }))
   await tick(ms)
+  await settled(r?.root)
 }
 const active = () => docu.activeElement as HTMLElement | null
 const snap = () => r.workbench.snapshot()
@@ -195,6 +202,7 @@ let txnLine = ''
   check('B 那一行先變「交易 · 建立中 · 右側填表」', !!pend?.classList.contains('jo-pending') && /交易\s*建立中 · 右側填表/.test(text(pend?.querySelector('.jo-pend'))), text(pend))
   check('B 標記不在可編輯的字裡（那一行的字沒有被改）', text(lineTx(id)) === '燈具訂金' && !lineTx(id)?.querySelector('.jo-pend'), text(lineTx(id)))
   await tick(20)
+  await settled(r.root)
   check('B 游標先到第一個還沒填的必填欄（金額）', active()?.id === 'f_amt', active()?.id)
   const before = (snap().txns || []).length
   const logBefore = (snap().changelog || []).length
@@ -202,6 +210,7 @@ let txnLine = ''
   await setVal(one('#f_d'), '2026-09-11')
   await key(one('#f_amt'), 'Enter', { metaKey: true })
   await tick(40)
+  await settled(r.root)
   const txns = (snap().txns || []) as Row[]
   const made = txns.find((t) => t.t === '燈具訂金')
   check('B ⌘Enter 建立：帳本多一筆交易、金額照填', txns.length === before + 1 && made?.amt === -3000, made)

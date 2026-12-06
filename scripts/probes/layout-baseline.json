@@ -1,0 +1,182 @@
+{
+  "note": "main 示範站上既有的版面問題（嚴重＋注意）。修好後移除；新增的問題不得加進來。",
+  "url": "http://127.0.0.1:3026/company/operating",
+  "generatedAt": "2026-12-06T11:01:21.789Z",
+  "widths": [
+    1440,
+    1180,
+    1024,
+    820,
+    375
+  ],
+  "entries": [
+    {
+      "key": "日誌/今天|1024|closed|clipped|section.jc-sec>button.jc-obj>span.jc-obj-t \"develop interfac\"",
+      "severe": false,
+      "detail": "需要 195px、只有 158px：「develop interface and te」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|1024|closed|clipped|section.jc-sec>button.jc-obj>span.jc-obj-t \"Standup：介面收斂草稿完成\"",
+      "severe": false,
+      "detail": "需要 159px、只有 137px：「Standup：介面收斂草稿完成」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|1180|closed|clipped|section.jc-sec>button.jc-obj>span.jc-obj-t \"develop interfac\"",
+      "severe": false,
+      "detail": "需要 195px、只有 158px：「develop interface and te」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|1180|closed|clipped|section.jc-sec>button.jc-obj>span.jc-obj-t \"Standup：介面收斂草稿完成\"",
+      "severe": false,
+      "detail": "需要 159px、只有 137px：「Standup：介面收斂草稿完成」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|375|closed|narrow|div.eb-doc-bar>div.eb-doc-bar-left>span.eb-doc-bar-title \"Standup：介面收斂草稿完成\"",
+      "severe": true,
+      "detail": "寬 0.0px、1 行：「Standup：介面收斂草稿完成」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|820|closed|clipped|section.jc-sec>button.jc-obj>span.jc-obj-t \"develop interfac\"",
+      "severe": false,
+      "detail": "需要 195px、只有 158px：「develop interface and te」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|820|closed|clipped|section.jc-sec>button.jc-obj>span.jc-obj-t \"Standup：介面收斂草稿完成\"",
+      "severe": false,
+      "detail": "需要 159px、只有 137px：「Standup：介面收斂草稿完成」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|820|closed|narrow|div.eb-doc-bar>div.eb-doc-bar-left>span.eb-doc-bar-title \"Standup：介面收斂草稿完成\"",
+      "severe": true,
+      "detail": "寬 0.0px、1 行：「Standup：介面收斂草稿完成」",
+      "count": 1
+    },
+    {
+      "key": "日誌/今天|820|closed|narrow|div.gs-head.jc-head.wbhead>nav.gs-crumb.gs-x>span.gs-cmod.gs-cs \"日誌\"",
+      "severe": true,
+      "detail": "寬 18.5px、1 行：「日誌」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|1024|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"介面收斂之後，真正的風險不在畫面\"",
+      "severe": true,
+      "detail": "多行被截：「介面收斂之後，真正的風險不在畫面，在租戶邊界。」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|1024|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"現在在地政士這邊開始進行專案開發\"",
+      "severe": true,
+      "detail": "多行被截：「現在在地政士這邊開始進行專案開發，也許是長久也許」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|1180|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"介面收斂之後，真正的風險不在畫面\"",
+      "severe": true,
+      "detail": "多行被截：「介面收斂之後，真正的風險不在畫面，在租戶邊界。」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|1180|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"現在在地政士這邊開始進行專案開發\"",
+      "severe": true,
+      "detail": "多行被截：「現在在地政士這邊開始進行專案開發，也許是長久也許」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|1440|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"介面收斂之後，真正的風險不在畫面\"",
+      "severe": true,
+      "detail": "多行被截：「介面收斂之後，真正的風險不在畫面，在租戶邊界。」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|1440|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"現在在地政士這邊開始進行專案開發\"",
+      "severe": true,
+      "detail": "多行被截：「現在在地政士這邊開始進行專案開發，也許是長久也許」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|375|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"介面收斂之後，真正的風險不在畫面\"",
+      "severe": true,
+      "detail": "多行被截：「介面收斂之後，真正的風險不在畫面，在租戶邊界。」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|375|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"現在在地政士這邊開始進行專案開發\"",
+      "severe": true,
+      "detail": "多行被截：「現在在地政士這邊開始進行專案開發，也許是長久也許」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|820|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"介面收斂之後，真正的風險不在畫面\"",
+      "severe": true,
+      "detail": "多行被截：「介面收斂之後，真正的風險不在畫面，在租戶邊界。」",
+      "count": 1
+    },
+    {
+      "key": "日誌/回顧|820|closed|clipped|td.jr-c>div.jr-card>div.jr-l \"現在在地政士這邊開始進行專案開發\"",
+      "severe": true,
+      "detail": "多行被截：「現在在地政士這邊開始進行專案開發，也許是長久也許」",
+      "count": 1
+    },
+    {
+      "key": "訊號/詢問與回覆|1440|closed|clipped|td.ssot-d-html>span.sr-src>span.sr-src-t \"日誌 · 戴宇星 #/## · \"",
+      "severe": true,
+      "detail": "需要 118px、只有 103px：「日誌 · 戴宇星 9/12 · L14」",
+      "count": 1
+    },
+    {
+      "key": "訊號/詢問與回覆|1440|closed|clipped|td.ssot-d-html>span.sr-who>span \"王志明會計師\"",
+      "severe": true,
+      "detail": "需要 73px、只有 40px：「王志明會計師」",
+      "count": 1
+    },
+    {
+      "key": "訊號/詢問與回覆|1440|closed|clipped|td.ssot-d-html>span.sr-who>span.sr-arr \"→\"",
+      "severe": true,
+      "detail": "需要 22px、只有 7px：「→」",
+      "count": 1
+    },
+    {
+      "key": "訊號/詢問與回覆|1440|closed|clipped|tr.ssot-r>td.ssot-d-html>span.sr-rp \"已 # 小時沒有我方發言\"",
+      "severe": true,
+      "detail": "需要 118px、只有 88px：「已 9 小時沒有我方發言」",
+      "count": 1
+    },
+    {
+      "key": "訊號/詢問與回覆|1440|closed|narrow|td.ssot-d-html>span.sr-who>span \"公司\"",
+      "severe": true,
+      "detail": "寬 13.3px、1 行：「公司」",
+      "count": 1
+    },
+    {
+      "key": "金流/財務節奏|1024|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
+      "severe": true,
+      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
+      "count": 1
+    },
+    {
+      "key": "金流/財務節奏|1180|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
+      "severe": true,
+      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
+      "count": 1
+    },
+    {
+      "key": "金流/財務節奏|1440|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
+      "severe": true,
+      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
+      "count": 1
+    },
+    {
+      "key": "金流/財務節奏|820|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
+      "severe": true,
+      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
+      "count": 1
+    }
+  ]
+}

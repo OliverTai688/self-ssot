@@ -1,0 +1,330 @@
+/**
+ * 守門一致探針（品質探針 2/4）：前端說「可以」的寫入，伺服器也要接受；前端擋下的，伺服器也要拒絕。
+ *
+ * 做法（全部在本機、不需要伺服器）：
+ *   1. 在拋棄式 DB 植入四種情境的專案：負責人帶、成員有工作（參與）、成員沒參與、成員帶領。
+ *   2. 用伺服器真正的讀取（loadOperatingStore，含成員過濾）載入各身分的 store，
+ *      在 jsdom 掛載**同一份 runtime.js**（複製到暫存檔並注入一個 eval 掛鉤，src 不動），
+ *      以該身分（DB.me）呼叫畫面上真正用來決定按鈕／入口的權限函式（pmCanEditProject、polishJoins…）。
+ *   3. 用伺服器真正的寫入（applyOperatingCommands，與 /api/company/operating/commands 同一個函式）
+ *      以同一個身分送出對應的命令，看接受或拒絕。
+ *   4. 兩邊不一致 → FAIL。
+ *
+ * 情境表（SCENARIOS）是「命令型別 ↔ 前端權限函式」的對照，這是人工維護的部分：
+ * 新增寫入入口時把它加進來。沒有對照到的寫入集合會列進手查清單（--checklist <檔>）。
+ *
+ * 用法：
+ *   pnpm ops:probes:guards -- --db ssot_probe [--checklist /tmp/guard-checklist.md] [--keep]
+ *        --write-baseline（把目前的不一致寫成基準檔）、--strict（基準檔裡的既有不一致也判 FAIL）
+ *
+ * 基準檔 scripts/probes/guard-baseline.json：main 上已經存在、尚未修的不一致（情境＋身分）。
+ * 只有新增的不一致才 FAIL；既有的每次都列出來（KNOWN），修好後請從基準檔移除。
+ * 結束碼：0 一致、1 有不一致、2 探針自己壞了（植入失敗、權限函式在 runtime 裡找不到）。
+ */
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { randomBytes } from "node:crypto"
+
+import { Pool } from "pg"
+
+import { PROBE_MEMBER_EMAIL, PROBE_OWNER_EMAIL, REPO_ROOT, parseArgs, pointEnvAtDb, resolveDbUrl } from "./probe-env.mjs"
+
+const args = parseArgs()
+const dbUrl = resolveDbUrl(args)
+pointEnvAtDb(dbUrl)
+
+const RUN = randomBytes(4).toString("hex").toUpperCase()
+const TAG = `GRD${RUN}`
+
+type Actor = "yz" | "lily"
+type Ctx = { key: string; label: string; actor: Actor; project: "X" | "A" | "L" }
+/** 三種身分（另加「成員帶領的專案」一欄，帶領人與參與者的權限不同）。 */
+const CTXS: Ctx[] = [
+  { key: "owner", label: "負責人", actor: "yz", project: "X" },
+  { key: "member-in", label: "參與成員（有自己的工作）", actor: "lily", project: "A" },
+  { key: "member-out", label: "沒參與成員", actor: "lily", project: "X" },
+  { key: "member-lead", label: "成員帶領的專案", actor: "lily", project: "L" },
+]
+
+type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: unknown }
+type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string }
+type Scenario = {
+  id: string
+  label: string
+  /** 前端權限：在 runtime 閉包裡求值的運算式（可用 P、ISS、MS、DB、isOwner…） */
+  fe: (ids: Ids) => string
+  change: (ids: Ids) => Change[]
+  /** 只跑這些情境（預設全部） */
+  only?: string[]
+}
+
+const project = (id: string, owner: string, t: string) => ({ id, t, client: "探針客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
+const issue = (id: string, p: string, owner: string, st = "Todo") => ({ id, t: `探針工作 ${id}`, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
+const milestone = (id: string, projectId: string, title: string, state = "open") => ({ id, projectId, title, dueOn: "2026-12-20", accept: "", state })
+const cycle = (id: string, projectId: string, budget: number, ordinal: number) => ({ id, projectId, ordinal, title: `第 ${ordinal} 期`, budget, startOn: "2026-11-01", endOn: "2026-12-31", status: "ACTIVE", note: "" })
+
+const SCENARIOS: Scenario[] = [
+  { id: "project.rename", label: "改專案名稱", fe: (i) => `pmCanEditProject(P(${q(i.pid)}))`, change: (i) => [{ collection: "projects", id: i.pid, op: "update", after: { ...project(i.pid, "", ""), owner: undefined, t: `專案 ${i.pid} 改名 ${i.n}` } }] },
+  { id: "issue.create", label: "在專案下新增自己的任務", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: (i) => [{ collection: "issues", id: `ISS-${i.n}-NEW`, op: "create", after: issue(`ISS-${i.n}-NEW`, i.pid, i.me) }] },
+  { id: "issue.update-other", label: "改負責人的任務狀態", fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss)}))`, change: (i) => [{ collection: "issues", id: i.iss, op: "update", after: issue(i.iss, i.pid, "yz", "Doing") }] },
+  { id: "issue.delete-other", label: "刪負責人的任務", fe: (i) => `pmdCanDelIssue(ISS(${q(i.iss)}))`, change: (i) => [{ collection: "issues", id: i.iss, op: "delete" }] },
+  { id: "milestone.edit", label: "改里程碑內容", fe: (i) => `pmdCanEditMs(MS(${q(i.ms)}))`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `里程碑改名 ${i.n}`) }] },
+  { id: "milestone.mark", label: "標記里程碑完成", fe: (i) => `pmdCanMarkMs(MS(${q(i.ms)}))`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`, "done") }] },
+  { id: "phase.create", label: "新增階段", fe: (i) => `polishJoins(${q(i.pid)})`, change: (i) => [{ collection: "phases", id: `PH-${i.n}-NEW`, op: "create", after: { id: `PH-${i.n}-NEW`, projectId: i.pid, phase: "EXECUTION", label: "新階段", startOn: "2026-11-01", endOn: "2026-12-31" } }] },
+  { id: "cycle.budget", label: "改期的預算", fe: (i) => `polishLeads(${q(i.pid)})`, change: (i) => [{ collection: "phaseCycles", id: i.cy, op: "update", after: cycle(i.cy, i.pid, 777, i.ord) }] },
+  { id: "folder.create", label: "整理專案硬碟：新增團隊資料夾", fe: (i) => `polishFolderWritable({ projectId: ${q(i.pid)}, space: 'team' })`, change: (i) => [{ collection: "folders", id: `FLD-${i.n}-NEW`, op: "create", after: { id: `FLD-${i.n}-NEW`, projectId: i.pid, parentId: "", kind: "SHARED", visibility: "INTERNAL_ONLY", name: `資料夾 ${i.n}`, sortOrder: 10, isSystem: false, space: "team", author: i.me, note: "" } }] },
+  { id: "note.create", label: "寫專案備註", fe: (i) => `pmIsMember(P(${q(i.pid)}))`, change: (i) => [{ collection: "objectComments", id: `${i.pid}|${i.me}|2026-11-2${i.n.length % 9}T10:00:00.000Z`, op: "create", after: { parent: i.pid, w: i.me, ts: `2026-11-2${i.n.length % 9}T10:00:00.000Z`, x: `備註 ${i.n}`, kind: "note" } }] },
+  { id: "chat.post", label: "在專案聊天室發訊息", fe: (i) => `(() => { const c = DB.chatChannels.find((x) => x.id === ${q(i.ch)}); return !!c && !c.readOnly })()`, change: (i) => [{ collection: "chatMessages", id: `MSG-${i.n}-NEW`, op: "create", after: { id: `MSG-${i.n}-NEW`, channelId: i.ch, w: i.me, origin: "APP", text: `訊息 ${i.n}`, type: "text", at: Date.now(), mentions: [], meta: {} } }] },
+  { id: "txn.create", label: "在專案記一筆交易", fe: () => `isOwner()`, change: (i) => [{ collection: "txns", id: `T-${i.n}-NEW`, op: "create", after: { id: `T-${i.n}-NEW`, d: "2026-11-20", t: "探針交易", p: i.pid, cat: "外包", amt: -100, pass: false, v: [], files: [], note: "" } }] },
+  { id: "period.edit", label: "月結（建立／改月結檢查）", fe: () => `isOwner()`, change: (i) => [{ collection: "periods", id: i.period, op: "update", after: { st: "open", by: i.me, at: Date.now(), checklist: [{ t: TAG }], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] } }] },
+]
+
+/** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods"])
+
+function q(s: string) {
+  return JSON.stringify(s)
+}
+
+async function main() {
+  // 被拒的命令服務層會印整段 stack（[operating] command failed）；探針自己會列出結果，這些只是雜訊
+  for (const level of ["warn", "error"] as const) {
+    const real = console[level]
+    console[level] = (...a: unknown[]) => {
+      const first = String(a[0] ?? "")
+      if (first.startsWith("[operating] command failed") || first.startsWith("prisma:error")) return
+      real(...a)
+    }
+  }
+  const { db } = await import("../../src/lib/db")
+  const { applyOperatingCommands, readOperatingVersion, OPERATING_WORKSPACE_SLUG } = await import("../../src/lib/services/operating-commands.service")
+  const { findOperatingWorkspaceId, loadOperatingStore } = await import("../../src/lib/services/operating-store.service")
+  const { WRITE_ENABLED_COLLECTIONS } = await import("../../src/lib/ui-data/yuanzhan/operating-commands")
+  const { createV5State } = await import("../../src/lib/ui-data/yuanzhan/v5-state")
+  const { mountAll } = await import("../operating-runtime-harness")
+
+  const profiles = {
+    yz: await db.profile.upsert({ where: { email: PROBE_OWNER_EMAIL }, create: { email: PROBE_OWNER_EMAIL, fullName: "Probe Owner", role: "OWNER" }, update: {}, select: { id: true, email: true } }),
+    lily: await db.profile.upsert({ where: { email: PROBE_MEMBER_EMAIL }, create: { email: PROBE_MEMBER_EMAIL, fullName: "Probe Member", role: "PARTNER" }, update: {}, select: { id: true, email: true } }),
+  }
+  const who = (a: Actor) => ({
+    user: { id: profiles[a].id, email: profiles[a].email, role: (a === "yz" ? "OWNER" : "PARTNER") as "OWNER" | "PARTNER" },
+    seat: { email: profiles[a].email, actor: a, role: (a === "yz" ? "owner" : "member") as "owner" | "member", canSwitchActor: false },
+  })
+
+  let version = await readOperatingVersion()
+  const send = async (a: Actor, label: string, changes: Change[]) => {
+    const ref = `${TAG}-${label}`.slice(0, 64)
+    const { user, seat } = who(a)
+    const res = await applyOperatingCommands(user, seat, version, [{ clientRef: ref, op: changes[0].op, ent: "探針", label: ref, changes: changes as never }])
+    version = res.version
+    const rej = res.rejected.find((r) => r.clientRef === ref)
+    return { applied: res.applied.includes(ref), code: rej?.code ?? "", message: rej?.message ?? "" }
+  }
+
+  // ---- 植入：每個（情境 × 身分）一組自己的列，互不干擾 ----
+  const seedErrors: string[] = []
+  const seedOk = async (a: Actor, label: string, changes: Change[]) => {
+    const r = await send(a, label, changes).catch((e) => ({ applied: false, code: "throw", message: String(e) }))
+    if (!r.applied) seedErrors.push(`${label}: ${r.code} ${r.message}`)
+  }
+  // 每個（情境 × 身分）一個自己的專案：前一個情境被接受的寫入（例如成員在專案裡建了工作，
+  // 因此變成參與者）不會改變下一個情境的前提。
+  const idsFor = new Map<string, Ids>()
+  let n = 0
+  for (const s of SCENARIOS) {
+    for (const c of CTXS) {
+      n++
+      const k = `${TAG}-${n}`
+      const pid = `PRJ-${k}`
+      const flavor = { X: ["yz", "負責人帶·沒參與"], A: ["yz", "負責人帶·成員參與"], L: ["lily", "成員帶領"] }[c.project]
+      await seedOk("yz", `project-${n}`, [
+        { collection: "projects", id: pid, op: "create", after: project(pid, flavor[0], `${k} ${flavor[1]}`) },
+        ...(c.project === "A" ? [{ collection: "issues", id: `ISS-${k}-L`, op: "create" as const, after: issue(`ISS-${k}-L`, pid, "lily") }] : []),
+      ])
+      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}` }
+      idsFor.set(`${s.id}|${c.key}`, ids)
+      await seedOk("yz", `seed-${n}`, [
+        { collection: "issues", id: ids.iss, op: "create", after: issue(ids.iss, pid, "yz") },
+        { collection: "milestones", id: ids.ms, op: "create", after: milestone(ids.ms, pid, `探針里程碑 ${ids.ms}`) },
+        { collection: "phaseCycles", id: ids.cy, op: "create", after: cycle(ids.cy, pid, 1000, n) },
+        { collection: "chatChannels", id: ids.ch, op: "create", after: { id: ids.ch, projectId: pid, kind: "MAIN", name: `頻道 ${k}`, topic: "", readOnly: false, archived: false, sortOrder: n, author: "yz" } },
+      ])
+    }
+  }
+  if (seedErrors.length) {
+    console.error(`植入失敗 ${seedErrors.length} 項：\n  ${seedErrors.slice(0, 10).join("\n  ")}`)
+    await cleanup()
+    process.exit(2)
+  }
+
+  // ---- 前端：以各身分掛載 runtime，求權限函式 ----
+  const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
+  if (!workspaceId) throw new Error("工作區不存在")
+  const runtimeCopy = instrumentedRuntime()
+  const realFetch = globalThis.fetch
+  ;(globalThis as { fetch: unknown }).fetch = async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })
+  const feVerdicts = new Map<string, { ok: boolean; error?: string }>()
+  for (const actor of ["yz", "lily"] as Actor[]) {
+    const store = await loadOperatingStore(workspaceId, profiles[actor].id)
+    const { seat } = who(actor)
+    const mounted = (await mountAll("empty", runtimeCopy, () => JSON.parse(JSON.stringify(createV5State("empty", seat, null, "database", store as never, version))) as Record<string, unknown>, { walk: false })) as unknown as {
+      root: { __probeEval?: (expr: string) => unknown }
+      workbench: { destroy(): void }
+    }
+    const evalIn = mounted.root.__probeEval
+    if (!evalIn) throw new Error("runtime 沒有注入成功（mountV5 的開頭改了？）")
+    const me = evalIn("DB.me")
+    if (me !== actor) throw new Error(`掛載的身分是 ${String(me)}，不是 ${actor}`)
+    for (const s of SCENARIOS) {
+      for (const c of CTXS.filter((x) => x.actor === actor)) {
+        const ids = idsFor.get(`${s.id}|${c.key}`)!
+        const expr = s.fe(ids)
+        try {
+          feVerdicts.set(`${s.id}|${c.key}`, { ok: !!evalIn(expr) })
+        } catch (error) {
+          feVerdicts.set(`${s.id}|${c.key}`, { ok: false, error: `${expr} → ${(error as Error).message}` })
+        }
+      }
+    }
+    mounted.workbench.destroy()
+  }
+  ;(globalThis as { fetch: unknown }).fetch = realFetch
+
+  // ---- 伺服器：同一身分送出命令 ----
+  type Row = { scenario: string; label: string; ctx: string; ctxLabel: string; fe: boolean; server: boolean; serverCode: string; serverMessage: string; feError?: string }
+  const rows: Row[] = []
+  for (const s of SCENARIOS) {
+    for (const c of CTXS) {
+      const ids = idsFor.get(`${s.id}|${c.key}`)!
+      const fe = feVerdicts.get(`${s.id}|${c.key}`)!
+      const r = await send(c.actor, `${s.id}-${c.key}`, s.change(ids)).catch((e) => ({ applied: false, code: "throw", message: String(e) }))
+      rows.push({ scenario: s.id, label: s.label, ctx: c.key, ctxLabel: c.label, fe: fe.ok, server: r.applied, serverCode: r.code, serverMessage: r.message, feError: fe.error })
+    }
+  }
+
+  // ---- 報表 ----
+  const PERMISSION_CODES = new Set(["forbidden", "period_closed", ""])
+  const broken = rows.filter((r) => r.feError || (!r.server && !PERMISSION_CODES.has(r.serverCode)))
+  const mismatch = rows.filter((r) => !broken.includes(r) && r.fe !== r.server)
+  console.log(`\n守門一致探針  代號 ${RUN}  情境 ${SCENARIOS.length} × 身分 ${CTXS.length}\n`)
+  const head = ["情境".padEnd(22), ...CTXS.map((c) => c.key.padEnd(14))].join("")
+  console.log(head)
+  for (const s of SCENARIOS) {
+    const cells = CTXS.map((c) => {
+      const r = rows.find((x) => x.scenario === s.id && x.ctx === c.key)!
+      const mark = broken.includes(r) ? "??" : r.fe === r.server ? "  " : "✗ "
+      return `${mark}前${r.fe ? "可" : "擋"}/伺${r.server ? "收" : "拒"}`.padEnd(14)
+    })
+    console.log([`${s.id}`.padEnd(22), ...cells].join(""))
+  }
+  if (mismatch.length) {
+    console.log(`\n不一致 ${mismatch.length} 筆：`)
+    for (const r of mismatch) {
+      const kind = r.fe && !r.server ? "前端放行但伺服器拒絕（使用者填完才被打回）" : "前端擋下但伺服器接受（入口藏了、API 仍可寫）"
+      console.log(`  ✗ ${r.label}［${r.ctxLabel}］：${kind}${r.serverMessage ? `｜伺服器：${r.serverMessage}` : ""}`)
+    }
+  }
+  if (broken.length) {
+    console.log(`\n無法判定 ${broken.length} 筆（探針的列或權限函式需要更新）：`)
+    for (const r of broken) console.log(`  ?? ${r.label}［${r.ctxLabel}］${r.feError ? `前端：${r.feError}` : `伺服器：${r.serverCode} ${r.serverMessage}`}`)
+  }
+
+  // 兩邊一致、但都讓「沒參與成員」寫進別人的專案：不算不一致，列出來給人判斷規則對不對
+  const bothOpen = rows.filter((r) => r.ctx === "member-out" && r.fe && r.server)
+  if (bothOpen.length) {
+    console.log(`\n注意：兩邊都放行「沒參與成員」${bothOpen.length} 筆（一致，但請確認規則本來就允許）：`)
+    for (const r of bothOpen) console.log(`  ! ${r.label}`)
+  }
+
+  // ---- 基準檔 ----
+  const baselineFile = path.join(REPO_ROOT, "scripts/probes/guard-baseline.json")
+  const keyOf = (r: Row) => `${r.scenario}|${r.ctx}|fe=${r.fe ? "allow" : "deny"}|server=${r.server ? "accept" : "reject"}`
+  const current = mismatch.map(keyOf).sort()
+  if (args["write-baseline"]) {
+    fs.writeFileSync(baselineFile, JSON.stringify({ note: "main 上既有、尚未修的前端／伺服器守門不一致。修好後移除；新增的不一致不得加進來。", generatedAt: new Date().toISOString(), entries: mismatch.map((r) => ({ key: keyOf(r), label: r.label, ctx: r.ctxLabel })) }, null, 2) + "\n")
+    console.log(`寫入基準檔 ${path.relative(REPO_ROOT, baselineFile)}：${mismatch.length} 筆`)
+  }
+  const known = new Set<string>(fs.existsSync(baselineFile) ? (JSON.parse(fs.readFileSync(baselineFile, "utf8")).entries as Array<{ key: string }>).map((e) => e.key) : [])
+  const fresh = current.filter((k) => !known.has(k))
+  const fixed = [...known].filter((k) => !current.includes(k))
+  if (current.length - fresh.length) console.log(`\nKNOWN 既有不一致（基準檔，main 就有，待修）：\n  ${current.filter((k) => known.has(k)).join("\n  ")}`)
+  if (fixed.length) console.log(`\n基準檔裡已經一致 ${fixed.length} 筆（修好了，請從基準檔移除）：\n  ${fixed.join("\n  ")}`)
+  if (fresh.length) console.log(`\nNEW 新增不一致：\n  ${fresh.join("\n  ")}`)
+
+  // ---- 手查清單 ----
+  const uncovered = WRITE_ENABLED_COLLECTIONS.filter((c) => !COVERED.has(c))
+  const checklist = [
+    "# 守門一致：需要人工對照的寫入入口",
+    "",
+    "自動探針（scripts/probes/guard-consistency.mts）只涵蓋情境表裡的命令。以下集合的寫入入口請實作 agent 逐條手查：",
+    "以負責人、參與成員、沒參與成員三種身分，確認「畫面有入口／按鈕可按」與「伺服器接受」一致；不一致就修其中一邊。",
+    "",
+    ...uncovered.map((c) => `- [ ] \`${c}\`：建立／修改／刪除的入口（畫面權限函式 ↔ operating-commands.service.ts 的 apply 函式）`),
+    "",
+    "另外自動化做不到的：",
+    "- [ ] 專案刪除、轉移帶領人（畫面入口散在總表與檢查器，沒有單一權限函式）",
+    "- [ ] 非命令管線的寫入：/api/company/operating/uploads、drive、drive/uploads、drive/cloud、ai/*（POST/PATCH/DELETE 各自守門）",
+    "- [ ] 已結帳月份（period_closed）的交易／發票／出勤：畫面唯讀與伺服器拒絕是否一致",
+    "- [ ] 推導列（derivedFrom）：opGuard() 與 guardDerived() 是否一致",
+  ].join("\n")
+  const checklistFile = typeof args.checklist === "string" ? args.checklist : path.join(os.tmpdir(), "personal-os-probes", "guard-checklist.md")
+  fs.mkdirSync(path.dirname(checklistFile), { recursive: true })
+  fs.writeFileSync(checklistFile, checklist + "\n")
+  console.log(`\n手查清單（${uncovered.length} 個集合＋4 項）：${checklistFile}`)
+
+  const fail = args.strict ? mismatch.length > 0 : fresh.length > 0
+  console.log(`\nGUARDS: ${broken.length ? "INCOMPLETE" : fail ? "FAIL" : "PASS"}`)
+  process.exitCode = broken.length ? 2 : fail ? 1 : 0
+  if (!args.keep) await cleanup()
+}
+
+/**
+ * runtime.js 的暫存副本：在 mountV5 開頭注入 `root.__probeEval`，讓探針在同一個閉包裡呼叫權限函式。
+ * `@/` 改成絕對路徑，讓副本放在暫存目錄也找得到依賴。src/ 裡的檔案不動。
+ */
+function instrumentedRuntime(): string {
+  const src = fs.readFileSync(path.join(REPO_ROOT, "src/components/yuanzhan/v5/runtime.js"), "utf8")
+  const anchor = "export function mountV5(root, initialState, hooks={}){"
+  if (!src.includes(anchor)) throw new Error("runtime.js 找不到 mountV5 的開頭，探針需要更新")
+  const out = src
+    .replace(anchor, `${anchor}\nroot.__probeEval = (__expr) => eval(__expr);`)
+    .replace(/from '@\//g, `from '${path.join(REPO_ROOT, "src")}/`)
+  const dir = path.join(os.tmpdir(), "personal-os-probes")
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `runtime-guard-${RUN}.js`)
+  fs.writeFileSync(file, out)
+  return file
+}
+
+async function cleanup() {
+  const pool = new Pool({ connectionString: dbUrl })
+  try {
+    const cols = await pool.query<{ table_name: string; column_name: string }>(
+      `select c.table_name, c.column_name from information_schema.columns c
+         join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+        where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+          and c.data_type in ('text', 'character varying', 'json', 'jsonb', 'ARRAY') and c.table_name <> '_prisma_migrations'`,
+    )
+    let pending = cols.rows
+    for (let pass = 0; pass < 6 && pending.length; pass++) {
+      const retry: typeof pending = []
+      for (const { table_name, column_name } of pending) {
+        await pool.query(`delete from "${table_name}" where "${column_name}"::text like $1`, [`%${RUN}%`]).catch(() => retry.push({ table_name, column_name }))
+      }
+      pending = retry
+    }
+  } finally {
+    await pool.end()
+  }
+  for (const f of fs.readdirSync(path.join(os.tmpdir(), "personal-os-probes")).filter((x) => x.includes(RUN))) fs.rmSync(path.join(os.tmpdir(), "personal-os-probes", f), { force: true })
+}
+
+main()
+  .catch(async (error) => {
+    console.error("探針執行失敗：", error)
+    await cleanup().catch(() => {})
+    process.exitCode = 2
+  })
+  .finally(() => setTimeout(() => process.exit(process.exitCode ?? 0), 50))
