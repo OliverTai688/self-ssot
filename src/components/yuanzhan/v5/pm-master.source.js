@@ -986,7 +986,11 @@ PMV.tasks = function (p) {
     groups,
     selected: tk.sel,
     compact: tk.side === 'insp' && !!sel,
-    empty: all.length ? '沒有符合篩選的任務' : '這個專案還沒有任務。在上面打一行字、按 Enter 就建立一件',
+    empty: all.length ? '沒有符合篩選的任務' : '這個專案還沒有任務。在下面打一行字、按 Enter 就建立一件',
+    // 第 25 輪 G-17：表格最下面的「＋」列（共用元件，見 inline-forms.source.js），取代表格上方的快速新增框。
+    addRow: typeof ifAddRowHtml === 'function' ? pmmAddRow(p) : undefined,
+    // 第 25 輪 G-17：列尾「…」→ 刪除 → 貼著的確認浮層（軟刪除，30 天內可還原）。只有改得動這筆的人有入口。
+    rowAction: typeof ifConfirm === 'function' ? { label: '刪除', can: x => !!x.issue && pmCanWriteIssue(x.issue), run: (x, el) => pmmDeleteTask(x.issue, el) } : undefined,
     onRow: (x, how) => {
       tk.sel = x.key;
       if (how && how.open) tk.side = 'insp';
@@ -1017,7 +1021,7 @@ PMV.tasks = function (p) {
         }
       }
     })}
-    ${view === 'table' ? quick + table : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
+    ${view === 'table' ? (typeof ifAddRowHtml === 'function' ? table : quick + table) : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
   </div>${board ? '' : pmmTaskSide(p, sel)}</div>`;
 };
 
@@ -1654,3 +1658,92 @@ agL1Card = function (t) {
   const html = pmmBaseL1Card(t);
   return html.replace(/<\/div><\/div>\s*$/, pmLinkField('today', t.id, { compact: true }) + '</div></div>');
 };
+
+/* 第 25 輪 G-17 示範：任務表最下面的「＋」列。打標題；負責、期限是膠囊；@名字、#里程碑 照舊。
+   ⌘Enter 建立並在右邊的檢查器打開。驗證錯誤顯示在那一列，不跳 toast。 */
+function pmmAddRow(p) {
+  return {
+    key: 'pmTk:' + p.id,
+    label: '新增任務',
+    placeholder: '新任務（@ 指派、# 掛里程碑）',
+    canOpen: true,
+    inputAttrs: 'data-pm-tk-quick',
+    // 打字時右側先顯示「新任務 · 正在建立」（after G-17 ③）
+    previewTarget: '.pm-tk-side',
+    preview: d => pmmTaskPreview(p, d),
+    chips: [
+      { k: 'owner', label: '負責', value: DB.me, options: Object.keys(DB.people).map(k => ({ v: k, label: person(k) })) },
+      { k: 'due', label: '期限', kind: 'date', value: '' }
+    ],
+    onCreate: ({ title, values, open }) => pmmCreateTask(p, title, values, open)
+  };
+}
+function pmmCreateTask(p, raw, values, open) {
+  let owner = values.owner && DB.people[values.owner] ? values.owner : DB.me;
+  let msId = '';
+  let text = String(raw || '').trim();
+  text = text.replace(/@(\S+)/g, (m, name) => {
+    const k = Object.keys(DB.people).find(x => x === name.toLowerCase() || person(x) === name || person(x).toLowerCase().startsWith(name.toLowerCase()));
+    if (!k) return m;
+    owner = k;
+    return '';
+  });
+  text = text.replace(/#(\S+)/g, (m, name) => {
+    const ms = pmMilestones(p.id).find(x => x.title === name || x.title.startsWith(name) || x.title.split(/\s+/)[0] === name);
+    if (!ms) return m;
+    msId = ms.id;
+    return '';
+  });
+  const title = text.replace(/\s+/g, ' ').trim();
+  if (!title) return '先打一個標題';
+  if (owner !== DB.me && !isOwner() && p.owner !== DB.me) return '只有負責人或這個專案的帶領人可以指派給別人';
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(values.due || '') ? values.due : '';
+  const id = nid('ISS');
+  commit('create', 'TODO', title, () => {
+    DB.issues.unshift({
+      id, t: title, p: p.id, owner, size: 'M', pri: 3, st: 'Todo', created: TODAY, started: '', done: '',
+      blocker: '', exp: '', ev: 0, rel: [], cf: {}, sub: [], due, kind: 'TODO', msId, reviewer: '',
+      reviewResult: '', reviewNote: '', reviewedAt: 0
+    });
+    return [`負責 <b>${esc(person(owner))}</b>`, msId ? '掛在 ' + esc((MS(msId) || {}).title || '') : '未掛里程碑'];
+  }, () => {
+    // 復原（G-15）：拿掉剛建立的這一筆。
+    const at = DB.issues.findIndex(i => i.id === id);
+    if (at >= 0) DB.issues.splice(at, 1);
+    if (S.pmTk.sel === 'tk:' + id) S.pmTk.sel = '';
+  });
+  if (open) {
+    S.pmTk.sel = 'tk:' + id;
+    S.pmTk.side = 'insp';
+    render();
+  }
+}
+
+/** 右側「新任務 · 正在建立」：只是預覽，沒有存；欄位用列內膠囊的值，其他的建立後再補。 */
+function pmmTaskPreview(p, d) {
+  const owner = d.values.owner && DB.people[d.values.owner] ? d.values.owner : DB.me;
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(d.values.due || '') ? d.values.due.slice(5).replace('-', '/') : '';
+  const kv = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  return `<div class="if-pv-cap">新任務 · 正在建立</div><h4>${esc(d.title)}</h4><dl class="ssot-kv">${kv('專案', esc(p.t))}${kv('負責', esc(person(owner)))}${kv('期限', due ? esc(due) : '<span class="ssot-dim">—</span>')}${kv('狀態', '未開始')}${kv('大小', 'M')}${kv('預期產出', '<span class="ssot-dim">一句話：別人看到什麼算完成</span>')}</dl>`;
+}
+/** 刪除任務（第 25 輪 G-17 示範）：貼著「…」的確認浮層；第 40 輪起刪除是軟刪除，30 天內可以從紀錄還原。 */
+function pmmDeleteTask(t, anchor) {
+  if (!t || !pmCanWriteIssue(t)) return deny();
+  ifConfirm(anchor, {
+    title: `刪除「${t.t}」？`,
+    restoreDays: 30,
+    verb: '刪除',
+    onConfirm: () => {
+      const at = DB.issues.indexOf(t);
+      commit('delete', 'TODO', t.t, () => {
+        const i = DB.issues.indexOf(t);
+        if (i >= 0) DB.issues.splice(i, 1);
+        if (S.pmTk.sel === 'tk:' + t.id) S.pmTk.sel = '';
+        return ['30 天內可以從紀錄還原'];
+      }, () => {
+        if (!DB.issues.includes(t)) DB.issues.splice(Math.max(0, at), 0, t);
+      });
+    }
+  });
+}
+

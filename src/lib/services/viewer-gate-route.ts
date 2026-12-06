@@ -49,6 +49,8 @@ export const RESPONSE_GATE = {
   artifact: "owner_only（operating-artifacts.service.ts）",
   /** 專案硬碟、雲端資料夾、文件庫搜尋、下載簽網址：每次查參與等級與 canSeeAsset（project-drive／asset-project-access） */
   drive: "projectAccessLevel + canSeeAsset（每次查資料庫）",
+  /** 「剛剛做的事」能不能復原（第 25 輪 G-15）：只回答登入者自己的命令，別人的一律「找不到」；不含任何列（operating-undo.service.ts） */
+  "undo.own": "operating-undo.service.ts（本人的命令；不含列）",
 } as const
 
 export type ResponseKind = keyof typeof RESPONSE_GATE

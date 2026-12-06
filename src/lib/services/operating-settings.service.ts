@@ -1,5 +1,7 @@
 import "server-only"
 
+import { randomUUID } from "node:crypto"
+
 import { resolveYuanzhanSeat, type YuanzhanSeat, type YuanzhanSeatView } from "@/lib/auth/yuanzhan-actor"
 import type { Prisma } from "@prisma/client"
 
@@ -38,7 +40,20 @@ export type OperatingSettingsSnapshot = {
   visibility: VisibilityRow[]
   /** true = 設定資料表還沒建立或資料庫讀不到，介面顯示的是預設值。 */
   degraded: boolean
+  /** 你的個人設定變更（第 25 輪 G-07／G-08 右側）：只有登入者自己的，別人的永遠不在這裡。 */
+  personalChanges: PersonalChange[]
 }
+
+export type PersonalChange = {
+  at: string
+  key: string
+  label: string
+  before: unknown
+  after: unknown
+}
+
+/** 只對負責人席位回傳的組織設定（第 25 輪：AI 每日備註的開關只有負責人看得到、改得到）。 */
+const OWNER_ONLY_ORG_KEYS = new Set(["ai.dailyNotes"])
 
 export class SettingsAuthorizationError extends Error {
   constructor(message: string) {
@@ -73,7 +88,33 @@ function emptySnapshot(orgEditable: boolean, degraded: boolean): OperatingSettin
     orgChanges: null,
     visibility: [],
     degraded,
+    personalChanges: [],
   }
+}
+
+/** 成員拿到的組織設定不含負責人限定的開關。 */
+function scopeOrgForViewer(snapshot: OperatingSettingsSnapshot): OperatingSettingsSnapshot {
+  if (snapshot.orgEditable) return snapshot
+  const org = { ...snapshot.org }
+  for (const key of OWNER_ONLY_ORG_KEYS) delete org[key]
+  return { ...snapshot, org }
+}
+
+/** 個人設定變更紀錄：一律以登入者的 profile 過濾。 */
+async function listPersonalChanges(profileId: string, limit = 20): Promise<PersonalChange[]> {
+  const rows = await db.operatingPersonalEvent.findMany({
+    where: { profileId },
+    orderBy: { occurredAt: "desc" },
+    take: limit,
+    select: { occurredAt: true, settingKey: true, label: true, before: true, after: true },
+  })
+  return rows.map((row) => ({
+    at: row.occurredAt.toISOString(),
+    key: row.settingKey,
+    label: row.label,
+    before: (row.before as { value?: unknown } | null)?.value ?? null,
+    after: (row.after as { value?: unknown } | null)?.value ?? null,
+  }))
 }
 
 /** 成員與席位（負責人限定）：從表讀，讀不到就留著快取版本、不能編輯。 */
@@ -138,17 +179,24 @@ export async function loadOperatingSettings(
       const field = findSettingField(row.key)
       if (!field || field.section !== "org") continue
       snapshot.org[field.key] = coerceStoredValue(field, row.value)
+      // 成員的「組織設定最後更新」不算負責人限定的鍵（不洩漏負責人何時改過它）。
+      if (!orgEditable && OWNER_ONLY_ORG_KEYS.has(field.key)) continue
       if (!latest || row.updatedAt > latest) latest = row.updatedAt
     }
     snapshot.orgUpdatedAt = latest ? latest.toISOString() : null
 
     snapshot.visibility = visibilityRowsFor(resolvedSeat?.role === "owner" ? "owner" : "member", snapshot.org)
-    return attachSeats(snapshot, user)
+    // 個人設定變更紀錄的表是第 25 輪才有：還沒 migrate 時不擋其他設定。
+    snapshot.personalChanges = await listPersonalChanges(user.id).catch((error) => {
+      console.warn("[operating-settings] 個人設定變更紀錄讀取失敗：", error)
+      return []
+    })
+    return scopeOrgForViewer(await attachSeats(snapshot, user))
   } catch (error) {
     console.warn("[operating-settings] 讀取設定失敗，改用預設值：", error)
     const fallback = emptySnapshot(orgEditable, true)
     fallback.visibility = visibilityRowsFor(resolvedSeat?.role === "owner" ? "owner" : "member", fallback.org)
-    return fallback
+    return scopeOrgForViewer(fallback)
   }
 }
 
@@ -211,11 +259,41 @@ export async function updateOperatingSetting(
       })
     } else {
       const scope = scopeOf(field.section)
-      await db.userSetting.upsert({
-        where: { profileId_scope_key: { profileId: user.id, scope, key: field.key } },
-        create: { profileId: user.id, scope, key: field.key, value: parsed.value },
-        update: { value: parsed.value },
-      })
+      if (field.hidden) {
+        // 已讀、上次位置、銀行格式這類工作台自己讀寫的狀態：不進變更紀錄（G-08 右側只列畫面上的設定）。
+        await db.userSetting.upsert({
+          where: { profileId_scope_key: { profileId: user.id, scope, key: field.key } },
+          create: { profileId: user.id, scope, key: field.key, value: parsed.value },
+          update: { value: parsed.value },
+        })
+      } else {
+        // 值與「你的個人設定變更」在同一個交易裡（第 25 輪 G-07／G-08）。值沒變就不記。
+        await db.$transaction(async (tx) => {
+          const previous = await tx.userSetting.findUnique({
+            where: { profileId_scope_key: { profileId: user.id, scope, key: field.key } },
+            select: { value: true },
+          })
+          const before = previous ? coerceStoredValue(field, previous.value) : field.defaultValue
+          await tx.userSetting.upsert({
+            where: { profileId_scope_key: { profileId: user.id, scope, key: field.key } },
+            create: { profileId: user.id, scope, key: field.key, value: parsed.value },
+            update: { value: parsed.value },
+          })
+          if (JSON.stringify(before) !== JSON.stringify(parsed.value)) {
+            await tx.operatingPersonalEvent.create({
+              data: {
+                profileId: user.id,
+                section: field.section,
+                settingKey: field.key,
+                label: field.label,
+                before: { value: before } as Prisma.InputJsonValue,
+                after: { value: parsed.value } as Prisma.InputJsonValue,
+                requestRef: randomUUID(),
+              },
+            })
+          }
+        })
+      }
     }
   } catch (error) {
     console.warn("[operating-settings] 寫入設定失敗：", error)
@@ -226,11 +304,13 @@ export async function updateOperatingSetting(
 }
 
 /** 給介面用的目錄（不含任何值），讓工作台不必自己硬寫一份選項。 */
-export function operatingSettingsCatalog() {
+export function operatingSettingsCatalog(viewerIsOwner = true) {
+  // 負責人限定的開關（AI 每日備註）連目錄都不給成員（第 25 輪）。
+  const keep = (field: { key: string }) => viewerIsOwner || !OWNER_ONLY_ORG_KEYS.has(field.key)
   return {
     basic: sectionFields("basic"),
     personal: sectionFields("personal"),
-    org: sectionFields("org"),
-    all: OPERATING_SETTING_FIELDS,
+    org: sectionFields("org").filter(keep),
+    all: OPERATING_SETTING_FIELDS.filter(keep),
   }
 }

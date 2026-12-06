@@ -1,0 +1,53 @@
+/* ── 共用表單與確認（第 25 輪 · G-17）：列內新增、貼著按鈕的確認浮層 ── */
+.if-add-tr>td{padding:6px 0 2px!important;border:0!important;background:none!important}
+.if-add{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:10px;color:var(--text-3,#8a8f98)}
+.if-add:hover{background:var(--hover-overlay,var(--surface-2,#f4f5f7))}
+.if-add:focus-within{background:var(--pri-bg,#eef3fe);color:var(--pri,#2f6fec)}
+.if-add.bad{box-shadow:inset 0 0 0 1px var(--danger,#c4372c)}
+.if-plus{display:inline-flex;flex:none}
+.if-add .if-in{flex:1;min-width:0;border:0!important;box-shadow:none!important;border-radius:0;background:none!important;font:inherit;font-size:14px;color:var(--text,#1f2328);padding:8px 0}
+.if-add .if-in:focus{outline:none}
+.if-in::placeholder{color:var(--text-3,#8a8f98)}
+.if-chips{display:none;align-items:center;gap:6px;flex:none}
+.if-add:focus-within .if-chips,.if-add.bad .if-chips{display:flex}
+.if-chip{position:relative;display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:500;background:var(--surface-2,#f4f5f7);color:var(--text-2,#4a4f57);white-space:nowrap}
+.if-chip.on{background:var(--info-bg,#f1ecfd);color:var(--info,#6b4bd8)}
+.if-chip:focus-within{box-shadow:0 0 0 2px var(--pri-br,#9db8f5)}
+.if-cs{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit;border:0}
+.if-err{display:none;padding:4px 12px 0;font-size:12.5px;color:var(--danger,#c4372c)}
+.if-err:not(:empty){display:block}
+.if-hint{display:none;padding:6px 12px 2px;font-size:12.5px;color:var(--text-3,#8a8f98)}
+.if-add-tr:focus-within .if-hint{display:block}
+/* 確認浮層：貼著按鈕，不罩灰 */
+.gs-pop.if-confirm{width:320px;padding:14px 16px 14px}
+.if-ct{font-size:14.5px;font-weight:600;color:var(--text,#1f2328);overflow-wrap:anywhere}
+.if-cb{margin-top:6px;font-size:13px;color:var(--text-2,#4a4f57);line-height:1.55;overflow-wrap:anywhere}
+.if-word{display:grid;gap:6px;margin-top:10px;font-size:12.5px;color:var(--text-2,#4a4f57)}
+.if-word b{font-family:var(--mono,monospace);color:var(--warn,#c47f00)}
+.if-word input{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--border,#e3e5e8);border-radius:8px;background:var(--surface,#ffffff);color:var(--text,#1f2328)}
+.if-word input:focus-visible{outline:2px solid var(--pri-br,#9db8f5);outline-offset:0}
+.if-ca{display:flex;align-items:center;gap:8px;margin-top:12px}
+.if-ca .btn{border-radius:999px;padding-left:14px;padding-right:14px}
+.if-ca .if-cancel{border-color:transparent;background:none;color:var(--pri,#2f6fec)}
+@media (max-width:760px){
+  .if-add{flex-wrap:wrap;padding:6px 10px}
+  .if-chips{flex-wrap:wrap}
+}
+/* 列尾「…」與小選單 */
+.if-rowact{float:right;display:inline-grid;place-items:center;width:24px;height:24px;margin:-2px -4px -2px 6px;border:0;border-radius:6px;background:none;color:var(--text-3,#8a8f98);cursor:pointer;opacity:0}
+tr.ssot-r:hover .if-rowact,tr.ssot-r.on .if-rowact,.if-rowact:focus-visible,.if-rowact[aria-expanded="true"]{opacity:1}
+.if-rowact:hover{background:var(--hover-overlay,var(--surface-2,#f4f5f7));color:var(--text,#1f2328)}
+.if-rowact:focus-visible{outline:2px solid var(--pri-br,#9db8f5)}
+@media (hover:none){.if-rowact{opacity:1}}
+.gs-pop.if-menu{width:160px;padding:6px}
+.if-mi{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;font:inherit;font-size:13.5px;padding:8px 10px;border-radius:8px;color:var(--danger,#c4372c);cursor:pointer;text-align:left}
+.if-mi:hover,.if-mi:focus-visible{background:var(--danger-bg,#fdecea);outline:none}
+/* 右側「新任務 · 正在建立」預覽：先蓋住原本的內容，清空或取消就回來 */
+.if-previewing>:not(.if-preview){display:none!important}
+.if-preview{padding:4px 2px}
+.if-pv-cap{font-size:12.5px;color:var(--text-3,#8a8f98);margin:2px 0 6px}
+.if-preview h4{font-size:18px;font-weight:600;margin:0 0 4px;color:var(--text,#1f2328);overflow-wrap:anywhere}
+/* 窄螢幕：表格會左右捲，新增列（＋、輸入、膠囊、說明）固定在可見範圍，不跟著捲走 */
+@media (max-width:760px){
+  .if-add,.if-add-tr .if-err,.if-add-tr .if-hint{position:sticky;left:0;box-sizing:border-box;max-width:calc(100vw - 48px)}
+}

@@ -483,3 +483,12 @@ export const V5_PALETTES: Record<CompanyTheme, V5Palette> = {
 export function companyThemeBackground(theme: CompanyTheme): string {
   return V5_PALETTES[theme]["--host-bg"] ?? V5_PALETTES[theme]["--bg"]
 }
+
+/* 新版介面第 25 輪 G-07／G-10：佈景縮圖的色塊。每個佈景下都要畫出「五個佈景各自長什麼樣」，
+   所以這組 token 在五個佈景裡的值都一樣，取自 COMPANY_THEME_META.swatch（切換器原本的色塊）。 */
+for (const palette of Object.values(V5_PALETTES)) {
+  for (const meta of COMPANY_THEME_LIST) {
+    palette[`--sw-${meta.id}-base`] = meta.swatch.base
+    palette[`--sw-${meta.id}-accent`] = meta.swatch.accent
+  }
+}

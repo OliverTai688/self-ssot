@@ -41,18 +41,21 @@ function parseBody(body: unknown): CommandBatchRequest | null {
 
   for (const command of commands) {
     if (!command || typeof command !== "object") return null
-    const { clientRef, op, ent, label, detail, changes } = command as Record<string, unknown>
+    const { clientRef, op, ent, label, detail, changes, undoOf } = command as Record<string, unknown>
     if (typeof clientRef !== "string" || clientRef.length === 0 || clientRef.length > 64) return null
     if (op !== "create" && op !== "update" && op !== "delete") return null
     if (typeof ent !== "string" || typeof label !== "string") return null
     // 選填：自動保存沒有這句話，尚未重新整理的舊分頁也不會送。長度由服務層截。
     if (detail !== undefined && typeof detail !== "string") return null
+    // 選填（G-15 復原）：自己那一筆的 clientRef，同樣的長度限制。
+    if (undoOf !== undefined && (typeof undoOf !== "string" || undoOf.length === 0 || undoOf.length > 64)) return null
     if (!Array.isArray(changes) || changes.length === 0 || changes.length > MAX_CHANGES_PER_COMMAND) return null
 
     for (const change of changes) {
       if (!change || typeof change !== "object") return null
       const { collection, id, op: changeOp } = change as Record<string, unknown>
-      if (typeof collection !== "string" || typeof id !== "string" || id.length === 0) return null
+      // 列代號上限 300 字（與命令紀錄的 rowRefs 相同；第 25 輪安全驗證：超長代號曾被拿來夾帶）。
+      if (typeof collection !== "string" || typeof id !== "string" || id.length === 0 || id.length > 300) return null
       if (changeOp !== "create" && changeOp !== "update" && changeOp !== "delete") return null
     }
   }

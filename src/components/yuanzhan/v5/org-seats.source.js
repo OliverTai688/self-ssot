@@ -54,12 +54,40 @@ async function osStatus(seat, op, confirmShared) {
   }
 }
 
-function osAsk(seat, op) {
+function osAsk(seat, op, anchor) {
   if (!osEditable() || !seat.id || seat.locked) return deny();
   // 一般成員恢復不必確認；停用、以及任何動到共用帳號的操作要先確認（共用帳號兩次）。
   if (op === 'restore' && !seat.canSwitchActor) return osStatus(seat, op, false);
   OS_ASK = { id: seat.id, op, step: 1 };
+  // 第 25 輪 G-17：確認改成貼著按鈕的小浮層（共用元件 ifConfirm），不再接在表格下面。
+  if (anchor && typeof ifConfirm === 'function') {
+    const row = anchor.closest && anchor.closest('tr');
+    if (row) row.classList.add('os-asking');
+    return ifConfirm(anchor, osConfirmOpts(seat, OS_ASK));
+  }
   repaintSettings();
+}
+/** 確認浮層的內容：共用帳號兩步（先說明、再確認），一般成員一步。文字與第 32 輪相同。 */
+function osConfirmOpts(seat, a) {
+  const verb = a.op === 'disable' ? '停用' : '恢復';
+  const shared = seat.canSwitchActor;
+  const done = () => { OS_ASK = null; repaintSettings(); };
+  if (shared && a.step === 1) {
+    return {
+      cls: 'os-ask', danger: false, verb: '繼續', bodyHtml: true,
+      title: `${verb}共用帳號？`,
+      body: `<b>${esc(seat.email)}</b> 是共用帳號（可以切換公司／成員視角）。${a.op === 'disable' ? '停用後用這個帳號的人下一次操作就進不了工作台。' : '恢復後這個帳號又能看到公司全部資料。'}`,
+      next: () => { OS_ASK = { ...a, step: 2 }; return osConfirmOpts(seat, OS_ASK); },
+      onCancel: done
+    };
+  }
+  if (shared) return { cls: 'os-ask', verb: `確認${verb}`, danger: a.op === 'disable', titleHtml: `再確認一次：${verb}共用帳號 <b>${esc(seat.email)}</b>？`, onConfirm: () => osStatus(seat, a.op, true), onCancel: done };
+  return {
+    cls: 'os-ask', verb: `確認${verb}`, danger: a.op === 'disable',
+    title: `${verb}「${seat.email}」？`,
+    body: a.op === 'disable' ? '停用後下一次操作就進不了工作台、也不能再登入；資料保留，可以隨時恢復。' : '恢復後可以再登入工作台。',
+    onConfirm: () => osStatus(seat, a.op, false), onCancel: done
+  };
 }
 
 function osAskRow(seat) {
@@ -84,7 +112,7 @@ function osRow(seat, editable) {
   const owner = seat.role === 'owner';
   let act = '';
   if (seat.locked) act = `<span class="os-dim os-lock" title="負責人席位不能停用、降級或改 email">${svg('lock', 12)} 保底</span>`;
-  else if (editable && seat.id) act = `<button class="btn sm" ${bind('click', () => osAsk(seat, off ? 'restore' : 'disable'))}>${off ? '恢復' : '停用'}</button>`;
+  else if (editable && seat.id) act = `<button class="btn sm" ${bind('click', (e, el) => osAsk(seat, off ? 'restore' : 'disable', el))}>${off ? '恢復' : '停用'}</button>`;
   const asking = OS_ASK && OS_ASK.id === seat.id;
   return `<tr class="${off ? 'os-off' : ''}${asking ? ' os-asking' : ''}" data-seat-row="${esc(seat.id || seat.actor)}">
    <td class="k">${esc(osLogin(seat))}${seat.displayName ? `<em class="os-sub">${esc(seat.displayName)}</em>` : ''}</td>
@@ -137,7 +165,7 @@ function osSeatTable(manage) {
     : '<tr><th>登入帳號</th><th>工作台身分</th><th>角色</th><th>可切換視角</th></tr>';
   const rows = seats.filter(x => manage || x.status !== 'DISABLED').map(x => manage ? osRow(x, editable) : osSummaryRow(x)).join('');
   const askSeat = manage && OS_ASK && seats.find(x => x.id === OS_ASK.id);
-  return `<div class="tbl-wrap os-wrap"><table class="tbl os-tbl os-stack${manage ? ' os-manage' : ' os-sum'}"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${manage ? 6 : 4}">尚無席位</td></tr>`}</tbody></table></div>${askSeat ? osAskRow(askSeat) : ''}`;
+  return `<div class="tbl-wrap os-wrap"><table class="tbl os-tbl os-stack${manage ? ' os-manage' : ' os-sum'}"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${manage ? 6 : 4}">尚無席位</td></tr>`}</tbody></table></div>${askSeat && typeof ifConfirm !== 'function' ? osAskRow(askSeat) : ''}`;
 }
 function osSummaryRow(seat) {
   const p = osPerson(seat.actor), owner = seat.role === 'owner';

@@ -1,0 +1,34 @@
+/* ── Toast 與復原（第 25 輪 · G-15）：中間面板下方置中的單則提示、倒數圈、剛剛做的事 ── */
+.toasts{left:50%;bottom:24px;transform:translateX(-50%);align-items:center;max-width:min(640px,calc(100vw - 24px))}
+.toast.gu-toast{background:var(--text,#1f2328);color:var(--surface,#ffffff);border:0;border-radius:999px;padding:8px 8px 8px 16px;font-size:14px;gap:12px;box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.25))}
+.toast.gu-toast b{color:inherit;font-weight:600}
+.toast.gu-toast span{min-width:0}
+.toast.gu-toast .gu-ok{display:inline-flex;flex:none}
+.toast.gu-toast .undo{border:0;background:none;color:var(--pri-br,#9db8f5);font:inherit;font-weight:600;padding:4px 6px;border-radius:8px;cursor:pointer}
+.toast.gu-toast .undo:hover{background:color-mix(in srgb,var(--surface,#ffffff) 12%,transparent)}
+.toast.gu-toast .undo:focus-visible,.gu-ring:focus-visible{outline:2px solid var(--pri-br,#9db8f5);outline-offset:1px}
+.gu-ring{position:relative;flex:none;width:28px;height:28px;border:0;border-radius:50%;background:none;color:var(--pri-br,#9db8f5);font:inherit;font-size:12px;font-weight:600;cursor:pointer;display:grid;place-items:center;padding:0}
+.gu-ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(currentColor calc(var(--gu-p,100) * 1%),color-mix(in srgb,currentColor 22%,transparent) 0);-webkit-mask:radial-gradient(circle,transparent 11px,currentColor 12px);mask:radial-gradient(circle,transparent 11px,currentColor 12px)}
+.gu-ring>span{position:relative}
+.gs-pop.gu-pop{width:420px;padding:10px 8px 8px}
+.gu-pop .gu-ph{padding:4px 10px 8px;font-size:13.5px;color:var(--text-2,#4a4f57)}
+.gu-r{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;font-size:14px}
+.gu-r .gu-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gu-r.off .gu-t{color:var(--text-3,#8a8f98)}
+.gu-do{border:0;background:none;font:inherit;font-weight:600;color:var(--pri,#2f6fec);padding:2px 6px;border-radius:6px;cursor:pointer}
+.gu-do:hover{background:var(--pri-bg,#eef3fe)}
+.gu-do:focus-visible{outline:2px solid var(--pri-br,#9db8f5);outline-offset:1px}
+.gu-dim{font-size:13px;color:var(--text-3,#8a8f98);white-space:nowrap}
+.gu-dim[title]{cursor:help}
+.gu-why{margin:4px 10px 0;font-size:12.5px;color:var(--text-2,#4a4f57)}
+.gu-pf{padding:8px 10px 2px;font-size:12px;color:var(--text-3,#8a8f98)}
+.gu-flash,.gu-flash>td{background:var(--pri-bg,#eef3fe)!important;transition:background .6s}
+@media (max-width:760px){
+  .toasts{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .toast.gu-toast{font-size:13px;max-width:calc(100vw - 24px)}
+  .gs-pop.gu-pop{width:calc(100vw - 16px)}
+}
+/* 一行：太長就截斷（窄螢幕不要一個字一行） */
+.toast.gu-toast{width:max-content;max-width:min(640px,calc(100vw - 24px))}
+.toast.gu-toast>span:not(.gu-ok){flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast.gu-toast>span:not(.gu-ok) span{white-space:nowrap}

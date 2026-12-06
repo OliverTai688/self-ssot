@@ -3015,6 +3015,9 @@ model OperatingCommandLog {
   /// low | high —— 帳務集合的變更要與一般編輯分得開
   riskLevel      String   @default("low") @map("risk_level")
   createdAt      DateTime @default(now()) @map("created_at")
+  /// 新版介面第 25 輪 G-15：這一筆是「復原」，復原的是哪一筆（同一表的 id）。唯一：同一筆只能被復原一次
+  /// （兩個分頁同時按復原，第二個在寫入這一列時撞唯一鍵、整個交易退回）。一般命令是 NULL。
+  undoOfId       String?  @unique(map: "operating_command_logs_undo_of_key") @map("undo_of_id") @db.Uuid
 
   @@unique([workspaceId, clientRefHash], map: "operating_command_log_client_ref_key")
   @@index([workspaceId, createdAt], map: "operating_command_log_workspace_time_idx")
@@ -4040,4 +4043,24 @@ model OperatingOrgEvent {
   @@index([orgKey, occurredAt], map: "operating_org_events_org_occurred_idx")
   @@index([targetType, targetRef, occurredAt], map: "operating_org_events_target_occurred_idx")
   @@map("operating_org_events")
+}
+
+/// 個人設定（基礎、個人）的變更紀錄（新版介面第 25 輪 G-07／G-08 右側「你的個人設定變更」）。
+/// 只給本人看：讀取一律以 profile_id = 登入者過濾，沒有任何「列出全部」的讀法。
+/// operating_audit_events 的 CHECK 只收 team-collab 動作、metadata 必須是 {}，不放寬它；照第 32 輪 operating_org_events 的做法另開一張只新增的表。
+/// 只記畫面上看得到的設定（不記 hidden 的已讀、上次位置、銀行格式等）。
+model OperatingPersonalEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId   String   @map("profile_id") @db.Uuid
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+  // basic／personal
+  section     String
+  settingKey  String   @map("setting_key")
+  label       String
+  before      Json?
+  after       Json?
+  requestRef  String   @map("request_ref")
+
+  @@index([profileId, occurredAt], map: "operating_personal_events_profile_occurred_idx")
+  @@map("operating_personal_events")
 }

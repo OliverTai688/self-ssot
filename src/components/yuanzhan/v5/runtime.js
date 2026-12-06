@@ -37757,7 +37757,15 @@ PMV.tasks = function (p) {
     groups,
     selected: tk.sel,
     compact: tk.side === 'insp' && !!sel,
-    empty: all.length ? '沒有符合篩選的任務' : '這個專案還沒有任務。在上面打一行字、按 Enter 就建立一件',
+    empty: all.length ? '沒有符合篩選的任務' : '這個專案還沒有任務。在下面打一行字、按 Enter 就建立一件',
+    // 第 25 輪 G-17：表格最下面的「＋」列（共用元件，見 inline-forms.source.js），取代表格上方的快速新增框。
+    addRow: typeof ifAddRowHtml === 'function' ? pmmAddRow(p) : undefined,
+    // 第 25 輪 G-17：列尾「…」→ 刪除 → 貼著的確認浮層（軟刪除，30 天內可還原）。只有改得動這筆的人有入口。
+    rowAction: typeof ifConfirm === 'function' ? {
+      label: '刪除',
+      can: x => !!x.issue && pmCanWriteIssue(x.issue),
+      run: (x, el) => pmmDeleteTask(x.issue, el)
+    } : undefined,
     onRow: (x, how) => {
       tk.sel = x.key;
       if (how && how.open) tk.side = 'insp';
@@ -37786,7 +37794,7 @@ PMV.tasks = function (p) {
       }
     }
   })}
-    ${view === 'table' ? quick + table : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
+    ${view === 'table' ? typeof ifAddRowHtml === 'function' ? table : quick + table : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
   </div>${board ? '' : pmmTaskSide(p, sel)}</div>`;
 };
 
@@ -38539,6 +38547,128 @@ agL1Card = function (t) {
     compact: true
   }) + '</div></div>');
 };
+
+/* 第 25 輪 G-17 示範：任務表最下面的「＋」列。打標題；負責、期限是膠囊；@名字、#里程碑 照舊。
+   ⌘Enter 建立並在右邊的檢查器打開。驗證錯誤顯示在那一列，不跳 toast。 */
+function pmmAddRow(p) {
+  return {
+    key: 'pmTk:' + p.id,
+    label: '新增任務',
+    placeholder: '新任務（@ 指派、# 掛里程碑）',
+    canOpen: true,
+    inputAttrs: 'data-pm-tk-quick',
+    // 打字時右側先顯示「新任務 · 正在建立」（after G-17 ③）
+    previewTarget: '.pm-tk-side',
+    preview: d => pmmTaskPreview(p, d),
+    chips: [{
+      k: 'owner',
+      label: '負責',
+      value: DB.me,
+      options: Object.keys(DB.people).map(k => ({
+        v: k,
+        label: person(k)
+      }))
+    }, {
+      k: 'due',
+      label: '期限',
+      kind: 'date',
+      value: ''
+    }],
+    onCreate: ({
+      title,
+      values,
+      open
+    }) => pmmCreateTask(p, title, values, open)
+  };
+}
+function pmmCreateTask(p, raw, values, open) {
+  let owner = values.owner && DB.people[values.owner] ? values.owner : DB.me;
+  let msId = '';
+  let text = String(raw || '').trim();
+  text = text.replace(/@(\S+)/g, (m, name) => {
+    const k = Object.keys(DB.people).find(x => x === name.toLowerCase() || person(x) === name || person(x).toLowerCase().startsWith(name.toLowerCase()));
+    if (!k) return m;
+    owner = k;
+    return '';
+  });
+  text = text.replace(/#(\S+)/g, (m, name) => {
+    const ms = pmMilestones(p.id).find(x => x.title === name || x.title.startsWith(name) || x.title.split(/\s+/)[0] === name);
+    if (!ms) return m;
+    msId = ms.id;
+    return '';
+  });
+  const title = text.replace(/\s+/g, ' ').trim();
+  if (!title) return '先打一個標題';
+  if (owner !== DB.me && !isOwner() && p.owner !== DB.me) return '只有負責人或這個專案的帶領人可以指派給別人';
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(values.due || '') ? values.due : '';
+  const id = nid('ISS');
+  commit('create', 'TODO', title, () => {
+    DB.issues.unshift({
+      id,
+      t: title,
+      p: p.id,
+      owner,
+      size: 'M',
+      pri: 3,
+      st: 'Todo',
+      created: TODAY,
+      started: '',
+      done: '',
+      blocker: '',
+      exp: '',
+      ev: 0,
+      rel: [],
+      cf: {},
+      sub: [],
+      due,
+      kind: 'TODO',
+      msId,
+      reviewer: '',
+      reviewResult: '',
+      reviewNote: '',
+      reviewedAt: 0
+    });
+    return [`負責 <b>${esc(person(owner))}</b>`, msId ? '掛在 ' + esc((MS(msId) || {}).title || '') : '未掛里程碑'];
+  }, () => {
+    // 復原（G-15）：拿掉剛建立的這一筆。
+    const at = DB.issues.findIndex(i => i.id === id);
+    if (at >= 0) DB.issues.splice(at, 1);
+    if (S.pmTk.sel === 'tk:' + id) S.pmTk.sel = '';
+  });
+  if (open) {
+    S.pmTk.sel = 'tk:' + id;
+    S.pmTk.side = 'insp';
+    render();
+  }
+}
+
+/** 右側「新任務 · 正在建立」：只是預覽，沒有存；欄位用列內膠囊的值，其他的建立後再補。 */
+function pmmTaskPreview(p, d) {
+  const owner = d.values.owner && DB.people[d.values.owner] ? d.values.owner : DB.me;
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(d.values.due || '') ? d.values.due.slice(5).replace('-', '/') : '';
+  const kv = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  return `<div class="if-pv-cap">新任務 · 正在建立</div><h4>${esc(d.title)}</h4><dl class="ssot-kv">${kv('專案', esc(p.t))}${kv('負責', esc(person(owner)))}${kv('期限', due ? esc(due) : '<span class="ssot-dim">—</span>')}${kv('狀態', '未開始')}${kv('大小', 'M')}${kv('預期產出', '<span class="ssot-dim">一句話：別人看到什麼算完成</span>')}</dl>`;
+}
+/** 刪除任務（第 25 輪 G-17 示範）：貼著「…」的確認浮層；第 40 輪起刪除是軟刪除，30 天內可以從紀錄還原。 */
+function pmmDeleteTask(t, anchor) {
+  if (!t || !pmCanWriteIssue(t)) return deny();
+  ifConfirm(anchor, {
+    title: `刪除「${t.t}」？`,
+    restoreDays: 30,
+    verb: '刪除',
+    onConfirm: () => {
+      const at = DB.issues.indexOf(t);
+      commit('delete', 'TODO', t.t, () => {
+        const i = DB.issues.indexOf(t);
+        if (i >= 0) DB.issues.splice(i, 1);
+        if (S.pmTk.sel === 'tk:' + t.id) S.pmTk.sel = '';
+        return ['30 天內可以從紀錄還原'];
+      }, () => {
+        if (!DB.issues.includes(t)) DB.issues.splice(Math.max(0, at), 0, t);
+      });
+    }
+  });
+}
 
 /* ==================================================================
    SSOT 精簡層（PLN-077 · RES-045 提案 A）
@@ -66979,7 +67109,7 @@ async function osStatus(seat, op, confirmShared) {
     repaintSettings();
   }
 }
-function osAsk(seat, op) {
+function osAsk(seat, op, anchor) {
   if (!osEditable() || !seat.id || seat.locked) return deny();
   // 一般成員恢復不必確認；停用、以及任何動到共用帳號的操作要先確認（共用帳號兩次）。
   if (op === 'restore' && !seat.canSwitchActor) return osStatus(seat, op, false);
@@ -66988,7 +67118,57 @@ function osAsk(seat, op) {
     op,
     step: 1
   };
+  // 第 25 輪 G-17：確認改成貼著按鈕的小浮層（共用元件 ifConfirm），不再接在表格下面。
+  if (anchor && typeof ifConfirm === 'function') {
+    const row = anchor.closest && anchor.closest('tr');
+    if (row) row.classList.add('os-asking');
+    return ifConfirm(anchor, osConfirmOpts(seat, OS_ASK));
+  }
   repaintSettings();
+}
+/** 確認浮層的內容：共用帳號兩步（先說明、再確認），一般成員一步。文字與第 32 輪相同。 */
+function osConfirmOpts(seat, a) {
+  const verb = a.op === 'disable' ? '停用' : '恢復';
+  const shared = seat.canSwitchActor;
+  const done = () => {
+    OS_ASK = null;
+    repaintSettings();
+  };
+  if (shared && a.step === 1) {
+    return {
+      cls: 'os-ask',
+      danger: false,
+      verb: '繼續',
+      bodyHtml: true,
+      title: `${verb}共用帳號？`,
+      body: `<b>${esc(seat.email)}</b> 是共用帳號（可以切換公司／成員視角）。${a.op === 'disable' ? '停用後用這個帳號的人下一次操作就進不了工作台。' : '恢復後這個帳號又能看到公司全部資料。'}`,
+      next: () => {
+        OS_ASK = {
+          ...a,
+          step: 2
+        };
+        return osConfirmOpts(seat, OS_ASK);
+      },
+      onCancel: done
+    };
+  }
+  if (shared) return {
+    cls: 'os-ask',
+    verb: `確認${verb}`,
+    danger: a.op === 'disable',
+    titleHtml: `再確認一次：${verb}共用帳號 <b>${esc(seat.email)}</b>？`,
+    onConfirm: () => osStatus(seat, a.op, true),
+    onCancel: done
+  };
+  return {
+    cls: 'os-ask',
+    verb: `確認${verb}`,
+    danger: a.op === 'disable',
+    title: `${verb}「${seat.email}」？`,
+    body: a.op === 'disable' ? '停用後下一次操作就進不了工作台、也不能再登入；資料保留，可以隨時恢復。' : '恢復後可以再登入工作台。',
+    onConfirm: () => osStatus(seat, a.op, false),
+    onCancel: done
+  };
 }
 function osAskRow(seat) {
   const a = OS_ASK;
@@ -67013,7 +67193,7 @@ function osRow(seat, editable) {
   const off = seat.status === 'DISABLED';
   const owner = seat.role === 'owner';
   let act = '';
-  if (seat.locked) act = `<span class="os-dim os-lock" title="負責人席位不能停用、降級或改 email">${svg('lock', 12)} 保底</span>`;else if (editable && seat.id) act = `<button class="btn sm" ${bind('click', () => osAsk(seat, off ? 'restore' : 'disable'))}>${off ? '恢復' : '停用'}</button>`;
+  if (seat.locked) act = `<span class="os-dim os-lock" title="負責人席位不能停用、降級或改 email">${svg('lock', 12)} 保底</span>`;else if (editable && seat.id) act = `<button class="btn sm" ${bind('click', (e, el) => osAsk(seat, off ? 'restore' : 'disable', el))}>${off ? '恢復' : '停用'}</button>`;
   const asking = OS_ASK && OS_ASK.id === seat.id;
   return `<tr class="${off ? 'os-off' : ''}${asking ? ' os-asking' : ''}" data-seat-row="${esc(seat.id || seat.actor)}">
    <td class="k">${esc(osLogin(seat))}${seat.displayName ? `<em class="os-sub">${esc(seat.displayName)}</em>` : ''}</td>
@@ -67074,7 +67254,7 @@ function osSeatTable(manage) {
   const head = manage ? '<tr><th>登入帳號</th><th>工作台身分</th><th>角色</th><th>可切換視角</th><th>最近登入</th><th></th></tr>' : '<tr><th>登入帳號</th><th>工作台身分</th><th>角色</th><th>可切換視角</th></tr>';
   const rows = seats.filter(x => manage || x.status !== 'DISABLED').map(x => manage ? osRow(x, editable) : osSummaryRow(x)).join('');
   const askSeat = manage && OS_ASK && seats.find(x => x.id === OS_ASK.id);
-  return `<div class="tbl-wrap os-wrap"><table class="tbl os-tbl os-stack${manage ? ' os-manage' : ' os-sum'}"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${manage ? 6 : 4}">尚無席位</td></tr>`}</tbody></table></div>${askSeat ? osAskRow(askSeat) : ''}`;
+  return `<div class="tbl-wrap os-wrap"><table class="tbl os-tbl os-stack${manage ? ' os-manage' : ' os-sum'}"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${manage ? 6 : 4}">尚無席位</td></tr>`}</tbody></table></div>${askSeat && typeof ifConfirm !== 'function' ? osAskRow(askSeat) : ''}`;
 }
 function osSummaryRow(seat) {
   const p = osPerson(seat.actor),
@@ -73873,6 +74053,1266 @@ formCommitment = function (docId, clauseId) {
     if (sel) sel.value = DB.me;
   }
   return out;
+};
+
+/* ==================================================================
+   設定 · 基礎／個人、佈景切換（新版介面第 25 輪 · docx G-07、G-08、G-10）
+
+   建在第 32 輪的設定三欄（org-seats.source.js：左樹｜內容｜右側）上，只換「基礎」「個人」兩頁的
+   內容與右側，另外：
+   - G-07 每一列改了就存，存好在那一列標題旁寫「已存到你的帳號」；失敗在那一列寫「沒存成：原因」（不走 toast）。
+     佈景五個縮圖、滑過整頁預覽、點一下套用；密度旁邊右側預覽；登入後先到哪裡改成新結構（舊值自動對照）；
+     鍵盤快捷鍵一列「查看全部」。
+   - G-08 顯示名稱就地文字框、失焦即存、字數 n / 40；日誌預設空間、行事曆同步範圍分段鈕；
+     外部帳號只當連結帳號（2026-12-04 決定），連到 訊號 › 我的 LINE 與推播；右側是你的個人設定變更
+     （伺服器 operating_personal_events，只回登入者自己的）。
+   - G-10 帳號選單的佈景改成縮圖：目前的藍框、滑過的灰框＋整頁即時預覽、移開就回來；點才存。
+   - 組織頁加「AI 每日備註」開關（ai.dailyNotes，負責人限定；伺服器只對負責人回傳這個值、也只讓負責人寫）。
+   顏色一律走 token（佈景縮圖的色塊是 company-theme.ts 的 --sw-* token），圖示只用 svg()。
+   ================================================================== */
+
+I.keyboard ??= '<path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>';
+I.link2 ??= '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/>';
+I.chevronDown ??= '<path d="m6 9 6 6 6-6"/>';
+const SP = {
+  saved: {},
+  err: {},
+  hoverTheme: '',
+  hoverDens: '',
+  asideTab: 'preview',
+  previewTheme: ''
+};
+/* 標題上那一行「我的設定 · 只影響你自己」（G-07／G-08 after）。 */
+if (typeof OS_PAGES !== 'undefined') {
+  OS_PAGES.basic.s = '我的設定 · 只影響你自己';
+  OS_PAGES.personal.s = '我的設定 · 只影響你自己';
+}
+
+/* 登入後先到哪裡：新結構（GLB-10）。舊值（工作台／容量／承諾）自動對照到新位置，伺服器的目錄也收同一組別名。 */
+const SP_LANDING_ALIAS = {
+  desk: 'operating',
+  capacity: 'operating',
+  commit: 'project'
+};
+const SP_LANDING_OPTIONS = [{
+  value: 'journal',
+  label: '日誌（今天）',
+  ic: 'journal'
+}, {
+  value: 'operating',
+  label: '營運（今天）',
+  ic: 'calendar'
+}, {
+  value: 'project',
+  label: '專案（所有專案）',
+  ic: 'folder'
+}, {
+  value: 'money',
+  label: '金流（依角色）',
+  ic: 'receipt'
+}, {
+  value: 'signal',
+  label: '訊號',
+  ic: 'bell'
+}, {
+  value: 'ai',
+  label: 'AI',
+  ic: 'bot'
+}];
+(() => {
+  // 介面示例（沒有伺服器目錄）用的那一份也換成新結構。
+  const f = DEFAULT_CATALOG.find(x => x.key === 'ui.landingWorkbench');
+  if (f) {
+    f.options = SP_LANDING_OPTIONS.map(o => ({
+      value: o.value,
+      label: o.label
+    }));
+    f.aliases = SP_LANDING_ALIAS;
+  }
+})();
+function spLandingValue() {
+  const v = settingValue('ui.landingWorkbench');
+  return SP_LANDING_ALIAS[v] || v || 'journal';
+}
+/** 新結構的落點：模組＋分頁（金流依角色：負責人帳本、成員收件匣）。 */
+function spLandingTarget(v) {
+  const tabOf = (wb, name) => {
+    const w = WB.find(x => x.id === wb);
+    const i = w ? w.tabs.indexOf(name) : -1;
+    return i < 0 ? 0 : i;
+  };
+  switch (v) {
+    case 'operating':
+      return {
+        wb: 'operating',
+        tab: tabOf('operating', '今天')
+      };
+    case 'project':
+      return {
+        wb: 'project',
+        tab: 0
+      };
+    case 'money':
+      return {
+        wb: 'money',
+        tab: typeof cfIdx === 'function' ? Math.max(0, cfIdx(isOwner() ? 'ledger' : 'inbox')) : 0
+      };
+    case 'signal':
+      return {
+        wb: 'signal',
+        tab: 0
+      };
+    case 'ai':
+      return {
+        wb: 'ai',
+        tab: 0
+      };
+    default:
+      return {
+        wb: 'journal',
+        tab: 0
+      };
+  }
+}
+/* 第一次繪製前套用（applyStoredSettings 在較早載入的 extensions 裡跑過一次，那時營運、AI 這些模組還沒註冊）。 */
+(() => {
+  if (!SETTINGS || space !== 'team') return;
+  const t = spLandingTarget(spLandingValue());
+  if (t && VIEWS[t.wb] && WB.some(w => w.id === t.wb)) {
+    S.wb = t.wb;
+    S.tab = t.tab;
+  }
+})();
+
+/* ------------------------------------------------------------------ */
+/* 存一列：成功寫「已存到你的帳號」、失敗寫「沒存成：原因」，都在那一列，不走 toast            */
+/* ------------------------------------------------------------------ */
+const SP_BUSY = new Set();
+async function spSave(key, value) {
+  const field = settingField(key);
+  if (!field) return false;
+  if (field.section === 'org' && !canSeeOrgSettings()) return deny();
+  delete SP.err[key];
+  if (key === 'ui.density') SP.hoverDens = '';
+  if (!SETTINGS) {
+    // 介面示例：可以看效果，不存到帳號。
+    applySetting(key, value);
+    if (key === 'ui.theme') spRepaintMenu();
+    SP.saved[key] = 'demo';
+    repaintSettings();
+    render();
+    return true;
+  }
+  const previous = settingValue(key);
+  if (previous === value) return true;
+  if (SP_BUSY.has(key)) return false;
+  SP_BUSY.add(key);
+  const bag = SETTINGS[field.section] || (SETTINGS[field.section] = {});
+  bag[key] = value;
+  applySetting(key, value);
+  delete SP.saved[key];
+  repaintSettings();
+  spRepaintMenu();
+  try {
+    const res = await fetch('/api/company/settings', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        key,
+        value
+      })
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(payload.error || '伺服器沒有回應。');
+    if (payload.settings) SETTINGS = Object.assign({}, payload.settings, {
+      catalog: SETTINGS.catalog
+    });
+    SP.saved[key] = 'ok';
+    return true;
+  } catch (err) {
+    const back = SETTINGS[field.section] || {};
+    back[key] = previous;
+    applySetting(key, previous);
+    SP.err[key] = String(err && err.message || '伺服器沒有回應。');
+    return false;
+  } finally {
+    SP_BUSY.delete(key);
+    repaintSettings();
+    spRepaintMenu();
+    render();
+  }
+}
+function spStatus(key) {
+  if (SP.err[key]) return `<span class="sp-st bad" role="alert" data-sp-err="${esc(key)}">沒存成：${esc(SP.err[key])}</span>`;
+  if (SP_BUSY.has(key)) return '<span class="sp-st">保存中…</span>';
+  if (SP.saved[key] === 'ok') return `<span class="sp-st ok" data-sp-saved="${esc(key)}">${svg('check', 12)} 已存到你的帳號</span>`;
+  if (SP.saved[key] === 'demo') return '<span class="sp-st">介面示例 · 沒有存到帳號</span>';
+  return '';
+}
+function spRow(key, label, help, control, extraKey) {
+  return `<div class="setrow sp-row" data-sp-row="${esc(key)}"><div class="setrow-k"><b>${esc(label)}${spStatus(extraKey || key)}</b>${help ? `<em>${esc(help)}</em>` : ''}</div><div class="setrow-v">${control}</div></div>`;
+}
+function spSeg(key, options, cur, hover) {
+  return `<div class="seg">${options.map(o => `<button type="button" class="${cur === o.value ? 'on' : ''}" aria-pressed="${cur === o.value}" ${bind('click', () => spSave(key, o.value))}${hover ? ' ' + bind('mouseenter', () => hover(o.value)) + ' ' + bind('mouseleave', () => hover('')) : ''}>${esc(o.label)}</button>`).join('')}</div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* G-10 佈景縮圖：滑過整頁預覽（不存）、點一下套用並存                          */
+/* ------------------------------------------------------------------ */
+function spThemeNow() {
+  return settingValue('ui.theme') || 'glow';
+}
+function spPreviewTheme(t) {
+  SP.previewTheme = t || '';
+  paintThemeHost(t || spThemeNow());
+  root.querySelectorAll('[data-sp-theme]').forEach(b => b.classList.toggle('hov', !!t && b.dataset.spTheme === t && t !== spThemeNow()));
+}
+const SP_THEME_HINT = {
+  glow: '柔光 · 白天、長時間書寫',
+  white: '白 · 投影、列印前看版面',
+  orange: '橘 · 暖色、晚上不刺眼',
+  black: '黑 · 夜間、暗的會議室',
+  brand: '品牌 · 對外展示'
+};
+function spThumbs(where) {
+  const cur = spThemeNow();
+  return `<div class="sp-thumbs" role="radiogroup" aria-label="佈景" data-sp-thumbs="${where}" ${bind('mouseleave', () => spPreviewTheme(''))}>${THEME_CHOICES.map(([t, l]) => `<button type="button" class="sp-th${cur === t ? ' on' : ''}" role="radio" aria-checked="${cur === t}" data-sp-theme="${t}" title="${esc(SP_THEME_HINT[t] || l)}" ${bind('mouseenter', () => spPreviewTheme(t))} ${bind('focus', () => spPreviewTheme(t))} ${bind('blur', () => spPreviewTheme(''))} ${bind('click', () => {
+    SP.previewTheme = '';
+    spSave('ui.theme', t);
+  })}><span class="sp-sw sw-${t}"><i></i><s></s><u></u></span><span class="sp-tl">${esc(l)}</span></button>`).join('')}</div>`;
+}
+
+/* 帳號選單（G-06 的佈景、密度兩列）換成縮圖：外殼的選單照舊，只換那兩列。 */
+function spMenuThemeHtml() {
+  const dens = S.compact ? 'compact' : 'comfortable';
+  const note = SETTINGS ? '存到你的帳號' : '介面示例 · 不存到帳號';
+  const err = SP.err['ui.theme'] || SP.err['ui.density'];
+  return `<div class="sp-am" data-sp-menu>
+    <div class="sp-am-h"><b>佈景</b><span>${esc(note)}</span></div>
+    ${spThumbs('menu')}
+    <div class="sp-am-r"><span>密度</span>${spSeg('ui.density', [{
+    value: 'comfortable',
+    label: '寬鬆'
+  }, {
+    value: 'compact',
+    label: '密集'
+  }], dens)}</div>
+    ${err ? `<div class="sp-st bad" role="alert">沒存成：${esc(err)}</div>` : ''}
+    <div class="sp-am-f">公司頁的四個主題（白 / 橘 / 黑 / 品牌）沿用同一組色彩代號。</div>
+  </div>`;
+}
+const spBaseMenuHtml = accountMenuHtml;
+accountMenuHtml = function () {
+  const html = spBaseMenuHtml();
+  // 外殼那兩列（佈景、密度）的開頭與結尾都是 gs-am-r；換成一整塊縮圖區。
+  const start = html.indexOf('<div class="gs-am-r"><span>佈景</span>');
+  const densAt = html.indexOf('<div class="gs-am-r"><span>密度</span>');
+  if (start < 0 || densAt < 0) return html;
+  const end = html.indexOf('<div class="acct-sep">', densAt);
+  if (end < 0) return html;
+  return html.slice(0, start) + spMenuThemeHtml() + html.slice(end);
+};
+function spRepaintMenu() {
+  const box = root.querySelector('#acctMenu [data-sp-menu]');
+  if (!box) return;
+  const tmp = doc.createElement('div');
+  tmp.innerHTML = spMenuThemeHtml();
+  box.replaceWith(tmp.firstElementChild);
+}
+/* 關掉選單時把預覽收回來（滑過沒點）。 */
+const spBaseCloseMenu = closeAccountMenu;
+closeAccountMenu = function () {
+  if (SP.previewTheme) spPreviewTheme('');
+  return spBaseCloseMenu();
+};
+
+/* ------------------------------------------------------------------ */
+/* G-07 基礎                                                            */
+/* ------------------------------------------------------------------ */
+function spBasic() {
+  const dens = settingValue('ui.density') === 'compact' ? 'compact' : 'comfortable';
+  const land = spLandingValue();
+  const cur = SP_LANDING_OPTIONS.find(o => o.value === land) || SP_LANDING_OPTIONS[0];
+  const landing = `<label class="sp-sel">${svg(cur.ic, 14)}<select aria-label="登入後先到哪裡" ${bind('change', (e, el) => spSave('ui.landingWorkbench', el.value))}>${SP_LANDING_OPTIONS.map(o => `<option value="${o.value}"${o.value === land ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>${svg('chevronDown', 14)}</label>`;
+  const keys = `<button type="button" class="sp-pill" data-sp-keys ${bind('click', () => {
+    if (typeof gsShortcuts === 'function') gsShortcuts();
+  })}>查看全部</button>`;
+  return `<div class="setlist sp-list" data-sp-page="basic">
+    ${spRow('ui.theme', '佈景主題', '工作台的配色。滑過縮圖就能預覽整頁，點一下套用。', spThumbs('page'))}
+    ${spRow('ui.density', '介面密度', '同一畫面要放多少資訊：密集適合對帳與表格，寬鬆適合長時間書寫。', spSeg('ui.density', [{
+    value: 'comfortable',
+    label: '寬鬆'
+  }, {
+    value: 'compact',
+    label: '密集'
+  }], dens, v => {
+    SP.hoverDens = v;
+    spPaintPreview();
+  }))}
+    ${spRow('ui.landingWorkbench', '登入後先到哪裡', '每天打開系統時的第一個畫面。', landing)}
+    ${spRow('keys', '鍵盤快捷鍵', 'J / K 上下、Enter 前往、⌘K 搜尋、C 建立；按 ? 隨時叫出。', keys)}
+  </div>`;
+}
+/* 右側預覽：同一張表在寬鬆與密集下各放幾列（after G-07 ③）。資料只用這個人本來就看得到的名稱。 */
+function spPreviewNames() {
+  const out = [];
+  const push = t => {
+    const s = String(t || '').trim();
+    if (s && !out.includes(s) && out.length < 7) out.push(s);
+  };
+  (DB.projects || []).forEach(p => push(p.t));
+  const rh = DB.rhythms || DB.rhythm;
+  if (Array.isArray(rh)) rh.forEach(r => push(r && (r.t || r.title)));
+  (DB.issues || []).forEach(i => push(i.t));
+  while (out.length < 7) out.push('—');
+  return out;
+}
+function spPreviewHtml() {
+  const d = SP.hoverDens || (settingValue('ui.density') === 'compact' ? 'compact' : 'comfortable');
+  const rows = spPreviewNames().map(n => `<li>${esc(n)}</li>`).join('');
+  return d === 'compact' ? `<div class="sp-pv" data-sp-preview="compact"><div class="sp-pv-h">密集 · 同一張表多放 40% 列</div><ol class="sp-pv-l dense">${rows}</ol><div class="sp-pv-f">寬鬆：同樣 7 列要多佔 1.4 倍高度</div></div>` : `<div class="sp-pv" data-sp-preview="comfortable"><div class="sp-pv-h">寬鬆 · 每列多留一點空間</div><ol class="sp-pv-l">${rows}</ol><div class="sp-pv-f">密集：同一張表多放 40% 列</div></div>`;
+}
+function spPaintPreview() {
+  const el = root.querySelector('[data-sp-preview]');
+  if (el) el.outerHTML = spPreviewHtml();
+}
+
+/* ------------------------------------------------------------------ */
+/* G-08 個人                                                            */
+/* ------------------------------------------------------------------ */
+function spPersonal() {
+  const name = String(settingValue('profile.displayName') || '');
+  const nameCtl = `<label class="sp-name"><input type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="${esc(VIEWER && VIEWER.defaultName ? VIEWER.defaultName : '例如：宇星')}" value="${esc(name)}" data-sp-name
+      ${bind('input', (e, el) => {
+    const c = el.parentElement && el.parentElement.querySelector('.sp-cnt');
+    if (c) c.textContent = `${[...el.value].length} / 40`;
+  })}
+      ${bind('keydown', (e, el) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      el.blur();
+    }
+    if (e.key === 'Escape') {
+      el.value = String(settingValue('profile.displayName') || '');
+      el.blur();
+    }
+  })}
+      ${bind('blur', (e, el) => spSave('profile.displayName', el.value.trim()))}><span class="sp-cnt">${[...name].length} / 40</span></label>`;
+  const jspace = settingValue('journal.defaultSpace') === 'personal' ? 'personal' : 'team';
+  const sync = settingValue('calendar.googleSyncScope') === 'all' ? 'all' : 'mine';
+  const ext = `<button type="button" class="os-link sp-ext" data-sp-ext ${bind('click', () => {
+    closeDrawer();
+    if (space !== 'team' && typeof switchSpace === 'function') switchSpace('team');
+    if (typeof srGo === 'function') srGo('myline');else nav('signal', 0);
+  })}>在 訊號 › 我的 LINE 與推播</button>`;
+  return `<div class="setlist sp-list" data-sp-page="personal">
+    ${spRow('profile.displayName', '工作台顯示名稱', '留空就用預設名稱；會出現在留言與稽核紀錄上。', nameCtl)}
+    ${spRow('journal.defaultSpace', '日誌預設空間', '個人空間只有自己看得到；圓展空間輸入即讓團隊看見。', spSeg('journal.defaultSpace', [{
+    value: 'team',
+    label: '圓展空間'
+  }, {
+    value: 'personal',
+    label: '個人空間'
+  }], jspace))}
+    ${spRow('calendar.googleSyncScope', 'Google 行事曆同步範圍', '只同步 @你 或沒有標記任何人（全體）的事件。', spSeg('calendar.googleSyncScope', [{
+    value: 'mine',
+    label: '只同步與我相關'
+  }, {
+    value: 'all',
+    label: '同步全部'
+  }], sync))}
+    ${spRow('external', '外部帳號（LINE / Telegram / Discord）', '只當連結帳號，不用來登入。', ext)}
+  </div>`;
+}
+
+/* 你的個人設定變更（伺服器只回登入者自己的）。 */
+function spFmt(key, v) {
+  if (v == null || v === '') return '（空白）';
+  const f = settingField(key);
+  if (f && f.kind === 'enum') {
+    const alias = f.aliases && f.aliases[v];
+    const o = (f.options || []).find(x => x.value === (alias || v)) || (key === 'ui.landingWorkbench' ? SP_LANDING_OPTIONS.find(x => x.value === (SP_LANDING_ALIAS[v] || v)) : null);
+    return o ? o.label : String(v);
+  }
+  if (f && f.kind === 'boolean') return v === true ? '開' : '關';
+  return String(v);
+}
+function spWhen(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return {
+    short: '—',
+    full: ''
+  };
+  const p = n => String(n).padStart(2, '0');
+  return {
+    short: `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`,
+    full: `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  };
+}
+function spChangesHtml() {
+  if (!SETTINGS) return '<div class="os-dim">介面示例沒有登入帳號，沒有變更紀錄。</div>';
+  const list = (SETTINGS.personalChanges || []).slice(0, 20);
+  if (!list.length) return '<div class="os-dim">還沒有改過設定。</div>';
+  return `<ol class="sp-chg">${list.map(c => {
+    const w = spWhen(c.at);
+    const short = c.label === '工作台顯示名稱' ? '顯示名稱' : c.label;
+    return `<li data-sp-change="${esc(c.key)}"><time title="${esc(w.full)}">${esc(w.short)}</time><span>${esc(short)}：${esc(spFmt(c.key, c.before))} → ${esc(spFmt(c.key, c.after))}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 掛進第 32 輪的設定三欄                                                 */
+/* ------------------------------------------------------------------ */
+const spBaseOsBody = osBody;
+osBody = function (sec) {
+  if (sec === 'basic') return spBasic();
+  if (sec === 'personal') return spPersonal();
+  if (sec === 'org') return spOrgAi(spBaseOsBody(sec));
+  return spBaseOsBody(sec);
+};
+const spBaseOsAside = osAside;
+osAside = function (sec) {
+  if (sec === 'basic') {
+    const tab = SP.asideTab === 'log' ? 'log' : 'preview';
+    return `<aside class="os-aside sp-aside" data-sp-aside="basic"><div class="sp-tabs" role="tablist"><button type="button" role="tab" class="${tab === 'preview' ? 'on' : ''}" aria-selected="${tab === 'preview'}" ${bind('click', () => {
+      SP.asideTab = 'preview';
+      repaintSettings();
+    })}>預覽</button><button type="button" role="tab" class="${tab === 'log' ? 'on' : ''}" aria-selected="${tab === 'log'}" ${bind('click', () => {
+      SP.asideTab = 'log';
+      repaintSettings();
+    })}>變更紀錄</button></div>${tab === 'preview' ? spPreviewHtml() : `<div class="sp-ah">你的個人設定變更</div>${spChangesHtml()}`}</aside>`;
+  }
+  if (sec === 'personal') return `<aside class="os-aside sp-aside" data-sp-aside="personal"><div class="sp-tabs one"><button type="button" class="on" aria-selected="true">變更紀錄</button></div><div class="sp-ah">你的個人設定變更</div>${spChangesHtml()}</aside>`;
+  return spBaseOsAside(sec);
+};
+
+/* 組織頁：AI 每日備註（負責人限定）。目錄裡是 hidden（工作台其他地方不列），這裡明確畫一列。 */
+function spOrgAi(html) {
+  if (!canSeeOrgSettings()) return html;
+  const field = settingField('ai.dailyNotes');
+  if (!field) return html;
+  const on = settingValue('ai.dailyNotes') !== false;
+  const row = spRow('ai.dailyNotes', 'AI 每日備註', '每天讀一次圓展空間日誌，只寫待確認備註。關掉後當天起不再跑。', spSeg('ai.dailyNotes', [{
+    value: true,
+    label: '開'
+  }, {
+    value: false,
+    label: '關'
+  }], on));
+  // 組織頁是「<div class="setlist">…</div>」＋（負責人席位才有的）席位摘要：插在設定列表最後一列之後。
+  const listEnd = html.indexOf('</div><div class="os-sec-h">');
+  if (listEnd >= 0) return html.slice(0, listEnd) + row + html.slice(listEnd);
+  const close = html.lastIndexOf('</div>');
+  return close >= 0 ? html.slice(0, close) + row + html.slice(close) : html + row;
+}
+
+/* 切頁、關抽屜時清掉每列的暫時狀態（「已存到你的帳號」只標剛剛那一次）。 */
+const spBaseOpenSettings = openSettings;
+openSettings = function (sec) {
+  SP.saved = {};
+  SP.err = {};
+  SP.hoverDens = '';
+  return spBaseOpenSettings(sec);
+};
+
+/* 麵包屑「設定 › 基礎」（after G-07／G-08 頁頂）。 */
+const spBaseSettingsDrawer = DRAWERS.settings;
+DRAWERS.settings = section => {
+  const d = spBaseSettingsDrawer(section);
+  const sec = osSections().includes(section) ? section : 'basic';
+  return {
+    ...d,
+    crumb: '設定 › ' + (OS_PAGES[sec] && OS_PAGES[sec].t || '基礎')
+  };
+};
+
+/* 設定不停靠在右側檢查器（營運、專案這些會停靠的頁面也一樣）：設定是整頁，見上面的寬度規則。 */
+if (typeof gsPaintInspector === 'function') {
+  const spBasePaintInsp = gsPaintInspector;
+  gsPaintInspector = function (...a) {
+    const top = S.stack[S.stack.length - 1];
+    if (!top || top.type !== 'settings' || typeof GS === 'undefined') return spBasePaintInsp(...a);
+    const dock = GS.dock;
+    GS.dock = false;
+    try {
+      return spBasePaintInsp(...a);
+    } finally {
+      GS.dock = dock;
+    }
+  };
+}
+
+/* ==================================================================
+   Toast 與復原（新版介面第 25 輪 · docx G-15 · Owner #56）
+
+   - 提示改成中間面板下方置中的單則：寫「做了什麼」，有復原時附「復原」與 5 秒倒數圈；
+     被改的列同時淡淡標亮。舊的 toast(msg, undo) 介面不變（各模組照舊呼叫）。
+   - 點倒數圈：「剛剛做的事」最近 5 筆。可以復原的有「復原」，超過 10 分鐘寫「已過期」，
+     伺服器說不行的寫「不能復原」（hover 看原因）。按較早那一筆的「復原」＝從最新一筆依序復原到它。
+   - ⌘Z：游標在輸入框或日誌畫布時是編輯器自己的復原；其他地方是全站復原（最新一筆）。
+   - 全站復原在資料庫模式下送一筆帶 undoOf 的命令，伺服器再檢查一次：只自己的、10 分鐘內、依序、
+     沒被別人改過、只復原一次（operating-undo.service）。被擋下時那幾列換回伺服器上的值，原因在存檔膠囊（G-13）
+     與這個浮層裡，不另跳 toast。
+   - 錯誤與權限不走這個提示的「復原」：沒有 undo 的提示照舊顯示一則，不進「剛剛做的事」。
+   ================================================================== */
+
+I.rotateCcw ??= '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>';
+const GU_WINDOW_MS = 10 * 60 * 1000;
+const GU_MAX = 5;
+const GU_SECONDS = 5;
+const GU = {
+  list: [],
+  pending: null,
+  busy: false,
+  status: {},
+  statusAt: 0,
+  timer: 0,
+  toastEl: null,
+  seq: 0
+};
+const guAutosave = c => c && c.ent === '日誌' && c.label === '自動保存';
+const guText = html => String(html || '').replace(/<span[^>]*>\s*·\s*連動[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const guLive = () => typeof OP_LIVE !== 'undefined' && !!OP_LIVE;
+
+/* commit() 是唯一的寫入入口：記下這次 commit 排進佇列的那一筆命令，toast 時才知道「復原」對到哪一筆。 */
+const guBaseCommit = commit;
+commit = function (op, ent, label, apply, undoFn) {
+  const outer = GU.pending;
+  GU.pending = {
+    op,
+    ent,
+    label,
+    q0: typeof OP_QUEUE !== 'undefined' ? OP_QUEUE.slice() : []
+  };
+  try {
+    return guBaseCommit(op, ent, label, apply, undoFn);
+  } finally {
+    GU.pending = outer;
+  }
+};
+function guNewCommand(p) {
+  if (!p || typeof OP_QUEUE === 'undefined') return null;
+  const added = OP_QUEUE.filter(c => !p.q0.includes(c) && !guAutosave(c));
+  return added.length ? added[added.length - 1] : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* 單則提示                                                             */
+/* ------------------------------------------------------------------ */
+const guBaseToast = toast;
+toast = function (msg, undo) {
+  const box = $('#toasts');
+  const before = box ? box.lastElementChild : null;
+  let entry = null;
+  if (undo && GU.pending) entry = guRegister(msg, undo, GU.pending);
+  const out = guBaseToast(msg, undo);
+  const el = box ? box.lastElementChild : null;
+  if (!el || el === before) return out;
+  // 一次一則：新的出現，舊的收掉。
+  [...box.children].forEach(c => {
+    if (c !== el) c.remove();
+  });
+  guDecorate(el, entry, !!undo);
+  return out;
+};
+function guRegister(msg, undoFn, p) {
+  const cmd = guLive() ? guNewCommand(p) : null;
+  const entry = {
+    id: ++GU.seq,
+    at: Date.now(),
+    text: guText(msg),
+    op: p.op,
+    ent: p.ent,
+    label: p.label,
+    undoFn,
+    cmd,
+    undone: false,
+    blocked: ''
+  };
+  GU.list.unshift(entry);
+  if (GU.list.length > GU_MAX) GU.list.length = GU_MAX;
+  return entry;
+}
+function guPlaceBox() {
+  const box = $('#toasts');
+  if (!box) return;
+  const main = root.querySelector('.main');
+  const vw = doc.defaultView && doc.defaultView.innerWidth || 1440;
+  if (main && vw > 760) {
+    const r = main.getBoundingClientRect();
+    box.style.left = Math.round(r.left + r.width / 2) + 'px';
+  } else box.style.left = '50%';
+}
+function guDecorate(el, entry, hasUndo) {
+  guPlaceBox();
+  el.classList.add('gu-toast');
+  if (!el.querySelector('.gu-ok')) el.insertAdjacentHTML('afterbegin', `<span class="gu-ok" aria-hidden="true">${svg('check', 14)}</span>`);
+  el.setAttribute('role', 'status');
+  if (!hasUndo) return;
+  const b = el.querySelector('button.undo');
+  if (b && entry) b.onclick = () => guUndo(entry);
+  if (!entry) return;
+  el.dataset.guEntry = String(entry.id);
+  const ring = doc.createElement('button');
+  ring.type = 'button';
+  ring.className = 'gu-ring';
+  ring.setAttribute('aria-label', '剛剛做的事');
+  ring.setAttribute('aria-haspopup', 'dialog');
+  ring.dataset.guRing = '';
+  ring.innerHTML = `<span>${GU_SECONDS}</span>`;
+  ring.onclick = e => {
+    e.stopPropagation();
+    guOpenPop(ring);
+  };
+  el.appendChild(ring);
+  guFlash(entry);
+  // 倒數：圈從滿到空，數字 5 → 1。
+  const start = Date.now();
+  const tick = () => {
+    if (!ring.isConnected) return;
+    const left = Math.max(0, GU_SECONDS * 1000 - (Date.now() - start));
+    ring.style.setProperty('--gu-p', String(Math.round(left / (GU_SECONDS * 1000) * 100)));
+    ring.firstElementChild.textContent = String(Math.max(1, Math.ceil(left / 1000)));
+    if (left > 0) setTimeout(tick, 200);
+  };
+  tick();
+}
+/* 被改的列淡淡標亮（表格列、卡片：data-ssot-key／data-id）。 */
+function guFlash(entry) {
+  const ids = new Set((entry.cmd && entry.cmd.changes || []).map(c => c.id));
+  if (!ids.size || typeof gsRowEl !== 'function') return;
+  ids.forEach(id => {
+    const row = gsRowEl(id);
+    if (!row) return;
+    row.classList.add('gu-flash');
+    setTimeout(() => row.classList.remove('gu-flash'), 1600);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* 剛剛做的事                                                           */
+/* ------------------------------------------------------------------ */
+function guState(e) {
+  if (e.undone) return 'undone';
+  if (e.blocked) return 'blocked';
+  if (Date.now() - e.at > GU_WINDOW_MS) return 'expired';
+  const s = e.cmd && GU.status[e.cmd.clientRef];
+  // 「要先復原比它新的」不是不能復原：按它就從最新一筆依序復原到它（#56）。
+  if (s && s.status !== 'ok' && s.status !== 'not_latest') return s.status === 'expired' ? 'expired' : s.status === 'already_undone' ? 'undone' : 'blocked';
+  return 'ok';
+}
+function guReason(e) {
+  if (e.blocked) return e.blocked;
+  const s = e.cmd && GU.status[e.cmd.clientRef];
+  return s && s.message || '';
+}
+/** 依序：從最新一筆往回，遇到第一筆不能復原的，它與更早的都不能復原。 */
+function guRows() {
+  let stop = false;
+  return GU.list.map(e => {
+    let st = guState(e);
+    if (st === 'undone') return {
+      e,
+      st
+    };
+    if (stop && st === 'ok') st = 'behind';
+    if (st !== 'ok') stop = true;
+    return {
+      e,
+      st
+    };
+  });
+}
+function guPopHtml() {
+  const rows = guRows();
+  const body = rows.length ? rows.map(({
+    e,
+    st
+  }) => {
+    const right = st === 'ok' ? `<button type="button" class="gu-do" data-gu-undo="${e.id}">復原</button>` : st === 'undone' ? '<span class="gu-dim">已復原</span>' : st === 'expired' ? '<span class="gu-dim">已過期</span>' : st === 'behind' ? '<span class="gu-dim" title="要先復原比它新的那一筆">不能復原</span>' : `<span class="gu-dim" title="${esc(guReason(e) || '不能復原')}">不能復原</span>`;
+    return `<div class="gu-r${st === 'ok' ? '' : ' off'}" data-gu-row="${e.id}" data-gu-state="${st}"><span class="gu-t">${esc(e.text)}</span>${right}</div>`;
+  }).join('') : '<div class="gu-r off"><span class="gu-t">還沒有可以復原的事</span></div>';
+  const err = rows.find(r => r.st === 'blocked');
+  return `<div class="gu-ph">剛剛做的事 · 可以一筆一筆復原</div>${body}${err && guReason(err.e) ? `<div class="gu-why" role="note">${esc(guReason(err.e))}</div>` : ''}<div class="gu-pf">⌘Z 復原上一步 · 編輯器裡 ⌘⇧Z 重做</div>`;
+}
+function guOpenPop(anchor) {
+  // 已經開著（例如再按一次 ⌘Z）：重畫內容，不要開關切換成關掉。
+  if (typeof GS !== 'undefined' && GS.pop === 'undo' && root.querySelector('.gs-pop.gu-pop')) {
+    guRepaintPop();
+    guRefreshStatus().then(changed => {
+      if (changed) guRepaintPop();
+    });
+    return;
+  }
+  // 記錄說開著、畫面上卻沒有（被別的重畫拿掉）：先收掉，免得 gsOpenPop 當成「再按一次＝關掉」。
+  if (typeof GS !== 'undefined' && GS.pop === 'undo' && typeof gsClosePop === 'function') gsClosePop();
+  const el = typeof gsOpenPop === 'function' ? gsOpenPop('undo', anchor, guPopHtml(), 'up', 'gu-pop') : null;
+  if (!el) return;
+  guWirePop(el);
+  // 置中在提示上方
+  const r = anchor.closest('.toast') ? anchor.closest('.toast').getBoundingClientRect() : anchor.getBoundingClientRect();
+  const vw = doc.defaultView && doc.defaultView.innerWidth || 1440;
+  const w = el.offsetWidth || 360;
+  el.style.left = Math.round(Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2))) + 'px';
+  guRefreshStatus().then(changed => {
+    if (changed) guRepaintPop();
+  });
+}
+function guWirePop(el) {
+  el.querySelectorAll('[data-gu-undo]').forEach(b => b.addEventListener('click', () => {
+    const e = GU.list.find(x => String(x.id) === b.dataset.guUndo);
+    if (e) guUndo(e);
+  }));
+}
+function guRepaintPop() {
+  const el = root.querySelector('.gs-pop.gu-pop');
+  if (!el) return;
+  el.innerHTML = guPopHtml();
+  guWirePop(el);
+}
+/** 問伺服器：最近幾筆還能不能復原（只是讓畫面寫得出原因，送出復原時伺服器會再檢查一次）。 */
+async function guRefreshStatus() {
+  if (!guLive()) return false;
+  const refs = GU.list.filter(e => e.cmd && !e.undone && !OP_QUEUE.includes(e.cmd)).map(e => e.cmd.clientRef).slice(0, GU_MAX);
+  if (!refs.length) return false;
+  try {
+    const res = await fetch('/api/company/operating/undo?refs=' + encodeURIComponent(refs.join(',')), {
+      signal: typeof opSignal === 'function' ? opSignal() : undefined
+    });
+    if (!res.ok) return false;
+    const payload = await res.json();
+    for (const it of payload.items || []) GU.status[it.ref] = {
+      status: it.status,
+      message: it.message || ''
+    };
+    GU.statusAt = Date.now();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 復原                                                                 */
+/* ------------------------------------------------------------------ */
+const GU_INVERSE = {
+  create: 'delete',
+  delete: 'create',
+  update: 'update'
+};
+async function guUndo(target, fromKey) {
+  if (GU.busy) {
+    if (fromKey) GU.again = (GU.again || 0) + 1;
+    return;
+  }
+  const idx = GU.list.indexOf(target);
+  if (idx < 0) return;
+  // 依序：比它新、還沒復原的先復原（#56）。資料庫模式一筆一筆送：送出 → 等伺服器收下 → 確認這一筆真的復原了，
+  // 才輪到下一筆；任何一筆被擋下就停在那裡，原因寫在「剛剛做的事」。
+  const chain = GU.list.slice(0, idx + 1).filter(e => !e.undone);
+  GU.busy = true;
+  let done = 0;
+  try {
+    for (const e of chain) {
+      if (!(await guUndoOne(e))) break;
+      done++;
+    }
+  } finally {
+    GU.busy = false;
+  }
+  if (done) {
+    render();
+    if (typeof paintFlowBadge === 'function') paintFlowBadge();
+    const last = chain[done - 1];
+    guBaseToast(done > 1 ? `已復原 ${done} 筆：<b>${esc(last.text)}</b>` : `已復原：<b>${esc(last.text)}</b>`);
+    const box = $('#toasts');
+    if (box && box.lastElementChild) {
+      [...box.children].forEach(c => {
+        if (c !== box.lastElementChild) c.remove();
+      });
+      guDecorate(box.lastElementChild, null, false);
+    }
+  }
+  guRepaintPop();
+  // 復原進行中又按了 ⌘Z：接著復原下一筆（不開清單）。
+  if (GU.again) {
+    GU.again -= 1;
+    if (done) guUndoLatest();else GU.again = 0;
+  }
+}
+/** 問伺服器這一筆現在的狀態（已復原？能復原？為什麼不能）。 */
+async function guAsk(e) {
+  try {
+    const res = await fetch('/api/company/operating/undo?refs=' + encodeURIComponent(e.cmd.clientRef), {
+      signal: typeof opSignal === 'function' ? opSignal() : undefined
+    });
+    if (!res.ok) return null;
+    const payload = await res.json();
+    const it = (payload.items || [])[0];
+    if (it) GU.status[it.ref] = {
+      status: it.status,
+      message: it.message || ''
+    };
+    return it || null;
+  } catch {
+    return null;
+  }
+}
+/** 等這一筆命令送出去（離開佇列、沒有正在送的批次）。 */
+async function guWaitSent(cmd, ms) {
+  const until = Date.now() + (ms || 20000);
+  if (typeof opFlush === 'function') opFlush();
+  while (Date.now() < until) {
+    if (!OP_QUEUE.includes(cmd) && !OP_SENDING) return true;
+    await new Promise(r => setTimeout(r, 120));
+    if (OP_QUEUE.includes(cmd) && !OP_SENDING && typeof opFlush === 'function') opFlush();
+  }
+  return false;
+}
+async function guUndoOne(e) {
+  if (e.undone) return true;
+  if (Date.now() - e.at > GU_WINDOW_MS) {
+    e.blocked = '超過 10 分鐘，不能復原了。';
+    return false;
+  }
+  if (e.blocked) return false;
+  if (!(guLive() && e.cmd)) {
+    e.undoFn();
+    e.undone = true;
+    return true;
+  }
+  // 原本那一筆還沒送出：先等它送到伺服器，才問得到。
+  if (OP_QUEUE.includes(e.cmd) && !(await guWaitSent(e.cmd))) {
+    e.blocked = '還在保存，稍後再試。';
+    return false;
+  }
+  const s = await guAsk(e);
+  if (!s) {
+    e.blocked = '連不上伺服器，稍後再試。';
+    return false;
+  }
+  if (s.status === 'already_undone') {
+    e.undone = true;
+    return true;
+  }
+  if (s.status !== 'ok') {
+    e.blocked = s.message || '不能復原。';
+    return false;
+  }
+  // 還沒排進佇列的打字先收成一筆自動保存，復原那一筆只帶這次要還原的列。
+  if (typeof opCapture === 'function') opCapture();
+  e.undoFn();
+  const n0 = OP_QUEUE.length;
+  opEnqueue(GU_INVERSE[e.op] || 'update', e.ent, '復原：' + e.label, OP_BASELINE, undefined, {
+    flush: false
+  });
+  const cmd = OP_QUEUE.slice(n0).filter(c => !guAutosave(c)).pop();
+  if (!cmd) {
+    e.undone = true;
+    return true;
+  } // 沒有要送的列（原本那一筆沒有落到伺服器的內容）
+  cmd.undoOf = e.cmd.clientRef;
+  e.undoCmd = cmd;
+  render();
+  if (!(await guWaitSent(cmd))) {
+    e.blocked = '復原還在保存，稍後再看。';
+    return false;
+  }
+  // 伺服器收下了沒：被擋下的那幾列已由存檔管線換回伺服器上的值。
+  const v = await guAsk(e);
+  e.undoCmd = null;
+  if (v && v.status === 'already_undone') {
+    e.undone = true;
+    return true;
+  }
+  e.undone = false;
+  e.blocked = v && v.status !== 'ok' && v.message || (typeof OP_STATUS_NOTE === 'string' && OP_STATUS_NOTE && OP_STATUS === 'error' ? OP_STATUS_NOTE.replace(/\s*已還原成伺服器上的內容。?$/, '') : '伺服器沒有接受這次復原。');
+  return false;
+}
+/* 伺服器擋下復原：那幾列已由存檔管線換回伺服器上的值；這裡把那一筆標回「不能復原」並寫原因。 */
+function guSyncRejected() {
+  if (typeof GS === 'undefined' || !GS.rejected) return;
+  for (const e of GU.list) {
+    if (!e.undoCmd) continue;
+    const r = GS.rejected.find(x => x.ref === e.undoCmd.clientRef);
+    if (r) {
+      e.undone = false;
+      e.blocked = r.reason || '伺服器沒有接受這次復原。';
+      e.undoCmd = null;
+    }
+  }
+}
+/* 存檔管線把被拒的原因寫在狀態（opSetStatus('error', 第一筆被拒的原因)）。送出去的復原不在佇列裡了、
+   而原因是復原的守門（伺服器的訊息都提到「復原」）→ 那一筆標回「不能復原」。 */
+if (typeof opSetStatus === 'function') {
+  const guBaseSetStatus = opSetStatus;
+  opSetStatus = function (status, note) {
+    // 送完、沒有錯：已經送出的復原都被伺服器收下了，不再追蹤。
+    if (status !== 'error') for (const e of GU.list) if (e.undoCmd && !OP_QUEUE.includes(e.undoCmd) && !OP_SENDING) e.undoCmd = null;
+    return guBaseSetStatus(status, note);
+  };
+}
+if (typeof gsPaintSave === 'function') {
+  const guBasePaintSave = gsPaintSave;
+  gsPaintSave = function () {
+    guSyncRejected();
+    return guBasePaintSave();
+  };
+}
+function guUndoLatest() {
+  if (GU.busy) {
+    GU.again = (GU.again || 0) + 1;
+    return;
+  }
+  const first = guRows().find(r => r.st !== 'undone');
+  if (!first) return guBaseToast('沒有可以復原的事');
+  if (first.st === 'ok') return guUndo(first.e, true);
+  // 不能復原：把原因放在「剛剛做的事」裡，不另跳錯誤提示。
+  const anchor = root.querySelector('#toasts .gu-ring') || root.querySelector('#toasts') || root.querySelector('.main');
+  if (anchor) guOpenPop(anchor);
+}
+
+/* ⌘Z：輸入框、日誌畫布裡是編輯器的復原；其他地方是全站復原。
+   監聽掛在 document 的捕捉階段：復原後表格重畫、焦點掉回 body，掛在 shadow root 上的監聽收不到下一次 ⌘Z。
+   真正的目標從 composedPath() 取（事件穿出 shadow root 後 target 會被改成 host）。 */
+function guKey(e) {
+  if (!active || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || String(e.key).toLowerCase() !== 'z') return;
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  const t = path[0] || e.target;
+  const inside = path.includes(root);
+  // 焦點不在工作台裡、也不在頁面本身（body／html）：不是我們的事（例如別的嵌入元件）。
+  if (!inside && t !== doc.body && t !== doc.documentElement && t !== doc) return;
+  const editing = (typeof gsTyping === 'function' ? gsTyping(t) : /^(INPUT|TEXTAREA|SELECT)$/.test(t && t.tagName || '')) || !!(t && t.closest && t.closest('[contenteditable], .doc, #doc, .eb'));
+  if (editing) {
+    // 日誌畫布上但焦點不在某一行：仍交給日誌編輯器的復原。
+    if (!e.shiftKey && S.wb === 'journal' && t.closest && t.closest('.doc, #doc') && !t.closest('.eb-tx') && typeof undo === 'function') {
+      e.preventDefault();
+      undo();
+    }
+    return;
+  }
+  if (root.querySelector('#modalWrap.on, #cmdkWrap.on, #formModalWrap.on')) return;
+  if (e.shiftKey) return; // 全站沒有重做；編輯器裡的 ⌘⇧Z 照舊
+  e.preventDefault();
+  guUndoLatest();
+}
+doc.addEventListener('keydown', guKey, {
+  capture: true,
+  signal: controller.signal
+});
+
+/* 換人看（共用帳號切視角）時，剛剛做的事不跟著帶過去。 */
+if (typeof switchUser === 'function') {
+  const guBaseSwitchUser = switchUser;
+  switchUser = function (...a) {
+    GU.list = [];
+    GU.status = {};
+    return guBaseSwitchUser(...a);
+  };
+}
+if (typeof doc !== 'undefined' && doc.defaultView) doc.defaultView.addEventListener('resize', () => guPlaceBox(), {
+  signal: controller.signal
+});
+
+/* ==================================================================
+   共用表單與確認（新版介面第 25 輪 · docx G-17）
+
+   各模組自己的表單由各自輪次採用；這一層只提供共用元件，並套在兩處示範：
+   - 專案 › 任務：表格最下面的「＋」列（取代表格上方的快速新增框）。
+   - 設定 › 成員與席位：停用／恢復的確認改成貼著按鈕的小浮層。
+
+   ① 列內新增：ssotTable({ …, addRow: { key, placeholder, chips, onCreate, canOpen } })
+      表格最下面一列：打標題，必要欄位以膠囊顯示（負責、期限…）。
+      Enter 建立、Tab 下一欄、⌘Enter 建立並在右邊打開、Esc 取消；注音組字中不送出。
+      onCreate({ title, values, open }) 回傳字串＝驗證錯誤，顯示在那一列（不走 toast）。
+   ② 確認浮層：ifConfirm(anchor, { title, body, verb, restoreDays, word, onConfirm, steps })
+      貼著按鈕的小浮層，不罩灰。restoreDays 有給才寫「N 天內可以從「紀錄」還原」；
+      只有不可逆的動作（word）才要打字確認。
+   顏色走 token，圖示只用 svg()。
+   ================================================================== */
+
+const IF = {
+  rows: {},
+  conf: null,
+  lastClick: null
+};
+I.moreH ??= '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>';
+I.trash ??= '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>';
+
+/* ------------------------------------------------------------------ */
+/* ① 列內新增                                                            */
+/* ------------------------------------------------------------------ */
+function ifRowState(a) {
+  const st = IF.rows[a.key] || (IF.rows[a.key] = {
+    values: {},
+    err: ''
+  });
+  for (const c of a.chips || []) if (!(c.k in st.values)) st.values[c.k] = c.value == null ? '' : c.value;
+  return st;
+}
+function ifChipText(c, v) {
+  const shown = c.fmt ? c.fmt(v) : c.kind === 'date' ? v ? String(v).slice(5).replace('-', '/') : '' : ((c.options || []).find(o => o.v === v) || {}).label || '';
+  return shown ? `${c.label} · ${shown}` : c.label;
+}
+function ifChipHtml(a, c, v) {
+  const ctl = c.kind === 'date' ? `<input type="date" class="if-cs" aria-label="${esc(c.label)}" value="${esc(v || '')}" ${bind('change', (e, el) => ifChipSet(a, c, el.value, el))}>` : `<select class="if-cs" aria-label="${esc(c.label)}" ${bind('change', (e, el) => ifChipSet(a, c, el.value, el))}>${(c.options || []).map(o => `<option value="${esc(o.v)}"${o.v === v ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  return `<span class="if-chip${v ? ' on' : ''}" data-if-chip="${esc(c.k)}"><span class="if-cl">${esc(ifChipText(c, v))}</span>${ctl}</span>`;
+}
+function ifChipSet(a, c, v, el) {
+  const st = ifRowState(a);
+  st.values[c.k] = v;
+  const chip = el.closest('.if-chip');
+  if (chip) {
+    chip.classList.toggle('on', !!v);
+    const t = chip.querySelector('.if-cl');
+    if (t) t.textContent = ifChipText(c, v);
+  }
+  ifPreview(a);
+}
+/* 右側「新任務 · 正在建立」（after G-17 ③）：打字時右側檢查器先顯示這一筆的預覽；清空或 Esc 收回原本的內容。
+   只是畫面上的預覽，沒有存任何東西；Enter／⌘Enter 建立後由模組自己重畫成正式的檢查器。 */
+function ifPreview(a) {
+  if (!a.preview || !a.previewTarget) return;
+  const host = root.querySelector(a.previewTarget);
+  if (!host) return;
+  const input = root.querySelector(`[data-if-add="${CSS.escape(a.key)}"] .if-in`);
+  const title = String(input && input.value || '').trim();
+  let el = host.querySelector(':scope > .if-preview');
+  if (!title) {
+    if (el) el.remove();
+    host.classList.remove('if-previewing');
+    return;
+  }
+  if (!el) {
+    el = doc.createElement('div');
+    el.className = 'if-preview';
+    el.setAttribute('aria-live', 'polite');
+    el.dataset.ifPreview = a.key;
+    host.appendChild(el);
+  }
+  host.classList.add('if-previewing');
+  el.innerHTML = a.preview({
+    title,
+    values: {
+      ...ifRowState(a).values
+    }
+  });
+}
+function ifAddRowHtml(a, span) {
+  const st = ifRowState(a);
+  const hint = ['Enter 建立', 'Tab 下一欄', a.canOpen ? '⌘Enter 建立並在右邊打開' : '', 'Esc 取消'].filter(Boolean).join(' · ');
+  return `<tr class="if-add-tr" data-if-add="${esc(a.key)}"><td colspan="${span}">
+    <div class="if-add${st.err ? ' bad' : ''}" ${bind('keydown', (e, el) => ifAddKey(a, e, el))}>
+      <span class="if-plus" aria-hidden="true">${svg('plus', 14)}</span>
+      <input type="text" class="if-in" placeholder="${esc(a.placeholder || '新增一筆')}" aria-label="${esc(a.label || a.placeholder || '新增一筆')}" autocomplete="off" ${a.inputAttrs || ''} ${bind('input', () => ifPreview(a))}>
+      <span class="if-chips">${(a.chips || []).map(c => ifChipHtml(a, c, st.values[c.k])).join('')}</span>
+    </div>
+    <div class="if-err" role="alert">${esc(st.err || '')}</div>
+    <div class="if-hint">${esc(hint)}</div>
+  </td></tr>`;
+}
+function ifAddKey(a, e, box) {
+  if (e.isComposing || e.keyCode === 229) return;
+  const input = box.querySelector('.if-in');
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    const st = ifRowState(a);
+    st.err = '';
+    st.values = {};
+    ifRowState(a);
+    if (input) {
+      input.value = '';
+      input.blur();
+    }
+    ifPreview(a);
+    box.classList.remove('bad');
+    const err = box.parentElement && box.parentElement.querySelector('.if-err');
+    if (err) err.textContent = '';
+    return;
+  }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  e.stopPropagation();
+  ifAddCreate(a, box, !!(e.metaKey || e.ctrlKey) && !!a.canOpen);
+}
+function ifAddCreate(a, box, open) {
+  const input = box.querySelector('.if-in');
+  const st = ifRowState(a);
+  const title = String(input && input.value || '').trim();
+  const fail = msg => {
+    st.err = msg;
+    box.classList.add('bad');
+    const err = box.parentElement && box.parentElement.querySelector('.if-err');
+    if (err) err.textContent = msg;
+    if (input) input.focus();
+  };
+  if (!title) return fail(a.required || '先打一個標題');
+  // 建好之後表格會重畫：焦點回到新的那一列，可以接著打下一筆（⌘Enter 則交給右邊的檢查器）。
+  if (!open) runtime._afterRender = () => {
+    const again = root.querySelector(`[data-if-add="${CSS.escape(a.key)}"] .if-in`);
+    if (again) again.focus();
+  };
+  // 建立時表格會重畫：膠囊先回到預設值，重畫出來的新一列就是空的；驗證沒過再放回去。
+  const values = {
+    ...st.values
+  };
+  st.err = '';
+  st.values = {};
+  ifRowState(a);
+  const res = a.onCreate({
+    title,
+    values,
+    open
+  });
+  if (typeof res === 'string' && res) {
+    runtime._afterRender = null;
+    st.values = values;
+    return fail(res);
+  }
+  if (input && input.isConnected) input.value = '';
+}
+/* ssotTable 多兩個選項：addRow（列內新增）、rowAction（列尾的「…」→ 動作 → 貼著的確認浮層）。沒給的表格完全不變。 */
+const ifBaseTable = ssotTable;
+ssotTable = function (cfg) {
+  let html = ifBaseTable(cfg);
+  if (!cfg) return html;
+  if (cfg.rowAction) html = ifRowActions(cfg, html);
+  if (!cfg.addRow) return html;
+  const span = (cfg.cols || []).filter(c => !(cfg.compact && c.opt)).length + (cfg.pick ? 1 : 0);
+  const at = html.lastIndexOf('</tbody>');
+  return at < 0 ? html : html.slice(0, at) + ifAddRowHtml(cfg.addRow, span) + html.slice(at);
+};
+/* 列尾「…」：只放在 can(row) 為真的列（沒權限的列沒有入口；伺服器同樣會擋）。 */
+function ifRowActions(cfg, html) {
+  const act = cfg.rowAction;
+  for (const r of cfg.rows || []) {
+    if (act.can && !act.can(r)) continue;
+    const key = `data-ssot-key="${esc(r.key)}"`;
+    const at = html.indexOf(key);
+    if (at < 0) continue;
+    const end = html.indexOf('</td></tr>', at);
+    if (end < 0) continue;
+    const label = String(r.title || r.key);
+    const btn = `<button type="button" class="if-rowact" aria-label="${esc('更多：' + label)}" aria-haspopup="menu" data-if-rowact="${esc(r.key)}" ${bind('click', (e, el) => {
+      e.stopPropagation();
+      ifRowMenu(act, r, el);
+    })}>${svg('moreH', 15)}</button>`;
+    html = html.slice(0, end) + btn + html.slice(end);
+  }
+  return html;
+}
+function ifRowMenu(act, r, anchor) {
+  if (typeof gsOpenPop !== 'function') return act.run(r, anchor);
+  const el = gsOpenPop('rowact', anchor, `<button type="button" class="if-mi" role="menuitem" data-if-mi>${svg('trash', 14)}<span>${esc(act.label || '刪除')}</span></button>`, 'below', 'if-menu');
+  if (!el) return;
+  const r0 = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+  const vw = doc.defaultView && doc.defaultView.innerWidth || 1440;
+  if (r0 && r0.width) el.style.left = Math.round(Math.max(8, Math.min(vw - (el.offsetWidth || 160) - 8, r0.right - (el.offsetWidth || 160)))) + 'px';
+  el.querySelector('[data-if-mi]')?.addEventListener('click', () => {
+    if (typeof gsClosePop === 'function') gsClosePop();
+    act.run(r, anchor);
+  });
+  setTimeout(() => el.querySelector('[data-if-mi]')?.focus(), 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* ② 確認浮層                                                            */
+/* ------------------------------------------------------------------ */
+function ifConfirmBody(o) {
+  const body = o.restoreDays ? `${o.restoreDays} 天內可以從「紀錄」還原。` : o.body || '';
+  // 舊的打字確認用 #ttc／#ttcBtn；保留同樣的 id，既有的操作腳本照樣找得到。
+  const word = o.word ? `<label class="if-word"><span>輸入 <b>${esc(o.word)}</b> 以確認</span><input type="text" id="ttc" autocomplete="off" spellcheck="false" data-if-word placeholder="${esc(o.word)}"></label>` : '';
+  return `<div class="if-ct">${o.titleHtml || esc(o.title || '')}</div>${body ? `<div class="if-cb">${o.bodyHtml ? body : esc(body)}</div>` : ''}${word}
+    <div class="if-ca"><button type="button" class="btn sm ${o.danger === false ? 'pri' : 'dgr'}" data-if-ok ${o.word ? 'id="ttcBtn" disabled' : ''}>${esc(o.verb || '刪除')}</button><button type="button" class="btn sm if-cancel" data-if-cancel>取消</button></div>`;
+}
+function ifWireConfirm(el, o) {
+  const ok = el.querySelector('[data-if-ok]');
+  const word = el.querySelector('[data-if-word]');
+  const go = () => {
+    if (ok && ok.disabled) return;
+    if (o.next) {
+      // 多一步確認（例如共用帳號）：同一個浮層換內容，不重開。
+      const n = o.next();
+      if (n) {
+        IF.conf = n;
+        el.innerHTML = ifConfirmBody(n);
+        ifWireConfirm(el, n);
+        return;
+      }
+    }
+    if (typeof gsClosePop === 'function') gsClosePop();
+    IF.conf = null;
+    o.onConfirm && o.onConfirm();
+  };
+  if (ok) ok.addEventListener('click', go);
+  el.querySelector('[data-if-cancel]')?.addEventListener('click', () => {
+    if (typeof gsClosePop === 'function') gsClosePop();
+    IF.conf = null;
+    o.onCancel && o.onCancel();
+  });
+  if (word) {
+    word.addEventListener('input', () => {
+      if (ok) ok.disabled = word.value !== o.word;
+    });
+    word.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        go();
+      }
+    });
+    setTimeout(() => word.focus(), 0);
+  } else if (ok) setTimeout(() => ok.focus(), 0);
+}
+function ifConfirm(anchor, o) {
+  if (typeof gsOpenPop !== 'function') {
+    // 沒有外殼（極少數嵌入情境）：退回原本的打字確認或直接確認視窗。
+    if (o.word) return typeToConfirm(o.title || '', o.body || '', o.word, o.onConfirm);
+    return o.onConfirm && o.onConfirm();
+  }
+  if (typeof gsClosePop === 'function') gsClosePop();
+  IF.conf = o;
+  const el = gsOpenPop('confirm', anchor, ifConfirmBody(o), 'below', 'if-confirm' + (o.cls ? ' ' + o.cls : ''));
+  if (!el) return;
+  el.setAttribute('role', 'alertdialog');
+  el.setAttribute('aria-label', o.title || '確認');
+  // 貼著按鈕：右緣對齊按鈕右緣（按鈕通常在列的右邊）。
+  const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+  const vw = doc.defaultView && doc.defaultView.innerWidth || 1440;
+  if (r && r.width) {
+    const w = el.offsetWidth || 320;
+    el.style.left = Math.round(Math.max(8, Math.min(vw - w - 8, r.right - w))) + 'px';
+  }
+  ifWireConfirm(el, o);
+}
+
+/* 「只有不可逆的才要打字確認」：原本的 typeToConfirm（置中彈窗）改成貼著剛按的那顆按鈕的確認浮層，
+   一樣要打字。呼叫端：凍結 Evidence Repo（freezeRepo）。找不到按鈕（鍵盤快捷、程式呼叫）時退回原本的彈窗。
+   照舊設 _pendingOk 並由 runPending() 執行，包在 freezeRepo 外面的那一層（凍結快照）不受影響。 */
+root.addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('button, [role="button"]') : null;
+  if (b) IF.lastClick = b;
+}, {
+  capture: true,
+  signal: controller.signal
+});
+const ifBaseTypeToConfirm = typeToConfirm;
+typeToConfirm = function (title, desc, word, onOk) {
+  const anchor = IF.lastClick && IF.lastClick.isConnected ? IF.lastClick : null;
+  if (!anchor || typeof gsOpenPop !== 'function') return ifBaseTypeToConfirm(title, desc, word, onOk);
+  _pendingOk = onOk;
+  ifConfirm(anchor, {
+    title,
+    body: desc,
+    word,
+    verb: '確認',
+    onConfirm: () => runPending()
+  });
 };
 paintUser();
 renderRail();

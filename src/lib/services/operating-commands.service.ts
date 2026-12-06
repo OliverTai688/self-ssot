@@ -14,6 +14,7 @@ import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/ser
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
 import { SOFT_DELETE_RESTORE_DAYS, delegateNameOf, primaryKeyOf, withSoftDeleteScope } from "@/lib/soft-delete"
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
+import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
   HIGH_RISK_COLLECTIONS,
   MAX_COMMAND_DETAIL,
@@ -3719,6 +3720,10 @@ export async function applyOperatingCommands(
         (tx) =>
           commandTx.run(tx, async () => {
             await assertJournalDeletesAreEmpty(command.changes, ctx)
+            // G-15 ⌘Z：復原先過守門（只自己的、10 分鐘內、依序、沒被別人改過、只碰原本那幾列），再照一般處理器套用。
+            const undoOfId = command.undoOf
+              ? await assertUndoAllowed(tx, { workspaceId, profileId: user.id, clientRef: command.undoOf, changes: command.changes })
+              : null
             ctx.auditNotes = []
             // 第 40 輪（#57）：刪除一律是軟刪除，記下刪除者；同代號重建已刪的列要留在稽核（只記數量，不記內容）。
             const revived: string[] = []
@@ -3747,6 +3752,8 @@ export async function applyOperatingCommands(
                 rowRefs: commandRowRefs(command.changes),
                 changeCount: command.changes.length,
                 riskLevel: riskLevelFor(command.changes),
+                // 唯一鍵：同一筆只能被復原一次，並行的第二個復原在這裡撞鍵、整個交易退回。
+                ...(undoOfId ? { undoOfId } : {}),
               },
             })
           }),
@@ -3754,7 +3761,21 @@ export async function applyOperatingCommands(
       )
       applied.push(command.clientRef)
     } catch (error) {
+      // 復原被守門擋下是預期中的結果（不是故障）：不記錯誤，只回原因。
+      if (error instanceof UndoRefusedError) {
+        rejected.push({ clientRef: command.clientRef, code: "undo_refused", message: error.message })
+        continue
+      }
       console.warn("[operating] command failed", { clientRef: command.clientRef, error })
+      if (command.undoOf && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        rejected.push({ clientRef: command.clientRef, code: "undo_refused", message: UNDO_MESSAGES.already_undone })
+        continue
+      }
+      // 復原子列時上層已被（軟）刪除：說清楚要先還原上層，不是「請重試」（重試也不會過）。
+      if (command.undoOf && !(error instanceof PeriodClosedError || error instanceof ForbiddenChangeError) && (await undoParentDeleted(command.changes))) {
+        rejected.push({ clientRef: command.clientRef, code: "undo_refused", message: UNDO_MESSAGES.parent_deleted })
+        continue
+      }
       // 月結擋下的變更要讓使用者知道是哪個月、為什麼，而不是「請重試」：重試不會成功。
       if (error instanceof PeriodClosedError || error instanceof ForbiddenChangeError) {
         rejected.push({
@@ -3948,3 +3969,54 @@ export async function restoreOperatingRow(
 }
 
 export { OWNER_ACTOR as OPERATING_OWNER_ACTOR }
+
+/* ------------------------------------------------------------------ */
+/* 第 25 輪 G-15：復原的兩個輔助判斷（只讀）                              */
+/* ------------------------------------------------------------------ */
+
+/** 復原的變更掛在哪個專案、那個專案是否已（軟）刪除。where 明寫 deletedAt＝軟刪除層照字面查（不加「在用」條件）。 */
+async function undoParentDeleted(changes: readonly RowChange[]): Promise<boolean> {
+  const ids = new Set<string>()
+  for (const change of changes) {
+    const row = (change.after ?? {}) as Record<string, unknown>
+    for (const key of ["p", "projectId", "pid", "project"]) {
+      const ref = str(row[key])
+      if (ref) ids.add(resolveWorkbenchRowId("projects", ref))
+    }
+  }
+  if (!ids.size) return false
+  try {
+    return (await db.project.count({ where: { id: { in: [...ids] }, deletedAt: { not: null } } })) > 0
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 「剛剛做的事」先問一聲時：這一筆碰過的列，現在是不是在本人已經不參與的專案裡（被移出專案＝送出時會被關卡擋下）。
+ * 負責人一律參與。只讀，不寫。
+ */
+export async function undoRowsOutsideMembership(user: AuthenticatedUser, seat: YuanzhanSeat, rowRefs: string[]): Promise<boolean> {
+  if (seat.actor === OWNER_ACTOR) return false
+  const workspace = await db.workspace.findUnique({ where: { slug: WORKSPACE_SLUG }, select: { id: true } })
+  if (!workspace) return false
+  const ctx: ApplyContext = { workspaceId: workspace.id, actors: await buildActorMap(), profileId: user.id, actorKey: seat.actor }
+  for (const ref of rowRefs.slice(0, 50)) {
+    const at = ref.indexOf(":")
+    const collection = at > 0 ? ref.slice(0, at) : ""
+    const id = at > 0 ? ref.slice(at + 1) : ""
+    if (!id || !isPersistedCollection(collection)) continue
+    let projects: string[] = []
+    try {
+      projects = (await projectsTouchedBy({ collection, id, op: "delete" } as RowChange, ctx)).filter(Boolean)
+    } catch {
+      continue
+    }
+    for (const projectId of projects) {
+      const access = await projectAccess(ctx, projectId)
+      if (access.inWorkspace && !access.viewer) return true
+    }
+  }
+  return false
+}
+

@@ -39,7 +39,7 @@ export async function GET() {
 
     const settings = await loadOperatingSettings(user, seat)
     return NextResponse.json(
-      { settings, catalog: operatingSettingsCatalog(), seat: { actor: seat.actor, role: seat.role, email: seat.email } },
+      { settings, catalog: operatingSettingsCatalog(settings.orgEditable), seat: { actor: seat.actor, role: seat.role, email: seat.email } },
       { headers: noStoreHeaders },
     )
   } catch (error) {

@@ -84,7 +84,7 @@ export default async function OperatingPage() {
       initialState={createV5State(
         mode,
         seat,
-        { ...settings, catalog: operatingSettingsCatalog().all },
+        { ...settings, catalog: operatingSettingsCatalog(settings.orgEditable).all },
         dataSource,
         store,
         storeVersion,

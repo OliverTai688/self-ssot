@@ -29,7 +29,13 @@ type BaseField = {
 
 export type SettingField = BaseField &
   (
-    | { kind: "enum"; options: Array<{ value: string; label: string; help?: string }>; defaultValue: string }
+    | {
+        kind: "enum"
+        options: Array<{ value: string; label: string; help?: string }>
+        defaultValue: string
+        /** 舊值 → 新值（第 25 輪：登入落點改成新結構，舊帳號存的值照樣讀得懂，送進來也照樣收）。 */
+        aliases?: Record<string, string>
+      }
     | { kind: "boolean"; defaultValue: boolean }
     | { kind: "text"; defaultValue: string; maxLength: number; placeholder?: string }
   )
@@ -69,14 +75,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     label: "登入後先到哪裡",
     help: "每天打開系統時的第一個畫面。",
     defaultValue: "journal",
+    // 新版介面第 25 輪 G-07（GLB-10）：選項改成新結構；舊的工作台／容量／承諾已收進營運與專案。
     options: [
-      { value: "journal", label: "日誌" },
-      { value: "desk", label: "工作台" },
-      { value: "project", label: "專案" },
-      { value: "money", label: "金流" },
-      { value: "capacity", label: "容量" },
-      { value: "commit", label: "承諾" },
+      { value: "journal", label: "日誌（今天）" },
+      { value: "operating", label: "營運（今天）" },
+      { value: "project", label: "專案（所有專案）" },
+      { value: "money", label: "金流（依角色）" },
+      { value: "signal", label: "訊號" },
+      { value: "ai", label: "AI" },
     ],
+    aliases: { desk: "operating", capacity: "operating", commit: "project" },
   },
   {
     key: "profile.displayName",
@@ -264,10 +272,11 @@ export function parseSettingValue(field: SettingField, raw: unknown): ParsedSett
   }
 
   if (field.kind === "enum") {
-    if (typeof raw !== "string" || !field.options.some((option) => option.value === raw)) {
+    const value = typeof raw === "string" && field.aliases && Object.hasOwn(field.aliases, raw) ? field.aliases[raw] : raw
+    if (typeof value !== "string" || !field.options.some((option) => option.value === value)) {
       return { ok: false, error: `${field.label}不是可選的值。` }
     }
-    return { ok: true, value: raw }
+    return { ok: true, value }
   }
 
   if (typeof raw !== "string") return { ok: false, error: `${field.label}必須是文字。` }

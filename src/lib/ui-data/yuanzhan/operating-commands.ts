@@ -370,6 +370,11 @@ export type OperatingCommand = {
    * 選填：自動保存沒有這句話，舊版前端也不會送。伺服器存之前會再清一次。
    */
   detail?: string
+  /**
+   * 新版介面第 25 輪 G-15：這是「復原」，復原的是自己哪一筆命令的 clientRef。
+   * 伺服器依它找到原本那一筆（存的是雜湊），守門通過才套用（operating-undo.service）。
+   */
+  undoOf?: string
   changes: RowChange[]
 }
 
@@ -389,6 +394,8 @@ export type CommandRejection = {
     | 'period_closed'
     /** 席位沒有這個動作的權限（例如非負責人鎖帳） */
     | 'forbidden'
+    /** G-15 復原被守門擋下：不是自己的、超過 10 分鐘、不是最新一筆、別人改過、已經復原過 */
+    | 'undo_refused'
   message: string
   collection?: string
 }
