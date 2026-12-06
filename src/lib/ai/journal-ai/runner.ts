@@ -393,6 +393,15 @@ async function runMock(p: RunParams): Promise<RunResult> {
     sentRefs.push(...risks.refs)
     p.onEvent({ type: "step", step: risks.step })
   }
+  // 工作模式（A-03）：連結了雲端資料夾就列一次檔案（不呼叫模型；權限已在伺服器算好）
+  const hasDrive = toolsOf(p).some((t) => t.definition.name === "list_drive_files")
+  const drive = hasDrive ? await runToolFrom(toolsOf(p), { ...p.context, corpus: p.corpus }, "list_drive_files", { query: "" }) : null
+  if (drive) {
+    steps.push(drive.step)
+    sentRefs.push(...drive.refs)
+    p.onEvent({ type: "step", step: drive.step })
+  }
+  const driveFiles = drive && !drive.isError ? ((JSON.parse(drive.content).files ?? []) as Array<{ cite: string; name: string }>) : []
   const riskRows = risks && !risks.isError
     ? ((JSON.parse(risks.content).projects ?? []) as Array<{ project: { cite: string; name: string }; risks: Array<{ text: string; cite: string }> }>)
     : []
@@ -404,7 +413,11 @@ async function runMock(p: RunParams): Promise<RunResult> {
     parts.push("專案風險（規則算的）：")
     for (const g of riskRows.slice(0, 5)) for (const r of g.risks.slice(0, 3)) parts.push(`- ${g.project.name}：${r.text} ⟦${r.cite}⟧`)
   }
-  if (!lines.length && !objs.length && !riskRows.length) parts.push(`用「${query}」在日誌與物件裡都沒有找到東西。換個說法再問一次看看。`)
+  if (driveFiles.length) {
+    parts.push("連結的雲端資料夾：")
+    for (const f of driveFiles.slice(0, 8)) parts.push(`- ${f.name} ⟦${f.cite}⟧`)
+  }
+  if (!lines.length && !objs.length && !riskRows.length && !driveFiles.length) parts.push(`用「${query}」在日誌與物件裡都沒有找到東西。換個說法再問一次看看。`)
   if (lines.length) {
     parts.push("日誌裡相關的行：")
     for (const l of lines.slice(0, 5)) parts.push(`- ${Number(l.day.slice(5, 7))}/${l.day.slice(8, 10)}：${l.text} ⟦${l.cite}⟧`)

@@ -727,9 +727,10 @@ function srDiscussX(r) {
       <div class="sr-concl-x">${esc(c.text)}</div>${c.next ? `<div class="sr-meta">下一步：${esc(c.next)}</div>` : ''}
       <div class="sr-meta">${esc(person(c.by))} 確認 · ${esc(srStamp(c.at))}</div></div>`;
   } else {
+    // S-02-b（第 18 輪）：發起人可以請 AI 整理「目前結論＋下一步」草稿，帶進下面的框；按「確認結論並結案」才寫入（Owner #2）。
+    const aiHead = typeof awDiscHead === 'function' ? awDiscHead(r) : '';
     const draft = S.sr.concl[r.id] || '';
-    // AI 還沒接上前只留 chip，不放說明段落（OPSF S-02-b）。
-    right = `<div class="sr-concl"><div class="sr-xh"><span class="sr-lbl">目前結論</span><span class="ssot-tag info">${svg('sparkles', 11)} AI 摘要 · 未接上</span></div>
+    right = `<div class="sr-concl"><div class="sr-xh"><span class="sr-lbl">目前結論</span>${aiHead}</div>
       ${
         mine
           ? `<textarea class="sr-ta sr-concl-in" rows="2" data-sr-concl="${esc(r.id)}" placeholder="寫下結論（例如：Lily 週五前整理測試資料）" aria-label="結論" ${bind('input', (event, element) => {
@@ -793,6 +794,7 @@ function srConclude(id) {
   });
   delete S.sr.concl[id];
   delete S.sr.next[id];
+  if (typeof awDiscApplied === 'function') awDiscApplied(id);
 }
 function srNextTask(id, i = 0) {
   const r = rqFind(id);

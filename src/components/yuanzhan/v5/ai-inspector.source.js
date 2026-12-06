@@ -231,6 +231,7 @@ async function aiiTogglePin(st) {
 function aiiOpenFull(st) {
   if (typeof JA === 'undefined') return;
   JA.fresh = !st.sid; JA.active = st.sid || null; JA.drawer = false;
+  if (typeof AW !== 'undefined') AW.page = 'chat'; // 第 18 輪：AI 模組有待確認／文件草稿頁，回到對話頁
   if (st.sid) JA.msgs[st.sid] = st.messages;
   nav('ai', JA_TAB);
 }

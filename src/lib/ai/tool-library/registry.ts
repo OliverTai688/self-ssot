@@ -11,12 +11,13 @@ import { JOURNAL_AI_SYSTEM } from "@/lib/ai/journal-ai/system-prompt"
 import { JOURNAL_TOOL_DEFS } from "@/lib/ai/journal-ai/tools"
 
 import { FINANCE_AI_SYSTEM, FINANCE_TOOL_DEFS } from "./toolsets/finance"
+import { DRIVE_PROMPT_ADDENDUM, DRIVE_TOOL_DEFS } from "./toolsets/drive"
 import { INTERVIEW_PROMPT_ADDENDUM, INTERVIEW_TOOL_DEFS } from "./toolsets/interview"
 import { PROJECT_AI_SYSTEM, PROJECT_TOOL_DEFS } from "./toolsets/project"
 import type { ToolDef, ToolDefinition, ToolsetId } from "./types"
 
 /** 所有登記的工具。新的工具組（interview…）在這裡加。 */
-export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS, ...INTERVIEW_TOOL_DEFS, ...FINANCE_TOOL_DEFS]
+export const TOOL_LIBRARY: readonly ToolDef[] = [...JOURNAL_TOOL_DEFS, ...PROJECT_TOOL_DEFS, ...INTERVIEW_TOOL_DEFS, ...FINANCE_TOOL_DEFS, ...DRIVE_TOOL_DEFS]
 
 const JOURNAL_TOOL_IDS = ["journal.search", "journal.read_day", "objects.search", "objects.get", "journal.activity", "files.read", "journal.propose_item"] as const
 
@@ -74,17 +75,21 @@ function lookup(id: string): ToolDef {
   return tool
 }
 
-export function toolsForPreset(presetId: string, external: { interview?: boolean } = {}): ToolDef[] {
+/** 工作模式（A-03）連結了雲端資料夾才加的工具：放在最後，聊天模式的工具清單與快取不變。 */
+export const DRIVE_TOOL_IDS = ["drive.list", "drive.read"] as const
+
+export function toolsForPreset(presetId: string, external: { interview?: boolean; drive?: boolean } = {}): ToolDef[] {
   const preset = presetFor(presetId)
   const extra = external.interview ? (preset.external?.interview ?? []) : []
-  return [...preset.tools, ...extra].map(lookup)
+  return [...preset.tools, ...extra, ...(external.drive ? DRIVE_TOOL_IDS : [])].map(lookup)
 }
 
-/** 這一輪實際要用的工具與系統提示（外部服務接上了才加它們的工具與提示）。 */
-export function presetRuntime(presetId: string, external: { interview?: boolean } = {}): { tools: ToolDef[]; system: string } {
+/** 這一輪實際要用的工具與系統提示（外部服務接上了、工作模式連了資料夾，才加它們的工具與提示）。 */
+export function presetRuntime(presetId: string, external: { interview?: boolean; drive?: boolean } = {}): { tools: ToolDef[]; system: string } {
   const preset = presetFor(presetId)
   const interview = !!external.interview && !!preset.external?.interview?.length
-  return { tools: toolsForPreset(presetId, { interview }), system: preset.system + (interview ? INTERVIEW_PROMPT_ADDENDUM : "") }
+  const drive = !!external.drive
+  return { tools: toolsForPreset(presetId, { interview, drive }), system: preset.system + (interview ? INTERVIEW_PROMPT_ADDENDUM : "") + (drive ? DRIVE_PROMPT_ADDENDUM : "") }
 }
 
 /** 送給模型的工具定義（Anthropic 形狀）。 */
@@ -94,7 +99,7 @@ export function toolDefinitions(tools: readonly ToolDef[]): ToolDefinition[] {
 
 /** 依工具組分組，給之後的工具庫頁與 manifest 用。 */
 export function toolsByToolset(): Record<ToolsetId, ToolDef[]> {
-  const out: Record<ToolsetId, ToolDef[]> = { objects: [], journal: [], project: [], cashflow: [], interview: [] }
+  const out: Record<ToolsetId, ToolDef[]> = { objects: [], journal: [], project: [], cashflow: [], interview: [], drive: [] }
   for (const t of TOOL_LIBRARY) out[t.toolset].push(t)
   return out
 }

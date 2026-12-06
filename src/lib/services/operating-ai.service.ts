@@ -70,6 +70,10 @@ export type AiSessionView = {
   modelLabel: string
   /** 釘在哪一個物件上（AI-07）。只給建立者；同事在物件的 AI 分段（先查過讀得到那個物件）才看得到。 */
   object: { type: string; ref: string } | null
+  /** 聊天／工作（A-02）。舊對話沒有值＝聊天。 */
+  mode: "chat" | "work"
+  /** 工作模式連結的專案與雲端資料夾（只有建立者看得到；每一輪仍由伺服器重新查權限）。 */
+  work: { projectId: string; folderId: string } | null
 }
 
 export type AiProposal = Omit<ProposalDraft, "status"> & {
@@ -120,6 +124,8 @@ export function toSessionView(row: SessionRow, actor: AiActor): AiSessionView {
     lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     object: row.ownerId === actor.profileId && row.objectType && row.objectRef ? { type: row.objectType, ref: row.objectRef } : null,
+    mode: row.mode === "work" ? "work" : "chat",
+    work: row.ownerId === actor.profileId && row.projectId && row.driveFolderId ? { projectId: row.projectId, folderId: row.driveFolderId } : null,
   }
 }
 
@@ -208,6 +214,8 @@ export async function createSession(
   model?: string,
   /** 一開始就釘在物件上（AI-07）：呼叫端（operating-ai-object.service.ts）已經查過讀取權限、也擋了金流物件 */
   object?: { type: string; ref: string },
+  /** 聊天／工作（A-02）。從物件或日誌「問 AI」進來的一律聊天。 */
+  mode: "chat" | "work" = "chat",
 ): Promise<AiSessionView> {
   if (!AI_AGENTS_LIVE.has(agent)) throw new AiStateError("這位助理還沒開放。")
   // 金流助理讀的是公司整體金流，只有負責人能開（RES-044 FIN-7、契約 §18）
@@ -218,6 +226,7 @@ export async function createSession(
   const row = await db.operatingAiSession.create({
     data: {
       workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, model: model || journalAiModel(), agent,
+      ...(mode === "work" ? { mode: "work" } : {}),
       ...(object ? { objectType: object.type, objectRef: object.ref, objectPinnedAt: new Date() } : {}),
     },
   })
@@ -352,6 +361,20 @@ async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise
     const calls = interviewCallsOf(r.steps)
     interview.asks += calls.asks
     interview.reads += calls.reads
+  }
+  // AI 草稿（文件、401 讀數、討論結論）的呼叫也算進同一本帳（第 18 輪）
+  const drafts = await db.operatingAiDraft.findMany({ where: { workspaceId, updatedAt: { gte: from } }, select: { usage: true } })
+  for (const d of drafts) {
+    for (const u of Array.isArray(d.usage) ? (d.usage as Array<{ costMicroUsd?: number; at?: string; by?: string }>) : []) {
+      const at = Date.parse(String(u?.at ?? ""))
+      if (!Number.isFinite(at) || at < from.getTime() || (to && at >= to.getTime())) continue
+      const micro = Number(u.costMicroUsd) || 0
+      const seatKey = String(u.by ?? "")
+      if (!seatKey) continue
+      addSpend(spend, seatKey, micro)
+      const seat = (bySeat[seatKey] ??= { micro: 0, answers: 0 })
+      seat.micro += micro
+    }
   }
   return { spend, bySeat, interview }
 }
@@ -621,9 +644,12 @@ export function historyFor(rows: MessageRow[], actor: AiActor, session: SessionR
  * 回傳的是最終的 assistant 訊息；過程中的字與步驟由 onEvent 送出。
  */
 /** 這一輪的工具、系統提示與外部服務（訪談 AI 只有伺服器設定了才接上，RES-042 TL-3）。 */
-function runtimeFor(agent: string) {
+async function runtimeFor(actor: AiActor, session: SessionRow) {
   const interview = interviewClientFromEnv() ?? undefined
-  return { ...presetRuntime(agent, { interview: !!interview }), context: { interview } }
+  // 工作模式（A-03）：連結了資料夾、而且提問者現在看得到，才加雲端工具（每一輪重新查參與與機密）
+  const { driveClientFor } = await import("./ai-work.service")
+  const drive = (await driveClientFor(actor, session).catch(() => null)) ?? undefined
+  return { ...presetRuntime(session.agent, { interview: !!interview, drive: !!drive }), context: { interview, drive } }
 }
 
 export async function executeTurn(
@@ -658,7 +684,7 @@ export async function executeTurn(
 
     const result = await runJournalAiTurn({
       corpus,
-      ...runtimeFor(session.agent),
+      ...(await runtimeFor(actor, session)),
       history: historyFor(rows, actor, session),
       user: { role: "user", content: userContent } as unknown as MessageParam,
       model: session.model,

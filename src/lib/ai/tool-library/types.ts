@@ -10,6 +10,7 @@ import { runToolFrom as kitRunToolFrom, toolError as kitToolError, type ToolDef 
 
 import type { JournalCorpus } from "@/lib/ai/journal-ai/corpus"
 
+import type { DriveToolClient } from "./toolsets/drive"
 import type { InterviewClient } from "./toolsets/interview"
 
 // 形狀與執行入口在共用套件 @yz-kit/tool-library（RES-046 ECO-3）；這裡放圓展自己的 context、提案與工具組。
@@ -50,11 +51,11 @@ export type ProposalDraft = {
 /** 圓展的工具回傳：共用形狀加上檔案區塊與提案草稿。 */
 export type ToolOutcome = KitToolOutcome<{ blocks: AssetRefBlock[]; proposal: ProposalDraft }>
 
-/** 工具組。內建：objects（共用物件與檔案）、journal、project、cashflow；外部：interview。 */
-export type ToolsetId = "objects" | "journal" | "project" | "cashflow" | "interview"
+/** 工具組。內建：objects（共用物件與檔案）、journal、project、cashflow、drive（工作模式的雲端資料夾）；外部：interview。 */
+export type ToolsetId = "objects" | "journal" | "project" | "cashflow" | "interview" | "drive"
 
 /** 工具執行時拿得到的東西：viewer 權限的語料（含專案），以及接上了的外部服務 client。 */
-export type ToolContext = { corpus: JournalCorpus; interview?: InterviewClient }
+export type ToolContext = { corpus: JournalCorpus; interview?: InterviewClient; drive?: DriveToolClient }
 
 /** 圓展的工具：context 是 viewer 權限的語料與外部 client，工具組是 ToolsetId。 */
 export type ToolDef = KitToolDef<ToolContext, ToolOutcome, ToolsetId>

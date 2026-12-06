@@ -78,7 +78,7 @@ function jaPaintThread() {
   const t = root.querySelector('#jaThread');
   if (!t || !JA.active) return false;
   const atEnd = jaNearEnd();
-  t.innerHTML = (JA.msgs[JA.active] || []).map(jaMsgHtml).join('');
+  t.innerHTML = typeof awThreadHtml === 'function' && root.querySelector('.aw') ? awThreadHtml(JA.active, JA.msgs[JA.active] || []) : (JA.msgs[JA.active] || []).map(jaMsgHtml).join('');
   if (atEnd) jaScrollEnd();
   return true;
 }
@@ -167,7 +167,9 @@ async function jaSend(text) {
   if (!q && orRefsOf(JA_KEY).length) q = '這是什麼？重點是什麼？';
   if (!q) return;
   if (!JA.active) {
-    try { const { session } = await jaFetch(JA_API, { method: 'POST', body: JSON.stringify({ model: JA.pickModel || undefined }) }); jaPatchSession(session); JA.active = session.id; JA.msgs[session.id] = []; }
+    // 新對話（A-02）：在 AI 模組就帶著畫面上選的模式與工具組預設；從日誌、物件進來的一律聊天
+    const pick = typeof AW !== 'undefined' && jaOnPage() ? AW.pick : null;
+    try { const { session } = await jaFetch(JA_API, { method: 'POST', body: JSON.stringify({ model: JA.pickModel || undefined, ...(pick ? { agent: pick.agent, mode: pick.mode } : {}) }) }); jaPatchSession(session); JA.active = session.id; JA.msgs[session.id] = []; }
     catch (e) { return toast(esc(e.message)); }
   }
   const id = JA.active, refs = orRefsOf(JA_KEY);
@@ -331,7 +333,11 @@ function jaCiteChip(c) {
   if (c.kind === 'object' && c.ty === 'interview') return `<span class="ja-cite ja-cite-ext" title="${esc(c.label || '')}">${svg('message', 11)}<span>訪談</span><span class="ja-cite-l">${esc(String(c.label || '').replace(/^訪談 · /, ''))}</span></span>`;
   if (c.kind === 'object' && !objFind(c.ty, c.rid)) return `<span class="ja-noacc" title="${esc(c.label || '')}">${svg('lock', 10)} 無法存取</span>`;
   if (c.kind === 'object') return objRefChip({ ty: c.ty, rid: c.rid }) + (c.page ? `<span class="ja-page" title="模型引用的是第 ${c.page} 頁">p.${c.page}</span>` : '');
-  return `<button type="button" class="ja-cite" title="${esc(c.label || '')} · 點一下回到那一行" onclick="jaJumpLine('${esc(c.day)}','${esc(c.author)}','${esc(c.blockId)}')">${svg('journal', 11)}<span>${esc(jaLineLabel(c))}</span><span class="ja-cite-l">${esc(String(c.label || '').replace(/^.*·\s*/, ''))}</span></button>`;
+  // 雲端資料夾的檔案（工作模式）：本機沒有這筆 asset，膠囊用伺服器給的名稱＋頁碼
+  if (c.kind === 'object' && c.ty === 'asset' && !objFind(c.ty, c.rid)) return `<span class="ja-cite ja-cite-ext" title="${esc(c.label || '')}">${svg('file', 11)}${c.page ? `<span>p.${c.page}</span>` : ''}<span class="ja-cite-l">${esc(String(c.label || '').replace(/^檔案 · /, ''))}</span></span>`;
+  // A-01 ②：hover 就浮出原文、作者、日期與「已驗證」；「回到那一行」才換頁
+  const tip = typeof awTip === 'function' ? awTip(`<div class="aw-tip-h">${svg('journal', 12)} ${esc(jaLineLabel(c))} · ${esc(person(c.author) || c.author || '')}</div><div>${esc(String(c.label || '').replace(/^.*?·\s*/, ''))}</div><div class="aw-tip-a"><button type="button" class="aw-link" onclick="jaJumpLine('${esc(c.day)}','${esc(c.author)}','${esc(c.blockId)}')">回到那一行</button><span class="sp"></span><span class="aw-ok">已驗證的引用</span></div>`) : '';
+  return `<button type="button" class="ja-cite" ${tip} aria-label="${esc(c.label || '')} · 點一下回到那一行" onclick="jaJumpLine('${esc(c.day)}','${esc(c.author)}','${esc(c.blockId)}')">${svg('journal', 11)}<span>${esc(jaLineLabel(c))}</span><span class="ja-cite-l">${esc(String(c.label || '').replace(/^.*·\s*/, ''))}</span></button>`;
 }
 /** 輕量格式：段落、清單、粗體。先跳脫再加標記，答案裡的任何字都不會變成 HTML。 */
 function jaFormat(text, citeHtml) {
@@ -367,8 +373,9 @@ function jaMsgHtml(m, i) {
   }
   const busy = m.status === 'streaming' || m.status === 'stopping';
   const st = m.status !== 'done' ? `<div class="ja-st ${m.status === 'error' || m.status === 'refused' ? 'bad' : ''}">${svg(busy ? 'clock' : 'warn', 12)} ${esc(JA_STATUS[m.status] || m.status)}${m.error ? '：' + esc(m.error) : ''}</div>` : '';
-  return `<div class="ja-msg ja-a">${jaSteps(m.steps)}${m.text ? `<div class="ja-ans">${jaAnswerHtml(m)}</div>` : ''}${jaProposals(m, i)}${st}
-    ${m.text && !busy ? `<div class="ja-acts">${m.mock ? '<span class="chip c-w">示範模式</span>' : m.modelLabel ? `<span class="ja-by" title="回答這一則的模型">${esc(m.modelLabel)}</span>` : ''}<button class="btn sm" onclick="jaCopy(${i})">${svg('copy', 12)} 複製</button><button class="btn sm" onclick="jaToJournal(${i})">${svg('journal', 12)} 存進今天的日誌</button></div>` : ''}</div>`;
+  // A-01 ③：答案下方先是動作列（模型、複製、存進今天的日誌），提案卡接在後面
+  return `<div class="ja-msg ja-a">${jaSteps(m.steps)}${m.text ? `<div class="ja-ans">${jaAnswerHtml(m)}</div>` : ''}${st}
+    ${m.text && !busy ? `<div class="ja-acts">${m.mock ? '<span class="chip c-w">示範模式</span>' : m.modelLabel ? `<span class="ja-by" title="回答這一則的模型">${esc(m.modelLabel)}</span>` : ''}<button class="btn sm" onclick="jaCopy(${i})">${svg('copy', 12)} 複製</button><button class="btn sm" onclick="jaToJournal(${i})">${svg('journal', 12)} 存進今天的日誌</button></div>` : ''}${jaProposals(m, i)}</div>`;
 }
 function jaLiveInner(live) {
   const pending = live.text ? jaFormat(live.text, () => '<span class="ja-pend">引用</span>') : '';
@@ -478,10 +485,18 @@ async function jaSetModel(id) {
 function jaComposer() {
   orBind(JA_KEY, { get: () => JA.draft, set: v => { JA.draft = v; }, focus: () => root.querySelector('#jaInput') });
   const busy = !!JA.live;
+  // AI 模組（A-01～A-03）：聊天多一顆「連結資料夾」，工作模式多「生成文件」；日誌側欄、物件檢查器維持原樣
+  const onAi = jaOnPage() && typeof AW !== 'undefined';
+  const sess = jaSession(JA.active);
+  const work = onAi && (sess ? sess.mode === 'work' : AW.pick.mode === 'work');
+  const ph = !onAi ? '問日誌裡的任何事… @ 可以釘選物件' : work ? '告訴 AI 要讀哪些檔案、要產生什麼…' : sess ? '問任何事… @ 釘選物件' : '問任何事… Enter 送出，Shift+Enter 換行';
+  const extra = !onAi ? '' : work
+    ? `<span class="aw-genwrap"><button type="button" class="btn sm" data-aw-gen ${AW.busy === 'gen' || !sess ? 'disabled' : ''} title="${sess ? '選範本：報價單、預算單、獎金單' : '先送出一則，讓 AI 讀過資料'}" ${bind('click', () => { AW.tplOpen = !AW.tplOpen; render(); })}>${svg('file', 12)} ${AW.busy === 'gen' ? '生成中…' : '生成文件'}</button>${AW.tplOpen ? `<span class="aw-tpl" role="menu">${AW_TPL.filter(t => t.id !== 'bonus' || isOwner()).map(t => `<button type="button" role="menuitem" ${bind('click', () => awGenerate(t.id))}>${esc(t.label)}</button>`).join('')}</span>` : ''}</span>`
+    : sess && sess.isOwner ? `<button type="button" class="btn sm" data-aw-link-folder ${bind('click', () => awSetMode('work'))}>${svg('folder', 12)} 連結資料夾</button>` : '';
   return `<div class="ja-comp">
-    <textarea id="jaInput" rows="1" aria-label="問日誌裡的任何事" placeholder="問日誌裡的任何事… @ 可以釘選物件" title="Enter 送出 · Shift+Enter 換行 · @ 釘選物件" oninput="jaInput(this)" onkeydown="jaInputKey(event)" onpaste="jaPaste(event)">${esc(JA.draft)}</textarea>
+    <textarea id="jaInput" rows="1" aria-label="${esc(ph)}" placeholder="${esc(ph)}" title="Enter 送出 · Shift+Enter 換行 · @ 釘選物件" oninput="jaInput(this)" onkeydown="jaInputKey(event)" onpaste="jaPaste(event)">${esc(JA.draft)}</textarea>
     <div class="ja-files" id="jaFiles">${jaFilesInner()}</div>
-    <div class="ja-comp-b">${orButton(JA_KEY)}<span id="jaModelSlot" class="ja-model-slot">${jaModelPicker()}</span><label class="btn sm" title="附上圖片、PDF、Word、Excel、PowerPoint 或文字檔（也可以直接貼上或拖進來）">${svg('paperclip', 12)} 檔案<input type="file" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx" onchange="jaPick(this)"></label><span class="sp"></span>
+    <div class="ja-comp-b">${onAi ? `<label class="btn sm" title="附上圖片、PDF、Word、Excel、PowerPoint 或文字檔（也可以直接貼上或拖進來）">${svg('paperclip', 12)} 檔案<input type="file" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx" onchange="jaPick(this)"></label>${orButton(JA_KEY)}${extra}` : `${orButton(JA_KEY)}<span id="jaModelSlot" class="ja-model-slot">${jaModelPicker()}</span><label class="btn sm" title="附上圖片、PDF、Word、Excel、PowerPoint 或文字檔（也可以直接貼上或拖進來）">${svg('paperclip', 12)} 檔案<input type="file" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx" onchange="jaPick(this)"></label>`}<span class="sp"></span>
       ${busy ? `<button class="btn sm" onclick="jaStop()">${svg('x', 12)} 停止</button>` : `<button class="btn sm pri" onclick="jaSend()">${svg('send', 12)} 送出</button>`}</div>
     ${orTray(JA_KEY)}</div>`;
 }
@@ -717,6 +732,16 @@ function jaProposals(m, i) {
     }
     if (p.status === 'dismissed') return `<div class="ja-prop done">${svg('x', 12)} 略過了${what}「${esc(p.title)}」</div>`;
     const k = m.id + '|' + p.id;
+    // A-01 ④：淺黃底一行摘要＋「不要／建立」；欄位要改時才展開（值放在隱藏欄位，建立時照樣讀）
+    if (!(JA.propEdit && JA.propEdit[k])) {
+      return `<div class="ja-prop aw-prop" data-prop="${esc(k)}">
+        <div class="ja-prop-h"><span class="aw-prop-k">待確認 · ${what}</span><span class="sg-meta">AI 草擬的，按下才會建立</span></div>
+        <div class="aw-prop-t">${esc(p.title)}</div>
+        <div class="aw-prop-r">${p.kind === 'task' ? `<span><i>負責</i>${typeof av === 'function' ? av(p.owner || DB.me) : ''}${esc(person(p.owner || DB.me) || p.owner || DB.me)}</span>` : ''}<span><i>到期</i>${esc(p.due ? jaDayLabel(p.due) : '—')}</span><span><i>寫進</i>今天的日誌</span><button type="button" class="sg-link" onclick="jaPropEdit('${esc(k)}')">改欄位</button></div>
+        <input type="hidden" data-f="title" value="${esc(p.title)}"><input type="hidden" data-f="owner" value="${esc(p.owner || DB.me)}"><input type="hidden" data-f="due" value="${esc(p.due || '')}"><input type="hidden" data-f="detail" value="${esc(p.detail || '')}">
+        <div class="ja-prop-a"><button class="btn sm" onclick="jaPropSettle(${i},'${esc(p.id)}',false)">不要</button><button class="btn sm pri" onclick="jaPropSettle(${i},'${esc(p.id)}',true)">${svg('check', 12)} 建立${what}</button></div>
+      </div>`;
+    }
     return `<div class="ja-prop" data-prop="${esc(k)}">
       <div class="ja-prop-h"><span class="chip ${p.kind === 'task' ? 'c-o' : 'c-i'}">待確認 · ${what}</span><span class="sg-meta">AI 草擬的，還沒有建立</span></div>
       <input class="ja-prop-t" data-f="title" aria-label="標題" value="${esc(p.title)}">
@@ -740,6 +765,16 @@ function jaPropProjectTaskCard(m, i, p, seats) {
   }
   if (p.status === 'dismissed') return `<div class="ja-prop done">${svg('x', 12)} 略過了「${esc(pname)}」的工作「${esc(p.title)}」</div>`;
   const ms = p.milestone && MS(p.milestone);
+  const k = m.id + '|' + p.id;
+  if (!(JA.propEdit && JA.propEdit[k])) {
+    return `<div class="ja-prop aw-prop" data-prop="${esc(k)}">
+      <div class="ja-prop-h"><span class="aw-prop-k">待確認 · 專案工作</span><span class="sg-meta">${esc(pname)}${ms ? '・' + esc(ms.title) : ''} · AI 草擬的</span></div>
+      <div class="aw-prop-t">${esc(p.title)}</div>
+      <div class="aw-prop-r"><span><i>負責</i>${typeof av === 'function' ? av(p.owner || DB.me) : ''}${esc(person(p.owner || DB.me) || p.owner || DB.me)}</span><span><i>到期</i>${esc(p.due ? jaDayLabel(p.due) : '—')}</span>${p.detail ? `<span><i>預期成果</i>${esc(String(p.detail).slice(0, 40))}</span>` : ''}<button type="button" class="sg-link" onclick="jaPropEdit('${esc(k)}')">改欄位</button></div>
+      <input type="hidden" data-f="title" value="${esc(p.title)}"><input type="hidden" data-f="owner" value="${esc(p.owner || DB.me)}"><input type="hidden" data-f="due" value="${esc(p.due || '')}"><input type="hidden" data-f="detail" value="${esc(p.detail || '')}">
+      <div class="ja-prop-a"><button class="btn sm" onclick="jaPropSettle(${i},'${esc(p.id)}',false)">不要</button><button class="btn sm pri" onclick="jaPropSettle(${i},'${esc(p.id)}',true)">${svg('check', 12)} 建立工作</button></div>
+    </div>`;
+  }
   return `<div class="ja-prop" data-prop="${esc(m.id + '|' + p.id)}">
     <div class="ja-prop-h"><span class="chip c-o">待確認 · 專案工作</span><span class="sg-meta">${svg('project', 11)} ${esc(pname)}${ms ? '・' + esc(ms.title) : ''} · AI 草擬的，還沒有建立</span></div>
     <input class="ja-prop-t" data-f="title" aria-label="標題" value="${esc(p.title)}">
@@ -766,6 +801,9 @@ function jaPropStatusCard(m, i, p) {
     <div class="ja-prop-a"><button class="btn sm" onclick="jaPropSettle(${i},'${esc(p.id)}',false)">不要</button><button class="btn sm pri" onclick="jaPropSettle(${i},'${esc(p.id)}',true)">${svg('check', 12)} 套用</button></div>
   </div>`;
 }
+
+/** 提案卡「改欄位」：展開成可以改的表單（A-01 ④）。 */
+function jaPropEdit(k) { JA.propEdit = JA.propEdit || {}; JA.propEdit[k] = !JA.propEdit[k]; if (!jaPaintThread()) render(); }
 
 /** 建立專案工作：與專案頁行內新增同一種列（pm-status 的 pmQuickKey）。回傳新工作的 id；不能建時回空字串。 */
 function jaPropMakeTask(p, v) {
@@ -1063,7 +1101,8 @@ function jaUsageHtml() {
     <div class="ja-usage-s">你用了 US$${usd(u.mineUsd)}（${u.mineAnswers} 則）</div>${team}${owner}${seats}${iv}${blocked}</div>`;
 }
 
-VIEWS.ai = tab => (tab === 1 ? jaTeamView() : jaView());
+// 第 18 輪起 AI 模組的版面在 ai-work.source.js（左樹＋聊天／工作／待確認／文件草稿）；舊三欄 jaView 留作參考
+VIEWS.ai = tab => (tab === 1 ? jaTeamView() : typeof awView === 'function' ? awView() : jaView());
 
 /* 從背景分頁回來：還在跑的那一則改用輪詢接回來。 */
 document.addEventListener('visibilitychange', () => {

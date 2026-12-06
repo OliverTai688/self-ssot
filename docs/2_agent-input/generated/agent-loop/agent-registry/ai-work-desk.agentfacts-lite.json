@@ -1,0 +1,150 @@
+{
+  "schema": "personal-os.agentfacts-lite",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-06",
+  "note": "Work-mode and draft surfaces of the one company AI (RES-042: one AI + tool library; presets are not separate agents). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 18 (A-01..A-05, F-02 AI read of the 401 form, S-02-b discussion conclusion draft); Owner decisions #2, #19, #26, #27 (deferred to round 20), #44, #47, #49.",
+  "manifest": {
+    "id": "personal-os:ai-work-desk",
+    "agent_name": "urn:agent:personal-os:AiWorkDesk",
+    "label": "AiWorkDesk",
+    "description": "Chat / work modes of the company AI. Work mode links a conversation to one project cloud folder and adds two read-only drive tools (drive.list, drive.read) computed per turn with the asking seat's project participation and confidentiality; drafts documents from system templates (quote, budget, bonus) into an append-only draft table, revised in chat or by hand as new versions, then handed to the confirmation layer through one adapter interface. Also drafts the 401 numbers for the owner after an upload and a 'current conclusion + next steps' draft for a discussion's initiator. Nothing is written to ledgers, decision records or the confirmation layer without a person pressing the button.",
+    "version": "0.1.0",
+    "provider": {
+      "name": "Same runner and budget as the journal / project assistants (Claude API; OpenAI only if configured for chat turns). Draft calls (document, 401, discussion) use Claude with a forced tool; demo (mock) mode when no provider or JOURNAL_AI_PROVIDER=mock — no model call, no fabricated numbers",
+      "url": null
+    },
+    "lifecycle": {
+      "status": "prototype",
+      "ownerModule": "company/operating · AI module (left tree: chat / work / pending / settings), finance rhythm F-02 inspector, signal S-02 discussion",
+      "sourceOfTruth": "docs/05_execution-plans/PLN-077_operating-workbench-ssot-polish-goal.md#5 (decisions #2, #19, #26, #31, #44) and #5.1 (#47, #49)",
+      "team": "One company AI + tool library (RES-042 Q1); adds toolset 'drive' and the draft adapters, no new preset",
+      "code": [
+        "src/lib/ai/tool-library/toolsets/drive.ts",
+        "src/lib/ai/tool-library/registry.ts",
+        "src/lib/ai/doc-drafts/templates.ts",
+        "src/lib/ai/doc-drafts/confirmation-handoff.ts",
+        "src/lib/services/ai-work.service.ts",
+        "src/lib/services/operating-ai-drafts.service.ts",
+        "src/app/api/company/operating/ai/sessions/[id]/folder/route.ts",
+        "src/app/api/company/operating/ai/drafts/route.ts",
+        "src/app/api/company/operating/ai/drafts/[id]/route.ts",
+        "src/app/api/company/operating/ai/pending/route.ts",
+        "src/components/yuanzhan/v5/ai-work.source.js"
+      ]
+    },
+    "endpoints": {
+      "internal": [
+        "POST /api/company/operating/ai/sessions { agent, model, mode: chat|work }",
+        "PATCH /api/company/operating/ai/sessions/{id} { mode } | { projectId, folderId }",
+        "GET /api/company/operating/ai/sessions/{id}/folder[?projectId=]",
+        "GET /api/company/operating/ai/drafts?sessionId=&kind=&subject=",
+        "POST /api/company/operating/ai/drafts { action: generate, sessionId, template, instruction } | { action: read401, runRef } | { action: summarize, requestRef }",
+        "GET|PATCH|POST /api/company/operating/ai/drafts/{id}  (PATCH fields | cloud; POST revise | submit | dismiss | apply)",
+        "GET /api/company/operating/ai/pending"
+      ],
+      "external": []
+    },
+    "protocols": ["internal"],
+    "capabilities": [
+      {
+        "id": "work-mode-folder-link",
+        "description": "Link a conversation to one folder inside a project's confirmed cloud scope (operating_ai_sessions.mode/project_id/drive_folder_id, nullable, additive migration 20261206213000). Linking checks projectDriveAccess and folder scope; unreadable and nonexistent return the same not_found.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["operating_ai_sessions (own rows only)"]
+      },
+      {
+        "id": "drive-read-tools",
+        "description": "drive.list / drive.read: only files in the linked folder subtree that the asking seat can see (confidential only for owner and project lead), recomputed every turn; read returns an asset_ref that attachments.ts hydrates with the existing permission check and size caps. No write tool.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["drive cloud scope (read)", "operating_assets via attachments.ts (read)"]
+      },
+      {
+        "id": "document-draft",
+        "description": "Generate a quote / budget / bonus draft from system templates; fields carry draft value, system formula, source (system / chat / human / AI with cite, page and quote) and confidence; every change is a new version with history appended.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["operating_ai_drafts (own rows only)"]
+      },
+      {
+        "id": "send-to-confirmation",
+        "description": "Hand a document draft to the confirmation layer (RES-048 ART-1..4, round 15) through CONFIRMATION_ADAPTER only; until that layer exists the draft stays 'submitted' with artifactRef null. Save to cloud uses the existing project cloud upload with the client-shared 409 confirmation.",
+        "riskLevel": "HIGH",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["confirmation layer adapter", "project cloud folder (human upload)"]
+      },
+      {
+        "id": "pending-summary",
+        "description": "One table of the seat's own pending proposals (agenda, task, project task, status change) and document drafts, with tree counts and processed items of the last 7 days; batch create only for kinds that need no reason, each through the existing human write path.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["existing human-confirmed write paths (agCreate, project task, pmStatusApply)"]
+      },
+      {
+        "id": "finance-401-read",
+        "description": "Owner only: read the uploaded 401 form of one rhythm period into five pending values with page + quote (decision #49: no position box unless trustworthy; never requested). Values are shown purple next to the ledger with differences and likely reasons; the owner presses 'confirm numbers and complete' to write. Receipts are never sent (decision #44).",
+        "riskLevel": "HIGH",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["operating_ai_drafts (owner only)"]
+      },
+      {
+        "id": "discussion-conclusion-draft",
+        "description": "Initiator only: draft 'current conclusion + next steps' from the discussion visible to the initiator (viewer-scoped store); the initiator confirms to write the decision record (decision #2).",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["operating_ai_drafts (own rows only)"]
+      }
+    ],
+    "skills": [],
+    "auth": {
+      "methods": [
+        "requireUser()",
+        "Yuanzhan seat (resolveAiActor: no_seat / source_not_database)",
+        "drive seat + projectDriveAccess + canSeeConfidential on link, folder view and every turn",
+        "draft ownership (ownerId) on every read and write; owner seat for 401; discussion initiator for summaries"
+      ],
+      "requiredScopes": ["operating seat"],
+      "errorCodes": {
+        "bad_request": 400,
+        "not_found": 404,
+        "busy": 409,
+        "monthly_cap": 429
+      }
+    },
+    "trust": {
+      "approvalLevel": "DRAFT_ONLY",
+      "dataVisibilityLevel": "viewer-scoped; drafts visible to their creator only; 401 owner only",
+      "boundaryPolicy": "AGENTS.md §11 high-risk modules (Finance, Company): AI suggests, human writes. Owner decisions #2 (discussion conclusion by initiator), #26 (finance conversations never shared), #44 (receipts not sent to AI), #49 (page + quote instead of untrusted boxes); RES-047 cloud scope and client-shared 409 confirmation; ARC-019 agent boundary policy",
+      "blockedActions": [
+        "writing any ledger, month-close record, decision record or confirmation-layer row",
+        "saving to a client-shared cloud folder without the 409 confirmation",
+        "listing or reading files outside the linked folder or confidential files for non-leads",
+        "members reading the 401 or anyone else's drafts (same not_found as nonexistent)",
+        "sending receipts to the model (#44)",
+        "calling an external model in checks (roundtrip forces JOURNAL_AI_PROVIDER=mock)",
+        "external registration or cross-organization access"
+      ],
+      "attestations": [
+        "scripts/check-operating-roundtrip.ts AI-18 block (disposable DB ssot_fix_c, mock provider) 2026-12-06",
+        "scripts/check-ai-work.mts (jsdom, fake server) 2026-12-06"
+      ]
+    },
+    "observability": {
+      "evidenceReports": [],
+      "lastVerification": "2026-12-06",
+      "telemetryClaims": [
+        "audit row in operating_command_logs for every draft generation, revision, submission, 401 read and summary (counts and cost only, no content)",
+        "per-call usage on operating_ai_drafts.usage, counted into the company AI monthly budget (same caps and owner reserve)",
+        "draft history (append-only versions) and handoff record (who, when, adapter, artifactRef)",
+        "per-message steps show which drive files were actually read ('this time' column)"
+      ]
+    },
+    "registry": {
+      "internalDiscoverable": true,
+      "externalRegisterable": false,
+      "registrationStatus": "not-registered",
+      "registryTargets": []
+    }
+  }
+}

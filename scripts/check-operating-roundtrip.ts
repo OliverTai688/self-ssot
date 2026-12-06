@@ -1474,6 +1474,206 @@ async function main() {
       }
     }
 
+    // AI-18（新版介面第 18 輪 · A-02～A-05、F-02、S-02-b）：工作模式、雲端資料夾工具、文件草稿、待確認、401 讀數、討論結論草稿。
+    // 全程示範模式（JOURNAL_AI_PROVIDER=mock），不呼叫任何外部模型；寫入只寫草稿。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const work = await import("../src/lib/services/ai-work.service")
+      const drafts = await import("../src/lib/services/operating-ai-drafts.service")
+      const handoff = await import("../src/lib/ai/doc-drafts/confirmation-handoff")
+      const driveTools = await import("../src/lib/ai/tool-library/toolsets/drive")
+      const { resolveWorkbenchRowId } = await import("../src/lib/services/operating-commands.service")
+      const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+      const lilyA = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+      const codeOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) { return error instanceof ai.AiNotFoundError ? "not_found" : error instanceof ai.AiStateError ? "state" : error instanceof ai.AiBudgetError ? "monthly_cap" : "other:" + String(error) }
+      }
+      const R = `R18-${ts}`
+      const pa = resolveWorkbenchRowId("projects", PA)
+      const PX = `PRJ-${R}-X` // yz 的專案，lily 沒有參與
+      const px = await run("yz", `rt-r18-px-${ts}`, [{ collection: "projects", id: PX, op: "create", after: { id: PX, t: "R18 只有負責人", client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } }])
+      check("AI-18 setup: a project lily does not take part in", px.applied, JSON.stringify(px.rejected ?? ""))
+      const pxId = resolveWorkbenchRowId("projects", PX)
+      const F = (s: string) => `F-${R}-${s}`
+      const folders: Array<[string, string | null, string]> = [[F("ROOT"), null, "R18 專案資料夾"], [F("01"), F("ROOT"), "01_需求"], [F("03"), F("ROOT"), "03_報價（客戶共用）"], [F("XR"), null, "R18 另一個專案"]]
+      for (const [id, parent, name] of folders) await db.driveFolder.create({ data: { workspaceId, driveFolderId: id, driveParentId: parent, name } })
+      await db.projectDriveLink.create({ data: { workspaceId, projectId: pa, driveFolderId: F("ROOT"), role: "MAIN", status: "CONFIRMED", source: "HUMAN" } })
+      await db.projectDriveLink.create({ data: { workspaceId, projectId: pxId, driveFolderId: F("XR"), role: "MAIN", status: "CONFIRMED", source: "HUMAN" } })
+      const A = (s: string) => `DRV-${R}-${s}`
+      const files: Array<[string, string, string, string | null]> = [[A("Q"), F("03"), "報價單_v2.pdf", null], [A("C"), F("03"), "成本_機密.xlsx", "confidential"], [A("N"), F("01"), "訪談筆記.docx", null], [A("X"), F("XR"), "別的專案.pdf", null]]
+      for (const [ref, parent, name, sens] of files) {
+        await db.operatingAsset.create({ data: { workspaceId, refCode: ref, kind: "doc", displayName: name, originalName: "orig-" + name, origin: "drive", driveFileId: "G" + ref, driveParentId: parent, driveMimeType: "application/pdf", status: "ready", space: "team", bucket: "rt", objectKey: `rt/${ref}`, sensitivity: sens } })
+      }
+      const made: string[] = []
+      try {
+        // A-02 模式
+        const chat = await ai.createSession(yzA, "journal")
+        const ws1 = await ai.createSession(yzA, "project", undefined, undefined, "work")
+        made.push(chat.id, ws1.id)
+        check("AI-18 · 新對話預設聊天、可以開工作模式（session.mode 只新增欄位）", chat.mode === "chat" && ws1.mode === "work" && ws1.work === null, JSON.stringify({ c: chat.mode, w: ws1.mode }))
+        // A-03 連結資料夾：範圍、參與、機密
+        check("AI-18 · 連結不在這個專案範圍的資料夾 → 找不到", (await codeOf(() => work.setWorkMode(yzA, ws1.id, { projectId: PA, folderId: F("XR") }))) === "not_found")
+        const linked = await work.setWorkMode(yzA, ws1.id, { projectId: PA, folderId: F("03") })
+        check("AI-18 · 負責人連結專案裡的資料夾", linked.mode === "work" && linked.work?.folderId === F("03"), JSON.stringify(linked.work))
+        const yzView = await work.workFolderView(yzA, ws1.id)
+        check("AI-18 · 檔案表只列連結的那一個資料夾（含子資料夾），負責人看得到機密檔", yzView.linked && yzView.folder?.shared === true && yzView.files.map((f) => f.ref).sort().join() === [A("C"), A("Q")].sort().join(), JSON.stringify(yzView.files.map((f) => f.ref)))
+        check("AI-18 · 「這次」一開始都是沒讀", yzView.files.every((f) => f.read === false))
+        const lilyWs = await ai.createSession(lilyA, "project", undefined, undefined, "work")
+        made.push(lilyWs.id)
+        check("AI-18 · 成員連結沒參與的專案資料夾 → 找不到（不透露存在）", (await codeOf(() => work.setWorkMode(lilyA, lilyWs.id, { projectId: PX, folderId: F("XR") }))) === "not_found")
+        check("AI-18 · 成員看沒參與的專案：空清單、not_visible", (await work.workFolderView(lilyA, lilyWs.id, PX)).access === "not_visible")
+        await work.setWorkMode(lilyA, lilyWs.id, { projectId: PA, folderId: F("03") })
+        const lilyView = await work.workFolderView(lilyA, lilyWs.id)
+        check("AI-18 · 參與的成員看得到資料夾，但機密檔不列（PROJ-03 同一條）", lilyView.linked && lilyView.files.some((f) => f.ref === A("Q")) && !lilyView.files.some((f) => f.ref === A("C")), JSON.stringify(lilyView.files.map((f) => f.ref)))
+        check("AI-18 · 別人不能改我的對話模式或連結", (await codeOf(() => work.setWorkMode(lilyA, ws1.id, { mode: "chat" }))) === "not_found")
+        // 工具：只拿得到算好的那一份
+        const lilyClient = await work.driveClientFor(lilyA, { mode: "work", projectId: pa, driveFolderId: F("03") })
+        const toolCtx = { corpus: { viewer: "lily", seats: ["yz", "lily"], lines: [], dayTitles: {}, objects: [], activity: [] }, drive: lilyClient ?? undefined } as never
+        const listOut = await driveTools.DRIVE_TOOL_DEFS[0].run(toolCtx, { query: "" })
+        check("AI-18 · drive.list 只列提問者看得到的（成員沒有機密檔）", !listOut.isError && !listOut.content.includes(A("C")) && listOut.content.includes(A("Q")))
+        const readC = await driveTools.DRIVE_TOOL_DEFS[1].run(toolCtx, { cite: `asset:${A("C")}` })
+        const readX = await driveTools.DRIVE_TOOL_DEFS[1].run(toolCtx, { cite: `asset:${A("X")}` })
+        const readQ = await driveTools.DRIVE_TOOL_DEFS[1].run(toolCtx, { cite: `asset:${A("Q")}` })
+        check("AI-18 · drive.read 讀不到機密檔與範圍外的檔案", readC.isError && readX.isError)
+        check("AI-18 · drive.read 回 asset_ref 記號（內容由 attachments.ts 依既有權限與上限換）", !readQ.isError && readQ.blocks?.[0]?.type === "asset_ref" && readQ.blocks[0].ref === A("Q"))
+        check("AI-18 · 聊天模式沒有雲端工具", (await work.driveClientFor(yzA, { mode: "chat", projectId: pa, driveFolderId: F("03") })) === null)
+        const t1 = await ai.prepareTurn(yzA, ws1.id, { text: "這個資料夾有哪些報價版本？", pins: [] })
+        const a1 = await ai.executeTurn(yzA, t1, { text: "這個資料夾有哪些報價版本？", pins: [] }, () => {})
+        check("AI-18 · 工作模式的回答（示範模式）會列連結資料夾的檔案", a1.status === "done" && a1.mock && a1.steps.some((s) => s.tool === "list_drive_files") && a1.sentRefs.some((r) => r.cite === `asset:${A("Q")}`), JSON.stringify(a1.steps))
+        // A-03／A-04 文件草稿
+        check("AI-18 · 聊天模式不能生成文件", (await codeOf(() => drafts.generateDocument(yzA, chat.id, "budget", ""))) === "state")
+        check("AI-18 · 沒有的範本被拒", (await codeOf(() => drafts.generateDocument(yzA, ws1.id, "nope", ""))) === "state")
+        check("AI-18 · 別人的工作對話不能生成文件", (await codeOf(() => drafts.generateDocument(lilyA, ws1.id, "budget", ""))) === "not_found")
+        const d1 = await drafts.generateDocument(yzA, ws1.id, "budget", "專案預算 420000，外包 120000，雜支上限 20000")
+        const fv = (d: typeof d1, k: string) => d.fields.find((f) => f.key === k)
+        check("AI-18 · 生成預算單草稿 v1（示範模式只帶入寫明的數字）", d1.kind === "document" && d1.status === "draft" && d1.version === 1 && fv(d1, "projectBudget")?.value === 420000 && fv(d1, "outsource")?.value === 120000 && d1.mock, JSON.stringify(d1.fields))
+        const d2 = await drafts.reviseDraft(yzA, d1.id, "人力改成 2 人月")
+        check("AI-18 · 在對話裡改：人力 2 人月 → 180,000、來源「你在對話裡改的」、v2、系統試算重算", d2.version === 2 && fv(d2, "labor")?.value === 180000 && fv(d2, "labor")?.source.kind === "chat" && fv(d2, "period")?.system === 320000, JSON.stringify(d2.fields))
+        const d3 = await drafts.editDraftFields(yzA, d1.id, [{ key: "period", value: "200,000" }])
+        check("AI-18 · 改值是新版本、舊版本留在 history（只追加）", d3.version === 3 && fv(d3, "period")?.value === 200000 && fv(d3, "period")?.source.kind === "human" && d3.history.length === 2, JSON.stringify(d3.history))
+        check("AI-18 · 差額超過容差：草稿 200,000 vs 試算 320,000", (fv(d3, "period")!.value as number) - (fv(d3, "period")!.system as number) === -120000)
+        check("AI-18 · 別人讀、改、送我的草稿 → 找不到", (await codeOf(() => drafts.getDraft(lilyA, d1.id))) === "not_found" && (await codeOf(() => drafts.editDraftFields(lilyA, d1.id, [{ key: "misc", value: 1 }]))) === "not_found" && (await codeOf(() => drafts.submitDraft(lilyA, d1.id))) === "not_found")
+        check("AI-18 · 成員的草稿清單看不到負責人的", !(await drafts.listDrafts(lilyA, {})).some((d) => d.id === d1.id))
+        // 待確認（A-05）
+        const pend0 = await drafts.pendingSummary(yzA)
+        check("AI-18 · 待確認彙總：文件草稿計 1、別人的看不到", pend0.counts.drafts >= 1 && pend0.pending.some((x) => x.draft?.id === d1.id) && !(await drafts.pendingSummary(lilyA)).pending.some((x) => x.draft?.id === d1.id))
+        // 送去確認 → 確認層介接點
+        const seen: string[] = []
+        handoff.setConfirmationAdapterForTest({ id: "rt-fake", accept: async (d) => { seen.push(d.id + "@" + d.version); return { adapter: "rt-fake", artifactRef: "ART-RT", stage: "review" } } })
+        const sub = await drafts.submitDraft(yzA, d1.id)
+        handoff.setConfirmationAdapterForTest(handoff.PENDING_CONFIRMATION_ADAPTER)
+        check("AI-18 · 送去確認：只透過介接點交給確認層（帶第 3 版）、狀態 submitted、記下誰送的", sub.status === "submitted" && seen.join() === `${d1.id}@3` && sub.handoff?.adapter === "rt-fake" && sub.handoff.artifactRef === "ART-RT" && sub.handoff.by === "yz", JSON.stringify(sub.handoff))
+        check("AI-18 · 送出後不能再改（要在確認流程裡改）", (await codeOf(() => drafts.editDraftFields(yzA, d1.id, [{ key: "misc", value: 1 }]))) === "state" && (await codeOf(() => drafts.submitDraft(yzA, d1.id))) === "state")
+        const pend1 = await drafts.pendingSummary(yzA)
+        check("AI-18 · 送出的草稿移到「已處理（7 天）」", !pend1.pending.some((x) => x.draft?.id === d1.id) && pend1.processed.some((x) => x.draft?.id === d1.id))
+        const d4 = await drafts.generateDocument(yzA, ws1.id, "quote", "未稅總價 100000")
+        const pre = await drafts.markCloudSaved(yzA, d4.id, { fileId: "GFILE_rt_123", name: "報價單.md" })
+        check("AI-18 · 存到雲端之後記下檔案（上傳走雲端資料夾既有路徑）", pre.cloud?.fileId === "GFILE_rt_123" && fv(d4, "tax")?.system === 5000, JSON.stringify(pre.cloud))
+        check("AI-18 · 文件草稿不能用「採用」繞過確認層", (await codeOf(() => drafts.settleDraft(yzA, d4.id, "applied"))) === "state")
+        // 提案彙總：自己的對話裡的四種提案；處理過的只留最近 7 天
+        const old = new Date(Date.now() - 8 * 86400000).toISOString()
+        await db.operatingAiMessage.create({
+          data: {
+            sessionId: chat.id, seq: 50, role: "assistant", content: [], text: "提案", status: "done", authorKey: "yz",
+            proposals: [
+              { id: "p1", kind: "task", title: "R18 任務", detail: "", owner: "yz", due: "", sources: [], status: "pending" },
+              { id: "p2", kind: "status_change", title: "R18 狀態", detail: "", owner: "yz", due: "", sources: [], status: "pending", target: { ent: "project", id: PA, name: "x", from: "a", to: "b", fromLabel: "a", toLabel: "b", reason: "" } },
+              { id: "p3", kind: "agenda", title: "R18 舊的", detail: "", owner: "", due: "", sources: [], status: "dismissed", by: "yz", at: old },
+              { id: "p4", kind: "agenda", title: "R18 新的", detail: "", owner: "", due: "", sources: [], status: "accepted", rid: "DOC-X", by: "yz", at: new Date().toISOString() },
+            ],
+          },
+        })
+        const pend2 = await drafts.pendingSummary(yzA)
+        check("AI-18 · 提案計數只算 pending（任務＋狀態變更）", pend2.counts.proposals === 2 && pend2.pending.filter((x) => x.sessionId === chat.id).length === 2, JSON.stringify(pend2.counts))
+        check("AI-18 · 已處理只回最近 7 天（8 天前的不列，資料不刪）", pend2.processed.some((x) => x.proposal?.id === "p4") && !pend2.processed.some((x) => x.proposal?.id === "p3"))
+        await ai.settleProposal(yzA, chat.id, (await db.operatingAiMessage.findFirst({ where: { sessionId: chat.id, seq: 50 } }))!.id, "p1", { status: "accepted", rid: "DOC-R18" })
+        check("AI-18 · 建立後計數減一、移到已處理", (await drafts.pendingSummary(yzA)).counts.proposals === 1)
+        // 草稿的花費算進公司 AI 月預算
+        const burn = await db.operatingAiDraft.create({ data: { workspaceId, ownerId: lilyProfile.id, ownerKey: "lily", kind: "document", title: "burn", usage: [{ costMicroUsd: 9_000_000_000_000, model: "x", mock: false, at: new Date().toISOString(), by: "lily" }] } })
+        check("AI-18 · 草稿的 AI 花費算進月預算（用完就擋）", (await codeOf(() => drafts.generateDocument(lilyA, lilyWs.id, "budget", ""))) === "monthly_cap")
+        await db.operatingAiDraft.delete({ where: { id: burn.id } })
+        // F-02：401 讀數（只限負責人）
+        const VR = `FR-vat|${R}`
+        await db.operatingFinanceRhythmRun.create({ data: { workspaceId, workbenchRef: VR, rhythmRef: "FR-vat", periodKey: `2099-10-${ts}`, status: "uploaded", file: { objectKey: `operating/rt/${R}-401.pdf`, name: "401.pdf" } } })
+        await db.operatingAsset.create({ data: { workspaceId, refCode: `AST-${R}-401`, kind: "pdf", displayName: "401.pdf", origin: "cashflow", status: "ready", space: "personal", authorKey: "yz", bucket: "rt", objectKey: `operating/rt/${R}-401.pdf` } })
+        await db.operatingFinanceRhythmRun.create({ data: { workspaceId, workbenchRef: VR + "N", rhythmRef: "FR-vat", periodKey: `2099-12-${ts}`, status: "uploaded", file: { name: "401.pdf" } } })
+        check("AI-18 · 成員不能叫 AI 讀 401（找不到，不透露）", (await codeOf(() => drafts.readVat401(lilyA, VR))) === "not_found")
+        check("AI-18 · 沒有上傳檔的那一期 → 找不到", (await codeOf(() => drafts.readVat401(yzA, VR + "N"))) === "not_found")
+        const v1 = await drafts.readVat401(yzA, VR)
+        check("AI-18 · 負責人讀 401：5 欄、待確認（draft）、來源是那一份檔案；示範模式不假裝讀到數字", v1.kind === "finance_401" && v1.status === "draft" && v1.fields.length === 5 && v1.fields.every((f) => f.value === null && f.source.cite === `asset:AST-${R}-401`) && v1.mock, JSON.stringify(v1.fields[0]))
+        check("AI-18 · 同一份檔案再讀一次不重複花錢（回同一份草稿）", (await drafts.readVat401(yzA, VR)).id === v1.id)
+        check("AI-18 · 401 讀數不寫帳：月結紀錄與節奏紀錄沒被改", (await db.operatingFinanceRhythmRun.findFirst({ where: { workspaceId, workbenchRef: VR } }))?.status === "uploaded")
+        const ap = await drafts.settleDraft(yzA, v1.id, "applied")
+        check("AI-18 · 人按「確認數字並完成」後草稿標成已採用", ap.status === "applied" && ap.settledBy === "yz")
+        // S-02-b：討論結論草稿（只限發起人）
+        const DQ = `REQ-${R}-D`
+        const dq = { id: DQ, from: "yz", to: "*", day: "2026-12-06", blockId: "", text: "tenant 測試資料誰來備？", kind: "discuss", options: [], sentAt: 1764900000000, seenAt: 0, replies: [{ w: "lily", x: "週五前我先放到專案檔案", at: 1764900100000 }], nudges: [], pinged: {} }
+        const dqs = await run("yz", `rt-r18-dq-${ts}`, [{ collection: "requests", id: DQ, op: "create", after: dq }])
+        check("AI-18 setup: a discussion", dqs.applied, JSON.stringify(dqs.rejected ?? ""))
+        check("AI-18 · 不是發起人不能叫 AI 整理結論（找不到）", (await codeOf(() => drafts.summarizeDiscussion(lilyA, DQ))) === "not_found")
+        const s1 = await drafts.summarizeDiscussion(yzA, DQ)
+        check("AI-18 · 發起人拿到「目前結論」草稿（示範模式用最後一則回覆）、附依據訊息", s1.kind === "request_summary" && s1.status === "draft" && String(s1.fields[0].value).includes("週五前") && s1.sources.includes("msg:1"), JSON.stringify(s1.fields))
+        const dRow = await db.operatingRequest.findFirst({ where: { workspaceId, workbenchRef: DQ }, select: { payload: true } })
+        check("AI-18 · 草稿不寫進決策紀錄（request 沒有 conclusion）", !JSON.stringify(dRow?.payload ?? {}).includes("conclusion"))
+        const s2 = await drafts.summarizeDiscussion(yzA, DQ)
+        check("AI-18 · 重新整理：舊草稿標成不要（不刪）", (await db.operatingAiDraft.findUnique({ where: { id: s1.id } }))?.status === "dismissed" && s2.id !== s1.id)
+        await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: DQ } })
+        await db.operatingFinanceRhythmRun.deleteMany({ where: { workspaceId, workbenchRef: { in: [VR, VR + "N"] } } })
+
+        // 第 18 輪驗證 B1：移出專案、改機密之後，生成文件／改草稿／讀檔都要重查（與雲端工具同一套）
+        const att = await import("../src/lib/ai/journal-ai/attachments")
+        const PZ = `PRJ-${R}-Z`
+        const pzs = await run("yz", `rt-r18-pz-${ts}`, [
+          { collection: "projects", id: PZ, op: "create", after: { id: PZ, t: "R18 移出測試", client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
+          { collection: "issues", id: `ISS-${R}-ZL`, op: "create", after: issue(`ISS-${R}-ZL`, PZ, "lily", "Todo") },
+        ])
+        check("AI-18 setup: a project lily takes part in through one task", pzs.applied, JSON.stringify(pzs.rejected ?? ""))
+        const pz = resolveWorkbenchRowId("projects", PZ)
+        await db.driveFolder.create({ data: { workspaceId, driveFolderId: F("Z"), driveParentId: null, name: "R18 Z 專案" } })
+        await db.projectDriveLink.create({ data: { workspaceId, projectId: pz, driveFolderId: F("Z"), role: "MAIN", status: "CONFIRMED", source: "HUMAN" } })
+        for (const [ref, name, space] of [[A("Z1"), "Z 報價.pdf", "team"], [A("Z2"), "Z 合約.pdf", "team"], [A("ZP"), "Z 正式同步.pdf", "personal"]] as const) {
+          await db.operatingAsset.create({ data: { workspaceId, refCode: ref, kind: "pdf", displayName: name, origin: "drive", driveFileId: "G" + ref, driveParentId: F("Z"), driveMimeType: "application/pdf", status: "ready", space, authorKey: "yz", bucket: "rt", objectKey: `rt/${ref}` } })
+        }
+        const zs = await ai.createSession(lilyA, "project", undefined, undefined, "work")
+        made.push(zs.id)
+        await work.setWorkMode(lilyA, zs.id, { projectId: PZ, folderId: F("Z") })
+        await db.operatingAiMessage.create({ data: { sessionId: zs.id, seq: 1, role: "assistant", content: [], text: "讀了", status: "done", authorKey: "lily", steps: [{ tool: "list_drive_files", label: "讀資料夾 3 個檔案", hits: 3 }, { tool: "read_drive_file", label: "讀「Z 報價.pdf」", hits: 1 }, { tool: "read_drive_file", label: "讀「Z 合約.pdf」", hits: 1 }], sentRefs: [{ cite: `asset:${A("Z1")}`, label: "檔案 · Z 報價.pdf", chars: 0 }, { cite: `asset:${A("Z2")}`, label: "檔案 · Z 合約.pdf", chars: 0 }, { cite: `asset:${A("ZP")}`, label: "檔案 · Z 正式同步.pdf", chars: 0 }] } })
+        const z1 = await drafts.generateDocument(lilyA, zs.id, "budget", "")
+        check("AI-18 · 生成文件只帶真的讀過、看得到的雲端檔（只被列出的不算）", z1.sources.sort().join() === [`asset:${A("Z1")}`, `asset:${A("Z2")}`].sort().join(), JSON.stringify(z1.sources))
+        check("AI-18 · 成員的範本不含獎金單（只給負責人）", (await codeOf(() => drafts.generateDocument(lilyA, zs.id, "bonus", ""))) === "state")
+        await db.operatingAsset.updateMany({ where: { workspaceId, refCode: A("Z2") }, data: { sensitivity: "confidential" } })
+        const z2 = await drafts.generateDocument(lilyA, zs.id, "budget", "")
+        check("AI-18 · 改成機密之後再生成：不帶那一份", z2.sources.join() === `asset:${A("Z1")}`, JSON.stringify(z2.sources))
+        const hyd = async (who: typeof yzA, ref: string) => JSON.stringify(await att.hydrateMessages([{ role: "user", content: [att.assetRef(ref, "x")] } as never], att.newHydrateContext(workspaceId, [who.seatKey], who.profileId)))
+        const denied = "已不存在，或你沒有權限讀"
+        check("AI-18 · 送給模型前再查：參與成員讀不到機密雲端檔", (await hyd(lilyA, A("Z2"))).includes(denied))
+        check("AI-18 · 正式同步的雲端檔（personal／yz）成員讀不到內容；負責人照常（只因本機沒有 R2 才讀不到）", (await hyd(lilyA, A("ZP"))).includes(denied) && !(await hyd(yzA, A("ZP"))).includes(denied))
+        check("AI-18 · 參與成員讀得到 team 雲端檔（進到讀取那一步）", !(await hyd(lilyA, A("Z1"))).includes(denied))
+        await db.projectTask.deleteMany({ where: { projectId: pz, ownerKey: "lily" } })
+        check("AI-18 · 移出專案後：生成文件被拒（找不到）", (await codeOf(() => drafts.generateDocument(lilyA, zs.id, "budget", ""))) === "not_found")
+        check("AI-18 · 移出專案後：改自己的草稿、讀草稿都被拒", (await codeOf(() => drafts.reviseDraft(lilyA, z1.id, "外包改成 1000"))) === "not_found" && (await codeOf(() => drafts.editDraftFields(lilyA, z1.id, [{ key: "misc", value: 1 }]))) === "not_found" && (await codeOf(() => drafts.getDraft(lilyA, z1.id))) === "not_found")
+        check("AI-18 · 移出專案後：草稿清單與待確認不列", !(await drafts.listDrafts(lilyA, {})).some((d) => d.id === z1.id) && !(await drafts.pendingSummary(lilyA)).pending.some((x) => x.draft?.id === z1.id))
+        check("AI-18 · 移出專案後：送給模型前再查，team 雲端檔也讀不到（不因 project_id 是 null 放行）", (await hyd(lilyA, A("Z1"))).includes(denied))
+        check("AI-18 · 移出專案後：下一輪沒有雲端工具", (await work.driveClientFor(lilyA, { mode: "work", projectId: pz, driveFolderId: F("Z") })) === null)
+        check("AI-18 · 負責人照常讀草稿以外的雲端檔（同一套判定不誤擋）", !(await hyd(yzA, A("Z1"))).includes(denied))
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PZ } } })
+      } finally {
+        await db.operatingAiDraft.deleteMany({ where: { workspaceId, OR: [{ sessionId: { in: made } }, { subjectRef: { startsWith: "FR-vat|" + R } }, { subjectRef: `REQ-${R}-D` }] } })
+        await db.operatingAiSession.deleteMany({ where: { id: { in: made } } })
+        await db.operatingFinanceRhythmRun.deleteMany({ where: { workspaceId, workbenchRef: { startsWith: "FR-vat|" + R } } })
+        await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: `REQ-${R}-D` } })
+        await db.operatingAsset.deleteMany({ where: { workspaceId, refCode: { in: [`AST-${R}-401`] } } })
+        await db.operatingAsset.deleteMany({ where: { workspaceId, refCode: { startsWith: `DRV-${R}-` } } })
+        await db.projectDriveLink.deleteMany({ where: { workspaceId, driveFolderId: { in: [F("ROOT"), F("XR"), F("Z")] } } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: `PRJ-${R}-Z` } } })
+        await db.driveFolder.deleteMany({ where: { workspaceId, driveFolderId: { startsWith: `F-${R}-` } } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PX } } })
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
     // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
     await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })

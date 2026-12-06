@@ -3386,6 +3386,12 @@ model OperatingAiSession {
   /// 物件代號（workbench id，例如 ISS-…、PRJ-…）。與 objectType 一起有值或一起為 null。
   objectRef     String?   @map("object_ref")
   objectPinnedAt DateTime? @map("object_pinned_at")
+  /// 聊天／工作兩種模式（新版介面 A-02，PLN-077 第 18 輪）。null＝聊天（舊對話）；work＝工作模式（連結專案雲端資料夾、生成文件）。
+  mode          String?
+  /// 工作模式連結的專案（projects.id）。讀檔時伺服器每一輪重新查參與與機密（projectDriveAccess），不信這一欄。
+  projectId     String?   @map("project_id") @db.Uuid
+  /// 工作模式連結的雲端資料夾（drive_folders.drive_folder_id），必須在該專案已確認對應的範圍裡。
+  driveFolderId String?   @map("drive_folder_id")
 
   messages OperatingAiMessage[]
 
@@ -3393,6 +3399,53 @@ model OperatingAiSession {
   @@index([workspaceId, sharedAt], map: "operating_ai_sessions_shared_idx")
   @@index([workspaceId, objectType, objectRef], map: "operating_ai_sessions_object_idx")
   @@map("operating_ai_sessions")
+}
+
+/// AI 草擬、等人確認的東西（新版介面 A-03～A-05、F-02、S-02-b；PLN-077 第 18 輪；Owner #31 只新增）。
+///
+///   document         工作模式「生成文件」的文件草稿（範本：報價單、預算單、獎金單）。每改一次 version＋1，舊版收進 history。
+///   finance_401      上傳 401 後 AI 讀出的數字（只限負責人；#44 收據不在這裡）。值是「待確認」，人按「確認數字並完成」才寫進帳。
+///   request_summary  持續討論的「目前結論＋下一步」草稿；發起人按「確認結論並結案」才寫進決策紀錄。
+///
+/// status：draft（草稿）→ submitted（已送去確認，等確認層 RES-048／第 15 輪接手）｜applied（人已採用）｜dismissed（不要）。
+/// 讀取只給建立者（ownerId）；送去確認後的確認流程由確認層決定可見範圍。AI 呼叫的花費記在 usage（算進公司 AI 月預算）。
+model OperatingAiDraft {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  ownerId      String    @map("owner_id") @db.Uuid
+  ownerKey     String    @map("owner_key")
+  kind         String
+  /// 從哪個對話產生的（工作模式）；401 與討論摘要沒有對話
+  sessionId    String?   @map("session_id") @db.Uuid
+  /// 對象：document → project；finance_401 → rhythm_run（節奏那一期）；request_summary → request
+  subjectType  String?   @map("subject_type")
+  subjectRef   String?   @map("subject_ref")
+  /// 範本代號（quote／budget／bonus），只有 document 有
+  template     String?
+  title        String
+  status       String    @default("draft")
+  version      Int       @default(1)
+  /// 欄位：[{ key, label, value, system, source: { kind, label, cite?, page?, quote?, confidence? }, reason? }]
+  fields       Json      @default("[]")
+  /// 舊版本（只追加）：[{ version, fields, at, by, via }]
+  history      Json      @default("[]")
+  /// 這一份讀了哪些來源（檔案 refCode、日誌行、訊息 id）
+  sources      Json      @default("[]")
+  /// AI 呼叫的用量：[{ costMicroUsd, model, mock, at, by }]（算進公司 AI 月預算）
+  usage        Json      @default("[]")
+  /// 存到雲端：{ fileId, name, folderId, at, by }
+  cloud        Json?
+  /// 交給確認層的紀錄：{ at, by, adapter, artifactRef }（確認層上線前 artifactRef 為 null）
+  handoff      Json?
+  settledAt    DateTime? @map("settled_at")
+  settledBy    String?   @map("settled_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([workspaceId, ownerId, status], map: "operating_ai_drafts_owner_idx")
+  @@index([workspaceId, subjectType, subjectRef], map: "operating_ai_drafts_subject_idx")
+  @@index([sessionId], map: "operating_ai_drafts_session_idx")
+  @@map("operating_ai_drafts")
 }
 
 /// 一則訊息。
