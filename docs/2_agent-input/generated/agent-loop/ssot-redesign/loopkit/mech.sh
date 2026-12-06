@@ -17,7 +17,7 @@ node scripts/generate-yuanzhan-v5.mjs > $OUT/generate.log 2>&1; g=$?
 a=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')
 [ "$b" = "$a" ] && repro=yes || repro="NO（重新產生後 runtime/styles 變了：有手改或忘了重產）"
 pnpm exec tsc --noEmit --pretty false > $OUT/tsc.log 2>&1; t=$?
-npm run -s ops:check > $OUT/ops.log 2>&1; o=$?
+python3 /private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/loopkit/ops-all.py $WT $OUT/ops > $OUT/ops.log 2>&1; tail -1 $OUT/ops.log | grep -q "OPS: PASS"; o=$?
 if [ -n "$MECH_SKIP_BUILD" ]; then echo "（MECH_SKIP_BUILD：本機 build 跳過，改由 Vercel 預覽 build）" > $OUT/build.log; bd=0
 else
   # build 錯開：同時只讓一條線 build（mkdir 鎖）
@@ -38,7 +38,7 @@ echo "== 機械檢查 $L ($WT)"
 echo "base: $base；migration 時間戳: $migok"
 echo "generate: exit $g；可重現: $repro"
 echo "tsc: exit $t"; [ $t != 0 ] && head -15 $OUT/tsc.log
-echo "ops:check: exit $o"; [ $o != 0 ] && { grep -n -E "FAIL|✗|Error|failed" $OUT/ops.log | head -15; tail -5 $OUT/ops.log; }
+echo "ops:check（逐支）: exit $o"; grep -E "^(FAIL|WARN)" $OUT/ops.log | head -12; tail -2 $OUT/ops.log
 echo "build: exit $bd"; [ $bd != 0 ] && tail -20 $OUT/build.log
 echo "schema/DB: $db"; [ -n "$schema" ] && tail -4 $OUT/db.log
 echo "完整記錄: $OUT"

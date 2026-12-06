@@ -4,10 +4,12 @@
 
 | 線 | worktree | 分支 | 示範站 | DB 模式 dev | 拋棄式 DB | 輪次 |
 |---|---|---|---|---|---|---|
-| A | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions` | `claude/owner-decisions` | `node scripts/start-yuanzhan-ui-preview.mjs showcase 3013 --sync` → 3013 | 3014 | `ssot_fix` | 10、11（專案） |
+| A | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions` | `claude/owner-decisions` | `node scripts/start-yuanzhan-ui-preview.mjs showcase 3013 --sync` → 3013 | 3014 | `ssot_fix` | 11（專案）→ 21、36、22（營運，從 C 線移來）→ 23（實況訪談） |
 | B | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-b` | `claude/owner-decisions-b` | `TMPDIR=/private/tmp/claude-501/yzb node scripts/start-yuanzhan-ui-preview.mjs showcase 3015`（同步加 `--sync`）→ 3015 | 3016 | `ssot_fix_b` | 13、14、15（金流） |
-| C | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-c` | `claude/owner-decisions-c` | `TMPDIR=/private/tmp/claude-501/yzcc node scripts/start-yuanzhan-ui-preview.mjs showcase 3019`（同步加 `--sync`）→ 3019 | 3020 | `ssot_fix_c` | 18（AI）→ 31（AI 每日備註）→ 19、20（AI）→ 21、22（營運，等第 24 輪全域外殼推上 main 後才開始） |
-| D | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-d` | `claude/owner-decisions-d` | `TMPDIR=/private/tmp/claude-501/yzd node scripts/start-yuanzhan-ui-preview.mjs showcase 3021`（同步加 `--sync`）→ 3021 | 3022 | `ssot_fix_d` | 24（BLOCKED）→ 33（全域外殼重做）→ 32（成員與席位）→ 27（日誌對照修正）→ 25（設定與其他全域） |
+| C | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-c` | `claude/owner-decisions-c` | `TMPDIR=/private/tmp/claude-501/yzcc node scripts/start-yuanzhan-ui-preview.mjs showcase 3019`（同步加 `--sync`）→ 3019 | 3020 | `ssot_fix_c` | 19（AI 記憶）→ 39（可見性集中關卡）→ 20、35（AI） |
+| D | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-d` | `claude/owner-decisions-d` | `TMPDIR=/private/tmp/claude-501/yzd node scripts/start-yuanzhan-ui-preview.mjs showcase 3021`（同步加 `--sync`）→ 3021 | 3022 | `ssot_fix_d` | 24（BLOCKED）→ 33（全域外殼重做，已上線）→ 27（日誌對照修正）→ 25（設定與其他全域） |
+| E | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-e` | `claude/owner-decisions-e` | `TMPDIR=/private/tmp/claude-501/yze node scripts/start-yuanzhan-ui-preview.mjs showcase 3026` → 3026 | 3027 | `ssot_fix_e` | 32（成員與席位） |
+| F | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-f` | `claude/owner-decisions-f` | `TMPDIR=/private/tmp/claude-501/yzf node scripts/start-yuanzhan-ui-preview.mjs showcase 3028` → 3028 | 3029 | `ssot_fix_f` | 23（實況訪談） |
 
 - 第 23 輪（實況訪談）等營運（C）與 AI（B）都做完再排；第 26 輪全站驗收最後跑，三條線都完成才開始。
 - P-19 只在第 15 輪做（第 11 輪跳過）；第 15 輪要等 A 線第 11 輪推上 main 後才開始，否則 B 線先做 18（AI）。
@@ -38,7 +40,7 @@
 
 ## 加速調整（2026-12-06 Owner：「可以而且用 vercel build 不用在本地 build」）
 
-- 實作 agent 交件前：`MECH_SKIP_BUILD=1 loopkit/mech.sh ...`（不跑本機 build），並做自我檢查第 12 項（API 攻擊面與 DB 實測）。
+- 實作 agent 交件前：`MECH_SKIP_BUILD=1 loopkit/mech.sh ...`（或 `loopkit/ci-check.sh <worktree> <標籤>` 在 GitHub Actions 約 2 分鐘跑完全部檢查＋roundtrip＋Vercel 預覽 build）（不跑本機 build），並做自我檢查第 12 項（API 攻擊面與 DB 實測）。
 - Vercel 預覽 build（`loopkit/vbuild.sh`）需要把未驗證程式推到暫時分支，**被 auto mode 權限擋下，暫停使用**，等 Owner 決定是否加權限規則。目前：實作 agent 用 `MECH_SKIP_BUILD=1`，驗證 agent 跑完整 mech（本機 build，已加鎖、同時只一個）。
 - 若一定要本機 build，mech.sh 已加鎖，四條線同時只會有一個 build。
 - 一輪最多 5 個介面，大輪已拆（15→15／34、20→20／35、21→21／36、25→25／37、27→27／38）。
@@ -49,3 +51,31 @@
 2. **品質探針**（`scripts/probes/`，工具 agent 製作中）：隱私探針（標記字串）、守門一致探針、版面探針（五種寬度＋檢查器開）、斷言守衛（與 main 比舊斷言）。完成後實作與驗證都必跑。
 3. **base 檢查**：mech.sh 會檢查 HEAD 是否包含最新 origin/main、新 migration 時間戳是否大於 main 上最大的；不符就 MECH: FAIL。
 4. **先修誤報檢查**：check-journal-desk（K 依真實時鐘、B 書寫區重建時序）、check-journal-objects（游標）、check-finance-rhythm（Tab 焦點）、check-ssot-ui（@ 提及）由工具 agent 一併穩定化（只改測試，不放寬斷言）。
+
+## 推送與開工（2026-12-06 Owner：「照建議做」）
+- **推送一律用 `loopkit/land.sh <worktree> <輪次> <拋棄式DB> <commit訊息檔> <紀錄JSON>`**：commit → rebase（只追加衝突自動解）→ migration 自動改名 → 重產 → mech（逐支 ops，已知誤報見 `loopkit/known-flaky.txt`）→ Vercel 預覽 build → 紀錄 → push → 等部署。
+- **開工前先列設計疑點**：實作 agent 第一步只讀不寫，回報「這輪的設計疑點／after 與決定的矛盾」（沒有就寫「無」）後停止；主 agent 一次問 Owner 或依規則決定後，再請它開工。
+
+## 再加速（2026-12-06 Owner：「還可不可以更快」）
+- 不互相依賴的輪次另開線（E：第 32 輪；F：第 23 輪），各自獨立 worktree／DB／port。migration 分鐘：E 用 xx50、F 用 xx55（land.sh 推送時仍會自動排到 main 之後）。
+- `loopkit/dbmode.sh <worktree> <port> <DB> [start|stop]` 一行起 DB 模式伺服器。
+- 驗證分級：只改畫面的輪次走輕量驗證（after 對照＋版面探針＋mech）；動到伺服器、權限、資料表的輪次照完整驗證。
+
+## 驗證拆兩半並行（2026-12-06 Owner：「兩項都套用」）
+- 每輪交件後同時派兩個驗證 agent，**兩個都 PASS 才推**：
+  - **安全驗證**（維持現行模型）：三種身分直接打 API、DB 實測與重新整理、權限與守門一致、migration、隱私探針、對外發送預設關閉、既有斷言是否放寬、套到最新 main 的 tsc／ops。
+  - **畫面驗證**（`model: sonnet`）：after 並排對照（FIDELITY.md）與多出評估、五種寬度（負責人與成員）、版面探針、functions_kept 逐項點得到、示範站 pageerror／console。
+- 兩邊判定檔分開：`verify/round-<N>-sec.json`、`verify/round-<N>-ui.json`。
+- 修正範圍很窄（只動畫面或只動一處）的複驗，由對應那一半複驗即可；畫面類複驗用 sonnet。
+- 實作、安全驗證、碰權限／金流／AI 的工作維持現行模型。
+
+## Owner 優先（2026-12-06）：營運與日誌先上線
+- A 線：11 → 21 → 36 → 22（營運）。D 線：27 → 38（日誌）→ 25 → 37。C 線：19 → 39（可見性關卡，品質優先）→ 20 → 35。
+- 共用表格欄寬規則在 ssot-ui 統一修（工具 agent），之後各輪表格不各自處理 1180 欄寬。
+- 剩餘輪次疑點一次預檢：`scratchpad/preflight/all.md`，Owner 一次回答後各輪開工不再停。
+
+## 安全線與探針（2026-12-06）
+- 探針已上 main（482f4b2abe）：`pnpm ops:probes:privacy --db <DB> --start --port <N>`、`ops:probes:guards`、`ops:probes:layout --url <示範站>`、`ops:probes:assert`。**安全驗證必跑 privacy、guards、assert；畫面驗證必跑 layout。**
+- 第 39 輪改在安全線（worktree `self-stucture-v1-buildtest`、DB `ssot_probe`、port 3025）提前做；C 線第 19 輪之後接 20、35。
+- known-flaky.txt 已清空（四支檢查已穩定化）；再失敗就是真的失敗。
+- **GitHub Actions 已上 main**：`loopkit/ci-check.sh <worktree> <標籤>`（約 2 分鐘：generate＋tsc＋53 支 ops 分 6 組＋roundtrip＋Vercel 預覽狀態），最後一行 `CI: PASS|FAIL`。驗證與推送前優先用它取代本機 mech（本機只跑 DB 實測與探針）。注意 repo 是公開的，CI 紀錄公開：不得在檢查輸出印出任何真實資料或密鑰。
