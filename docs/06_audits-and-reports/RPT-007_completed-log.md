@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### LOOP-30 AI 分段伺服器（docx A-14、A-16）— 2026-12-06
+- 結果：新增 /api/company/operating/ai/objects（GET 物件與對話、POST SSE 回答、PATCH 釘／取消釘）；operating_ai_sessions 只新增三個可空欄位；權限 requireUser → 席位 → 物件型別 → 看的人自己的 store；金流物件成員不能問、誰都不能釘；釘住的對話每則再查權限。前端 aiInspectorHtml／aiInspectorMount 給各模組檢查器用。AgentFacts-lite 產物 externalRegisterable:false。
+- 驗證：check-ai-inspector 32/32、roundtrip 243、MECH: PASS；獨立驗證 PASS（API 直打 44/44、全程 mock）。
+- 剩餘風險：429 前會先建空對話；計劃分頁分段疊兩層待外殼合併。
+
 ### LOOP-09 專案總覽、任務檢查器、計劃、里程碑（docx P-06、P-08～P-10）— 2026-12-06
 - 結果：總覽（下一步就地改、五個數字、期階梯、現在要處理表、時間流）；任務檢查器（審核條、四分頁、欄位就地改、子任務勾完成）；計劃樹狀表＋甘特（拖曳、Enter 新增、拖進階段）；里程碑表與檢查器（達成前貼按鈕浮層確認，依 Owner 決定 #2 參與者都能按）。專案分頁改依名稱判斷。
 - 驗證：check-project-detail 105/105、MECH: PASS；獨立驗證第一次 FAIL（缺對齊目標欄），修正後複驗 PASS，含 after 並排對照。
