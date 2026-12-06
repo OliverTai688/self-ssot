@@ -66,7 +66,7 @@ function detect(): Issue[] {
     }
     return parts.join(">")
   }
-  const norm = (t: string) => t.replace(/\s+/g, " ").trim().replace(/\d/g, "#").slice(0, 16)
+  const norm = (t: string) => t.replace(/\s+/g, " ").trim().replace(/\d+/g, "#").slice(0, 16) // 連續數字收成一個 #：照真實時鐘算的「已 N 小時」位數變了，簽章也不變
   const ownText = (el: Element) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent || "").join("").replace(/\s+/g, " ").trim()
   const hidden = (el: Element) => !!el.closest("[hidden],[inert],[aria-hidden='true'],template,svg,style,script") || !!el.closest("#drawer:not(.on):not(.gs-docked)")
   const remedied = (el: Element) => {

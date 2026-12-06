@@ -207,6 +207,9 @@ const BLACK: V5Palette = {
   "--cam-frame": "#4ea1ff",
   /* 全域外殼（第 24 輪 G-01）：左樹與右側檢查器的半透明底 */
   "--gs-panel": "rgba(255, 255, 255, 0.03)",
+  /* 日誌請求（第 27 輪 · after J-01／J-04／J-16）：「? 請 … 回覆」「決策卡」膠囊與專注模式的紫色卡 */
+  "--jf-ask": "#c4a2f5",
+  "--jf-ask-bg": "#241b33",
 }
 
 const WHITE: V5Palette = {
@@ -316,6 +319,8 @@ const WHITE: V5Palette = {
   "--cam-frame": "#4ea1ff",
   /* 全域外殼（第 24 輪 G-01）：左樹與右側檢查器的半透明底 */
   "--gs-panel": "rgba(255, 255, 255, 0.5)",
+  "--jf-ask": "#7e22ce",
+  "--jf-ask-bg": "#f3e8ff",
 }
 
 /**

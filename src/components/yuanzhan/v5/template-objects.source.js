@@ -178,7 +178,15 @@ function createDocObject(typeKey, day, tpl, host) {
     }))
   };
   DB.docObjects.push(docObj);
+  DOC_OPEN.add(docObj.id);
   return docObj;
+}
+/* 第 27 輪（after J-01）：團隊日誌裡文件物件「展開在日誌裡寫」是這一頁的檢視狀態，不存進資料：
+   每次打開都是一行膠囊；剛召喚的那一張（要馬上寫）與按了「展開」的才展開。 */
+const DOC_OPEN = new Set();
+function docInlineOpen(doc) {
+  if (space !== 'team') return doc.collapsed == null ? true : !doc.collapsed;
+  return DOC_OPEN.has(doc.id);
 }
 
 // 舊資料相容：sec.blocks 還沒建立時（既有物件、或舊版留下的 sec.text 純文字），
@@ -389,8 +397,22 @@ function renderDocObjectCard(b) {
   if (!doc) return `<div class="eb-obj">找不到物件 (${esc(o.rid || '')})</div>`;
 
   const meta = metaOf(doc);
-  const isCollapsed = doc.collapsed == null ? false : !!doc.collapsed;
+  // 第 27 輪（after J-01）：預設收成一行膠囊；別人的文件物件一律只有膠囊（點了在中間畫布看）。
+  const isCollapsed = !docInlineOpen(doc);
   const name = docObjectName(doc);
+  if (space === 'team' && (isCollapsed || !docWritable(doc))) {
+    const own = docWritable(doc);
+    // 收成膠囊時，段落裡已經做出的決定（決策紀錄）照樣掛在膠囊下面：問的人、答的人都看得到結果。
+    const recs = typeof rqLineRecord === 'function' ? doc.secs.flatMap(sec => (sec.blocks || []).map(x => rqLineRecord(x))).join('') : '';
+    return `<div class="eb-obj eb-doc-card collapsed jf-doc-cap" data-doc-id="${doc.id}">
+    <span class="chip ${meta.chip}" onclick="openDocPage('${doc.id}')">${meta.nm}</span>
+    <span class="jf-cap-t eb-doc-bar-title" onclick="openDocPage('${doc.id}')" ${typeof objRenAttr === 'function' ? objRenAttr('doc_object', doc.id) : ''}>${esc(name)}</span>
+    <span class="jf-cap-m">${doc.secs.length} 段</span>
+    ${stkDocChip(doc)}
+    ${own ? `<button type="button" class="jf-doc-x eb-doc-toggle-btn" title="在日誌裡展開編輯" onclick="event.stopPropagation();toggleDocCollapse('${doc.id}')">展開</button>` : ''}
+    <button type="button" class="eb-doc-icon-btn jf-doc-go" title="${own ? '在中間畫布打開' : '在中間畫布打開（唯讀）'}" aria-label="在中間畫布打開" onclick="event.stopPropagation();openDocPage('${doc.id}')">${svg('goto', 12)}</button>
+  </div>${recs ? `<div class="jf-doc-recs">${recs}</div>` : ''}`;
+  }
 
   return `
   <div class="eb-obj eb-doc-card ${isCollapsed ? 'collapsed' : 'expanded'}" data-doc-id="${doc.id}">
@@ -429,6 +451,7 @@ function renderDocObjectCard(b) {
 function toggleDocCollapse(docId) {
   const doc = (DB.docObjects || []).find(d => d.id === docId);
   if (!doc) return;
+  if (space === 'team') { if (DOC_OPEN.has(docId)) DOC_OPEN.delete(docId); else DOC_OPEN.add(docId); render(); return; }
   doc.collapsed = !doc.collapsed;
   render();
 }

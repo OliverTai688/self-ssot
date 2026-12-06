@@ -2185,6 +2185,8 @@ async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<vo
     throw new ForbiddenChangeError("只有交件人與負責人可以修改這筆收件。")
   }
   if (change.op === "delete") {
+    // 已入帳的收件只有負責人能刪（第 27 輪安全驗證 B1：刪除分支原本在入帳守門之前）
+    if (existing?.status === "posted" && !isOwnerActor(ctx)) throw new ForbiddenChangeError("已入帳的單據不能刪除；需要更正請找負責人。")
     await q().operatingIntakeItem.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -2208,6 +2210,23 @@ async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<vo
     file: toAttachment(row.file) ?? Prisma.DbNull,
     reimbRef: str(row.reimb),
     postedRef: str(row.txn),
+  }
+  if (!isOwnerActor(ctx)) {
+    // 已入帳（負責人歸帳過）的收件，成員不能再改：要更正請找負責人。
+    // 報帳連結與憑證檔也算在內（第 27 輪安全驗證 B1）
+    if (existing?.status === "posted" && !unchanged(existing, { status: data.status, amount: data.amount, onDate: data.onDate, projectRef: data.projectRef, title: data.title, reimbRef: data.reimbRef, file: toAttachment(row.file) })) throw new ForbiddenChangeError("已入帳的單據不能修改；需要更正請找負責人。")
+    // 歸帳連到哪一筆交易是記帳者的事。
+    if ((data.postedRef ?? null) !== (existing?.postedRef ?? null)) throw new ForbiddenChangeError("歸帳由負責人處理。")
+    // #39（第 27 輪）：成員從日誌 # 召喚的交易＝一筆待確認的收件。歸屬只能是自己參與的專案（或公司層級），
+    // 與日誌表單、收件匣的選單同一條；負責人在金流歸帳（核准）後才進帳本。
+    const ref = data.projectRef
+    if (ref && ref !== "公司層級" && ref !== (existing?.projectRef ?? null)) {
+      const projectId = await savedProjectIdOrNull(ref)
+      const access = projectId ? await projectAccess(ctx, projectId) : null
+      if (!access || !access.inWorkspace || !(access.lead || access.participant)) {
+        throw new ForbiddenChangeError("成員的單據只能歸到自己參與的專案（或公司層級）。")
+      }
+    }
   }
   await q().operatingIntakeItem.upsert({ where: { id }, create: { id, ...data }, update: data })
 }

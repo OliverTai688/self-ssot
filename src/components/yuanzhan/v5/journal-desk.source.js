@@ -188,8 +188,13 @@ function jdRhythm() {
     return { ...s, t: JD_HM.test(x.t || '') ? x.t : s.t, on: x.on !== false };
   }).sort((a, b) => a.t.localeCompare(b.t));
 }
+/** 收工前 30 分提醒（第 27 輪 · after J-02-b）：預設開；關掉後收工前 30 分鐘不自動換成「收工」分頁。 */
+function jdRemindOn() {
+  try { const v = jdRhythmRaw() ? JSON.parse(jdRhythmRaw()) : {}; return !(v && v.remind && v.remind.on === false); } catch { return true; }
+}
 function jdRhythmValue(slots) {
   const out = {};
+  if (slots && slots.remind === false) out.remind = { on: false };
   for (const s of slots) {
     const d = JD_SLOTS.find(x => x.k === s.k);
     if (!d) continue;
@@ -281,18 +286,21 @@ function jdRhythmHtml() {
       <span class="jd-rh-t">${s.t}</span><i class="jd-rh-dot"></i><span class="jd-rh-nm">${esc(s.nm)}</span><span class="jd-rh-a">${esc(v.right)}</span></div>`;
   }
   if (!nowShown) rows += nowLine();
-  const head = `<div class="jd-sec-h"><span>${today ? '每天的節奏 · 今天' : '那天的節奏（實際）'}</span>${today ? `<button type="button" class="jd-link" data-jd-adjust ${jdKeep()} ${bind('click', () => { JD.adjust = JD.adjust ? null : jdRhythm().map(s => ({ k: s.k, t: s.t, on: s.on })); jdPaintSide(); })}>${JD.adjust ? '取消' : '調整'}</button>` : ''}</div>`;
-  return `<section class="jc-sec jd-rh" aria-label="每天的節奏">${head}${JD.adjust ? jdAdjustHtml() : ''}<div class="jd-rh-list">${rows || '<div class="rq-empty">節奏都關掉了</div>'}</div></section>`;
+  const head = `<div class="jd-sec-h"><span>${today ? '每天的節奏 · 今天' : '那天的節奏（實際）'}</span>${today ? `<button type="button" class="jd-link" data-jd-adjust ${jdKeep()} ${bind('click', () => { JD.adjust = JD.adjust ? null : Object.assign(jdRhythm().map(s => ({ k: s.k, t: s.t, on: s.on })), { remind: jdRemindOn() }); jdPaintSide(); })}>${JD.adjust ? '取消' : '調整'}</button>` : ''}</div>`;
+  return `<section class="jc-sec jd-rh" aria-label="每天的節奏">${head}<div class="jd-rh-list">${rows || '<div class="rq-empty">節奏都關掉了</div>'}</div></section>`;
 }
-/** 個人節奏設定：時間、開關；只影響自己。 */
+/** 個人節奏設定（after J-02-b）：浮在右側面板左邊的 popover「調整我的節奏 · 只影響你自己」；
+    每列＝時間＋項目＋勾選，底下「收工前 30 分提醒」，左下「回到預設」、右下「儲存」。 */
 function jdAdjustHtml() {
   const draft = JD.adjust;
-  return `<div class="jd-adj" role="group" aria-label="調整每天的節奏">
+  return `<div class="jd-adj jd-adj-pop" role="dialog" aria-label="調整我的節奏" ${bind('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); JD.adjust = null; jdPaintSide(); root.querySelector('#jdSide [data-jd-adjust]')?.focus(); } })}>
+    <div class="jd-adj-h"><b>調整我的節奏</b><span>只影響你自己</span></div>
     ${draft.map((s, i) => {
       const d = JD_SLOTS.find(x => x.k === s.k);
-      return `<label class="jd-adj-r"><input type="checkbox" data-jd-adj-on="${s.k}" ${s.on ? 'checked' : ''} ${bind('change', (event, element) => { draft[i].on = element.checked; })}><span>${esc(d.nm)}</span><input type="time" class="om-in" data-jd-adj-t="${s.k}" value="${esc(s.t)}" aria-label="${esc(d.nm)}的時間" ${bind('input', (event, element) => { draft[i].t = element.value; })}></label>`;
+      return `<label class="jd-adj-r"><input type="text" inputmode="numeric" maxlength="5" class="jd-adj-t" data-jd-adj-t="${s.k}" value="${esc(s.t)}" aria-label="${esc(d.nm)}的時間（HH:MM）" ${bind('input', (event, element) => { draft[i].t = element.value.trim(); })}><span>${esc(d.nm)}</span><input type="checkbox" data-jd-adj-on="${s.k}" ${s.on ? 'checked' : ''} aria-label="${esc(d.nm)}：開或關" ${bind('change', (event, element) => { draft[i].on = element.checked; })}></label>`;
     }).join('')}
-    <div class="jd-adj-f"><button type="button" class="btn sm" data-jd-adj-reset ${bind('click', () => { JD.adjust = JD_SLOTS.map(s => ({ k: s.k, t: s.t, on: true })); jdPaintSide(); })}>回到預設</button><span class="sp"></span><button type="button" class="btn sm pri" data-jd-adj-save ${bind('click', () => jdSaveRhythm(JD.adjust || []))}>存起來</button></div>
+    <label class="jd-adj-r jd-adj-rm"><span>收工前 30 分提醒</span><input type="checkbox" data-jd-adj-remind ${draft.remind !== false ? 'checked' : ''} ${bind('change', (event, element) => { draft.remind = element.checked; })}></label>
+    <div class="jd-adj-f"><button type="button" class="jd-link" data-jd-adj-reset ${bind('click', () => { JD.adjust = Object.assign(JD_SLOTS.map(s => ({ k: s.k, t: s.t, on: true })), { remind: true }); jdPaintSide(); })}>回到預設</button><span class="sp"></span><button type="button" class="btn sm pri" data-jd-adj-save ${bind('click', () => jdSaveRhythm(JD.adjust || []))}>儲存</button></div>
   </div>`;
 }
 
@@ -452,13 +460,17 @@ function jdInsertTemplate(k) {
   commit('create', '日誌物件', TPL[k].h, () => [`建立 <b>${TPL[k].h}</b> 獨立物件卡片`]);
   render();
 }
-/** 早上還沒開始（J-02 -b）：畫布上方列出模板；打第一個字就記為開始一天。 */
+/** 早上還沒開始（J-02 -b）：畫布上方「今天還沒寫」＋三列模板（與 # 選單的模板同一份）；打第一個字就記為開始一天。 */
+const JD_START_TPL = [['standup', 'Standup', ''], ['1on1', '1:1 檢核', ''], ['meeting', '會議紀錄', '有會議再開']];
 function jdStartHtml() {
   if (S.jday !== TODAY || jcStartAt(DB.me, TODAY)) return '';
   const blocks = jdoc()?.blocks || [];
   if (blocks.some(b => b.t === 'obj' || String(b.text || '').trim())) return '';
-  const tpl = [['standup', 'Standup'], ['1on1', '1:1'], ['meeting', '會議紀錄']].filter(([k]) => typeof TPL !== 'undefined' && TPL[k]);
-  return `<div class="jd-start" contenteditable="false"><span>今天還沒開始。打第一個字就記為開始一天，或從模板開始：</span>${tpl.map(([k, nm]) => `<button type="button" class="btn sm" data-jd-tpl="${k}" ${bind('click', () => jdInsertTemplate(k))}>${svg('plus', 12)} ${esc(nm)}</button>`).join('')}</div>`;
+  const start = (jdRhythm().find(s => s.k === 'start' && s.on) || {}).t || '09:00';
+  const peer = jcPeer();
+  const ds = (k, d) => d || (k === '1on1' && peer ? `跟 ${jcShort(peer)} 的固定一對一` : (TPL[k].secs || []).join(' / '));
+  const tpl = JD_START_TPL.filter(([k]) => typeof TPL !== 'undefined' && TPL[k]);
+  return `<div class="jd-start" contenteditable="false"><h3>今天還沒寫</h3><p>一打字就是「開始一天」，時間記在右側節奏的 ${esc(start)} 那一格。</p>${tpl.map(([k, nm, d]) => `<button type="button" class="jd-start-r" data-jd-tpl="${k}" ${bind('click', () => jdInsertTemplate(k))}>${svg('fileLc', 15)}<b>${esc(nm)}</b><span>${esc(ds(k, d))}</span><em>#${esc(k)}</em></button>`).join('')}</div>`;
 }
 function jdJumpStandup(id) {
   const b = (jdoc()?.blocks || []).find(x => x.t === 'obj' && x.obj && x.obj.rid === id);
@@ -525,7 +537,7 @@ function jdTipHtml() {
   return `<section class="jd-tip k-${t.kind}" data-jd-tip="${esc(t.id)}" aria-label="小提示">
     <div class="jd-tip-h">${svg('flagLc', 13)}<b>小提示</b>${tips.length > 1 ? `<button type="button" class="jd-tip-n" data-jd-tip-next aria-label="下一則小提示" ${jdKeep()} ${bind('click', () => { JD.tipAt = i + 1; jdPaintSide(); })}>${i + 1} / ${tips.length} ${svg('chevronRight', 11)}</button>` : ''}</div>
     <div class="jd-tip-x">${esc(t.text)}</div>
-    <div class="jd-tip-a"><button type="button" class="btn sm pri" data-jd-tip-main ${bind('click', () => t.main[1]())}>${esc(t.main[0])}</button>${t.jump ? `<button type="button" class="btn sm" data-jd-tip-jump ${bind('click', () => t.jump())}>跳到那一行</button>` : ''}<button type="button" class="btn sm jd-ghost" data-jd-tip-later title="一小時後再提醒" ${jdKeep()} ${bind('click', () => { JD.snooze[t.id] = Date.now() + JD_SNOOZE_MS; jdPaintSide(); })}>稍後提醒</button></div>
+    <div class="jd-tip-a"><button type="button" class="btn sm pri" data-jd-tip-main ${bind('click', () => t.main[1]())}>${esc(t.main[0])}</button>${t.jump ? `<button type="button" class="btn sm jd-ghost" data-jd-tip-jump title="到發問的那一天、那一行（回覆框在今天）" ${bind('click', () => t.jump())}>跳到那一行</button>` : ''}<button type="button" class="btn sm jd-ghost" data-jd-tip-later title="一小時後再提醒" ${jdKeep()} ${bind('click', () => { JD.snooze[t.id] = Date.now() + JD_SNOOZE_MS; jdPaintSide(); })}>稍後提醒</button></div>
   </section>`;
 }
 
@@ -547,16 +559,24 @@ function jdSideHtml() {
     <div class="jc-side-b jo-insp" data-jd-pane="insp"${tab === 'insp' ? '' : ' hidden'}>${joInspPane()}</div>
     <div class="jc-side-b js-side-b" data-jd-pane="ai"${tab === 'ai' ? '' : ' hidden'}>${tab === 'ai' ? jsAiPane() : ''}</div>
     ${narrow && peer ? `<div class="jc-side-b jd-side-peer" data-jd-pane="peer"${tab === 'peer' ? '' : ' hidden'}>${jcPeerColumn(peer)}</div>` : ''}
+    ${JD.adjust && tab === 'today' && !past ? jdAdjustHtml() : ''}
   </aside>`;
 }
 /** close：收工分頁（J-14，收工前 30 分鐘起）或「已於 HH:MM 收工」那一行，接在小提示後面。 */
 function jdTodayPane(close = '') {
   const day = S.jday, today = day === TODAY, objs = jcObjects();
   const note = today ? '' : `<div class="jd-past">${svg('clock', 13)}<span>你在看 ${jdMD(day)}（${day < TODAY ? '過去' : '之後'}）。回覆追蹤一律依今天計算，在「回覆」分頁。</span></div>`;
-  const objRows = objs.map(({ who, line, o }) => { const [nm, cls] = jcObjChip(o); return `<button class="jc-obj" ${bind('click', () => objJump(o.ty, o.rid))}><span class="chip ${cls}">${nm}</span><span class="jc-obj-t">${esc(jcObjName(o))}</span><span class="jc-obj-s">${esc(jcShort(who))} L${line}</span></button>`; }).join('');
+  const objRows = objs.map(({ who, line, o }) => { const [nm, cls] = jcObjChip(o); return `<button class="jc-obj" ${bind('click', () => objJump(o.ty, o.rid))}><span class="chip ${cls}">${nm}</span><span class="jc-obj-t" title="${esc(jcObjName(o))}">${esc(jcObjName(o))}</span><span class="jc-obj-s">${esc(jcShort(who))} L${line}</span></button>`; }).join('');
   const ctx = `<section class="jc-sec jd-ctx"><div class="jd-sec-h"><span>${today ? '今日脈絡' : '那天的脈絡'}（實際發生的）</span><button type="button" class="jd-link" data-jd-ctx ${jdKeep()} ${bind('click', () => { JD.ctx = !JD.ctx; jdPaintSide(); })}>${JD.ctx ? '收合' : '展開'}</button></div>${JD.ctx ? jcTimeline() : ''}</section>`;
-  return note + jdTipHtml() + close + jdRhythmHtml() + ctx + jcStats(objs) + stkCockpitHtml()
-    + `<section class="jc-sec"><div class="jd-sec-h"><span>${today ? '今天誕生的物件' : '那天誕生的物件'}</span><em>${objs.length || ''}</em></div>${objRows || '<div class="rq-empty">沒有</div>'}</section>`;
+  const born = `<section class="jc-sec"><div class="jd-sec-h"><span>${today ? '今天誕生的物件' : '那天誕生的物件'}</span><em>${objs.length || ''}</em></div>${objRows || '<div class="rq-empty">沒有</div>'}</section>`;
+  // 過去那天（after J-03-b）：節奏實際、脈絡與事後補記、那天的統計（第 6 輪 carry「那天物件」）、那天誕生的物件；
+  // 那天頁面上有貼紙時，「正在做／完成的小事」照樣列出、只列那一天的（從「從昨天帶來」點過去就是看這個）；
+  // 那天一張貼紙都沒有就不畫兩個空區（after J-03-b 那天沒有貼紙）。
+  if (!today) {
+    const stk = stkDayLines().length || stkDoingLines().length ? stkCockpitHtml() : '';
+    return note + jdRhythmHtml() + ctx + jcStats(objs) + stk + born;
+  }
+  return note + jdTipHtml() + close + jdRhythmHtml() + ctx + jcStats(objs) + stkCockpitHtml() + born;
 }
 
 /* ------------------------------------------------------------------ */

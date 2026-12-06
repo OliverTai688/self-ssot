@@ -462,14 +462,18 @@ function oiInspHtml() {
     body = (ag ? fld('狀態', agStatePill(ag)) : '') + fld('作者', d ? rqAv(d.author) + ' ' + esc(person(d.author)) : '—') + fld('日期', esc(r.day || '—'))
       + fld('建立', r.born ? esc(oiFmtTime(r.born)) : '—') + fld('更新', r.updated ? esc(oiFmtTime(r.updated)) : '—');
   } else if (r.ty === 'asset') {
-    body = fld('日期', esc(r.day || '—'));
+    // 第 27 輪（after J-07-b）：選中檔案時右側就是同一個檔案檢查器的欄位（預覽、狀態、大小、上傳、日期、文件庫、被引用）
+    const a = typeof astOf === 'function' ? astOf(r.id) : null;
+    body = a && typeof jfAssetFields === 'function' ? jfAssetPreview(a) + jfAssetFields(a) : fld('日期', esc(r.day || '—'));
   } else {
     const rows = typeof joHoverRows === 'function' ? joHoverRows(r.ty, r.id) : '';
     body = rows.replace(/<div class="jd-pop-l"><span>([^<]*)<\/span><span>([\s\S]*?)<\/span><\/div>/g, (_m, k, v) => fld(k, v)) + (r.day ? fld('日期', esc(r.day)) : '');
   }
   const src = r.src ? `<button type="button" class="btn sm pri" data-oi-insp="src" ${bind('click', () => oiJump(r.id))}>${svg('goto', 11)} 回到來源那一行</button>` : '';
   const open = `<button type="button" class="btn sm${r.src ? '' : ' pri'}" data-oi-insp="open" ${bind('click', () => oiOpen(r.ty, r.id))}>${r.ty === 'txn' ? '前往金流' : svg('arrowin', 12) + ' 開物件'}</button>`;
-  return `<div class="js-insp" data-oi-insp-id="${esc(r.id)}"><div class="js-src">${esc(head)}</div><h3 class="js-title">${esc(r.name)}</h3>${body}${r.snip ? `<div class="oi-snip">${r.snip}</div>` : ''}<div class="js-foot">${src}${open}</div></div>`;
+  // 檔案（after J-07-b）：下載就在檢查器底部
+  const dl = r.ty === 'asset' && typeof astDownload === 'function' ? `<button type="button" class="btn sm" data-oi-insp="dl" ${bind('click', () => astDownload(r.id))}>${svg('download', 12)} 下載</button>` : '';
+  return `<div class="js-insp" data-oi-insp-id="${esc(r.id)}"><div class="js-src">${esc(head)}</div><h3 class="js-title">${esc(r.name)}</h3>${body}${r.snip ? `<div class="oi-snip">${r.snip}</div>` : ''}<div class="js-foot">${src}${dl}${open}</div></div>`;
 }
 function oiViewSeg() {
   return [['table', '表格'], ['timeline', '時間軸']].map(([v, nm]) => ({ k: v, label: nm, on: OI.view === v, run: () => oiSetView(v) }));

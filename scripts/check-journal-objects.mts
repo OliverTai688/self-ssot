@@ -155,7 +155,8 @@ const MD = `${+DAY.slice(5, 7)}/${+DAY.slice(8, 10)}`
 check('掛載沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 2))
 check('右側面板多一個「檢查器」分頁', !!one('#jdSide [data-jd-stab="insp"]') && /檢查器/.test(text(one('#jdSide [data-jd-stab="insp"]'))))
 await click(one('#jdSide [data-jd-stab="insp"]'))
-check('檢查器沒選東西時：說明＋五個行內觸發字', all('#jdSide [data-jd-pane="insp"] .jo-trig').length === 5 && /\?@/.test(text(one('#jdSide [data-jd-pane="insp"]'))))
+// assert-change: Owner 2026-12-06 決定 #41「不放行內觸發字說明卡，只留畫布輸入提示一行」，原斷言要求說明卡存在，改驗說明卡不存在、檢查器分頁仍在。
+check('檢查器沒選東西時：不放觸發字說明卡（Owner #41）', !one('#jdSide [data-jd-pane="insp"] .jo-trig') && /檢查器/.test(text(one('#jdSide [data-jd-pane="insp"]'))))
 await click(one('#jdSide [data-jd-stab="today"]'))
 
 /* A. # 選單 ---------------------------------------------------------- */
@@ -342,6 +343,9 @@ let txnLine = ''
 
 /* H. 回覆 ------------------------------------------------------------ */
 {
+  // 第 27 輪（after J-01 blocking、Owner #40）：同事欄請求不預設展開，點那一行才長出回覆框；只加操作，下面斷言不變。
+  await click(one('#jcPeer [data-jc-bid="lily-rq1"]'), 60)
+  await click(one('#jcPeer [data-jc-bid="lily-rq2"]'), 60)
   const box = one('#jcPeer [data-rq-in="REQ-DEMO-1"]')
   check('H 對方問我：回覆框長在對方那一行下面', !!box && !!box.previousElementSibling?.matches('[data-jc-bid="lily-rq1"]') || !!box?.closest('#jcPeer'))
   check('H 不在我畫布底部重複', !one('#doc [data-rq-in="REQ-DEMO-1"]'))

@@ -594,6 +594,88 @@ async function main() {
     const ownerDelete = await run("yz", `rt-d19-owner-delete-${ts}`, [{ collection: "txns", id: `T-${D}`, op: "delete" }])
     check("D19 · the owner can still delete a ledger transaction", ownerDelete.applied, JSON.stringify(ownerDelete.rejected ?? ""))
 
+    // ---- INTAKE-27：已入帳收件守門（第 27 輪安全驗證 B1）----
+    // 收件（operatingIntakeItem）被負責人歸帳成 posted 之後，成員不能再改、換憑證、改報帳連結或刪除；
+    // 原樣重送（同步）照常通過；負責人仍可更正；成員碰不到別人的收件。
+    {
+      const K = `INTAKE27-${ts}`
+      const IL = `INT-${K}-L` // lily 自己的收件
+      const IY = `INT-${K}-Y` // 負責人自己的收件
+      const fileA = { objectKey: `operating/intake/${K}/a.jpg`, name: "收據A.jpg", type: "image/jpeg", bytes: 1200, at: "2026-11-25 09:00", by: "lily" }
+      const fileB = { objectKey: `operating/intake/${K}/b.jpg`, name: "收據B.jpg", type: "image/jpeg", bytes: 3400, at: "2026-11-25 10:00", by: "lily" }
+      const intake = (id: string, who: string, over: Record<string, unknown> = {}) => ({
+        id, who, t: "INTAKE-27 計程車", amt: 320, d: "2026-11-25", p: "公司層級", st: "unfiled", file: fileA, reimb: "", txn: "", ...over,
+      })
+      const rowOf = (ref: string) =>
+        db.operatingIntakeItem.findFirst({
+          where: { workspaceId, workbenchRef: ref },
+          select: { actorKey: true, title: true, amount: true, onDate: true, projectRef: true, status: true, file: true, reimbRef: true, postedRef: true },
+        })
+      const snap = async (ref: string) => JSON.stringify(await rowOf(ref))
+      const forbidden = (res: { applied: boolean; rejected?: { code?: string } }) => !res.applied && res.rejected?.code === "forbidden"
+      try {
+        // 1. 成員自己的草稿：建立、修改、刪除都可以
+        const c1 = await run("lily", `rt-int27-create-${ts}`, [{ collection: "intake", id: IL, op: "create", after: intake(IL, "lily", { amt: null, st: "draft" }) }])
+        const r1 = await rowOf(IL)
+        check("INTAKE-27 · a member can create her own draft intake", c1.applied && r1?.actorKey === "lily" && r1.status === "draft" && r1.amount === null, JSON.stringify([c1.rejected ?? "", r1]))
+        const u1 = await run("lily", `rt-int27-edit-${ts}`, [{ collection: "intake", id: IL, op: "update", after: intake(IL, "lily") }])
+        const r1b = await rowOf(IL)
+        check("INTAKE-27 · a member can edit her own unposted intake", u1.applied && r1b?.amount === 320 && r1b.status === "unfiled", JSON.stringify([u1.rejected ?? "", r1b]))
+        const d1 = await run("lily", `rt-int27-del-${ts}`, [{ collection: "intake", id: IL, op: "delete" }])
+        check("INTAKE-27 · a member can delete her own unposted intake", d1.applied && !(await rowOf(IL)), JSON.stringify(d1.rejected ?? ""))
+
+        // 2. 負責人歸帳後，成員的每一種改動都被拒，DB 那一列不動
+        const c2 = await run("lily", `rt-int27-recreate-${ts}`, [{ collection: "intake", id: IL, op: "create", after: intake(IL, "lily") }])
+        check("INTAKE-27 setup: the member files the intake again", c2.applied, JSON.stringify(c2.rejected ?? ""))
+        const posted = intake(IL, "lily", { st: "posted", txn: `T-${K}` })
+        const post = await run("yz", `rt-int27-post-${ts}`, [{ collection: "intake", id: IL, op: "update", after: posted }])
+        const rp = await rowOf(IL)
+        check("INTAKE-27 setup: the owner posts it (status posted, linked to a transaction)", post.applied && rp?.status === "posted" && rp.postedRef === `T-${K}` && rp.actorKey === "lily", JSON.stringify([post.rejected ?? "", rp]))
+        const original = await snap(IL)
+        const denied: Array<[string, Change]> = [
+          ["change the amount", { collection: "intake", id: IL, op: "update", after: { ...posted, amt: 999 } }],
+          ["change the title", { collection: "intake", id: IL, op: "update", after: { ...posted, t: "改過的標題" } }],
+          ["swap the receipt file", { collection: "intake", id: IL, op: "update", after: { ...posted, file: fileB } }],
+          ["remove the receipt file", { collection: "intake", id: IL, op: "update", after: { ...posted, file: null } }],
+          ["link it to a reimbursement", { collection: "intake", id: IL, op: "update", after: { ...posted, reimb: `RMB-${K}` } }],
+          ["relink it to another transaction", { collection: "intake", id: IL, op: "update", after: { ...posted, txn: `T-${K}-X` } }],
+          ["delete it", { collection: "intake", id: IL, op: "delete" }],
+        ]
+        for (const [i, [name, change]] of denied.entries()) {
+          const before = await snap(IL)
+          const res = await run("lily", `rt-int27-deny-${i}-${ts}`, [change])
+          check(`INTAKE-27 · a member cannot ${name} on a posted intake`, forbidden(res), JSON.stringify(res.rejected ?? "applied"))
+          const after = await snap(IL)
+          check(`INTAKE-27 · ${name}: the posted row is unchanged in the DB`, after === before, `${before} → ${after}`)
+        }
+        check("INTAKE-27 · after every denied attempt the posted row equals what the owner posted", (await snap(IL)) === original, `${original} → ${await snap(IL)}`)
+
+        // 3. 原樣重送（同步帶著沒變的列）不被擋
+        const resend = await run("lily", `rt-int27-resend-${ts}`, [{ collection: "intake", id: IL, op: "update", after: posted }])
+        check("INTAKE-27 · a member resending the posted row unchanged is not rejected", resend.applied, JSON.stringify(resend.rejected ?? ""))
+        check("INTAKE-27 · the unchanged resend leaves the row as posted", (await snap(IL)) === original, `${original} → ${await snap(IL)}`)
+
+        // 4. 負責人可以更正與刪除已入帳的收件
+        const ownerEdit = await run("yz", `rt-int27-owner-edit-${ts}`, [{ collection: "intake", id: IL, op: "update", after: { ...posted, amt: 350, file: fileB, reimb: `RMB-${K}` } }])
+        const ro = await rowOf(IL)
+        check("INTAKE-27 · the owner can correct a posted intake (amount, file, reimbursement link)", ownerEdit.applied && ro?.amount === 350 && (ro.file as { objectKey?: string } | null)?.objectKey === fileB.objectKey && ro.reimbRef === `RMB-${K}` && ro.actorKey === "lily", JSON.stringify([ownerEdit.rejected ?? "", ro]))
+        const ownerDel = await run("yz", `rt-int27-owner-del-${ts}`, [{ collection: "intake", id: IL, op: "delete" }])
+        check("INTAKE-27 · the owner can delete a posted intake", ownerDel.applied && !(await rowOf(IL)), JSON.stringify(ownerDel.rejected ?? ""))
+
+        // 5. 成員不能改別人的收件（未入帳的也一樣）
+        const cy = await run("yz", `rt-int27-owner-own-${ts}`, [{ collection: "intake", id: IY, op: "create", after: intake(IY, "yz", { t: "INTAKE-27 負責人的收件" }) }])
+        check("INTAKE-27 setup: the owner files an intake of their own", cy.applied && (await rowOf(IY))?.actorKey === "yz", JSON.stringify(cy.rejected ?? ""))
+        const theirs = await snap(IY)
+        const otherEdit = await run("lily", `rt-int27-other-edit-${ts}`, [{ collection: "intake", id: IY, op: "update", after: intake(IY, "yz", { t: "被成員改掉", amt: 1 }) }])
+        check("INTAKE-27 · a member cannot edit someone else's intake", forbidden(otherEdit), JSON.stringify(otherEdit.rejected ?? "applied"))
+        const otherDel = await run("lily", `rt-int27-other-del-${ts}`, [{ collection: "intake", id: IY, op: "delete" }])
+        check("INTAKE-27 · a member cannot delete someone else's intake", forbidden(otherDel), JSON.stringify(otherDel.rejected ?? "applied"))
+        check("INTAKE-27 · someone else's intake is unchanged in the DB", (await snap(IY)) === theirs, `${theirs} → ${await snap(IY)}`)
+      } finally {
+        await db.operatingIntakeItem.deleteMany({ where: { workspaceId, workbenchRef: { in: [IL, IY] } } }).catch(() => {})
+      }
+    }
+
     // 第 13 輪（新版介面 F-07、F-10）：加註只新增、已勾稽的金額鎖定、解除勾稽只有負責人、退回補件只有負責人記。
     {
       const R = `R13-${ts}`

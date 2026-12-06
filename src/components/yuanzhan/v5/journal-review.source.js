@@ -174,7 +174,7 @@ function jrCell(w, day, extra) {
     const all = objs.map(b => jcObjChip(b.obj)[0] + '：' + jcObjName(b.obj)).join('\n');
     chip = `<div class="jr-ob" title="${esc(all)}"><span class="chip ${cls}">${esc(nm)}</span><span class="jr-ob-t">${esc(jcObjName(objs[0].obj))}</span>${objs.length > 1 ? `<em>+${objs.length - 1}</em>` : ''}</div>`;
   }
-  return `<td class="jr-c" data-jr-who="${esc(w)}"><div class="jr-card">${chip}${lines.map(l => `<div class="jr-l">${esc(l)}</div>`).join('')}${!chip && !lines.length ? '<div class="jr-l jr-dim">（只有分隔線或空白）</div>' : ''}</div>${extra || ''}</td>`;
+  return `<td class="jr-c" data-jr-who="${esc(w)}"><div class="jr-card">${chip}${lines.map(l => `<div class="jr-l" title="${esc(l)}">${esc(l)}</div>`).join('')}${!chip && !lines.length ? '<div class="jr-l jr-dim">（只有分隔線或空白）</div>' : ''}</div>${extra || ''}</td>`;
 }
 function jrDual() {
   const shown = jrShown(), days = jrDayList();

@@ -1,0 +1,188 @@
+
+/* ==================================================================
+   第 27 輪 · 日誌 J-01～J-08 對照 after（journal-fidelity.source.js）
+   顏色一律走 V5_PALETTES token；var(--x, fallback) 只是 token 打錯時的退路。
+   ================================================================== */
+
+/* ① 畫布物件：一行膠囊（型別＋名稱＋參考碼與狀態／金額），沒有外框長條 */
+.eb-obj.jf-cap{display:inline-flex;align-items:center;gap:8px;flex:0 1 auto;max-width:100%;min-width:0;border:0;background:transparent;padding:3px 8px 3px 0;border-radius:8px;cursor:pointer;line-height:1.5;flex-wrap:wrap}
+.eb-obj.jf-cap:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.eb-obj.jf-cap .chip{font-family:var(--sans);border-radius:12px;padding:1px 8px;font-size:11.5px;flex:none}
+.jf-cap-t{min-width:0;font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jf-cap-m{font-size:12px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.jf-cap-m b{font-weight:500;color:inherit}
+.jf-cap-bar{display:inline-block;width:150px;max-width:30vw;height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+.jf-cap-bar i{display:block;height:100%;background:var(--pri);border-radius:2px;transition:width .2s}
+.jf-cap-x{border:0;background:none;padding:0 2px;font:inherit;font-size:12px;color:var(--pri);cursor:pointer}
+.jf-cap-x:hover{text-decoration:underline}
+.jf-err{color:var(--danger)}
+.jf-st.ok{color:var(--ok)}
+.jf-st.wait{color:var(--warn)}
+.jf-st.bad{color:var(--danger)}
+.jd-canvas .eb[data-t="obj"]:has(.jf-cap){padding-top:1px;padding-bottom:1px}
+.eb-obj.jf-cap.js-deny{color:var(--text-3);font-size:13px;gap:6px;cursor:default}
+
+/* 文件物件收合＝一行膠囊「Standup　Standup：介面收斂草稿完成　4 段 · 展開」 */
+.eb-obj.eb-doc-card.jf-doc-cap{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:0!important;box-shadow:none!important;background:transparent;padding:3px 8px 3px 0;margin:1px 0;border-radius:8px;overflow:visible}
+.eb-obj.eb-doc-card.jf-doc-cap:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.jf-doc-cap .chip{font-family:var(--sans);border-radius:12px;padding:1px 8px;font-size:11.5px;flex:none;cursor:pointer}
+.jf-doc-cap .jf-cap-t{cursor:pointer;font-weight:500}
+.jf-doc-x{border:0;background:none;padding:0;font:inherit;font-size:12px;color:var(--text-3);cursor:pointer}
+.jf-doc-x:hover{color:var(--pri)}
+
+/* ② 請求行：不整列上色、不加左側色條；狀態只在行尾膠囊 */
+.jd-canvas .eb.rq-line{background:transparent!important}
+.jd-canvas .eb.rq-line::before{display:none}
+.jd-canvas .eb.rq-line.jc-ro{cursor:pointer}
+.jd-canvas .eb.rq-line.jc-ro:hover{background:var(--hover-overlay,rgba(127,127,127,.06))!important}
+.jd-canvas .rq-pill{border:0;padding:1px 9px;font-weight:500}
+.jd-canvas .rq-pill.ask{background:var(--jf-ask-bg,#241b33);color:var(--jf-ask,#c4a2f5)}
+.jd-canvas .rq-pill.late{background:var(--danger-bg,#2a0c0e);color:var(--danger,#ef8a82)}
+.jd-canvas .rq-pill.dec{background:var(--jf-ask-bg,#241b33);color:var(--jf-ask,#c4a2f5)}
+.jd-canvas .rq-pill.ok,.jd-canvas .rq-pill.wait{background:var(--pri-bg);color:var(--pri)}
+.jd-canvas .rq-pill.today,.jd-canvas .rq-pill.warn{background:var(--warn-bg);color:var(--warn)}
+
+/* ③ 回覆框（對方那一行下面）：白底、實心主按鈕、次要、文字鈕 */
+.jd-canvas .jo-ask .rq-thread.jo-reply,.jd-canvas .jo-ask .rq-thread{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow-sm,none)}
+.jd-canvas .jo-reply .rq-ta{border:0;border-bottom:1px solid var(--border-2);border-radius:0;background:transparent;padding:4px 30px 6px 0}
+.jd-canvas .jo-reply{position:relative}
+.jd-canvas .jo-reply .or-btn,.jd-canvas .jo-reply [data-or-btn]{position:absolute;right:10px;top:10px;border:0;background:none;padding:2px;color:var(--text-3)}
+.jd-canvas .jo-reply-a .btn.sm:not(.pri){border:0;background:var(--pri-bg);color:var(--pri)}
+.jd-canvas .jo-reply-a .jd-link{color:var(--text-3)}
+.jf-dec{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.jf-opts{display:flex;flex-wrap:wrap;gap:8px}
+.rq-optbtn.jf-opt,.rq-in.jf-in .rq-optbtn{border:0;border-radius:16px;padding:4px 14px;background:var(--pri-bg);color:var(--pri);font:inherit;font-size:13px;cursor:pointer}
+.rq-optbtn.jf-opt:hover,.rq-in.jf-in .rq-optbtn:hover{background:var(--pri-bg);filter:brightness(1.08)}
+.jf-dec .jd-link{color:var(--text-3);font-size:12px}
+
+/* 專注模式：我畫布底部的紫色卡（#40） */
+.rq-in.jf-in{background:var(--jf-ask-bg,#241b33);border:0!important;border-radius:14px;padding:12px 14px;margin:10px 0;box-shadow:none}
+.rq-in.jf-in::before{display:none!important}
+.rq-in.jf-in .rq-thread{border-left:0!important}
+.rq-in.jf-in .rq-thread{background:transparent;border:0;padding:4px 0 0}
+.rq-in.jf-in .rq-acts .btn.sm:first-child{background:var(--pri);color:var(--on-pri,#fff);border-color:transparent}
+.rq-in.jf-in .rq-acts .btn.sm:not(:first-child){border:0;background:none;color:var(--text-3)}
+
+/* ④ 回覆分頁：平列＋分隔線，逾期只用紅色膠囊 */
+.rq-card.jo-rr.jf-rr{padding:10px 0;border:0;border-bottom:1px solid var(--border);border-radius:0;background:none;box-shadow:none}
+.rq-card.jo-rr.jf-rr::before{display:none}
+.jd-tip .jd-ghost[data-jd-tip-jump]{border:0;background:none;color:var(--text-3)}
+.jf-act{border:0;border-radius:14px;padding:3px 12px;background:var(--pri-bg);color:var(--pri);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.jf-act:hover{filter:brightness(1.08)}
+.jo-rg .jo-rg-h.late{color:var(--danger)}
+
+/* 今天誕生的物件：平列（不加框） */
+.jd-side .jc-obj{background:transparent;border:0;border-radius:6px;padding:6px 2px}
+.jd-side .jc-obj:hover{background:var(--hover-overlay,rgba(127,127,127,.06))}
+
+/* ⑥ 檢查器 */
+.jf-empty p{color:var(--text-3);font-size:13px}
+.jf-voucher .jf-drop{width:100%;font:inherit;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px;padding:14px 16px;border-radius:10px;background:var(--surface);border:1px dashed var(--border-2);color:var(--text-3);font-size:13px}
+.jf-hide{display:none!important}
+.jf-more-w{position:relative;display:inline-flex}
+.jf-ico{border:0;background:none;color:var(--text-3);padding:4px 6px;border-radius:8px;cursor:pointer}
+.jf-ico:hover{background:var(--hover-overlay,rgba(127,127,127,.08));color:var(--text)}
+.jf-more-m{display:none;position:absolute;right:0;bottom:calc(100% + 6px);min-width:120px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:4px;flex-direction:column;z-index:5}
+.jf-more-w.on .jf-more-m{display:flex}
+.jf-mi{display:flex;align-items:center;gap:6px;border:0;background:none;padding:7px 10px;border-radius:7px;font:inherit;font-size:13px;color:var(--text);text-align:left;cursor:pointer}
+.jf-mi:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.jf-mi.dgr,.jf-mi:last-child{color:var(--danger)}
+.jf-pv{margin:10px 0 14px;border-radius:12px;background:var(--surface);overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:120px}
+.jf-pv img{max-width:100%;max-height:260px;display:block}
+.jf-pv-ic{color:var(--ok);min-height:160px}
+.jf-fields .js-f{display:grid;grid-template-columns:72px 1fr;gap:10px;padding:6px 0;font-size:13px}
+.jf-fields .js-f > span{color:var(--text-3)}
+.jf-dim{color:var(--text-3)}
+.jf-ren{width:100%;font-size:16px;margin:6px 0}
+
+/* 日期列「✓ 已保存」在日誌一直顯示字 */
+.gs-save.gs-mini.jf-keep .gs-st{display:inline}
+
+/* J-02-b 調整我的節奏：浮在右側面板左邊的 popover */
+.jd-side{position:relative}
+.jd-adj.jd-adj-pop{position:absolute;right:calc(100% + 10px);top:150px;z-index:30;width:300px;margin:0;padding:16px 18px;gap:4px;border:0;border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.jd-adj-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.jd-adj-h b{font-size:14px;font-weight:650;color:var(--text)}
+.jd-adj-h span{font-size:11.5px;color:var(--text-3)}
+.jd-adj-pop .jd-adj-r{grid-template-columns:64px minmax(0,1fr) 18px;padding:3px 0}
+.jd-adj-pop .jd-adj-t{height:28px;width:58px;padding:0 6px;border:0;border-radius:8px;background:var(--surface-2);color:var(--text);font:inherit;font-variant-numeric:tabular-nums}
+.jd-adj-pop .jd-adj-rm{grid-template-columns:minmax(0,1fr) 18px;border-top:1px solid var(--border);margin-top:6px;padding-top:10px}
+.jd-adj-pop .jd-adj-f{margin-top:10px}
+.jd-adj-pop .jd-adj-f .jd-link{color:var(--text-3)}
+@media(max-width:760px){.jd-adj.jd-adj-pop{position:static;width:auto;box-shadow:none;background:var(--surface-2);margin:8px 12px}}
+
+/* J-02-b 還沒開始：標題＋一行＋三列模板 */
+.jd-start{display:block;border:0;padding:4px 0 12px;margin:0 0 6px;font-size:13px}
+.jd-start h3{margin:0 0 4px;font-size:18px;font-weight:650;color:var(--text)}
+.jd-start p{margin:0 0 12px;color:var(--text-2)}
+.jd-start-r{display:flex;align-items:center;gap:10px;width:100%;max-width:620px;margin:0 0 8px;padding:10px 14px;border:0;border-radius:10px;background:var(--surface-2);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.jd-start-r:hover{background:var(--surface-3)}
+.jd-start-r svg{color:var(--pri);flex:none}
+.jd-start-r b{font-weight:600;white-space:nowrap}
+.jd-start-r span{flex:1;min-width:0;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jd-start-r em{font-style:normal;font-size:12px;color:var(--text-3)}
+
+/* J-03 日曆：兩色點看得到、今天藍底圓、關閉是右上 × */
+/* 點帶著 .av-yz／.av-lily（頭像膠囊的 class），頭像規則用 !important 鋪淡色 -bg，這裡必須同樣 !important 才蓋得過；
+   色用時間軸那組 -tl（右側「今日脈絡」的點同色），四種主題都是飽和色，淺底深底都看得見。 */
+.jc-dp .jd-dot,.jd-legend .jd-dot{width:6px;height:6px;background:var(--av-yz-tl,#6cb6ff)!important;box-shadow:none!important;color:transparent!important}
+.jc-dp .jd-dot.av-lily,.jd-legend .jd-dot.av-lily{background:var(--av-lily-tl,#e58bc0)!important}
+/* 選取那天是主色實心圓，宇星的點（多數主題就是主色）改成主色上的字色，Lily 的點加一圈底色隔開 */
+.jc-dp .jc-dp-d.on .jd-dot{box-shadow:0 0 0 1.5px var(--surface,#11151a)!important}
+.jc-dp .jc-dp-d.on .jd-dot:not(.av-lily){background:var(--on-pri,#fff)!important;box-shadow:none!important}
+.jd-legend .jd-dot{width:7px;height:7px}
+.jd-adj-pop .btn.pri{background:var(--pri);color:var(--on-pri,#fff);border-color:transparent;border-radius:14px;padding:0 14px}
+.jc-dp-d.today:not(.on){color:var(--pri);font-weight:650}
+.jc-dp-d.on{background:var(--pri);color:var(--on-pri,#fff);border-radius:50%}
+.jc-dp{padding-top:12px}
+.jc-dp-f .btn.jc-dp-x{position:absolute;top:8px;right:8px;flex:none;min-width:0;width:26px;height:26px;padding:0;border:0;background:none;color:var(--text-3)}
+.jc-dp-f .btn.jc-dp-x:hover{color:var(--text);background:var(--hover-overlay,rgba(127,127,127,.08))}
+.jc-dp-h{padding-right:30px}
+
+/* J-03-b 過去的日子或從別處跳來：每行左邊行號 L1… */
+#jcMine.jd-ln #doc{counter-reset:jdln}
+#jcMine.jd-ln #doc > .eb{counter-increment:jdln}
+#jcMine.jd-ln #doc > .eb::after{content:"L" counter(jdln);position:absolute;left:-18px;width:26px;text-align:right;top:7px;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;pointer-events:none}
+
+/* J-08 文件頁：右側檢查器的按鈕在底部 */
+.jd-side .jo-doc{display:flex;flex-direction:column;min-height:calc(100% - 4px)}
+.jd-side .jo-doc-f{margin-top:auto;padding-top:14px}
+
+/* 同事欄與畫布的請求行不多縮排 */
+.jd-canvas .eb.rq-line{padding-left:2px}
+/* 回覆框：@ 在輸入框右側、主按鈕實心 */
+.jd-canvas .jo-reply-a .btn.pri{background:var(--pri);color:var(--on-pri,#fff);border-color:transparent}
+.jd-canvas .jo-reply-a .btn.sm:not(.pri):has(svg){position:absolute;right:10px;top:10px;width:22px;height:22px;overflow:hidden;white-space:nowrap;border:0;background:none;color:var(--text-3);padding:0 0 0 4px;justify-content:flex-start;gap:20px}
+.jd-canvas .jo-reply-a .btn.sm:not(.pri):has(svg) svg{width:14px;height:14px}
+.jd-canvas .jo-reply .rq-ta{padding-right:34px}
+/* 回覆分頁：今日議題與議題物件也平列 */
+.jd-side .rq-card.today{background:none!important;border:0!important;border-left:0!important;border-bottom:1px solid var(--border);border-radius:0;padding:10px 0;box-shadow:none}
+.jd-side .rq-card.today.ag-rail::before{display:none}
+.jd-side .rq-card.today .btn.sm{border:0;background:var(--pri-bg);color:var(--pri);border-radius:14px}
+.jf-l1 .jo-rr-m{margin:3px 0 6px}
+.jf-l1 .jo-rr-m button{font-size:11.5px;color:var(--text-3);background:none;border:0;padding:0}
+.jd-side .rq-more{border:0;background:none;color:var(--text-3);font-size:12px;padding:10px 0}
+
+.jd-side .rq-card.today::before,.jd-side .rq-card.today::after{display:none!important}
+.jd-side .rq-pill.late{background:var(--danger-bg,#2a0c0e);color:var(--danger,#ef8a82);border:0;font-weight:500}
+.jd-side .rq-pill.ask,.jd-side .rq-pill.wait{border:0}
+.jf-insp .fld .k{text-transform:none;font-family:var(--sans);letter-spacing:0;font-size:12.5px}
+.jf-insp #drFoot .btn.pri{background:var(--pri);color:var(--on-pri,#fff);border-color:transparent;border-radius:16px}
+.jf-insp #drFoot{display:flex;align-items:center;gap:8px}
+.jf-insp #drFoot .sp{flex:1}
+
+.jd-side .jo-doc-f .btn.pri{background:var(--pri);color:var(--on-pri,#fff);border-color:transparent;border-radius:16px}
+.jd-side .jo-doc-f .btn.sm:not(.pri){border:0;background:var(--pri-bg);color:var(--pri);border-radius:16px}
+.jd-side .jo-doc-f .jo-dgr{border:0!important;background:none!important;color:var(--danger)}
+/* 回覆框打開時，同一行的行內留言輸入框讓位（留言串照舊顯示） */
+.jc-lcs:has(+ .jo-ask) .jc-lc-in{display:none}
+#formModalWrap.jo-dock #fmFoot .btn.pri{background:var(--pri);color:var(--on-pri,#fff);border-color:transparent}
+.jf-doc-cap .jf-doc-go{opacity:0;border:0;background:none;width:20px;height:20px}
+.jf-doc-cap:hover .jf-doc-go,.jf-doc-cap .jf-doc-go:focus-visible{opacity:1}
+.eb[data-t="obj"]:has(> .jf-doc-recs){flex-wrap:wrap}
+.jf-doc-recs{flex-basis:100%}
+.jf-doc-recs .rq-wrap{margin-left:28px!important}
+.rq-in.jf-in .rq-in-line{background:none!important;border:0!important;padding-left:0}
+.rq-in.jf-in .rq-opts + .rq-acts .btn.sm{background:none!important;color:var(--text-3)!important;border:0!important}
+.jf-doc-x{white-space:nowrap}
+.jf-doc-cap .jf-cap-t{min-width:0}

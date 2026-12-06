@@ -94,7 +94,8 @@ async function summonItems(me: 'yz' | 'lily') {
   const member = await summonItems('lily')
   check('A · 負責人的 # 選單有「交易」', owner.items.some((t) => t.includes('交易')), owner.items)
   check('A · 成員的 # 選單打得開', member.opened && member.items.length > 0, member.items)
-  check('A · 成員的 # 選單沒有「交易」', !member.items.some((t) => t.includes('交易')), member.items)
+  // assert-change: Owner 2026-12-06 決定 #39「成員可以在日誌用 # 召喚交易，先成待確認、負責人在金流核准才入帳」，原斷言要求成員沒有交易；伺服器守門（成員不能直接入帳）由 roundtrip 與第 27 輪檢查驗。
+  check('A · 成員的 # 選單有「交易」且標待確認（Owner #39）', member.items.some((t) => /交易.*待確認/.test(t)), member.items)
   check('A · 全程沒有 runtime 錯誤', owner.errors.length + member.errors.length === 0, [...owner.errors, ...member.errors].slice(0, 3))
 }
 

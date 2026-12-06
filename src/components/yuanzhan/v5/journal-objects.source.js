@@ -477,8 +477,8 @@ function joShapeForm(cfg) {
     if (!ok.includes(vals.p)) vals.p = ok[0] || '';
   }
   if (p.ty === 'txn' && !fields.some(f => f.k === 'd')) {
-    const at = fields.findIndex(f => f.k === 'cat');
-    fields.splice(at < 0 ? fields.length : at + 1, 0, { k: 'd', label: '日期', type: 'date', req: true, half: true, hint: '憑證：建立後在右側檢查器「加憑證」，或之後在金流補' });
+    const at = fields.findIndex(f => f.k === 'p');
+    fields.splice(at < 0 ? fields.length : at + 1, 0, { k: 'd', label: '日期', type: 'date', req: true, half: true });
     (cfg.values || (cfg.values = {})).d = cfg.values.d || p.day;
     const save = cfg.onSave;
     // 原本的交易表單把日期寫死成這一頁：在同一筆 commit 裡把日期改成表單上的值（不另開一筆命令）。
@@ -738,7 +738,7 @@ function joPeerThread(r, b) {
   orBind(key, { get: () => rqDrafts.get(r.id) || '', set: v => rqDrafts.set(r.id, v), focus: () => root.querySelector('[data-rq-input="' + r.id + '"]') });
   return `<div class="rq-wrap jo-ask" data-rq-in="${r.id}" contenteditable="false" style="${indent}" ${bind('focusin', () => rqSeenId(r.id))}>
     <div class="rq-thread jo-reply ${late ? 'late' : st}">${head}
-      <textarea rows="1" class="rq-ta" data-rq-input="${r.id}" aria-label="回覆：${esc(rqText(r))}" placeholder="回覆 ${esc(person(r.from))}…（Enter 只回覆 · Shift+Enter 換行 · @ 引用物件）"
+      <textarea rows="1" class="rq-ta" data-rq-input="${r.id}" aria-label="回覆：${esc(rqText(r))}" placeholder="回覆 ${esc(person(r.from))}…" title="Enter 只回覆 · ⌘Enter 回覆並結案 · Shift+Enter 換行"
         ${bind('input', (event, element) => { rqDrafts.set(r.id, element.value); orInput(key, element.value); element.style.height = 'auto'; element.style.height = Math.min(element.scrollHeight, 160) + 'px'; })}
         ${bind('keydown', event => { if (orKey(event, key)) return; if (event.key === 'Enter') { event.stopPropagation(); if (!event.shiftKey && !event.isComposing) { event.preventDefault(); if (event.metaKey || event.ctrlKey) joReplyAndClose(r.id); else rqReply(r.id); } } })}>${esc(rqDrafts.get(r.id) || '')}</textarea>
       ${orTray(key)}

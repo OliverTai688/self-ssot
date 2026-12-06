@@ -260,6 +260,8 @@ async function main() {
   // ── 併回伺服器現況之後的第一筆 commit（專案作者會被重蓋的那個時機）────────
   await m.peerWrote({ ...fullStore(), lineComments: sent.flatMap((c) => c.changes).filter((c) => c.collection === 'lineComments').map((c) => c.after) })
   sent.length = 0
+  // 第 27 輪：同事欄文件物件改成一行膠囊（after J-01），段落要在文件畫布打開才點得到；只加操作，斷言不變。
+  await m.click(m.find('#jcPeer .jf-doc-go'))
   await m.commentOn('b-doc', '這段 <b>可以</b> & 再補一點')
   await settle()
   const second = sent.find((c) => c.ent === '行內留言')

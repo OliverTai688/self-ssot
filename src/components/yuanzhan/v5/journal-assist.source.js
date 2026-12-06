@@ -24,6 +24,8 @@ function jsCloseAt() {
 }
 /** 收工前 30 分鐘：分頁自己換成「收工」。 */
 function jsCloseDue() {
+  // 「收工前 30 分提醒」關掉（個人節奏，第 27 輪）：不自動換成收工分頁；按膠囊或 ⌘K 照樣叫得出來
+  if (typeof jdRemindOn === 'function' && !jdRemindOn()) return false;
   const [h, m] = jsCloseAt().split(':').map(Number);
   const at = Math.max(0, h * 60 + m - 30);
   const now = jdNowHM().split(':').map(Number);

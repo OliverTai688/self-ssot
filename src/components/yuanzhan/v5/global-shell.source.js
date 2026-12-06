@@ -518,7 +518,8 @@ function gsPaintSave() {
   if (st.k === 'idle') {
     const at = Date.now();
     GS.saveAt = at;
-    setTimeout(() => { if (GS.saveAt === at) el.classList.add('gs-mini'); }, 3000);
+    // 日誌的日期列一直寫「✓ 已保存」（after J-01～J-16，第 27 輪）；其他頁照舊 3 秒後收成勾
+    setTimeout(() => { if (GS.saveAt === at && S.wb !== 'journal') el.classList.add('gs-mini'); }, 3000);
   } else el.classList.remove('gs-mini');
 }
 function gsOpenSave(anchor) {
@@ -944,6 +945,9 @@ function gsPaintRail() {
         const d = GS.last[wb];
         if (!d || gsHost(S.wb) === wb) return;
         if (!gsRestore(d)) return;
+        // 擋掉後面的 click（含上面那支記點擊時間的）之前先自己記：回到上次位置後小卡一樣 2 秒內不開（第 27 輪）
+        clearTimeout(timer);
+        GS.railClickAt = Date.now();
         ev.preventDefault();
         ev.stopImmediatePropagation();
       }, { capture: true });

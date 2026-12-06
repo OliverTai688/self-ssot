@@ -235,7 +235,7 @@ function stkJump(id, day) {
   let el = find();
   if (!el) {
     const doc = (DB.docObjects || []).find(d => (d.secs || []).some(sec => (sec.blocks || []).some(b => b.id === id)));
-    if (doc && doc.collapsed) { doc.collapsed = false; render(); el = find(); }
+    if (doc && (typeof docInlineOpen === 'function' ? !docInlineOpen(doc) : doc.collapsed)) { if (typeof DOC_OPEN !== 'undefined') DOC_OPEN.add(doc.id); doc.collapsed = false; render(); el = find(); }
   }
   if (!el) return toast('那一行在物件裡面；展開包著它的卡片就看得到');
   el.scrollIntoView({ block: 'center' });

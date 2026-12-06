@@ -30,7 +30,7 @@ for(const r of DB.dayLogs)if(r.kind==='close')(DB.dayClose[r.w]??={})[r.day]=r.t
 DB.journalEdits={};
 let jcRendering=false, jcLineOpen='', jcFocus='';
 const jcDrafts=new Map();
-const JC_TYPES={issue:['工作','c-p'],txn:['金流','c-w'],project:['專案','c-i'],decision:['決策','c-o'],event:['事件','c-t']};
+const JC_TYPES={issue:['工作','c-p'],txn:['交易','c-w'],project:['專案','c-i'],decision:['決策','c-o'],event:['事件','c-t']};
 /* 文件物件的標籤不能寫死在這張表裡：型別是 doc_object，但對外的名字由該物件的 meta 決定
    （議題指派了負責人就叫任務）。表裡查不到就回退到型別 key，至少不會印出 undefined。 */
 function jcObjChip(o){
@@ -258,12 +258,12 @@ function jcPickerHtml(){
  }
  return `<div class="jc-dp-bd" aria-hidden="true" onclick="jcClosePicker()"></div>
  <div class="jc-dp" id="jcPicker" role="dialog" aria-label="選擇日誌日期">
-  <div class="jc-dp-h"><button class="btn sm" aria-label="上個月" onclick="jcPickerShift(-1)">${svg('chevronLeft',13)}</button><b>${m.slice(0,4)} 年 ${m.slice(5)} 月</b><button class="btn sm" aria-label="下個月" onclick="jcPickerShift(1)">${svg('chevronRight',13)}</button></div>
+  <div class="jc-dp-h"><button class="btn sm" aria-label="上個月" onclick="jcPickerShift(-1)">${svg('chevronLeft',13)}</button><b>${m.slice(0,4)} 年 ${+m.slice(5)} 月</b><button class="btn sm" aria-label="下個月" onclick="jcPickerShift(1)">${svg('chevronRight',13)}</button></div>
   <div class="jc-dp-w">${JC_WEEKDAYS.split('').map(w=>`<span>${w}</span>`).join('')}</div>
   <div class="jc-dp-g">${cells}</div>
   <div class="jd-legend">${Object.keys(DB.people).map(w=>`<span><i class="jd-dot ${DB.people[w]?.cls||''}"></i>${esc(jcShort(w))}寫過</span>`).join('')}</div>
   ${jdJumpInputHtml()}
-  <div class="jc-dp-f"><button class="btn sm" onclick="jcPickDay('${TODAY}')">${svg('rotate',12)} 今天</button><span class="jd-keys"><kbd>←</kbd><kbd>→</kbd> 前後一天 <kbd>T</kbd> 今天 <kbd>⌘K</kbd> 打日期</span><button class="btn sm" onclick="jcClosePicker()">關閉</button></div>
+  <div class="jc-dp-f"><span class="jd-keys"><kbd>←</kbd><kbd>→</kbd> 前後一天 <kbd>T</kbd> 今天 <kbd>⌘K</kbd> 打日期</span><button class="btn sm jc-dp-x" aria-label="關閉" title="關閉（Esc）" onclick="jcClosePicker()">${svg('x',14)}</button></div>
  </div>`;
 }
 function jcShift(n){jcPickerOn=false;JD.arrive=null;saveJournalDraft();S.jday=dadd(S.jday,n);jcLineOpen='';render()}

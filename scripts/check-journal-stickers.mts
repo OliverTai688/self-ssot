@@ -253,6 +253,9 @@ type Block = { id: string; t: string; text?: string; stk?: { k: string; at: numb
   check('讀回來的章畫得出來：對方那一欄', peer?.classList.contains('stk-on') && peer?.querySelector('.stk img')?.getAttribute('src') === SRC)
   check('對方的章只是一張圖，不是可以撕的按鈕', !!peer?.querySelector('span.stk') && !peer?.querySelector('button.stk'))
   const card = () => root.querySelector(`#jcMine .eb-doc-card[data-doc-id="${standup.id}"]`)
+  // 第 27 輪（after J-01）：團隊日誌的文件物件預設是一行膠囊，按「展開」才在日誌裡畫出段落（只加操作，斷言不變）
+  ;(card()?.querySelector('.eb-doc-toggle-btn') as HTMLElement | null)?.click()
+  await tick(20)
   check('讀回來的章畫得出來：物件段落裡的行', !!card()?.querySelector('.eb[data-id="s-1"] button.stk'))
   check('物件卡片標題列記下這張物件完成了 1 件', text(card()?.querySelector('.eb-doc-bar .stk-count')) === '1', text(card()?.querySelector('.eb-doc-bar')))
   const rows = () => all('#stkDone .stk-row').map(text)
