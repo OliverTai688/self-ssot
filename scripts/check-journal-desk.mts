@@ -147,7 +147,7 @@ check('A ⌘\\ 切回並排', !!one('#jcPeer') && one('.jd-seg [data-jd-view="si
 check('A 左樹在今天預設收起', !one('.jd-tree') && one('.jd-tree-b')?.getAttribute('aria-pressed') === 'false')
 await click(one('.jd-tree-b'))
 const treeText = text(one('.jd-tree'))
-check('A 打開左樹：日誌（今天、回顧、物件索引）、團隊、最近三天', /日誌 今天 回顧 物件索引 團隊 .*（你）\s*Lily\s*並排 最近/.test(treeText) && all('.jd-tree [data-jd-tree^="d:"]').length === 3, treeText)
+check('A 打開左樹：日誌（今天、回顧、物件索引）、團隊、最近三天', /日誌 今天 回顧 物件索引\d* 團隊 .*（你）\s*Lily\s*並排 最近/.test(treeText) && all('.jd-tree [data-jd-tree^="d:"]').length === 3, treeText)
 await click(one(`.jd-tree [data-jd-tree="d:${dayAdd(DAY, -1)}"]`))
 check('A 左樹「最近」一鍵到那一天', day() === dayAdd(DAY, -1), day())
 await click(one('.jd-tree [data-jd-tree="today"]'))

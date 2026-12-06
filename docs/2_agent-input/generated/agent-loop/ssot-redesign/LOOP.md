@@ -44,3 +44,10 @@
 ## 停止條件
 
 `state.json` 全部 `done` 或 `blocked`，且最後一輪「全站驗收」跑完 V01～V36，更新 docx 的「after」截圖。最後通知 Owner。
+
+## 2026-12-06 起：雙線並行與省 token（Owner：「全部套用」）
+
+- 兩條線（A：`self-stucture-v1-decisions`；B：`self-stucture-v1-decisions-b`）各自「實作 → 驗證」，只有主 agent 一次推一條。分線、連接埠、拋棄式 DB、合併規則見 `loopkit/LANES.md`。
+- 每輪設計片段用 `loopkit/slice.py` 切小檔；機械檢查用 `loopkit/mech.sh`（只印摘要與 `MECH: PASS|FAIL`）。
+- 實作 agent 交件前必做 `loopkit/SELF-CHECK.md`。
+- 執行時的工作副本在 session scratchpad 的 `loopkit/`；這裡是存檔副本。

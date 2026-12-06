@@ -22,20 +22,22 @@ type Mounted = { root: HTMLElement; errors: string[]; workbench: { navigate(w: s
 const r = (await mountAll('showcase', undefined, undefined, { walk: false })) as unknown as Mounted
 r.workbench.navigate('journal', 1)
 await tick(150)
-const btn = (name: string) => Array.from(r.root.querySelectorAll('.jr-filters button')).find((b) => text(b) === name) as HTMLElement | undefined
+// 第 8 輪（J-10）：視圖切換搬到標題列右邊（[data-js-view]），期間在篩選列（[data-jr-span]）；斷言不變，只改找元素的方式。
+const btn = (name: string) => Array.from(r.root.querySelectorAll('[data-js-view]')).find((b) => text(b) === name) as HTMLElement | undefined
 const toasts = () => Array.from(r.root.ownerDocument.body.querySelectorAll('.toast')).map((t) => text(t)).join(' | ')
-for (const [name, panel] of [['雙軌', '雙軌並列'], ['任務', '任務'], ['敘事流', '連續敘事']] as const) {
+const page = () => r.root.querySelector('#inner [data-jr-page]')?.getAttribute('data-jr-page') || ''
+for (const [name, panel] of [['雙軌', 'dual'], ['任務', 'task'], ['敘事流', 'flow']] as const) {
   const b = btn(name)
   check(`回顧有「${name}」`, !!b)
   b?.click()
   await tick(150)
   check(`按「${name}」沒有錯誤`, !/not a function|操作未完成/.test(toasts()), toasts())
-  check(`按「${name}」後換到「${panel}」`, (btn(name)?.className || '').includes('pri') && text(r.root.querySelector('#inner')).includes(panel))
+  check(`按「${name}」後換到「${panel}」`, (btn(name)?.className || '').includes('on') && page() === panel)
 }
-const span = Array.from(r.root.querySelectorAll('.jr-filters button')).find((b) => text(b) === '全部') as HTMLElement | undefined
+const span = r.root.querySelector('[data-jr-span="0"]') as HTMLElement | null
 span?.click()
 await tick(150)
-check('期間「全部」可以切換', (Array.from(r.root.querySelectorAll('.jr-filters button')).find((b) => text(b) === '全部')?.className || '').includes('pri'), toasts())
+check('期間「全部」可以切換', (r.root.querySelector('[data-jr-span="0"]')?.className || '').includes('on'), toasts())
 check('全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
 r.workbench.destroy()
 console.log(`\n${pass}/${pass + fail} passed`)

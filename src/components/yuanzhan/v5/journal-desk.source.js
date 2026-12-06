@@ -126,26 +126,33 @@ function jdSetView(v) {
   jdRender();
 }
 function jdSetSide(k) {
+  if (k === 'ai') jsAiPrepare();
   JD.side = k;
   jdPaintSide();
 }
 
-/* ---- 左樹（今天預設收起）：最近三天、團隊、回顧與物件索引 ---- */
+/* ---- 左樹（今天預設收起；回顧、物件索引、團隊一律開著）：日誌、團隊、最近三天、個人（第 8 輪）---- */
 function jdTreeHtml() {
   const item = (label, on, fn, extra, attr) => `<button type="button" class="om-ti${on ? ' on' : ''}" ${attr || ''} ${bind('click', fn)}><span>${label}</span>${extra ? `<em>${extra}</em>` : ''}</button>`;
   const recent = [1, 2, 3].map(n => dadd(TODAY, -n));
-  const peer = jcPeer();
+  const peer = jcPeer(), tab = S.wb === 'journal' ? S.tab : -1;
+  const count = typeof oiRows === 'function' ? oiRows().length : 0;
+  // 同事：在今天就是並排；在別的頁先回到今天再並排
+  const pickPeer = w => (tab === 0 ? jdSetPeer(w) : jsSideBySide(w));
   return `<nav class="om-tree jd-tree" aria-label="日誌">
     <div class="om-th">日誌</div>
-    ${item('今天', S.jday === TODAY, () => jcToday(), '', 'data-jd-tree="today"')}
-    ${item('回顧', false, () => setTab(1), '', 'data-jd-tree="review"')}
-    ${item('物件索引', false, () => setTab(2), '', 'data-jd-tree="index"')}
-    <div class="om-th">團隊</div>
+    ${item('今天', tab === 0 && S.jday === TODAY, () => (tab === 0 ? jcToday() : jdGoDay(TODAY)), '', 'data-jd-tree="today"')}
+    ${item('回顧', tab === 1, () => setTab(1), '', 'data-jd-tree="review"')}
+    ${item('物件索引', tab === 2, () => setTab(2), count ? String(count) : '', 'data-jd-tree="index"')}
+    <button type="button" class="om-th jd-th-b${tab === 3 ? ' on' : ''}" data-jd-tree="team" title="今天大家的日誌" ${bind('click', () => setTab(3))}>團隊</button>
     ${Object.keys(DB.people).map(w => w === DB.me
-      ? item(esc(person(w)) + '（你）', false, () => jdFocusDoc(), '', `data-jd-tree="p:${esc(w)}"`)
-      : item(esc(person(w)), false, () => jdSetPeer(w), JD.view === 'side' && w === peer ? '並排' : '', `data-jd-tree="p:${esc(w)}"`)).join('')}
+      ? item(esc(person(w)) + '（你）', false, () => (tab === 0 ? jdFocusDoc() : jsSideBySide(w)), '', `data-jd-tree="p:${esc(w)}"`)
+      : item(esc(person(w)), tab === 3 && JSH.tmSel === w, () => pickPeer(w), JD.view === 'side' && w === peer ? '並排' : '', `data-jd-tree="p:${esc(w)}"`)).join('')}
     <div class="om-th">最近</div>
-    ${recent.map(d => item(jdMD(d) + ' ' + jcWeek(d), S.jday === d, () => jdGoDay(d), '', `data-jd-tree="d:${d}"`)).join('')}
+    ${recent.map(d => item(jdMD(d) + ' ' + jcWeek(d), tab === 0 && S.jday === d, () => jdGoDay(d), '', `data-jd-tree="d:${d}"`)).join('')}
+    <div class="om-th">個人</div>
+    ${item('私人日誌', false, () => switchSpace('personal'), svg('lock', 11), 'data-jd-tree="private" title="獨立的個人空間：只有你看得到"')}
+    ${item('個人 AI', false, () => { switchSpace('personal'); JSH.side = 'pai'; render(); }, '', 'data-jd-tree="pai"')}
   </nav>`;
 }
 function jdToggleTree() { if (jdComposing()) return; JD.tree = !JD.tree; jdRender(); }
@@ -530,22 +537,25 @@ function jdSideHtml() {
   let tab = JD.side;
   if (tab === 'peer' && !(narrow && peer)) tab = 'today';
   const late = rqLate().length, pend = late + rqToMe().filter(r => rqState(r) !== 'late').length;
-  const tabs = [['today', past ? '那天' : '今天', ''], ['reply', '回覆', pend ? `<em class="${late ? 'warn' : ''}" title="${late} 件逾期">${pend}</em>` : ''], ['insp', '檢查器', '']];
+  const closing = jsCloseMode();
+  const tabs = [['today', closing ? '收工' : past ? '那天' : '今天', ''], ['reply', '回覆', pend ? `<em class="${late ? 'warn' : ''}" title="${late} 件逾期">${pend}</em>` : ''], ['insp', '檢查器', ''], ['ai', 'AI', '']];
   if (narrow && peer) tabs.push(['peer', jcShort(peer), '']);
   return `<aside class="jc-side jd-side" id="jdSide" data-jd-tab="${tab}">
     <div class="jd-stabs" role="tablist" aria-label="右側面板">${tabs.map(([k, l, b]) => `<button type="button" role="tab" class="jd-stab${k === tab ? ' on' : ''}" aria-selected="${k === tab}" data-jd-stab="${k}" ${jdKeep()} ${bind('click', () => jdSetSide(k))}>${esc(l)}${b}</button>`).join('')}</div>
-    <div class="jc-side-b" data-jd-pane="today"${tab === 'today' ? '' : ' hidden'}>${jdTodayPane()}</div>
+    <div class="jc-side-b" data-jd-pane="today"${tab === 'today' ? '' : ' hidden'}>${jdTodayPane(closing ? jsClosePane() : jsClosedLine())}</div>
     <div class="jc-side-b" data-jd-pane="reply"${tab === 'reply' ? '' : ' hidden'}>${past ? `<div class="jd-past">${svg('clock', 13)}<span>回覆追蹤與今日議題依今天計算</span></div>` : ''}${rqSideBody()}</div>
     <div class="jc-side-b jo-insp" data-jd-pane="insp"${tab === 'insp' ? '' : ' hidden'}>${joInspPane()}</div>
+    <div class="jc-side-b js-side-b" data-jd-pane="ai"${tab === 'ai' ? '' : ' hidden'}>${tab === 'ai' ? jsAiPane() : ''}</div>
     ${narrow && peer ? `<div class="jc-side-b jd-side-peer" data-jd-pane="peer"${tab === 'peer' ? '' : ' hidden'}>${jcPeerColumn(peer)}</div>` : ''}
   </aside>`;
 }
-function jdTodayPane() {
+/** close：收工分頁（J-14，收工前 30 分鐘起）或「已於 HH:MM 收工」那一行，接在小提示後面。 */
+function jdTodayPane(close = '') {
   const day = S.jday, today = day === TODAY, objs = jcObjects();
   const note = today ? '' : `<div class="jd-past">${svg('clock', 13)}<span>你在看 ${jdMD(day)}（${day < TODAY ? '過去' : '之後'}）。回覆追蹤一律依今天計算，在「回覆」分頁。</span></div>`;
   const objRows = objs.map(({ who, line, o }) => { const [nm, cls] = jcObjChip(o); return `<button class="jc-obj" ${bind('click', () => objJump(o.ty, o.rid))}><span class="chip ${cls}">${nm}</span><span class="jc-obj-t">${esc(jcObjName(o))}</span><span class="jc-obj-s">${esc(jcShort(who))} L${line}</span></button>`; }).join('');
   const ctx = `<section class="jc-sec jd-ctx"><div class="jd-sec-h"><span>${today ? '今日脈絡' : '那天的脈絡'}（實際發生的）</span><button type="button" class="jd-link" data-jd-ctx ${jdKeep()} ${bind('click', () => { JD.ctx = !JD.ctx; jdPaintSide(); })}>${JD.ctx ? '收合' : '展開'}</button></div>${JD.ctx ? jcTimeline() : ''}</section>`;
-  return note + jdTipHtml() + jdRhythmHtml() + ctx + jcStats(objs) + stkCockpitHtml()
+  return note + jdTipHtml() + close + jdRhythmHtml() + ctx + jcStats(objs) + stkCockpitHtml()
     + `<section class="jc-sec"><div class="jd-sec-h"><span>${today ? '今天誕生的物件' : '那天誕生的物件'}</span><em>${objs.length || ''}</em></div>${objRows || '<div class="rq-empty">沒有</div>'}</section>`;
 }
 
@@ -558,7 +568,7 @@ function jdCapHtml() {
   const a = start ? start + ' 開始' : day === TODAY ? '尚未開始' : '沒有開始紀錄';
   const b = closed ? closed + ' 收工' : plan && day === TODAY ? plan.t + ' 收工' : '';
   const summary = jdRhythm().filter(s => s.on).map(s => { const st = jdSlotState(s, day); return s.t + ' ' + s.nm + (st && st.st === 'done' && st.at ? '（' + st.at + '）' : st && st.label ? '（' + st.label + '）' : ''); }).join('\n');
-  return `<button type="button" class="jd-cap${start ? ' on' : ''}" data-jd-cap title="${esc(summary)}" aria-label="${esc(a + (b ? ' · ' + b : '') + '：打開每天的節奏')}" ${jdKeep()} ${bind('click', () => { JD.side = 'today'; jdPaintSide(); root.querySelector('#jdSide .jd-rh')?.scrollIntoView?.({ block: 'nearest' }); })}>${esc(a)}${b ? ' · ' + esc(b) : ''}</button>`;
+  return `<button type="button" class="jd-cap${start ? ' on' : ''}" data-jd-cap title="${esc(summary)}" aria-label="${esc(a + (b ? ' · ' + b : '') + '：打開每天的節奏')}" ${jdKeep()} ${bind('click', () => { JD.side = 'today'; if (day === TODAY && jsCloseDue()) JSH.closeOpen = true; jdPaintSide(); root.querySelector('#jdSide .jd-rh')?.scrollIntoView?.({ block: 'nearest' }); })}>${esc(a)}${b ? ' · ' + esc(b) : ''}</button>`;
 }
 function jdPaintHead() {
   const rule = root.querySelector('#wbRule');

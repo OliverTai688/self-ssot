@@ -341,7 +341,6 @@ function joDocComments(d) {
   (d.secs || []).forEach(sec => (typeof ensureSecBlocks === 'function' ? ensureSecBlocks(sec) : sec.blocks || []).forEach(b => ids.add(b.id)));
   return DB.lineComments.filter(c => ids.has(c.blockId));
 }
-/** 標題可以改：作者；議題被指派的負責人也可以改標題（SSOT-16），內容仍只有作者。 */
 /** 標題照伺服器規則（JRN-12，operating-commands.service）：作者，或負責人席位（OWNER）。
     議題被指派的人可以參與討論、改負責與到期，但標題與內容仍是作者的。 */
 function joDocTitleEditable(d) {

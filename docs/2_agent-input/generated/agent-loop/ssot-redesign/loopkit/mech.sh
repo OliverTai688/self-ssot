@@ -1,0 +1,30 @@
+#!/bin/zsh
+# 用法: mech.sh <worktree> <label> [db名稱，預設 ssot_fix]
+# 機械檢查一次跑完，只印摘要；完整記錄在 scratchpad/mech/<label>/。
+WT=$1; L=$2; DB=${3:-ssot_fix}
+OUT=/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/mech/$L
+mkdir -p $OUT; cd $WT || exit 2
+R=src/components/yuanzhan/v5
+b=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')
+node scripts/generate-yuanzhan-v5.mjs > $OUT/generate.log 2>&1; g=$?
+a=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')
+[ "$b" = "$a" ] && repro=yes || repro="NO（重新產生後 runtime/styles 變了：有手改或忘了重產）"
+pnpm exec tsc --noEmit --pretty false > $OUT/tsc.log 2>&1; t=$?
+npm run -s ops:check > $OUT/ops.log 2>&1; o=$?
+pnpm build > $OUT/build.log 2>&1; bd=$?
+schema=$(git diff --name-only origin/main -- prisma | head -1); git ls-files --others --exclude-standard prisma | head -1 | grep -q . && schema=yes
+db="跳過（沒改 schema）"
+if [ -n "$schema" ]; then
+  pnpm db:validate > $OUT/db.log 2>&1 && \
+  DATABASE_URL=postgresql://postgres@127.0.0.1:5546/$DB DIRECT_URL=postgresql://postgres@127.0.0.1:5546/$DB npx prisma migrate deploy >> $OUT/db.log 2>&1 && \
+  OPERATING_PROOF_DATABASE_URL=postgresql://postgres@127.0.0.1:5546/$DB PERSONAL_OS_OPERATING_PROOF_ALLOW_WRITES=1 PERSONAL_OS_OPERATING_PROOF_CONFIRM=I_UNDERSTAND_THIS_WRITES_TEST_DATA npm run -s ops:roundtrip >> $OUT/db.log 2>&1
+  [ $? = 0 ] && db="通過（validate＋migrate＋roundtrip，DB=$DB）" || db="失敗（見 $OUT/db.log 尾段）"
+fi
+echo "== 機械檢查 $L ($WT)"
+echo "generate: exit $g；可重現: $repro"
+echo "tsc: exit $t"; [ $t != 0 ] && head -15 $OUT/tsc.log
+echo "ops:check: exit $o"; [ $o != 0 ] && { grep -n -E "FAIL|✗|Error|failed" $OUT/ops.log | head -15; tail -5 $OUT/ops.log; }
+echo "build: exit $bd"; [ $bd != 0 ] && tail -20 $OUT/build.log
+echo "schema/DB: $db"; [ -n "$schema" ] && tail -4 $OUT/db.log
+echo "完整記錄: $OUT"
+[ $g = 0 -a $t = 0 -a $o = 0 -a $bd = 0 ] && [ "$repro" = yes ] && [[ "$db" != 失敗* ]] && echo "MECH: PASS" || echo "MECH: FAIL"

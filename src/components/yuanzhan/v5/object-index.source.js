@@ -13,13 +13,13 @@
    ──────────────────────────────────────────────────────────────────── */
 
 const OI_PER_PAGE = 25;
-const OI = { q: '', types: new Set(), jrnlOnly: false, sort: 'born', view: 'table', page: 0 };
+const OI = { q: '', types: new Set(), jrnlOnly: false, sort: 'born', view: 'table', page: 0, sel: '', day: false };
 const OI_SORTS = [['born', '建立時間 ↓'], ['upd', '最後更新 ↓'], ['type', '型別 · 時間']];
 
 /* 非文件型物件走各自的帳本。名稱欄一律 x.t；日期欄各帳本不同，沒有的留空。 */
 const OI_LEDGERS = {
   issue:    { nm: '工作', chip: 'c-p', list: () => DB.issues || [],    day: x => x.created || '' },
-  txn:      { nm: '金流', chip: 'c-w', list: () => DB.txns || [],      day: x => x.d || '' },
+  txn:      { nm: '交易', chip: 'c-w', list: () => (DB.txns || []).filter(t => typeof canSeeTxn !== 'function' || canSeeTxn(t)), day: x => x.d || '' },
   project:  { nm: '專案', chip: 'c-i', list: () => DB.projects || [],  day: () => '' },
   decision: { nm: '決策', chip: 'c-o', list: () => DB.decisions || [], day: x => x.date || '' },
   event:    { nm: '事件', chip: 'c-t', list: () => DB.events || [],    day: x => x.d || '' },
@@ -36,6 +36,13 @@ const OI_LEDGERS = {
 function oiPad2(n) { return String(n).padStart(2, '0'); }
 function oiDayMs(d) { const t = Date.parse((d || '') + 'T00:00:00Z'); return Number.isNaN(t) ? 0 : t; }
 function oiMonth(d) { return (d || '').slice(0, 7); }
+/** 舊資料的日期有「20260912 週六」這種寫法：一律轉成 ISO，分組與「只看那天」才對得上。 */
+function oiIso(d) {
+  const x = String(d || '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(x)) return x.slice(0, 10);
+  const m = x.match(/^(\d{4})(\d{2})(\d{2})/);
+  return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+}
 function oiFmtDay(d) { return d ? Number(d.slice(5, 7)) + '/' + d.slice(8, 10) : '—'; }
 function oiFmtTime(ms) {
   const d = new Date(ms);
@@ -91,7 +98,7 @@ function oiDocText(d) {
 function oiRows() {
   const src = oiSourceIndex(), titles = oiDayTitles(), rows = [];
   (DB.docObjects || []).forEach(d => {
-    const meta = metaOf(d), s = src[d.id] || null, day = d.day || (s && s.day) || '';
+    const meta = metaOf(d), s = src[d.id] || null, day = oiIso(d.day) || oiIso(s && s.day) || '';
     rows.push({
       id: d.id, ty: 'doc_object', tyKey: d.type, tyNm: meta.nm, chip: meta.chip,
       name: docObjectName(d), code: d.id,
@@ -103,7 +110,7 @@ function oiRows() {
   Object.keys(OI_LEDGERS).forEach(ty => {
     const L = OI_LEDGERS[ty];
     L.list().forEach(x => {
-      const s = src[x.id] || null, day = (s && s.day) || L.day(x) || '';
+      const s = src[x.id] || null, day = oiIso(s && s.day) || oiIso(L.day(x)) || '';
       rows.push({
         id: x.id, ty, tyKey: ty, tyNm: L.nm, chip: L.chip,
         name: L.nameOf ? L.nameOf(x) : (x.t || x.id), code: x.id,
@@ -129,6 +136,8 @@ function oiCompute() {
   const q = OI.q.trim().toLowerCase();
   let base = oiRows();
   if (OI.jrnlOnly) base = base.filter(r => r.src);
+  // 日期列「只看那天」（第 8 輪 · J-11 ＋ 第 6 輪 carry）：那天誕生的物件
+  if (OI.day) base = base.filter(r => (r.src ? r.src.day : r.day) === S.jday);
   if (q) base = base.filter(r => {
     const inBody = (r.body || '').toLowerCase().includes(q);
     const ok = inBody || (r.name || '').toLowerCase().includes(q) || (r.code || '').toLowerCase().includes(q);
@@ -165,7 +174,7 @@ function oiCycleSort() {
 }
 function oiSetView(v) { OI.view = v; OI.page = 0; render(); }
 function oiGoPage(n) { OI.page = n; render(); }
-function oiReset() { OI.q = ''; OI.types.clear(); OI.jrnlOnly = false; OI.page = 0; render(); }
+function oiReset() { OI.q = ''; OI.types.clear(); OI.jrnlOnly = false; OI.day = false; OI.page = 0; render(); }
 function oiToToday() { saveJournalDraft(); S.wb = 'journal'; S.tab = 0; S.jday = TODAY; render(); }
 
 function oiOpen(ty, rid) { if (ty === 'doc_object') return openDocPage(rid); objJump(ty, rid); }
@@ -272,7 +281,7 @@ function oiGroupRow(m, all) {
 }
 
 function oiEmpty() {
-  if (OI.q || OI.types.size || OI.jrnlOnly)
+  if (OI.q || OI.types.size || OI.jrnlOnly || OI.day)
     return `<div class="oi-empty"><b>沒有符合的物件</b>
       <p>換個關鍵字，或把型別篩選清掉。</p>
       <button class="btn sm" onclick="oiReset()">清除所有條件</button></div>`;
@@ -351,6 +360,119 @@ function oiView() {
     panel('物件索引', `${total} 個物件`,
       `<span class="oi-mode" title="原型：資料只存在頁面記憶體，重整就重置">Prototype · 記憶體資料</span>` + body,
       '', true);
+}
+
+/* ==================================================================
+   新版介面第 8 輪 · docx J-11：物件索引是資源清單（RES-002）
+     ① 型別 facet：全部 N、各型別（0 筆淡化）。
+     ② 篩選列：僅日誌誕生、只看那天（日期列）、排序、搜尋（名稱、參考碼、內文）。
+     ③ 表格：型別、物件（名稱 · 參考碼）、狀態、建立、來源日誌（9/12 宇星 L10）、更新；
+        依月份分組（掛當天日誌標題）；hover 列尾兩顆：回到來源那一行、開物件。
+     ④ 點整列＝右側檢查器：選中物件的欄位，主按鈕「回到來源那一行」、「開物件／前往金流」。
+     ⑤ 視圖：表格｜時間軸（標題列右邊，journal-shell 畫）。
+   唯讀、無批次寫入（ARC-030 §8）。
+   ================================================================== */
+function oiPick(id) { OI.sel = id; render(); }
+function oiFacetRow(base) {
+  const count = k => base.filter(r => r.tyKey === k).length;
+  const chip = (k, nm, n) => {
+    const on = OI.types.has(k);
+    return `<button type="button" class="ssot-fc oi-fchip${on ? ' on' : ''}${n ? '' : ' zero'}" aria-pressed="${on}" data-oi-type="${esc(k)}" ${bind('click', () => oiToggleType(k))}>${esc(nm)}<em>${n}</em></button>`;
+  };
+  const docs = Object.keys(DOC_METAS).map(k => chip(k, DOC_METAS[k].nm, count(k)));
+  const led = Object.keys(OI_LEDGERS).map(k => chip(k, OI_LEDGERS[k].nm, count(k)));
+  return `<div class="ssot-filters oi-facets" role="toolbar" aria-label="型別"><button type="button" class="ssot-fc${OI.types.size ? '' : ' on'}" aria-pressed="${!OI.types.size}" data-oi-type="" ${bind('click', () => oiClearTypes())}>全部<em>${base.length}</em></button>${docs.join('')}${led.join('')}</div>`;
+}
+function oiFilterRow() {
+  const sort = (OI_SORTS.find(s => s[0] === OI.sort) || OI_SORTS[0])[1];
+  return `<div class="ssot-filters oi-cmd" role="toolbar" aria-label="篩選">
+    <button type="button" class="ssot-fc${OI.jrnlOnly ? ' on' : ''}" aria-pressed="${OI.jrnlOnly}" data-oi-jrnl title="只看從日誌召喚出來的物件" ${bind('click', () => oiToggleJrnl())}>僅日誌誕生</button>
+    <button type="button" class="ssot-fc${OI.day ? ' on' : ''}" aria-pressed="${OI.day}" data-oi-day title="只看日期列那一天誕生的物件" ${bind('click', () => { OI.day = !OI.day; OI.page = 0; render(); })}>只看 ${esc(jdMD(S.jday))}</button>
+    <span class="ssot-fsp"></span>
+    <button type="button" class="ssot-fd" data-oi-sort title="切換排序" ${bind('click', () => oiCycleSort())}>${svg('sort', 12)} ${esc(sort)}</button>
+    <label class="ssot-fs oi-search${OI.q ? ' on' : ''}">${svg('search', 13)}<input id="oiQ" class="oi-q" type="search" placeholder="名稱、參考碼與內文" aria-label="搜尋名稱、參考碼與內文" value="${esc(OI.q)}" ${bind('input', (event) => { if (event.isComposing) return; oiSetQ(event); })} ${bind('compositionend', (event) => oiSetQ(event))}></label>
+  </div>`;
+}
+function oiSrcLabel(r) {
+  if (!r.src) return '';
+  return oiFmtDay(r.src.day) + ' ' + jcShort(r.src.who) + ' ' + (r.src.docId ? '內嵌' : 'L' + r.src.line);
+}
+function oiSrcCell2(r) {
+  if (!r.src) return `<span class="oi-dim">${r.ty === 'doc_object' ? '來源那一行已刪除' : '非日誌召喚'}</span>`;
+  return `<button type="button" class="oi-src" title="回到來源日誌那一行" ${bind('click', (event) => { event.stopPropagation(); oiJump(r.id); })}>${svg('journal', 12)}<span class="oi-src-d">${esc(oiSrcLabel(r))}</span></button>`;
+}
+function oiStatus2(r) {
+  const d = r.ty === 'doc_object' && typeof agFind === 'function' ? agFind(r.id) : null;
+  if (d) return agStatePill(d);
+  if (r.ty === 'issue') { const i = ISS(r.id); return i ? `<span class="ssot-st ${i.st === 'Done' ? 'ok' : i.st === 'Doing' ? 'pri' : ''}">${esc(i.st)}</span>` : '—'; }
+  if (r.ty === 'txn') { const t = TX(r.id); const v = t ? (Array.isArray(t.v) ? t.v.length : Number(t.v) || 0) : 0; return t ? `<span class="ssot-st ${v ? 'ok' : 'warn'}">${v ? '有憑證' : '缺憑證'}</span>` : '—'; }
+  if (r.ty === 'decision') { const x = DB.decisions.find(y => y.id === r.id); return x ? `<span class="ssot-st ${x.st === '現行' ? 'ok' : ''}">${esc(x.st)}</span>` : '—'; }
+  if (r.ty === 'project') { const p = P(r.id); return p ? `<span class="oi-dim">${esc(p.status || '—')}</span>` : '—'; }
+  return '<span class="oi-dim">—</span>';
+}
+function oiRow2(r) {
+  const on = r.id === OI.sel;
+  return `<tr class="ssot-r oi-r${on ? ' on' : ''}" data-oi-row="${esc(r.id)}" aria-selected="${on}" ${bind('click', () => oiPick(r.id))} ${bind('dblclick', () => oiOpen(r.ty, r.id))}>
+    <td><span class="chip ${r.chip}">${esc(r.tyNm)}</span></td>
+    <td class="oi-obj"><span class="oi-nm" ${r.ty === 'doc_object' || r.ty === 'asset' || r.ty === 'link' ? (typeof objRenAttr === 'function' ? objRenAttr(r.ty, r.id) : '') : ''}>${esc(r.name)}</span> · ${oiCodeBadge(r.code)}${r.snip ? `<span class="oi-snip">${r.snip}</span>` : ''}</td>
+    <td>${oiStatus2(r)}</td>
+    <td class="oi-mono">${r.born ? esc(oiFmtTime(r.born).split(' ')[0]) : esc(oiFmtDay(r.day))}</td>
+    <td>${oiSrcCell2(r)}</td>
+    <td class="oi-mono oi-dim">${r.updated ? esc(oiFmtTime(r.updated).split(' ')[1]) : '—'}<span class="oi-acts">${r.src ? `<button type="button" title="回到來源那一行" aria-label="回到來源那一行" data-oi-act="src" ${bind('click', (event) => { event.stopPropagation(); oiJump(r.id); })}>${svg('journal', 12)}</button>` : ''}<button type="button" title="開物件" aria-label="開物件" data-oi-act="open" ${bind('click', (event) => { event.stopPropagation(); oiOpen(r.ty, r.id); })}>${svg('arrowin', 12)}</button></span></td></tr>`;
+}
+function oiTable2(page, all) {
+  let body = '', month = '\u0000';
+  page.forEach(r => {
+    if (OI.sort === 'born') {
+      const m = oiMonth(r.day);
+      if (m !== month) {
+        month = m;
+        const inM = all.filter(x => oiMonth(x.day) === m), marks = [];
+        inM.forEach(x => { if (x.landmark && marks.indexOf(x.landmark) < 0 && marks.length < 2) marks.push(x.landmark); });
+        body += `<tr class="ssot-g oi-grp"><td colspan="6"><span>${esc(m ? m.slice(0, 4) + ' 年 ' + Number(m.slice(5, 7)) + ' 月' : '無日期')}</span><em>${inM.length}</em>${marks.length ? `<span class="lmk">${esc(marks.join(' · '))}</span>` : ''}</td></tr>`;
+      }
+    }
+    body += oiRow2(r);
+  });
+  return `<div class="ssot-tbl-wrap"><table class="ssot-tbl oi-tbl2" aria-label="物件索引"><thead><tr><th>型別</th><th>物件</th><th>狀態</th><th>建立</th><th>來源日誌</th><th>更新</th></tr></thead><tbody>${body}</tbody></table>${body ? '' : oiEmpty()}</div>`;
+}
+function oiMainHtml() {
+  const { base, rows } = oiCompute();
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / OI_PER_PAGE));
+  if (OI.page > pages - 1) OI.page = pages - 1;
+  const from = OI.page * OI_PER_PAGE, page = rows.slice(from, from + OI_PER_PAGE);
+  if (!rows.some(r => r.id === OI.sel)) OI.sel = page[0] ? page[0].id : '';
+  const all = oiRows().length;
+  return `<div class="js-page" data-oi-page="${OI.view}"><div class="js-sub">${all} 個物件 · 物件帳本為準，日誌只是來源欄</div><h2 class="js-h">${space === 'personal' ? '私人日誌誕生的物件' : '日誌裡誕生與引用的物件'}</h2>`
+    + oiFacetRow(base) + oiFilterRow()
+    + (OI.view === 'timeline' ? oiTimeline(page) : oiTable2(page, rows))
+    + (total ? oiPager(total, from + 1, from + page.length) : '') + '</div>';
+}
+/** 右側檢查器：選中物件的欄位；主按鈕「回到來源那一行」，交易另有「前往金流」。 */
+function oiInspHtml() {
+  const r = oiRows().find(x => x.id === OI.sel);
+  if (!r) return '<div class="ssot-empty">點一列看細節</div>';
+  const head = [r.tyNm, r.code, r.src ? '來源 ' + oiSrcLabel(r) : ''].filter(Boolean).join(' · ');
+  const fld = (k, v) => `<div class="js-f"><span>${esc(k)}</span><div>${v}</div></div>`;
+  let body = '';
+  if (r.ty === 'doc_object') {
+    const d = (DB.docObjects || []).find(x => x.id === r.id);
+    const ag = typeof agFind === 'function' ? agFind(r.id) : null;
+    body = (ag ? fld('狀態', agStatePill(ag)) : '') + fld('作者', d ? rqAv(d.author) + ' ' + esc(person(d.author)) : '—') + fld('日期', esc(r.day || '—'))
+      + fld('建立', r.born ? esc(oiFmtTime(r.born)) : '—') + fld('更新', r.updated ? esc(oiFmtTime(r.updated)) : '—');
+  } else if (r.ty === 'asset') {
+    body = fld('日期', esc(r.day || '—'));
+  } else {
+    const rows = typeof joHoverRows === 'function' ? joHoverRows(r.ty, r.id) : '';
+    body = rows.replace(/<div class="jd-pop-l"><span>([^<]*)<\/span><span>([\s\S]*?)<\/span><\/div>/g, (_m, k, v) => fld(k, v)) + (r.day ? fld('日期', esc(r.day)) : '');
+  }
+  const src = r.src ? `<button type="button" class="btn sm pri" data-oi-insp="src" ${bind('click', () => oiJump(r.id))}>${svg('goto', 11)} 回到來源那一行</button>` : '';
+  const open = `<button type="button" class="btn sm${r.src ? '' : ' pri'}" data-oi-insp="open" ${bind('click', () => oiOpen(r.ty, r.id))}>${r.ty === 'txn' ? '前往金流' : svg('arrowin', 12) + ' 開物件'}</button>`;
+  return `<div class="js-insp" data-oi-insp-id="${esc(r.id)}"><div class="js-src">${esc(head)}</div><h3 class="js-title">${esc(r.name)}</h3>${body}${r.snip ? `<div class="oi-snip">${r.snip}</div>` : ''}<div class="js-foot">${src}${open}</div></div>`;
+}
+function oiViewSeg() {
+  return [['table', '表格'], ['timeline', '時間軸']].map(([v, nm]) => ({ k: v, label: nm, on: OI.view === v, run: () => oiSetView(v) }));
 }
 
 /* 分頁改名：標籤流 → 物件索引（REF-003：標籤流是 UI-088 的分頁，不另立 UI ID） */

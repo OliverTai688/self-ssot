@@ -173,8 +173,12 @@ function jcObjName(o){if((o.ty==='asset'||o.ty==='link')&&typeof objFind==='func
 function jcStats(objs){
  let done=0,total=0,money=0;
  for(const who of Object.keys(DB.people))(jcDoc(who)?.blocks||[]).forEach(b=>{if(b.t==='todo'&&b.text.trim()){total++;if(b.done)done++}});
- objs.forEach(({o})=>{if(o.ty==='issue'){const i=ISS(o.rid);if(i){total++;if(i.st==='Done')done++}}if(o.ty==='txn'){const t=TX(o.rid);if(t&&canSeeTxn(t))money+=Math.abs(t.amt)}});
- return `<div class="jc-stats"><div><b>${objs.length}</b><span>今日物件</span></div><div><b class="ok">${total?done+'/'+total:'—'}</b><span>承諾完成</span></div><div><b class="gold">${jcKFmt(money)}</b><span>金流</span></div></div>`;
+ let hidden=0;
+ objs.forEach(({o})=>{if(o.ty==='issue'){const i=ISS(o.rid);if(i){total++;if(i.st==='Done')done++}}if(o.ty==='txn'){const t=TX(o.rid);if(t&&canSeeTxn(t))money+=Math.abs(t.amt);else if(!isOwner())hidden++}});
+ // 那天的統計（第 6 輪 carry）：不是今天就不叫「今日」。成員看不到的交易不算進金額，整格顯示「—（看不到）」（J-16）。
+ const label=S.jday===TODAY?'今日物件':'那天物件';
+ const cash=hidden&&!money?`<div><b class="gold">—</b><span>金流（看不到）</span></div>`:`<div><b class="gold">${jcKFmt(money)}</b><span>金流</span></div>`;
+ return `<div class="jc-stats"><div><b>${objs.length}</b><span>${label}</span></div><div><b class="ok">${total?done+'/'+total:'—'}</b><span>承諾完成</span></div>${cash}</div>`;
 }
 // 名字從 e.w 印出來，不寫進 text：這樣同一條時間軸上看得出哪一筆是誰的。
 function jcTlRow(e,stamp){return `<div class="${e.w}"><span class="jc-tl-t">${esc(stamp)}</span> <span class="jc-tl-w">${esc(jcShort(e.w))}</span> ${esc(e.text)}</div>`}
