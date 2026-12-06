@@ -50,7 +50,8 @@ const args = parseArgs()
 const dbUrl = resolveDbUrl(args)
 pointEnvAtDb(dbUrl)
 
-const RUN = randomBytes(4).toString("hex").toUpperCase()
+// 只用字母：第 34 輪起帳戶名稱含連續 5 位以上數字會被當成完整帳號擋下，隨機 hex 偶爾會撞到
+const RUN = Array.from(randomBytes(8), (b) => String.fromCharCode(65 + (b % 26))).join("")
 const TAG = `PRB${RUN}`
 const MARK = (kind: string) => `PRIVACY_MARK_${kind}_${RUN}`
 const CTRL = (kind: string) => `PRIVACY_CTRL_${kind}_${RUN}`
