@@ -12,7 +12,14 @@ a=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')
 [ "$b" = "$a" ] && repro=yes || repro="NO（重新產生後 runtime/styles 變了：有手改或忘了重產）"
 pnpm exec tsc --noEmit --pretty false > $OUT/tsc.log 2>&1; t=$?
 npm run -s ops:check > $OUT/ops.log 2>&1; o=$?
-pnpm build > $OUT/build.log 2>&1; bd=$?
+if [ -n "$MECH_SKIP_BUILD" ]; then echo "（MECH_SKIP_BUILD：本機 build 跳過，改由 Vercel 預覽 build）" > $OUT/build.log; bd=0
+else
+  # build 錯開：同時只讓一條線 build（mkdir 鎖）
+  LOCK=/private/tmp/claude-501/mech-build.lock; n=0
+  until mkdir $LOCK 2>/dev/null; do sleep 5; n=$((n+5)); [ $n -gt 1200 ] && break; done
+  pnpm build > $OUT/build.log 2>&1; bd=$?
+  rmdir $LOCK 2>/dev/null
+fi
 schema=$(git diff --name-only origin/main -- prisma | head -1); git ls-files --others --exclude-standard prisma | head -1 | grep -q . && schema=yes
 db="跳過（沒改 schema）"
 if [ -n "$schema" ]; then

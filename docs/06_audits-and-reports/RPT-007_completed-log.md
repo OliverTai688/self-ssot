@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### LOOP-31 AI 每日備註與兩個修補（docx P-18、O-02）— 2026-12-06
+- 結果：/api/cron/ai-notes（CRON_SECRET；台灣 04:00）讀前一天圓展空間日誌，在專案／工作／里程碑寫待確認 AI 備註附來源；每批先估價、超過 US$1 或月預算即停；同日不重寫；ai.dailyNotes 可關；新表 operating_ai_daily_runs（migration 20261206223000）。共享對話遮檔名與分享預覽套資料夾歸屬規則；月結助理伺服器拒清單外類別（共用 LEDGER_CATEGORIES）。vercel.json 加 ai-notes 與 reminders（每 5 分鐘）。
+- 驗證：MECH: PASS、roundtrip 427；獨立驗證一次 PASS。
+- 注意：上線後每日會實際呼叫 Claude（上限 US$1／日）；提醒排程開始寫站內通知，LINE 推送仍需環境開關。
+
 ### LOOP-18 AI 兩種模式與文件草稿（docx A-01～A-05）— 2026-12-06
 - 結果：AI 聊天／工作兩種模式；工作模式連結專案雲端資料夾（drive.list／drive.read，只給連了資料夾的對話）；AI 生成文件→草稿→送確認（停在審閱中，確認層第 15 輪接上）；AI 待確認彙總；401 讀數字（只限負責人、待確認、位置不可信改頁碼＋引句 #49）；持續討論的目前結論草稿（人按才寫）。migration 20261206213000（只新增）；新表 operating_ai_drafts；AgentFacts-lite ai-work-desk。
 - 驗證：check-ai-work 74、roundtrip 403、MECH: PASS；獨立驗證第一次 FAIL 兩項（權限重查、單擊即建立），修正後複驗 PASS。

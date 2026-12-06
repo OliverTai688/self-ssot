@@ -32,3 +32,13 @@
 
 - 新功能盤點：`scratchpad/fidelity/new-capabilities.json`／`.md` 列出 after 提到、專案原本沒有的能力，對應到輪次；沒對應到的由主 agent 新增輪次。
 - **migration 時間戳**：各線同日新增 migration 會撞號（第 13 與 16 輪都用了 20261206150000）。新 migration 的時間戳必須大於 origin/main 上最後一個 migration，且各線用不同的小時：A 用 xx10、B 用 xx20、C 用 xx30、D 用 xx40 分鐘（例如 20261206211000）。主 agent 推送前檢查。
+- **Vercel build 記憶體**（2026-12-06）：第 18 輪推上後 build OOM（runtime.js ≈2.46MB）。已在 `next.config.ts` 設 `memoryBasedWorkersCount: true`、`cpus: 1`（cpus 2 仍 OOM）。各線 rebase 時保留這兩行；之後若再 OOM，先看 runtime.js 大小，考慮把 v5 工作台拆成動態載入。
+- **預覽分支也會對正式庫跑 `prisma migrate deploy`**（Vercel 預覽與正式共用 DATABASE_URL）。**不要把含新 migration、尚未驗證的分支推到 GitHub**；只推 main（驗證過）或不含 migration 的測試分支。
+- 部署確認後要看 Vercel 狀態是 success；failure 時用 `vercel inspect <dpl> --logs` 查，migration 可能已套用但程式沒上線。
+
+## 加速調整（2026-12-06 Owner：「可以而且用 vercel build 不用在本地 build」）
+
+- 實作 agent 交件前：`MECH_SKIP_BUILD=1 loopkit/mech.sh ...`（不跑本機 build），並做自我檢查第 12 項（API 攻擊面與 DB 實測）。
+- Vercel 預覽 build（`loopkit/vbuild.sh`）需要把未驗證程式推到暫時分支，**被 auto mode 權限擋下，暫停使用**，等 Owner 決定是否加權限規則。目前：實作 agent 用 `MECH_SKIP_BUILD=1`，驗證 agent 跑完整 mech（本機 build，已加鎖、同時只一個）。
+- 若一定要本機 build，mech.sh 已加鎖，四條線同時只會有一個 build。
+- 一輪最多 5 個介面，大輪已拆（15→15／34、20→20／35、21→21／36、25→25／37、27→27／38）。
