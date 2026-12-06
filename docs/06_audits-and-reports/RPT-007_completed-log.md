@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### LOOP-14 對帳、銀行匯入、發票、月結、401（docx F-13～F-18）— 2026-12-06
+- 結果：銀行匯入存餘額、多重集合去重（同檔相同列都匯入、每列可改判）、欄位對應記在個人設定且不存帳號；發票用途規則建議；401 確認一筆命令同時標節奏完成；補入帳類別伺服器只收清單內（共用 ledger-categories）；匯入紀錄標題不含原檔名與帳號；已結帳月份擋發票用途；月結時間無效標「時間不明」。migration 20261206232000_bank_entry_balance（只新增一欄）。
+- 驗證：roundtrip 436、Vercel 預覽 build 成功；獨立驗證第一次 FAIL 四項，修正後複驗 PASS。
+- 流程：同日正式 build 改用 Turbopack、預覽 build 不跑 migrate、Vercel 預覽 build 取代本機 build（Owner 核准）。
+
 ### LOOP-31 AI 每日備註與兩個修補（docx P-18、O-02）— 2026-12-06
 - 結果：/api/cron/ai-notes（CRON_SECRET；台灣 04:00）讀前一天圓展空間日誌，在專案／工作／里程碑寫待確認 AI 備註附來源；每批先估價、超過 US$1 或月預算即停；同日不重寫；ai.dailyNotes 可關；新表 operating_ai_daily_runs（migration 20261206223000）。共享對話遮檔名與分享預覽套資料夾歸屬規則；月結助理伺服器拒清單外類別（共用 LEDGER_CATEGORIES）。vercel.json 加 ai-notes 與 reminders（每 5 分鐘）。
 - 驗證：MECH: PASS、roundtrip 427；獨立驗證一次 PASS。
