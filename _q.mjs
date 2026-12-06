@@ -1,0 +1,11 @@
+import pg from 'pg';
+import fs from 'fs';
+const env = fs.readFileSync('.env.local','utf8');
+const url = (env.match(/^DIRECT_URL=(.*)$/m)||env.match(/^DATABASE_URL=(.*)$/m))[1].replace(/^["']|["']$/g,'');
+const c = new pg.Client({connectionString:url, ssl:{rejectUnauthorized:false}});
+await c.connect();
+const p = await c.query(`select p.id,p.name,p.client_name,p.status,p.phase,p.health,p.lifecycle_stage,p.phase_round,p.legacy_folder_no,p.priority_tier,p.next_action,p.due_at,p.started_at,p.tasks_done,p.tasks_total,p.updated_at,pr.display_name owner, w.slug from projects p left join profiles pr on pr.id=p.owner_id left join workspaces w on w.id=p.workspace_id order by w.slug, p.legacy_folder_no nulls last`);
+console.log(JSON.stringify(p.rows,null,1));
+const t = await c.query(`select project_id, title, status, operating_status, owner_key, blocker, expectation, due_at from project_tasks order by project_id, due_at nulls last`);
+console.log('TASKS', JSON.stringify(t.rows));
+await c.end();

@@ -62,6 +62,26 @@
       ],
       "port": 3010,
       "url": "http://localhost:3010"
+    },
+    {
+      "name": "decisions-showcase",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/pzps0964713/Documents/github/self-stucture-v1-decisions && DATABASE_URL=postgresql://postgres@127.0.0.1:5546/ssot_fix DIRECT_URL=postgresql://postgres@127.0.0.1:5546/ssot_fix exec node scripts/start-yuanzhan-ui-preview.mjs showcase 3013"
+      ],
+      "port": 3013,
+      "url": "http://127.0.0.1:3013"
+    },
+    {
+      "name": "decisions-showcase-b",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/pzps0964713/Documents/github/self-stucture-v1-decisions-b && TMPDIR=/private/tmp/claude-501/yzb DATABASE_URL=postgresql://postgres@127.0.0.1:5546/ssot_fix_b DIRECT_URL=postgresql://postgres@127.0.0.1:5546/ssot_fix_b exec node scripts/start-yuanzhan-ui-preview.mjs showcase 3015"
+      ],
+      "port": 3015,
+      "url": "http://127.0.0.1:3015"
     }
   ]
 }

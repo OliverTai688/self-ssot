@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="glow" data-density="cozy">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工作台介面提案 v4</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="engine.css">
+</head>
+<body>
+  <header class="lede"><h1>同一份資料：左邊決定在哪裡，上面決定怎麼看，右邊告訴你發生什麼，一次只做一件事。</h1></header>
+
+  <section class="app" id="app" aria-label="工作台原型">
+    <nav class="rail" id="rail" aria-label="模組">
+      <button type="button" class="rail-b create" id="rail-create"></button>
+      <div class="rail-mods" id="rail-mods"></div>
+      <span class="grow"></span>
+      <button type="button" class="rail-b" id="rail-search" aria-keyshortcuts="Meta+K Control+K"></button>
+      <button type="button" class="rail-b" id="rail-account"></button>
+    </nav>
+
+    <aside class="left" id="left" aria-label="在哪裡">
+      <div class="panel-h"><h2 id="left-title"></h2></div>
+      <div class="panel-body" id="left-body"></div>
+    </aside>
+
+    <div class="center" id="center">
+      <div class="under" id="under">
+        <div class="topbar">
+          <button type="button" class="btn icon-only" id="toggle-left" aria-label="左面板（⌘[）" title="左面板（⌘[）" aria-controls="left"></button>
+          <nav class="path" id="path" aria-label="路徑"></nav>
+          <div class="actions-bar" id="actions"></div>
+          <button type="button" class="btn icon-only" id="toggle-right" aria-label="右面板（⌘]）" title="右面板（⌘]）" aria-controls="right"></button>
+        </div>
+        <div class="views" id="views" role="tablist" aria-label="視圖"></div>
+        <main class="main" id="main"></main>
+      </div>
+      <div class="zoom-host" id="zoom-host" hidden></div>
+    </div>
+
+    <aside class="right" id="right" aria-label="發生什麼">
+      <div class="panel-h" id="right-tabs" role="tablist" aria-label="右面板"></div>
+      <div class="panel-body" id="right-body"></div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+  </section>
+
+  <section class="below" aria-label="提案資料">
+    <div id="below-tabs"></div>
+    <div id="below-body" role="tabpanel"></div>
+  </section>
+
+  <!-- 外部函式庫；任一個載不到，引擎仍可運作（沒有動畫或圖示） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/Flip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script>if (window.gsap && window.Flip) gsap.registerPlugin(Flip);</script>
+  <script src="data/showcase.js"></script>
+  <script src="engine.js"></script>
+  <!-- 每個模組獨立一支：語法或執行錯誤只影響自己 -->
+  <script src="modules/journal.js" onload="UI.loaded('journal')" onerror="UI.missing('journal')"></script>
+  <script src="modules/operating.js" onload="UI.loaded('operating')" onerror="UI.missing('operating')"></script>
+  <script src="modules/project.js" onload="UI.loaded('project')" onerror="UI.missing('project')"></script>
+  <script src="modules/money.js" onload="UI.loaded('money')" onerror="UI.missing('money')"></script>
+  <script src="modules/signal.js" onload="UI.loaded('signal')" onerror="UI.missing('signal')"></script>
+  <script src="modules/ai.js" onload="UI.loaded('ai')" onerror="UI.missing('ai')"></script>
+  <!-- ?demo 才載入引擎示範模組（開發用，正式提案不載入） -->
+  <script>if (/[?&]demo\b/.test(location.search)) document.write('<script src="modules/_demo.js"><\/script>');</script>
+  <script>UI.boot();</script>
+</body>
+</html>
