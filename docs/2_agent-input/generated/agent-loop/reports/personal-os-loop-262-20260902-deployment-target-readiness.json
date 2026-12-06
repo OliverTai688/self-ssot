@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "taskId": "DEPLOY-004-PERSONAL-OS-VERCEL-PROJECT-DOMAIN-READINESS",
+  "generatedAt": "2026-09-01T14:59:13.376Z",
+  "status": "deployed_commit_unknown",
+  "target": {
+    "hostname": "www.person.yzedtech.com",
+    "ownerSpecified": true,
+    "exactAllowlistEnforced": true
+  },
+  "evidence": {
+    "providerPacketPath": "docs/2_agent-input/generated/agent-loop/gates/owner-ai-work-desktop-gate-state.json",
+    "launchProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-259-20260902-launch-proof.json",
+    "authProofPath": "docs/2_agent-input/generated/agent-loop/reports/personal-os-loop-259-20260902-auth-proof.json",
+    "selectionMode": "latest_coherent_loop_pair",
+    "selectedLoop": 259,
+    "legacyPair": false,
+    "reportsDirectory": "docs/2_agent-input/generated/agent-loop/reports",
+    "projectLinkPath": ".vercel/project.json",
+    "providerIdsStored": false,
+    "rawProviderPayloadStored": false
+  },
+  "signals": {
+    "providerEvidencePresent": true,
+    "connectorConnected": true,
+    "projectFound": true,
+    "projectLinked": true,
+    "domainAssigned": true,
+    "dnsResolves": true,
+    "deploymentExists": true,
+    "deployedCommitKnown": false,
+    "environmentProofReady": false,
+    "launchPrerequisitesReady": false,
+    "auth005Runnable": false,
+    "authenticated": false,
+    "authStatusParseable": false
+  },
+  "dns": {
+    "queried": true,
+    "aRecordCount": 2,
+    "cnameRecordCount": 1,
+    "aErrorCategory": null,
+    "cnameErrorCategory": null,
+    "rawRecordValuesStored": false
+  },
+  "localLink": {
+    "filePresent": true,
+    "parseable": true,
+    "projectIdPresent": true,
+    "orgIdPresent": true
+  },
+  "classification": {
+    "checks": {
+      "provider_evidence_missing": true,
+      "project_missing": true,
+      "project_unlinked": true,
+      "domain_unassigned": true,
+      "dns_unresolved": true,
+      "deployment_missing": true,
+      "deployed_commit_unknown": false,
+      "environment_proof_missing": false,
+      "auth_status_unreachable": false
+    },
+    "blockerIds": [
+      "deployed_commit_unknown",
+      "environment_proof_missing",
+      "auth_status_unreachable"
+    ],
+    "primaryBlocker": "deployed_commit_unknown",
+    "status": "deployed_commit_unknown",
+    "projectDomainDnsReady": true,
+    "deploy002SelectionState": "deployment_exists_continue_same_target_proof",
+    "ready": false,
+    "nextAction": "Collect the deployed commit marker and compare it to the tested release commit.",
+    "deploy002Claimed": false,
+    "gateA8Claimed": false,
+    "formalLaunchUpgradeClaimed": false
+  },
+  "approvalRequests": [
+    {
+      "token": "APPROVE_DEPLOY_004_PERSONAL_OS_PROJECT_DOMAIN_DNS_SETUP",
+      "scope": "Create or identify the dedicated Personal OS Vercel project, link the release target, assign the exact hostname, and apply only provider-required DNS records.",
+      "stopCondition": "Stop before env secrets, database/provider activation, production deployment, public access expansion, or forced domain reassignment.",
+      "rollback": "Remove the project-domain assignment and restore the exact prior DNS records captured immediately before mutation."
+    },
+    {
+      "token": "APPROVE_DEPLOY_002_PERSONAL_OS_PRIVATE_DEPLOYMENT_ENV_PROOF",
+      "scope": "Configure the separately reviewed launch env in the exact linked project and create a private deployment for same-commit Auth/route proof.",
+      "stopCondition": "Stop if project/domain/DNS proof is incomplete, env ownership is ambiguous, DB migration is required, or access would become public.",
+      "rollback": "Roll back to the prior Vercel deployment and remove only the newly added target-scoped env values after recording no-secret evidence."
+    }
+  ],
+  "selfTests": {
+    "passed": 10,
+    "total": 10,
+    "cases": [
+      {
+        "expected": "provider_evidence_missing",
+        "actual": "provider_evidence_missing",
+        "passed": true
+      },
+      {
+        "expected": "project_missing",
+        "actual": "project_missing",
+        "passed": true
+      },
+      {
+        "expected": "project_unlinked",
+        "actual": "project_unlinked",
+        "passed": true
+      },
+      {
+        "expected": "domain_unassigned",
+        "actual": "domain_unassigned",
+        "passed": true
+      },
+      {
+        "expected": "dns_unresolved",
+        "actual": "dns_unresolved",
+        "passed": true
+      },
+      {
+        "expected": "deployment_missing",
+        "actual": "deployment_missing",
+        "passed": true
+      },
+      {
+        "expected": "deployed_commit_unknown",
+        "actual": "deployed_commit_unknown",
+        "passed": true
+      },
+      {
+        "expected": "environment_proof_missing",
+        "actual": "environment_proof_missing",
+        "passed": true
+      },
+      {
+        "expected": "auth_status_unreachable",
+        "actual": "auth_status_unreachable",
+        "passed": true
+      },
+      {
+        "expected": "ready",
+        "actual": "ready",
+        "passed": true
+      }
+    ]
+  },
+  "providerSignalSelfTests": {
+    "passed": 2,
+    "total": 2,
+    "cases": [
+      {
+        "name": "legacy_provider_packet",
+        "passed": true
+      },
+      {
+        "name": "current_gate_state_cursor",
+        "passed": true
+      }
+    ]
+  },
+  "safety": {
+    "readOnlyDnsLookup": true,
+    "projectCreatedOrLinked": false,
+    "domainAssignedOrReassigned": false,
+    "dnsChanged": false,
+    "environmentReadOrWritten": false,
+    "deploymentStarted": false,
+    "authProviderChanged": false,
+    "databaseConnectedOrWritten": false,
+    "providerApiMutation": false,
+    "productUiChanged": false,
+    "publicOutputChanged": false,
+    "printsSecrets": false,
+    "externalRegisterable": false
+  }
+}

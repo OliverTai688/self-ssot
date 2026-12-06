@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-02T01:40:00+08:00",
+  "updatedAt": "2026-09-02T01:50:00+08:00",
   "source": {
     "audit": "docs/06_audits-and-reports/RPT-062_scenario-system-contraction-and-internal-sharing-gap-audit.md",
     "plan": "docs/05_execution-plans/PLN-067_owner-ai-work-desktop-and-company-sharing-contraction-plan.md",
@@ -394,13 +394,13 @@
     "externalRegisterable": false
   },
   "runLease": {
-    "status": "COMPLETED",
-    "runId": "goal-20260902T013000-loop-261-aiinput-conn-005",
-    "startedAt": "2026-09-02T01:30:00+08:00",
-    "completedAt": "2026-09-02T01:40:00+08:00",
-    "startCommit": "32322c9816d650c071ff5646a937bb712785b242",
-    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260902T013000-loop-261-aiinput-conn-005.json",
-    "overlapAvoidedAt": "2026-09-02T01:30:00+08:00",
+    "status": "RUNNING",
+    "runId": "goal-20260902T015000-loop-262-owner-unblock-handoff",
+    "startedAt": "2026-09-02T01:50:00+08:00",
+    "completedAt": null,
+    "startCommit": "f2f383a1d312771edbdead764f7901db24d4d9f2",
+    "dirtyInventoryPath": "docs/2_agent-input/generated/agent-loop/gates/dirty-inventory-goal-20260902T015000-loop-262-owner-unblock-handoff.json",
+    "overlapAvoidedAt": "2026-09-02T01:50:00+08:00",
     "staleRecoveredAt": null
   },
   "lastRun": {
