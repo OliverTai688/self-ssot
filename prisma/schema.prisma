@@ -1757,6 +1757,8 @@ model Occasion {
   /// 會議「注意事項」。`recap` 已經是**結論**，兩者是不同的東西：
   /// 結論是這場會議產出了什麼，注意事項是下一次要先知道的前提。
   cautions       String?
+  /// 會議時間（PLN-077 第 11 輪 P-15）：「10:00–11:00」這種自由文字；活動沒有時段時為空
+  timeText       String?          @map("time_text")
   derivedFrom    String?          @map("derived_from")
   remind         String?
   createdAt      DateTime         @default(now()) @map("created_at")

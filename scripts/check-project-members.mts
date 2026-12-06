@@ -72,15 +72,12 @@ type Mounted = { root: HTMLElement; errors: string[]; workbench: { navigate(w: s
   check('打開的是負責人帶的專案', new RegExp(target.id).test(r.root.innerHTML), target.id)
   btn?.click()
   await tick(120)
-  const select = r.root.querySelector('#f_lily') as HTMLSelectElement | null
-  check('成員表單列出 Lily', !!select)
-  if (select) {
-    select.value = 'view'
-    select.dispatchEvent(new (r.root.ownerDocument.defaultView as unknown as typeof globalThis).Event('change', { bubbles: true }))
-    select.dispatchEvent(new (r.root.ownerDocument.defaultView as unknown as typeof globalThis).Event('input', { bubbles: true }))
-  }
-  const save = Array.from(r.root.querySelectorAll('button')).find((b) => /^(儲存|保存|存檔|確定)/.test(text(b))) as HTMLElement | undefined
-  save?.click()
+  // 第 11 輪（P-03）：「成員」不開視窗，打開總覽檢查器的「成員與權限」段；Lily 那一列的等級浮層選「檢視」。
+  const lilyRow = r.root.querySelector('[data-pmr-lv="lily"], [data-pmr-add]') as HTMLElement | null
+  check('成員表單列出 Lily', !!lilyRow)
+  lilyRow?.click()
+  await tick(80)
+  ;(r.root.querySelector('[data-pmr-pop="lily"] [data-pmr-level="view"]') as HTMLElement | null)?.click()
   await tick(150)
   const after = snap().projects.find((p) => p.id === target.id)
   check('存檔後寫進 projects.members', after?.members?.lily === 'view', after?.members)

@@ -291,7 +291,19 @@ await click(one('[data-pmf-sys="FLD-A-inbox"]'), 50)
 check('G 只「檢視」：收件匣沒有歸檔欄、沒有勾選與歸檔到', !all('[data-ssot-tbl="pmfInbox"] [data-pmf-file]').length && !one('[data-ssot-tbl="pmfInbox"] .ssot-pick') && !one('[data-pmf-to]'))
 r.workbench.navigate('project', 0)
 await tick(40)
-await click(one(`.pm-tree [data-pm-tree-proj="${K}"]`), 60)
+// 第 11 輪（P-20）：成員左樹沒有 K 的入口（新斷言）；原本的守門斷言照舊，改從 ⌘K 進 K。
+check('G 沒參與的專案：左樹沒有入口（P-20）', !one(`.pm-tree [data-pm-tree-proj="${K}"]`))
+{
+  const docu = r.root.ownerDocument
+  ;(docu.activeElement as HTMLElement | null)?.blur?.()
+  docu.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  await tick(40)
+  const input = one('#cmdkInput') as HTMLInputElement | null
+  if (input) { input.value = '會計 SSOT'; input.dispatchEvent(new win.Event('input', { bubbles: true })) }
+  await tick(40)
+  ;(input || docu).dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await tick(80)
+}
 await tab('drive')
 check('G 沒參與的專案：看不到檔案', /只給參與這個專案的人/.test(text(one('.pm-view-drive'))) && !one('[data-ssot-tbl="pmfCloud"]'))
 check('G 全程沒有 runtime 錯誤（成員）', r.errors.length === 0, r.errors.slice(0, 3))

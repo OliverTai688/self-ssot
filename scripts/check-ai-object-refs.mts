@@ -86,7 +86,8 @@ for (const ref of refs) {
   await tick()
   await tick()
   const inner = flat(one('#inner')?.textContent)
-  const selRows = all('#inner .row.sel').map((r) => flat(r.textContent))
+  // 第 11 輪（P-17）：議題串改成 ssotTable，選到的列是 tr.ssot-r.on（舊版 .row.sel 照收）
+  const selRows = all('#inner .row.sel, #inner tr.ssot-r.on').map((r) => flat(r.textContent))
   if (ref.ty === 'commitment') ok('commitment 開啟後在承諾頁、選到那一筆', inner.includes('履行證據') && selRows.some((t) => t.includes(exp.name)), selRows.join(' | '))
   if (ref.ty === 'commit_doc') ok('commit_doc 開啟後在承諾頁、選到那份文件', inner.includes('履行證據') && selRows.some((t) => t.includes(exp.name)), selRows.join(' | '))
   if (ref.ty === 'thread') ok('thread 開啟後在議題串、選到那一串', selRows.some((t) => t.includes(exp.name)), selRows.join(' | ') + ' / ' + inner.slice(0, 160))

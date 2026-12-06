@@ -558,6 +558,7 @@ export async function loadOperatingStoreWithPrivacy(
       folderId: folderRef(row.folderId),
       guests: row.externalGuests ?? "",
       cautions: row.cautions ?? "",
+      at: row.timeText ?? "",
       createdAt: row.createdAt.getTime(),
     })),
 

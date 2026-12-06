@@ -104,7 +104,8 @@ const chips = all('.ssot-filters .ssot-fc').map(text)
 check('A 篩選列：進行與洽談／我的／有逾期／沒寫下一步／已結案／全部，帶計數', /進行與洽談\s*4/.test(chips[0]) && chips.some((c) => /^我的/.test(c)) && chips.some((c) => /^有逾期/.test(c)) && chips.some((c) => /^沒寫下一步\s*\d/.test(c)) && chips.some((c) => /^已結案\s*0/.test(c)) && chips.some((c) => /^全部/.test(c)), chips)
 check('A 原數字列的「待處理」合計留在標題下', /待處理 \d+ 件/.test(text(one('.pm-mt .ssot-cap'))), text(one('.pm-mt .ssot-cap')))
 check('A 6 個數字列不再佔一整排（合併進篩選計數）', !one('.pm-view-index .pm-rail') && !one('.pm-view-index [aria-label="專案總覽數字"]'))
-check('A 文件庫、新專案按鈕還在', all('.pm-mt .om-head .btn').map(text).join('|') === '文件庫|新專案')
+// 第 11 輪（P-02／P-05 after）：文件庫入口在左樹，標題列只留「新專案」；斷言改成兩個入口都還在、位置照 after。
+check('A 文件庫、新專案按鈕還在', all('.pm-mt .om-head .btn').map(text).join('|') === '新專案' && !!one('.pm-tree [data-pm-tree="files"]'))
 const search = one('[data-ssot-search="pmMt"]') as HTMLInputElement | null
 if (search) {
   search.value = '地政'
@@ -268,19 +269,20 @@ r.workbench.destroy()
 const m = await mount('lily')
 const mAll = (sel: string) => Array.from(m.root.querySelectorAll(sel)) as HTMLElement[]
 const mOne = (sel: string) => m.root.querySelector(sel) as HTMLElement | null
-const mRow = (t: string) => mAll('[data-ssot-tbl="pmMt"] tr.ssot-r').find((x) => text(x.querySelector('.pm-mt-name')).includes(t))
+// 第 11 輪（P-20）：成員看的是「我參與的專案」表（pmMtMine）：只列參與的、沒有重要度與財務欄。
+const mRow = (t: string) => mAll('[data-ssot-tbl="pmMtMine"] tr.ssot-r, [data-ssot-tbl="pmMt"] tr.ssot-r').find((x) => text(x.querySelector('.pm-mt-name')).includes(t))
 m.workbench.navigate('project', 0)
 await tick(40)
 ;(mOne('.pm-tree [data-pm-tree="index"]') as HTMLElement | null)?.click()
 await tick(60)
-check('F 成員：自己帶的專案可以就地改（狀態、下一步、重要度）', !!mRow('柏翰')?.querySelector('.ssot-stb') && !!mRow('柏翰')?.querySelector('.pm-mt-in') && !!mRow('柏翰')?.querySelector('.pm-tier-ed'))
+check('F 成員：自己帶的專案可以就地改（狀態、下一步；重要度對成員不顯示 P-20）', !!mRow('柏翰')?.querySelector('.ssot-stb') && !!mRow('柏翰')?.querySelector('.pm-mt-in') && !mAll('.pmr-mine thead th').some((th) => /重要度/.test(text(th))))
 check('F 成員：別人帶的專案只顯示、不給改', !mRow('會計 SSOT')?.querySelector('.ssot-stb') && !mRow('會計 SSOT')?.querySelector('.pm-mt-in') && !mRow('會計 SSOT')?.querySelector('.pm-tier-ed'))
 const mm = m.workbench.snapshot()
 const memberOf = (pid: string) => mm.issues.some((i) => i.p === pid && i.owner === 'lily') || mm.projects.find((p) => p.id === pid)?.owner === 'lily'
 const kNote = text(mRow('會計 SSOT')?.querySelector('[data-col="note"]'))
-check('F 成員：不參與的專案看不到備註（最新備註欄是 —）', !memberOf(K) && kNote === '—', kNote)
+check('F 成員：不參與的專案看不到備註（P-20：整列不出現，備註更不會出現）', !memberOf(K) && (kNote === '—' || (!mRow('會計 SSOT') && !/會計 SSOT/.test(text(mOne('.pmr-mine table'))))), kNote)
 const kBudget = text(mRow('會計 SSOT')?.querySelector('[data-col="budget"]'))
-check('F 成員：只看得到自己參與專案的財務欄位', (kBudget === '' || kBudget === '—') && /90,000/.test(text(mRow('柏翰')?.querySelector('[data-col="budget"]'))), { kBudget, a: text(mRow('柏翰')?.querySelector('[data-col="budget"]')) })
+check('F 成員：只看得到自己參與專案的財務（P-20：總表不放財務欄，財務在專案的財務分頁標來源）', (kBudget === '' || kBudget === '—') && !mAll('.pmr-mine thead th').some((th) => /預算|獎金/.test(text(th))) && !m.root.innerHTML.includes('90,000'), { kBudget })
 ;(mRow('會計 SSOT')?.querySelector('.ssot-pick') as HTMLElement | null)?.click()
 await tick()
 const mbt = mOne('#pmBatchTier') as HTMLSelectElement | null
@@ -289,8 +291,20 @@ if (mbt) mbt.value = '5'
 ;(mOne('[data-pm-batch-apply]') as HTMLElement | null)?.click()
 await tick()
 check('F 成員：批次改到別人帶的專案會略過', m.workbench.snapshot().projects.find((p) => p.id === K)?.tier === kTierBefore)
-;(mOne(`.pm-tree [data-pm-tree-proj="${K}"]`) as HTMLElement | null)?.click()
-await tick(60)
+// 第 11 輪（P-20）：成員左樹沒有 K 的入口（新斷言）；原本的守門斷言照舊，改從 ⌘K 進 K。
+check('F 成員：不參與的專案左樹沒有入口（P-20）', !mOne(`.pm-tree [data-pm-tree-proj="${K}"]`))
+{
+  const mWin = m.root.ownerDocument.defaultView as unknown as Window & typeof globalThis
+  const docu = m.root.ownerDocument
+  ;(docu.activeElement as HTMLElement | null)?.blur?.()
+  docu.dispatchEvent(new mWin.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  await tick(40)
+  const input = mOne('#cmdkInput') as HTMLInputElement | null
+  if (input) { input.value = '會計 SSOT'; input.dispatchEvent(new mWin.Event('input', { bubbles: true })) }
+  await tick(40)
+  ;(input || docu).dispatchEvent(new mWin.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await tick(80)
+}
 ;(mAll('#tabs .tab').find((b) => /^備註/.test(text(b))) as HTMLElement | undefined)?.click()
 await tick(60)
 check('F 成員：不參與的專案，備註分頁不給讀也不給寫', !mOne('#ssotNoteIn') && /只給參與這個專案的人/.test(text(mOne('#inner'))))

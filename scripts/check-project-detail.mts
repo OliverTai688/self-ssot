@@ -108,7 +108,7 @@ const toasts = () => text(one('#toasts'))
     }
   }
   check('0 八個分頁都走得到（總覽、任務、計劃、檔案、會議、對話、財務、備註）', ['overview', 'tasks', 'plan', 'drive', 'meeting', 'chat', 'finance', 'notes'].every((k) => faces.some((f) => f.startsWith(k))), faces)
-  check('0 議題串的「附檔」只在 對話 › 議題串 套用', attachOn.length === 1 && attachOn[0] === 'chat/議題串', attachOn)
+  check('0 議題串的「附檔」只在 對話 › 議題串 套用', attachOn.length === 1 && /^chat\/議題(串)?$/.test(attachOn[0]), attachOn)
   await tab('drive')
   // 第 10 輪：Evidence Repo 與雲端資料夾改成檔案左樹的節點（P-11），步驟改點樹，斷言不變。
   await click(one('[data-pmf-node="evidence"]'), 50)
@@ -154,8 +154,8 @@ await click(one('[data-pmd-flow-link]'), 50)
 check('A 時間流：完整時間序（視圖列「時間流」）', !!one('#pmOvFlow') && /時間流/.test(text(one('.pm-subnav button.on'))))
 await sub('總覽')
 const insp = text(one('[data-pmd-ov-side="insp"]'))
-check('A 檢查器：狀態、負責人、客戶、類型、重要度、對齊目標、期、成員', ['狀態', '負責人', '客戶', '類型', '重要度', '對齊目標', '期', '成員'].every((k) => all('[data-pmd-ov-side="insp"] dt').map(text).includes(k)) && /Q4 新增付費客戶 3 家/.test(insp), insp.slice(0, 200))
-check('A 成員段列出負責人；調整成員、編輯在標題列（每個分頁都有），檢查器不重複放', /Lily（負責人）/.test(text(one('[data-pmd-members]'))) && all('.pm-ph-act button').map(text).join('|') === '成員|編輯' && !one('.pmd-insp .btn'))
+check('A 檢查器：狀態、負責人、客戶、類型、重要度、對齊目標、期、成員（第 11 輪 P-03：成員是「成員與權限」段）', ['狀態', '負責人', '客戶', '類型', '重要度', '對齊目標', '期'].every((k) => all('[data-pmd-ov-side="insp"] dt').map(text).includes(k)) && !!one('[data-pmd-ov-side="insp"] [data-pmr-members]') && /Q4 新增付費客戶 3 家/.test(insp), insp.slice(0, 200))
+check('A 成員段列出負責人；調整成員、編輯在標題列（每個分頁都有），檢查器不重複放', /Lily\s*帶領這個專案/.test(text(one('[data-pmr-member="lily"]'))) && all('.pm-ph-act button').map(text).join('|') === '成員|編輯' && !one('.pmd-insp .btn'))
 const noteIn = one('[data-pmd-note-in]') as HTMLTextAreaElement | null
 if (noteIn) noteIn.value = '驗收單簽回就轉結案'
 await key(noteIn, 'Enter')
@@ -350,7 +350,20 @@ r = await mount('lily', (data) => {
 win = r.root.ownerDocument.defaultView as unknown as Window & typeof globalThis
 r.workbench.navigate('project', 0)
 await tick(40)
-await click(one(`.pm-tree [data-pm-tree-proj="${K}"]`), 60)
+// 第 11 輪（P-20）：成員的左樹只列參與的專案，K 沒有入口（新斷言）；原本的守門斷言照舊，改從 ⌘K 進 K。
+check('E 不參與的專案：左樹沒有入口（P-20）', !one(`.pm-tree [data-pm-tree-proj="${K}"]`))
+{
+  const docu = r.root.ownerDocument
+  ;(docu.activeElement as HTMLElement | null)?.blur?.()
+  docu.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  await tick(40)
+  const input = one('#cmdkInput') as HTMLInputElement | null
+  if (input) { input.value = '會計 SSOT'; input.dispatchEvent(new win.Event('input', { bubbles: true })) }
+  await tick(40)
+  ;(input || docu).dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await tick(80)
+}
+check('E ⌘K 還是進得到 K（深連結）', /會計 SSOT/.test(text(one('.pm-ph'))), text(one('.pm-ph')).slice(0, 80))
 check('E 不參與的專案：毛利是「—」、不在 DOM', /^—$/.test(text(one('[data-pmd-num="gross"] .pmd-num-v'))) && !/系統試算/.test(text(one('[data-pmd-num="gross"]'))) && /限參與者/.test(one('[data-pmd-num="gross"]')?.getAttribute('title') || ''))
 check('E 不參與的專案：看不到備註段、沒有「備註」分段', !one('[data-pmd-notes]') && !all('.pmd-insp .pm-side-seg button').some((b) => text(b) === '備註'))
 check('E 不是 Owner：標題列沒有「成員」', !all('.pm-ph-act button').some((b) => text(b) === '成員'))

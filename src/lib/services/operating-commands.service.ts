@@ -443,6 +443,8 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
     folderId: await savedFolderIdOrNull(str(row.folderId), ctx.workspaceId),
     externalGuests: str(row.guests),
     cautions: str(row.cautions),
+    // 會議時間（P-15）：沒帶這個鍵就不動（舊用戶端不會清掉）
+    ...("at" in row ? { timeText: str(row.at)?.slice(0, 40) ?? null } : {}),
   }
   guardDerived(existing, data, { title: data.title, category: data.category, onDate: data.onDate, endOn: data.endOn, derivedFrom: data.derivedFrom }, ctx)
 
