@@ -139,6 +139,10 @@ function getStatusMessage(status: string | undefined, email: string | undefined)
     return "Supabase session 已建立，但這個信箱還沒有對應的 Profile。請先建立同 email 的 Profile 後再登入。"
   }
 
+  if (status === "seat_disabled") {
+    return "這個帳號的席位已被負責人停用；資料都還在，請負責人在 設定 › 組織 › 成員與席位 恢復。"
+  }
+
   if (status === "mock_profile_missing") {
     return "開發 mock user 找不到對應 Profile，請先 seed 或調整 PERSONAL_OS_DEV_USER_EMAIL。"
   }

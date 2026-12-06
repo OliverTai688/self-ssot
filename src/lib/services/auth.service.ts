@@ -15,10 +15,10 @@ import {
   isDevOtpRuntimeAllowed,
 } from "@/lib/auth/dev-otp"
 import { type AuthMode, isMockAuthEnabled } from "@/lib/auth/runtime"
-import { findTeamProfileEntry, getConfiguredTeamProfiles } from "@/lib/auth/team-profiles"
 import { db } from "@/lib/db"
 import { getSupabasePublicConfig } from "@/lib/supabase/env"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
+import { findLoginAllowlistEntry, refreshYuanzhanSeatsForRequest } from "@/lib/services/yuanzhan-seat.service"
 
 const DEFAULT_DEV_USER_EMAIL = "admin@example.com"
 
@@ -34,6 +34,8 @@ export type AuthResolutionStatus =
   | "supabase_config_missing"
   | "supabase_session_missing"
   | "supabase_profile_missing"
+  /** 第 32 輪：這個 email 的席位被負責人停用了。既有 session 也不再認得（與登入白名單一致）。 */
+  | "seat_disabled"
 
 /**
  * Why a Google sign-in was refused. "not_allowed" is the intended boundary;
@@ -254,7 +256,22 @@ async function resolveSupabaseCurrentUser(): Promise<AuthResolution> {
   }
 }
 
+/**
+ * 每個請求解析登入者時一併把席位表讀進快取（第 32 輪）：之後同一個請求裡的同步
+ * resolveYuanzhanSeat()／getYuanzhanSeats() 都讀這份。停用的人在下一次請求就解析不到席位。
+ */
 async function resolveCurrentUserUncached(): Promise<AuthResolution> {
+  const resolution = await resolveIdentity()
+  const seat = await refreshYuanzhanSeatsForRequest(resolution.user)
+  // 停用的人：整個 Personal OS 都不再認得（/work 的寫入只比 ownerId，席位擋不到那裡）。
+  // 負責人席位不能停用，所以不會鎖到負責人；讀表失敗不算停用。
+  if (resolution.user && seat.disabled) {
+    return { ...resolution, status: "seat_disabled", user: null }
+  }
+  return resolution
+}
+
+async function resolveIdentity(): Promise<AuthResolution> {
   if (isMockAuthEnabled()) {
     return resolveMockCurrentUser()
   }
@@ -306,21 +323,19 @@ export async function ensureGoogleAllowlistedProfile(
   email: string,
   authUserId?: string | null,
 ): Promise<GoogleAllowlistResult> {
-  // An unset PERSONAL_OS_TEAM_PROFILES rejects every account, which on a fresh
-  // deployment looks exactly like "my Google account is not allowed". Separate
-  // it so the login page can say which one it is.
-  if (getConfiguredTeamProfiles().length === 0) {
-    console.warn(
-      "[auth] PERSONAL_OS_TEAM_PROFILES is unset or empty; every Google sign-in will be refused",
-    )
-    return { ok: false, reason: "allowlist_not_configured" }
+  // 第 32 輪：白名單改讀席位表（operating_seats）。表為空時第一次讀取會把
+  // PERSONAL_OS_TEAM_PROFILES／YUANZHAN_SEATS 一次性寫進去；停用的人不在名單上。
+  // 名單整個是空的仍分開回報，登入頁才說得出是哪一種。
+  const lookup = await findLoginAllowlistEntry(email)
+
+  if (!lookup.ok) {
+    if (lookup.reason === "allowlist_not_configured") {
+      console.warn("[auth] login allowlist (operating_seats / PERSONAL_OS_TEAM_PROFILES) is empty; every Google sign-in will be refused")
+    }
+    return { ok: false, reason: lookup.reason }
   }
 
-  const entry = findTeamProfileEntry(email)
-
-  if (!entry) {
-    return { ok: false, reason: "not_allowed" }
-  }
+  const entry = lookup.entry
 
   try {
     const existing = await db.profile.findUnique({

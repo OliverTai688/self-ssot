@@ -1,0 +1,94 @@
+/* ── 成員與席位（第 32 輪 · G-09 ③）：顏色一律走 token ── */
+.os-head{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.os-head .sp{flex:1}
+.os-count{font-size:12px;color:var(--text-3,#8a8f98)}
+.os-link{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:2px 4px;font:inherit;font-size:13px;font-weight:600;color:var(--pri,#2f6fec);cursor:pointer;border-radius:6px}
+.os-link:hover{background:var(--pri-bg,#eef3fe)}
+.os-link:focus-visible{outline:2px solid var(--pri-br,#9db8f5);outline-offset:1px}
+.os-tbl td{vertical-align:middle}
+.os-tbl td.k{word-break:break-all}
+.os-sub{display:block;font-style:normal;font-size:12px;color:var(--text-3,#8a8f98);font-weight:400}
+.os-dim{color:var(--text-3,#8a8f98);font-size:12px}
+.os-lock{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.os-act{text-align:right;white-space:nowrap}
+.os-off td{color:var(--text-3,#8a8f98)}
+.os-off .av{opacity:.5}
+.os-tbl .av.rq-av{margin-right:4px}
+.os-asking td{background:var(--surface-2,#f4f5f7)}
+.os-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-2,#f4f5f7);color:var(--text-2,#4a4f57);font-size:12.5px}
+.os-confirm>svg{color:var(--warn,#c47f00);flex:none}
+.os-confirm>span{flex:1 1 220px;min-width:0}
+.os-form{display:grid;gap:10px}
+.os-f{display:grid;gap:4px;font-size:12.5px;color:var(--text-2,#4a4f57)}
+.os-f input{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--border,#e3e5e8);border-radius:8px;background:var(--surface,#ffffff);color:var(--text,#1f2328)}
+.os-f input:focus-visible{outline:2px solid var(--pri-br,#9db8f5);outline-offset:0}
+.os-err{display:none;font-size:12.5px;color:var(--danger,#c4372c)}
+.os-err.on{display:block}
+
+/* ── 設定頁（G-09／G-11）：左樹＋內容＋右側面板 ── */
+.drawer.os-set-on{width:min(1180px,calc(100vw - 24px))!important}
+.os-cq{container:oscq/inline-size}
+.os-set{display:grid;grid-template-columns:168px minmax(0,1fr);gap:18px;align-items:start}
+.os-set.has-aside{grid-template-columns:168px minmax(0,1fr) 260px}
+.os-tree{display:flex;flex-direction:column;gap:2px;position:sticky;top:0}
+.os-tg{font-size:11.5px;color:var(--text-3,#8a8f98);padding:10px 10px 4px}
+.os-ti{display:flex;align-items:center;justify-content:space-between;gap:6px;border:0;background:none;font:inherit;font-size:13.5px;color:var(--text,#1f2328);text-align:left;padding:7px 10px;border-radius:10px;cursor:pointer}
+.os-ti:hover{background:var(--hover-overlay,var(--surface-2,#f4f5f7))}
+.os-ti.on{background:var(--surface,#ffffff);font-weight:600;box-shadow:0 0 0 1px var(--border,#e3e5e8)}
+.os-ti em{font-style:normal;font-size:12px;color:var(--text-3,#8a8f98)}
+.os-ti:focus-visible{outline:2px solid var(--pri-br,#9db8f5);outline-offset:1px}
+.os-main{min-width:0;container:osmain/inline-size}
+.os-aside{min-width:0;padding:4px 0 0;font-size:13px;color:var(--text-2,#4a4f57)}
+.os-ah{font-size:13px;font-weight:600;color:var(--text,#1f2328);margin-bottom:8px}
+.os-aside p{margin:0 0 8px}
+.os-chg{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:10px}
+.os-chg li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start}
+.os-chg li b{display:block;font-weight:500;color:var(--text,#1f2328);overflow-wrap:anywhere}
+.os-sec-h{display:flex;align-items:center;gap:8px;margin:16px 0 8px;font-size:13px;color:var(--text-2,#4a4f57)}
+.os-sec-h .sp{flex:1}
+.os-applied{display:inline-flex;align-items:center;gap:3px;margin-left:8px;font-size:12px;font-weight:500;color:var(--ok,#1f8a4c)}
+.os-note{margin-left:8px;font-size:12px;font-weight:400;color:var(--text-3,#8a8f98)}
+.os-clause{cursor:help}
+.os-filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.os-fc{border:0;background:none;font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;color:var(--text-2,#4a4f57);cursor:pointer}
+.os-fc.on{background:var(--pri-bg,#eef3fe);color:var(--pri,#2f6fec);font-weight:600}
+.os-basis{border:0;background:none;font:inherit;font-size:13px;color:var(--text,#1f2328);padding:2px 4px;border-radius:6px;cursor:help}
+.os-basis:hover,.os-basis[aria-expanded="true"]{background:var(--surface-2,#f4f5f7)}
+.os-basis-row td{font-size:12.5px;color:var(--text-2,#4a4f57);background:var(--surface-2,#f4f5f7)}
+.os-vis tbody tr[data-os-vis]{cursor:pointer}
+.os-vis tr.os-sel td{background:var(--pri-bg,#eef3fe)}
+.os-ask-btn{display:inline-flex;align-items:center;gap:6px;border:0;font:inherit;font-size:13.5px;font-weight:600;padding:8px 12px;border-radius:12px;background:var(--pri-bg,#eef3fe);color:var(--pri,#2f6fec);cursor:pointer;margin:4px 0 6px;text-align:left}
+.os-ask-btn:hover{background:var(--pri-br,#dbe6fd)}
+@container oscq (max-width:860px){
+  .os-set.has-aside{grid-template-columns:150px minmax(0,1fr)}
+  .os-set.has-aside .os-aside{grid-column:2}
+}
+@container oscq (max-width:560px){
+  .os-set,.os-set.has-aside{grid-template-columns:minmax(0,1fr)}
+  .os-set.has-aside .os-aside{grid-column:1}
+  .os-tree{flex-direction:row;flex-wrap:wrap;position:static;gap:4px}
+  .os-tg{width:100%;padding:6px 2px 0}
+  .os-ti{padding:6px 10px;background:var(--surface-2,#f4f5f7)}
+}
+/* 內容欄窄的時候：席位表不橫捲，帳號一行、角色與動作在第二行；設定列的輸入框換行 */
+@container osmain (max-width:640px){
+  .os-stack thead{display:none}
+  .os-stack,.os-stack tbody{display:block}
+  .tbl.os-stack tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--border,#e3e5e8)}
+  .tbl.os-stack td{display:block;padding:0!important;border:0!important;background:none!important;min-height:0}
+  .tbl.os-stack tr.os-asking{background:var(--surface-2,#f4f5f7);border-radius:8px;padding:10px 8px}
+  .os-stack td.k{grid-column:1/-1}
+  .os-stack td:nth-child(2){display:none}
+  .os-stack td:nth-child(3){grid-column:1}
+  .os-stack td:nth-child(4){grid-column:2;text-align:right}
+  .os-manage td:nth-child(4){display:none}
+  .os-manage td:nth-child(5){grid-column:1}
+  .os-manage td.os-act{grid-column:2;grid-row:2/4;align-self:center}
+  .os-vis th:nth-child(3),.os-vis td:nth-child(3){display:none}
+  .setrow{flex-wrap:wrap;gap:8px}
+  .setrow-v{max-width:100%;min-width:0}
+  .setrow-edit{display:flex;gap:6px;max-width:100%}
+  .setrow-edit input{min-width:0;flex:1;width:auto}
+  .setrow-v .seg{flex-wrap:wrap}
+}
+.os-diag-v{font-size:13px;color:var(--text-2,#4a4f57);max-width:60%;text-align:right;overflow-wrap:anywhere}

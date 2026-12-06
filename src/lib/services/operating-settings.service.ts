@@ -1,6 +1,8 @@
 import "server-only"
 
-import { getYuanzhanSeats, resolveYuanzhanSeat, type YuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
+import { resolveYuanzhanSeat, type YuanzhanSeat, type YuanzhanSeatView } from "@/lib/auth/yuanzhan-actor"
+import type { Prisma } from "@prisma/client"
+
 import { db } from "@/lib/db"
 import {
   OPERATING_SETTING_FIELDS,
@@ -13,6 +15,8 @@ import {
   type SettingValue,
 } from "@/lib/settings/operating-settings.catalog"
 import type { AuthenticatedUser } from "@/lib/services/auth.service"
+import { canManageSeats, listOrgChanges, listSeatViews, orgSettingEventData, type OrgChange } from "@/lib/services/yuanzhan-seat.service"
+import { visibilityRowsFor, type VisibilityRow } from "@/lib/settings/visibility-rules"
 
 /** 目前只有一個組織；欄位留著是為了之後真的多租戶。 */
 export const DEFAULT_ORG_KEY = "yzedtech"
@@ -24,8 +28,14 @@ export type OperatingSettingsSnapshot = {
   org: Record<string, SettingValue>
   orgEditable: boolean
   orgUpdatedAt: string | null
-  /** 席位名單只給負責人看：上面有同事的 email。 */
-  seats: YuanzhanSeat[] | null
+  /** 席位名單只給負責人席位（不含共用帳號）：上面有同事的 email。第 32 輪起讀自 operating_seats（含已停用、最近登入）。 */
+  seats: YuanzhanSeatView[] | null
+  /** 只有負責人席位（不含共用帳號）能新增、停用、恢復席位；伺服器同一條規則（yuanzhan-seat.service）。 */
+  seatsEditable: boolean
+  /** 「誰改過」：組織設定與席位的變更紀錄，只給負責人席位。 */
+  orgChanges: OrgChange[] | null
+  /** 身分與可見性（G-11）：依目前組織設定在伺服器算出；成員只有自己的那一份，負責人多一欄 member。 */
+  visibility: VisibilityRow[]
   /** true = 設定資料表還沒建立或資料庫讀不到，介面顯示的是預設值。 */
   degraded: boolean
 }
@@ -58,8 +68,26 @@ function emptySnapshot(orgEditable: boolean, degraded: boolean): OperatingSettin
     org: defaultSettingValues("org"),
     orgEditable,
     orgUpdatedAt: null,
-    seats: orgEditable ? getYuanzhanSeats() : null,
+    seats: null,
+    seatsEditable: false,
+    orgChanges: null,
+    visibility: [],
     degraded,
+  }
+}
+
+/** 成員與席位（負責人限定）：從表讀，讀不到就留著快取版本、不能編輯。 */
+async function attachSeats(snapshot: OperatingSettingsSnapshot, user: AuthenticatedUser): Promise<OperatingSettingsSnapshot> {
+  if (!snapshot.orgEditable) return snapshot
+  try {
+    // 跟 /api/company/settings/seats 同一條規則：只有負責人席位拿得到名單（email、最近登入、停用）。
+    // 共用帳號看得到組織設定，但看不到席位名單。
+    if (!(await canManageSeats(user))) return snapshot
+    const [seats, changes] = await Promise.all([listSeatViews(), listOrgChanges()])
+    return { ...snapshot, seats, seatsEditable: true, orgChanges: changes }
+  } catch (error) {
+    console.warn("[operating-settings] 席位表讀取失敗，成員與席位改為唯讀：", error)
+    return snapshot
   }
 }
 
@@ -114,10 +142,13 @@ export async function loadOperatingSettings(
     }
     snapshot.orgUpdatedAt = latest ? latest.toISOString() : null
 
-    return snapshot
+    snapshot.visibility = visibilityRowsFor(resolvedSeat?.role === "owner" ? "owner" : "member", snapshot.org)
+    return attachSeats(snapshot, user)
   } catch (error) {
     console.warn("[operating-settings] 讀取設定失敗，改用預設值：", error)
-    return emptySnapshot(orgEditable, true)
+    const fallback = emptySnapshot(orgEditable, true)
+    fallback.visibility = visibilityRowsFor(resolvedSeat?.role === "owner" ? "owner" : "member", fallback.org)
+    return fallback
   }
 }
 
@@ -149,15 +180,34 @@ export async function updateOperatingSetting(
 
   try {
     if (field.section === "org") {
-      await db.organizationSetting.upsert({
-        where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: field.key } },
-        create: {
-          orgKey: DEFAULT_ORG_KEY,
-          key: field.key,
-          value: parsed.value,
-          updatedById: user.id,
-        },
-        update: { value: parsed.value, updatedById: user.id },
+      // 組織設定：寫值與「誰改過」在同一個交易裡（G-09）。值沒變就不記。
+      await db.$transaction(async (tx) => {
+        const previous = await tx.organizationSetting.findUnique({
+          where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: field.key } },
+          select: { value: true },
+        })
+        const before = previous ? coerceStoredValue(field, previous.value) : field.defaultValue
+        await tx.organizationSetting.upsert({
+          where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: field.key } },
+          create: {
+            orgKey: DEFAULT_ORG_KEY,
+            key: field.key,
+            value: parsed.value,
+            updatedById: user.id,
+          },
+          update: { value: parsed.value, updatedById: user.id },
+        })
+        if (JSON.stringify(before) !== JSON.stringify(parsed.value)) {
+          await tx.operatingOrgEvent.create({
+            data: orgSettingEventData({
+              actor: user,
+              key: field.key,
+              label: field.label,
+              before: (before ?? null) as Prisma.InputJsonValue | null,
+              after: (parsed.value ?? null) as Prisma.InputJsonValue | null,
+            }),
+          })
+        }
       })
     } else {
       const scope = scopeOf(field.section)

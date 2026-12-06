@@ -14,6 +14,7 @@ import {
   runVersionSweep,
 } from "@/lib/services/drive-vault.service"
 import { createR2VaultStore } from "@/lib/storage/r2-vault-store"
+import { loadYuanzhanSeatSnapshot } from "@/lib/services/yuanzhan-seat.service"
 
 const BUDGET_MS = 240_000
 const LEASE_MS = 290_000
@@ -34,6 +35,9 @@ export async function handleDriveCron(request: NextRequest, mode: "incremental" 
   if (given.length !== want.length || !timingSafeEqual(given, want)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
+  // 第 32 輪：席位改由資料表管。這條路不經過 resolveCurrentUser，過了密鑰檢查才把席位表讀進快取，
+  // 否則同步的 getYuanzhanSeats() 會當作沒有席位（收緊）。
+  await loadYuanzhanSeatSnapshot()
 
   const connections = await db.driveConnection.findMany({ where: { status: "active" } })
   const results: Record<string, unknown>[] = []

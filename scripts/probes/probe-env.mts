@@ -98,7 +98,26 @@ function prepareServerRoot(port: number): string {
   return root
 }
 
+/**
+ * 第 32 輪起席位由資料表 operating_seats 管：表為空時伺服器第一次讀取才會把 YUANZHAN_SEATS 寫進去，
+ * 之後以表為準。拋棄式資料庫可能已被別的伺服器（dbmode、其他探針）用別的席位 bootstrap 過，
+ * 那樣探針身分會沒有席位（探針失明）。起伺服器前清空這張表，讓這次的 YUANZHAN_SEATS 生效。
+ * 只對 resolveDbUrl 放行的本機拋棄式資料庫；表還不存在（migration 未套用）就略過。
+ */
+async function resetSeatTable(dbUrl: string): Promise<void> {
+  const { Pool } = await import("pg")
+  const pool = new Pool({ connectionString: dbUrl })
+  try {
+    await pool.query('DELETE FROM "operating_seats"')
+  } catch {
+    /* 表還沒建立 */
+  } finally {
+    await pool.end().catch(() => {})
+  }
+}
+
 export async function startServer(opts: { dbUrl: string; port: number; devEmail: string; seats?: string; logFile: string }): Promise<Server> {
+  await resetSeatTable(opts.dbUrl)
   const out = fs.openSync(opts.logFile, "w")
   const root = prepareServerRoot(opts.port)
   const child = spawn(

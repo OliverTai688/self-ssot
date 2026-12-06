@@ -589,6 +589,7 @@ const authStatusLabels: Record<AuthResolutionStatus, string> = {
   supabase_config_missing: "Supabase env missing",
   supabase_session_missing: "Session missing",
   supabase_profile_missing: "Profile missing",
+  seat_disabled: "Seat disabled",
 }
 
 const permissionSourceLabels: Record<ModulePermissionSnapshot["source"], string> = {

@@ -465,34 +465,7 @@ async function saveSetting(key,value){
  repaintSettings();render();
 }
 function repaintSettings(){if(S.stack.length&&S.stack[S.stack.length-1].type==='settings')paintDrawer()}
-function visibilityRulesHtml(){
- const rows=[['公司現金部位與 runway','僅負責人','§18'],['其他客戶的專案與金額','僅負責人','§18'],['自己參與專案的收入與成本','負責人＋該專案參與者','§9.6'],['他人薪資與獎金','僅負責人','§18'],['自己的薪資、出勤與報帳','本人（發薪後鎖定）','勞基 §30'],['銀行對帳','僅負責人','§18'],['稽核軌跡','僅負責人','§18'],['工作負荷資料作為考核依據','禁止，任何人都不行','§20.4']];
- return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>資料</th><th>誰看得到</th><th>依據</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="k">${esc(r[0])}</td><td>${esc(r[1])}</td><td><span class="chip c-i">${esc(r[2])}</span></td></tr>`).join('')}</tbody></table></div><div class="note" style="margin-top:8px">這些規則寫在 runtime 的 <b>can()</b> 裡，依登入身分生效；看不到的東西會標示原因，而不是把選單藏起來。</div>`;
-}
-function orgSeatsHtml(){
- const seats=SETTINGS&&SETTINGS.seats||[];
- return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>登入 email</th><th>工作台身分</th><th>角色</th></tr></thead><tbody>${seats.map(s=>`<tr><td class="k">${esc(s.email)}</td><td>${esc(DB.people[s.actor]?DB.people[s.actor].n:s.actor)}</td><td><span class="chip ${s.role==='owner'?'c-o':'c-i'}">${s.role==='owner'?'負責人':'員工'}</span>${s.canSwitchActor?'<span class="chip c-n">共用帳號</span>':''}</td></tr>`).join('')||'<tr><td colspan="3">尚無席位</td></tr>'}</tbody></table></div><div class="note" style="margin-top:8px">席位目前來自環境變數 <b>YUANZHAN_SEATS</b>（<code>email:actor[:switch]</code>）。新增一個人＝加一列並重啟，之後這張表會變成可直接編輯的成員管理。</div>`;
-}
-function orgAuditHtml(){
- return fld(OP_LIVE?'稽核紀錄':'稽核筆數（本頁）',OP_LIVE?'存在伺服器 · 開啟抽屜查看':`${DB.audit.length} 筆`)+fld('你的登入方式',esc(VIEWER?VIEWER.email:'介面示例'))+fld('組織設定最後更新',SETTINGS&&SETTINGS.orgUpdatedAt?esc(SETTINGS.orgUpdatedAt.slice(0,19).replace('T',' ')):'尚未有人改過')+
- `<div class="note" style="margin-top:8px">設定的變更會記在 <b>organization_settings.updated_by_id / updated_at</b>，查得到是誰改的。${OP_LIVE?'工作台內每一筆變更都記在伺服器的命令紀錄（<b>operating_command_logs</b>）：誰、何時、動了什麼。重新整理、換裝置都在，沒有刪除的入口。':'這是介面示例：工作台內的稽核軌跡只存在這次瀏覽的記憶體裡，重新整理就會清空。'}</div>
- <div style="margin-top:10px"><button class="btn sm" onclick="closeDrawer();openAudit()">${svg('clock',13)} 開啟稽核軌跡</button></div>`;
-}
-function orgSourcesHtml(){
- return fld('資料模式',esc(initialState.mode))+fld('fixture 版本',esc(initialState.fixtureVersion))+fld('契約與文件',`${DB.docs.length} 份：${esc(DB.docs.map(d=>d.t).join('、'))||'—'}`)+fld('專案／工作／帳本',`${DB.projects.length} ／ ${DB.issues.length} ／ ${DB.txns.length} 筆`)+
- `<div class="note" style="margin-top:8px">這些營運資料目前仍是合成 fixtures，只活在這次瀏覽中；設定本身才是已經落 Postgres 的部分。</div>`;
-}
-DRAWERS.settings=section=>{
- const sec=settingsSections().includes(section)?section:'basic';
- const meta=SECTION_META[sec];
- const fields=settingsCatalog().filter(f=>f.section===sec&&!f.hidden);
- const tabs=`<div class="seg" style="margin-bottom:12px">${settingsSections().map(s=>`<button class="${s===sec?'on':''}" onclick="openSettings('${s}')">${SECTION_META[s].t}</button>`).join('')}</div>`;
- const warn=!SETTINGS?`<div class="permbar">${svg('lock',13)}<div>介面示例沒有登入帳號，這裡的設定只是唯讀展示。</div></div>`:SETTINGS.degraded?`<div class="permbar">${svg('lock',13)}<div>現在顯示的是預設值：設定資料表還沒建立或資料庫讀不到。在專案根目錄執行 <b>pnpm db:migrate</b> 之後就會存得住。</div></div>`:'';
- const body=tabs+warn+`<div class="setlist">${fields.map(settingRow).join('')}</div>`+
-  (sec==='org'?`<div style="height:14px"></div>${panel('成員與席位','登入 email 決定工作台身分',orgSeatsHtml())}<div style="height:12px"></div>${panel('可見性規則','契約 §18／§20 實際生效的樣子',visibilityRulesHtml())}<div style="height:12px"></div>${panel('稽核軌跡與安全','誰在何時改了什麼',orgAuditHtml())}<div style="height:12px"></div>${panel('公司資料來源','工作台現在讀的是什麼',orgSourcesHtml())}`:'');
- return{crumb:'設定',title:meta.t,sub:meta.s,body,
-  foot:`<div class="note" style="padding:0 2px">基礎與個人設定存在你自己的帳號下；組織設定全公司共用一份，只有負責人席位寫得動——這個邊界在伺服器的 service 層，不是只把按鈕變灰。</div>`};
-};
+/* 設定抽屜（含成員與席位、可見性規則、稽核、資料來源）第 32 輪移到 org-seats.source.js；資料來源搬到 設定 › 組織設定 › 系統診斷（/admin 已導回工作台）。 */
 /* 組織設定可以關掉「員工看得到負責人的週配置」；關掉時容量頁只留自己那一欄。 */
 const settingsEnhance=enhanceView;
 enhanceView=function(){settingsEnhance();

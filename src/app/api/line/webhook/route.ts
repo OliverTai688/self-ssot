@@ -3,6 +3,7 @@ import { after } from "next/server"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { LINE_SIGNATURE_HEADER } from "@/lib/line/line-webhook-contract"
 import { processLineInbox, receiveLineWebhook } from "@/lib/services/line-identity.service"
+import { loadYuanzhanSeatSnapshot } from "@/lib/services/yuanzhan-seat.service"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -38,6 +39,8 @@ export async function POST(request: Request) {
   if (stored > 0) {
     after(async () => {
       try {
+        // 第 32 輪：簽章驗過、真的存進來了才讀席位表（處理收件匣會用到席位）。
+        await loadYuanzhanSeatSnapshot()
         await processLineInbox()
       } catch (error) {
         console.error("[line] inbox processing failed:", error instanceof Error ? error.name : "unknown")

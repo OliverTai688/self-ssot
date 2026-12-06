@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { reminderPushConfig } from "@/lib/services/operating-reminder-plan"
 import { dispatchDueReminders } from "@/lib/services/operating-reminders.service"
 import { dispatchPersonalPushes } from "@/lib/services/line-personal-push.service"
+import { loadYuanzhanSeatSnapshot } from "@/lib/services/yuanzhan-seat.service"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -24,6 +25,9 @@ export async function GET(request: NextRequest) {
   if (given.length !== want.length || !timingSafeEqual(given, want)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
+  // 第 32 輪：席位改由資料表管。這條路不經過 resolveCurrentUser，過了密鑰檢查才把席位表讀進快取，
+  // 否則同步的 getYuanzhanSeats() 會當作沒有席位（收緊）。
+  await loadYuanzhanSeatSnapshot()
   const config = reminderPushConfig()
   const report = await dispatchDueReminders({ config })
   // 每日摘要、收工摘要、回覆快到期、逾期、@我（S-09；PLN-077 #48）：同一個開關、同一個每日上限；

@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto"
 import { NextResponse, type NextRequest } from "next/server"
 
 import { liveDailyNotesGenerator, runDailyNotes } from "@/lib/services/ai-daily-notes.service"
+import { loadYuanzhanSeatSnapshot } from "@/lib/services/yuanzhan-seat.service"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -22,6 +23,9 @@ export async function GET(request: NextRequest) {
   if (given.length !== want.length || !timingSafeEqual(given, want)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
+  // 第 32 輪：席位改由資料表管。這條路不經過 resolveCurrentUser，過了密鑰檢查才把席位表讀進快取，
+  // 否則同步的 getYuanzhanSeats() 會當作沒有席位（收緊）。
+  await loadYuanzhanSeatSnapshot()
   const generator = liveDailyNotesGenerator()
   if (!generator) return NextResponse.json({ skipped: "ai_not_connected" })
   const report = await runDailyNotes({ generator })

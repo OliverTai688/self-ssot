@@ -18,8 +18,8 @@ import {
   isDevOtpLoginCode,
 } from "@/lib/auth/dev-otp"
 import { normalizeNextPath } from "@/lib/auth/redirect"
-import { findTeamProfileEntry } from "@/lib/auth/team-profiles"
 import { ensureGoogleAllowlistedProfile } from "@/lib/services/auth.service"
+import { findLoginAllowlistEntry } from "@/lib/services/yuanzhan-seat.service"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 
 function getFormString(formData: FormData, key: string) {
@@ -88,7 +88,8 @@ async function requestPasswordlessEmail({
 
   // AUTH-012 的白名單同時管 Google 與信箱登入：兩條路徑用同一份名單，
   // 否則 email 這一側會變成繞過名單的側門。
-  const allowlisted = Boolean(findTeamProfileEntry(email))
+  // 第 32 輪：名單改讀席位表（operating_seats），停用的人不在名單上。
+  const allowlisted = (await findLoginAllowlistEntry(email)).ok
 
   if (!allowlisted) {
     // 刻意回報「已寄出」。非允許名單的信箱不會收到任何東西，但回應與允許名單相同，

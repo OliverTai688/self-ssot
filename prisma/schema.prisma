@@ -3859,3 +3859,63 @@ model OperatingAiMemoryUse {
   @@index([sessionId], map: "operating_ai_memory_uses_session_idx")
   @@map("operating_ai_memory_uses")
 }
+
+// ─── 營運工作台席位（PLN-077 第 32 輪 · Owner #30、#46）─────────────────────────
+// 原本來自環境變數 YUANZHAN_SEATS 與 PERSONAL_OS_TEAM_PROFILES。表為空時第一次讀取會把
+// 環境變數一次性寫進來（可重入），之後以表為準。actor 為 null 的列只是登入名單（Personal OS
+// 可登入、沒有工作台席位）。移除＝停用（status=DISABLED），資料保留；每次變更寫稽核事件。
+model OperatingSeat {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgKey         String    @default("yzedtech") @map("org_key")
+  email          String
+  displayName    String?   @map("display_name")
+  // 'yz'（負責人）／'lily'（成員）／null（只在登入名單）
+  actor          String?
+  canSwitchActor Boolean   @default(false) @map("can_switch_actor")
+  // 首次登入建立 Profile 時用的角色
+  profileRole    UserRole  @default(PARTNER) @map("profile_role")
+  // 是否在 Google／信箱登入白名單上（bootstrap 時只有 PERSONAL_OS_TEAM_PROFILES 上的 email 為 true）
+  loginAllowed   Boolean   @default(true) @map("login_allowed")
+  // ACTIVE／DISABLED
+  status         String    @default("ACTIVE")
+  // env_bootstrap／ui
+  source         String    @default("ui")
+  position       Int       @default(0)
+  lastSeenAt     DateTime? @map("last_seen_at")
+  disabledAt     DateTime? @map("disabled_at")
+  createdById    String?   @map("created_by_id") @db.Uuid
+  updatedById    String?   @map("updated_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([orgKey, email], map: "operating_seats_org_email_key")
+  @@index([orgKey, status], map: "operating_seats_org_status_idx")
+  @@map("operating_seats")
+}
+
+// 組織設定與席位的變更紀錄（第 32 輪，G-09「誰改過」）。operating_audit_events 有 team-collab 的動作目錄約束、
+// metadata 必須為空，改它屬於修改既有表，所以另開一張只新增的表；資料庫觸發器擋 UPDATE／DELETE／TRUNCATE。
+model OperatingOrgEvent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgKey         String   @default("yzedtech") @map("org_key")
+  occurredAt     DateTime @default(now()) @map("occurred_at")
+  // org.seat.bootstrapped／added／disabled／restored、org.setting.changed
+  action         String
+  // profile／system
+  actorType      String   @map("actor_type")
+  actorProfileId String?  @map("actor_profile_id") @db.Uuid
+  actorEmail     String?  @map("actor_email")
+  // seat／setting
+  targetType     String   @map("target_type")
+  // 席位 id 或設定 key
+  targetRef      String?  @map("target_ref")
+  // 席位 email 或設定名稱
+  targetLabel    String?  @map("target_label")
+  before         Json?
+  after          Json?
+  requestRef     String   @map("request_ref")
+
+  @@index([orgKey, occurredAt], map: "operating_org_events_org_occurred_idx")
+  @@index([targetType, targetRef, occurredAt], map: "operating_org_events_target_occurred_idx")
+  @@map("operating_org_events")
+}

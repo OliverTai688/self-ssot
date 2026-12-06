@@ -31,9 +31,8 @@ export default async function OperatingPage() {
             公司資料依契約 §18 保密義務只開放給有席位的成員。
           </p>
           <p className="text-xs text-muted-foreground">
-            要開通，請在 <code className="rounded bg-muted px-1 py-0.5">YUANZHAN_SEATS</code> 加入
-            <code className="ml-1 rounded bg-muted px-1 py-0.5">{auth.user.email}:lily</code>
-            （員工視角）或 <code className="rounded bg-muted px-1 py-0.5">:yz</code>（負責人視角）。
+            要開通，請負責人在工作台的 設定 › 組織 › 成員與席位 加入這個 email；
+            若席位已被停用，也是在那裡恢復。
           </p>
           <div className="flex gap-3 text-sm">
             <Link className="underline underline-offset-4" href="/work">
