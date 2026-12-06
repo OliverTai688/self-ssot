@@ -420,7 +420,7 @@ function sgAnalysisEmpty() {
       <textarea id="sgRaw" rows="7" placeholder="貼上 LINE 聊天記錄。&#10;在 LINE 群組的選單 →「其他設定」→「傳送聊天記錄」可以匯出成文字檔。" oninput="SG.an.raw=this.value">${esc(SG.an.raw)}</textarea>
       <div class="sg-row"><button class="btn pri" onclick="sgLoad(SG.an.raw)">讀取這段對話</button>
         <label class="btn">${svg('paperclip', 12)} 選擇 .txt 檔<input type="file" accept=".txt,text/plain" hidden onchange="sgFile(this)"></label>
-        ${initialState.mode === 'showcase' ? `<button class="btn" onclick="sgLoad(sgDemoText(),true)">載入示範對話</button>` : ''}
+        ${demoInjectAllowed() ? `<button class="btn" onclick="sgLoad(sgDemoText(),true)">載入示範對話</button>` : ''}
         <span class="sp"></span><span class="sg-meta">${svg('lock', 11)} 只留在這個分頁，不會上傳、不會保存</span></div></div>`)
     + sgRunsPanel();
 }
@@ -557,7 +557,7 @@ VIEWS.signal = tab => {
 };
 
 /* 示範模式：讓待處理頁一開始就看得到兩層訊號長什麼樣。真實資料模式下這裡什麼都不做。 */
-if (initialState.mode === 'showcase') {
+if (demoInjectAllowed()) {
   const demo = sgParse(sgDemoSeedText(), true);
   if (demo) sgDetectInto(demo.msgs, demo.sides, demo.title, demo.proj);
 }

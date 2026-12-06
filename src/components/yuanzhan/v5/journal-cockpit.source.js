@@ -73,7 +73,7 @@ function jcTouched(who,day=S.jday){
  // 「幾分鐘前更新」就跟著錯。取最大值而不是最後一列，因為補記不一定排在最後。
  return rows.reduce((max,r)=>Math.max(max,r.at||Date.parse(day+'T'+r.t+':00')||0),0);
 }
-if(initialState.mode==='showcase'){
+if(demoInjectAllowed()){
  DB.dayLogs=[
   {id:'DL-DEMO-1',day:TODAY,w:'yz',t:'09:12',kind:'start',text:'開始一天'},
   {id:'DL-DEMO-2',day:TODAY,w:'lily',t:'09:40',kind:'start',text:'開始一天'},

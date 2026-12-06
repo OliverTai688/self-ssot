@@ -35,7 +35,7 @@ if (!DB.cashConfig || typeof DB.cashConfig !== 'object') DB.cashConfig = {};
    從 owner 的參考 HTML 重新產生，寫進去下一次生成就沒了。
    與 extensions.source.js 對 DB.payroll／DB.policy 的作法相同：只在 showcase 掛上，
    database 與 empty 模式一個字都不注入（ARC-042 §8）。 */
-if (initialState.mode === 'showcase' && !DB.contracts.length) {
+if (demoInjectAllowed() && !DB.contracts.length) {
   DB.contracts = [
     { id: 'CT-004', p: 'PRJ-2026-004', total: 300000, termsDays: 30, clause: '§9.1', signedOn: '2026-08-01', st: 'active' },
     { id: 'CT-007', p: 'PRJ-2026-007', total: 480000, termsDays: 60, clause: '§9.1', signedOn: '2026-07-10', st: 'active' }

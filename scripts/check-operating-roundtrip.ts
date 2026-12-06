@@ -922,6 +922,45 @@ async function main() {
       await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PX } } })
     }
 
+    // ---- JCOPY-38：私人日誌「複製到圓展日誌」（第 38 輪 · docx J-15，Owner #42）----
+    // 前端只把勾選的行接在「自己那一欄」那天的最後；伺服器不信任前端：作者一律是登入者（profileId），
+    // 夾帶別人的 author／authorId 也只會寫進自己那一本；別人同一天的那一篇、自己的私人那一篇都不動；命令紀錄就是稽核。
+    {
+      const jday = "2031-09-10"
+      const jdate = new Date(`${jday}T00:00:00Z`)
+      const who = [yzProfile.id, lilyProfile.id]
+      const pre = await db.operatingJournalEntry.count({ where: { workspaceId, onDate: jdate, authorId: { in: who } } })
+      const page = (id: string, text: string) => ({ title: jday, blocks: [{ id, t: "p", ind: 0, text }] })
+      const blocksOf = async (authorId: string, visibility: "company" | "private") =>
+        JSON.stringify((await db.operatingJournalEntry.findUnique({ where: { workspaceId_authorId_onDate_visibility: { workspaceId, authorId, onDate: jdate, visibility } }, select: { blocks: true } }))?.blocks ?? null)
+      try {
+        if (pre) {
+          check("JCOPY-38 setup: the test day has no journal rows yet", false, `${pre} rows on ${jday}`)
+        } else {
+          const ownerDay = await run("yz", `rt-jcopy-owner-${ts}`, [{ collection: "journal", id: jday, op: "create", after: page(`jc-y-${ts}`, "負責人那天寫的") }])
+          const lilyPriv = await run("lily", `rt-jcopy-priv-${ts}`, [{ collection: "privateJournal", id: jday, op: "create", after: page(`jc-p-${ts}`, "JCOPY 私人原文") }])
+          check("JCOPY-38 setup: the owner writes that day, the member writes her private page", ownerDay.applied && lilyPriv.applied, JSON.stringify([ownerDay.rejected ?? "", lilyPriv.rejected ?? ""]))
+          const ownerBefore = await blocksOf(yzProfile.id, "company")
+          const privBefore = await blocksOf(lilyProfile.id, "private")
+          // 複製：成員送一筆 journal 變更，還夾帶負責人的 author／authorId，想寫進負責人那一欄
+          const copied = { title: jday, author: "yz", authorId: yzProfile.id, visibility: "company", blocks: [{ id: `jc-c-${ts}`, t: "p", ind: 0, text: "JCOPY 私人原文" }] }
+          const copy = await run("lily", `rt-jcopy-copy-${ts}`, [{ collection: "journal", id: jday, op: "create", after: copied }])
+          const mine = await db.operatingJournalEntry.findUnique({ where: { workspaceId_authorId_onDate_visibility: { workspaceId, authorId: lilyProfile.id, onDate: jdate, visibility: "company" } }, select: { blocks: true, authorId: true } })
+          check("JCOPY-38 · the copy lands in the member's own company journal for that day", copy.applied && mine?.authorId === lilyProfile.id && JSON.stringify(mine?.blocks ?? []).includes("JCOPY 私人原文"), JSON.stringify([copy.rejected ?? "", mine]))
+          check("JCOPY-38 · a spoofed author/authorId does not touch the owner's page for that day", (await blocksOf(yzProfile.id, "company")) === ownerBefore, `${ownerBefore} → ${await blocksOf(yzProfile.id, "company")}`)
+          check("JCOPY-38 · the member's private page is unchanged (copy, not move; no link back)", (await blocksOf(lilyProfile.id, "private")) === privBefore, `${privBefore} → ${await blocksOf(lilyProfile.id, "private")}`)
+          const log = await db.operatingCommandLog.findFirst({ where: { workspaceId, clientRefHash: createHash("sha256").update(`rt-jcopy-copy-${ts}`).digest("hex") }, select: { actorKey: true, actorProfileId: true, collections: true } })
+          check("JCOPY-38 · the command log records who copied (the member) and that only the company journal was written", log?.actorKey === "lily" && log.actorProfileId === lilyProfile.id && JSON.stringify(log.collections) === JSON.stringify(["journal"]), JSON.stringify(log))
+          // 之後在私人那一頁改字，圓展那一篇不跟著變（不連動）
+          const privEdit = await run("lily", `rt-jcopy-priv-edit-${ts}`, [{ collection: "privateJournal", id: jday, op: "update", after: page(`jc-p-${ts}`, "JCOPY 私人原文（改過）") }])
+          const after = await blocksOf(lilyProfile.id, "company")
+          check("JCOPY-38 · editing the private line later does not change the copied line", privEdit.applied && after.includes("JCOPY 私人原文") && !after.includes("改過"), after)
+        }
+      } finally {
+        if (!pre) await db.operatingJournalEntry.deleteMany({ where: { workspaceId, onDate: jdate, authorId: { in: who } } }).catch(() => {})
+      }
+    }
+
     // 第 13 輪（新版介面 F-07、F-10）：加註只新增、已勾稽的金額鎖定、解除勾稽只有負責人、退回補件只有負責人記。
     {
       const R = `R13-${ts}`

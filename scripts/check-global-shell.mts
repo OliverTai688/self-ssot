@@ -458,6 +458,11 @@ const wide = (w: number) => () => {
     target = issues.find((x) => x.t === 'develop interface and tenant test') || issues[0]
     other = issues.find((x) => x.id !== target!.id) || null
     server.store = { issues: JSON.parse(JSON.stringify(issues)) }
+    // 第 38 輪安全修正：正式資料（database）不再注入示範請求（demoInjectAllowed），G-14 要的逾期請求由夾具自己帶
+    const data = s.data as Record<string, any>
+    const day = String(data.today)
+    data.journalPeer = { ...(data.journalPeer || {}), [day]: { title: day, blocks: [{ id: 'gs-rq1', t: 'p', ind: 0, text: '週一拍攝要不要多加一台補光燈？', req: 'REQ-GS-1' }] } }
+    data.requests = [...(data.requests || []), { id: 'REQ-GS-1', from: 'lily', to: 'yz', day, blockId: 'gs-rq1', text: '週一拍攝要不要多加一台補光燈？', kind: 'ask', options: [], sentAt: Date.now() - 26 * 3600e3, replies: [], nudges: [], pinged: {} }]
   })
   const { one, all, click } = kit(r)
   const win = r.root.ownerDocument.defaultView as unknown as Window & typeof globalThis

@@ -28,7 +28,7 @@ S.fl = Object.assign({
 }, S.fl || {});
 
 /* 示範站：after 圖上的狀態（逾期 7 天的第 2 期、Lily 記的一次往來）。資料庫模式一個字都不注入（ARC-042 §8）。 */
-if (initialState.mode === 'showcase') {
+if (demoInjectAllowed()) {
   const t72 = (DB.terms || []).find(t => t.id === 'TM-007-2');
   if (t72 && !t72.dunning) { t72.expectedOn = '2026-09-05'; t72.dunning = [{ at: '2026-09-10T10:00:00.000Z', by: 'lily', text: '9/10 已寄驗收紀錄給對方窗口，等簽回。' }]; }
 }

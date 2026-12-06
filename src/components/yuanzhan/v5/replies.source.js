@@ -21,7 +21,7 @@ const rqDrafts=new Map(), rqDeferDrafts=new Map(), rqOpenReply=new Set();
    key 是 'rq:'+請求 id。存 {ty,rid}，名稱畫的時候才查，物件改名後引用一起變。 */
 const rqRefKey=id=>'rq:'+id;
 let rqDecision=null;
-if(initialState.mode==='showcase'){
+if(demoInjectAllowed()){
  const now=Date.now(),yzDoc=journals.team.yz[TODAY],lilyDoc=journals.team.lily[TODAY];
  if(yzDoc&&lilyDoc){
   lilyDoc.blocks.push({id:'lily-rq1',t:'p',ind:1,text:'週一拍攝要不要多加一台補光燈？',req:'REQ-DEMO-1'});

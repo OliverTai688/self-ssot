@@ -142,7 +142,7 @@ joHoverRows = function (ty, rid) {
 /* 示範資料：Lily 今天是一張 Standup 膠囊＋幾行（after J-01）             */
 /* ------------------------------------------------------------------ */
 (function jfDemo() {
-  if (initialState.mode !== 'showcase') return;
+  if (!demoInjectAllowed()) return;
   const lily = journals.team.lily && journals.team.lily[TODAY];
   if (!lily || !Array.isArray(lily.blocks) || !lily.blocks.some(b => b.id === 'lily-1' && b.t === 'h2')) return;
   const sd = {

@@ -184,7 +184,10 @@ const q2 = one('[data-jr-q]') as HTMLInputElement | null
 if (q2) { q2.value = ''; q2.dispatchEvent(new win.Event('input', { bubbles: true })) }
 await tick()
 await click(one('[data-jr-span="7"]'))
-check('A 本週（近 7 天）：7 列', rows().length === 7, rows().length)
+// assert-change: Owner #58（PLN-077 §5.1，第 38 輪 A5）回顧「本週」由近 7 天改成日曆週（週一～週日）；還沒到的日子不列，所以是週一到今天
+const wkN = ((new Date(DAY + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1
+const wkRows = rows().map((tr) => tr.getAttribute('data-jr-day'))
+check('A 本週（日曆週）：週一到今天，新的在上', wkRows.length === wkN && wkRows[0] === DAY && wkRows[wkRows.length - 1] === dayAdd(DAY, -(wkN - 1)) && new Date(wkRows[wkRows.length - 1] + 'T00:00:00Z').getUTCDay() === 1, [wkRows, wkN])
 await click(one('[data-jr-span="14"]'))
 await click(one('[data-jr-mem]'))
 await click(one('[data-jr-who="lily"]'))

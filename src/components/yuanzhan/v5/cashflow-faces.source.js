@@ -120,7 +120,8 @@ function cfUnfiled() {
 }
 const cfApprovals = () => DB.reimb.filter(r => r.st === '已送');
 const cfProjLabel = p => !p || p === '公司層級' ? '公司層級' : (P(p) ? P(p).t : p);
-const cfProjOptions = () => [...(isOwner() ? DB.projects.map(p => p.id) : myProjects()), '公司層級'];
+// 第 38 輪（D 線順手收第 27 輪 carry）：成員只列「參與」的專案（帶領或可以整理；只檢視的不列），與伺服器 applyIntake 的 lead／participant 同一條
+const cfProjOptions = () => [...(isOwner() ? DB.projects.map(p => p.id) : myProjects().filter(pid => typeof polishJoins !== 'function' || polishJoins(pid))), '公司層級'];
 /** 歸屬在表格裡一律是同一顆 chip —— 預覽列和入帳後那一列要長得一模一樣，
  *  不然「預覽」就沒有在預覽。 */
 const cfProjChip = p => !p ? '' : p.startsWith('PRJ') ? `<span class="chip c-p">${esc(p.slice(-3))}</span>` : '<span class="chip c-n">公司</span>';

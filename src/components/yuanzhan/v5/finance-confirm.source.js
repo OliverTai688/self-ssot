@@ -31,7 +31,7 @@ S.fcf = Object.assign({
 if (!S.ccHorizon) S.ccHorizon = 6;
 
 /* 示範站：信用檔案室四類各一份（after 圖 F-24 的狀態；銀行對帳單超過 40 天＝該更新了）。資料庫模式一個字都不注入（ARC-042 §8）。 */
-if (initialState.mode === 'showcase') {
+if (demoInjectAllowed()) {
   if (!Array.isArray(DB.assets)) DB.assets = [];
   [['AST-CR-1', '公司登記表、章程.pdf', '2026-03-12', 'company'], ['AST-CR-2', '401 表（5–6 月）.pdf', '2026-07-14', 'tax'], ['AST-CR-3', '7 月對帳單.pdf', '2026-08-02', 'bank'], ['AST-CR-4', '柏翰、landoffice 合約.pdf', '2026-08-01', 'contract']].forEach(([id, name, day, credit]) => {
     if (!DB.assets.some(a => a.id === id)) DB.assets.push({ id, assetId: '', name, status: 'ready', day, bornAt: Date.parse(day + 'T02:00:00Z'), credit });

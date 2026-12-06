@@ -1,5 +1,10 @@
 // Integration layer: preserve v5 markup; supply data boundaries and complete empty-state actions.
 let space='team', journalAuthor=DB.me;
+/* 示範資料只在「純示範站」注入：showcase 而且不是資料庫模式（與 SL_DEMO、SD_DEMO 同一條）。
+   資料庫模式下負責人可以在設定把資料模式切成「示例資料」（org.dataMode）；這時注入的示範列會被自動保存
+   當成新變更寫進正式資料庫（第 38 輪安全驗證）。所有模組的示範注入一律走這一個判斷。
+   函式宣告會提升，所以排在前面載入的檔案也叫得到。 */
+function demoInjectAllowed(){return initialState.mode==='showcase'&&(initialState.dataSource||'prototype')!=='database'}
 /* 書架照席位綁，不是寫死 yz：登入的人是誰，DB.journal 就是誰的那一本。
    寫死 yz 的話，Lily 登入時她自己的日誌會被放進宇星的欄位，她的編輯區是空的，
    一打字就等於用空白覆蓋掉她原本那一天。DB.journalPeer 是對方的（唯讀，不參與比對）。 */
@@ -11,9 +16,9 @@ DB.journalBooks=journals;
    seed 裡沒有這幾個鍵，所以 prototype／showcase 模式的行為與原本一模一樣。 */
 DB.journalComments=DB.journalComments||[];
 DB.files=DB.files||[];
-DB.payroll=initialState.mode==='showcase'?[{who:'yz',base:0,overtime:0,milestone:0,separate:true},{who:'lily',base:30000,overtime:1846,milestone:5000}]:(DB.payroll||[]);
-DB.policy=initialState.mode==='showcase'?{normalHours:130,warningHours:143}:{};
-if(initialState.mode==='showcase') journals.team.lily[TODAY]={title:'20260912　週六 · Lily',blocks:[{id:'lily-1',t:'h2',ind:0,text:'Standup'},{id:'lily-2',t:'h3',ind:0,text:'Today'},{id:'lily-3',t:'p',ind:1,text:'整理柏翰成效報告與驗收資料，準備下週交付。'}]};
+DB.payroll=demoInjectAllowed()?[{who:'yz',base:0,overtime:0,milestone:0,separate:true},{who:'lily',base:30000,overtime:1846,milestone:5000}]:(DB.payroll||[]);
+DB.policy=demoInjectAllowed()?{normalHours:130,warningHours:143}:{};
+if(demoInjectAllowed()) journals.team.lily[TODAY]={title:'20260912　週六 · Lily',blocks:[{id:'lily-1',t:'h2',ind:0,text:'Standup'},{id:'lily-2',t:'h3',ind:0,text:'Today'},{id:'lily-3',t:'p',ind:1,text:'整理柏翰成效報告與驗收資料，準備下週交付。'}]};
 Object.defineProperty(DB,'journal',{enumerable:false,configurable:true,get:()=>journals[space][space==='personal'?DB.me:journalAuthor],set:v=>{journals[space][space==='personal'?DB.me:journalAuthor]=v}});
 const journalDrafts=new Map();
 let journalDirty=false;

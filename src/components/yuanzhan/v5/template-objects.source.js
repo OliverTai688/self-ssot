@@ -400,7 +400,8 @@ function renderDocObjectCard(b) {
   // 第 27 輪（after J-01）：預設收成一行膠囊；別人的文件物件一律只有膠囊（點了在中間畫布看）。
   const isCollapsed = !docInlineOpen(doc);
   const name = docObjectName(doc);
-  if (space === 'team' && (isCollapsed || !docWritable(doc))) {
+  // 第 38 輪（after J-15 ③）：私人日誌的文件物件也是一行膠囊
+  if ((space === 'team' || space === 'personal') && (isCollapsed || !docWritable(doc))) {
     const own = docWritable(doc);
     // 收成膠囊時，段落裡已經做出的決定（決策紀錄）照樣掛在膠囊下面：問的人、答的人都看得到結果。
     const recs = typeof rqLineRecord === 'function' ? doc.secs.flatMap(sec => (sec.blocks || []).map(x => rqLineRecord(x))).join('') : '';

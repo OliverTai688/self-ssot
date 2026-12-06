@@ -23,8 +23,8 @@
    圖檔格式：1:1、透明背景、建議 SVG（或 256px 以上的 PNG／WebP），自帶白邊，
    縮到 20px 還認得出來。k 只用小寫英數，它就是使用者打的 /k。 */
 const STICKERS = [
-  { k: 'done', nm: '完成', ds: '蓋一個完成章 · 小事做完就蓋', src: '/stickers/done.svg', alias: ['完成'] },
-  { k: 'doing', nm: '進行中', ds: '正在做的事 · 做完在同一行打 /done 換成完成章', src: '/stickers/doing.svg', alias: ['進行中', 'wip'] },
+  { k: 'done', nm: '完成', ds: '小事做完就蓋，不必開任務', src: '/stickers/done.svg', alias: ['完成'] },
+  { k: 'doing', nm: '進行中', ds: '做完在同一行打 /done 換成完成章', src: '/stickers/doing.svg', alias: ['進行中', 'wip'] },
 ];
 const STK_BY = Object.fromEntries(STICKERS.map(s => [s.k, s]));
 /* 只有這一張算「完成」，只有 doing 算「正在做」；之後加的貼紙純粹是裝飾，不進任何統計。 */

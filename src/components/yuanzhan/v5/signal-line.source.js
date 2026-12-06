@@ -329,7 +329,7 @@ function slRunsTable() {
   });
 }
 function slImportEmpty() {
-  const demo = initialState.mode === 'showcase';
+  const demo = demoInjectAllowed();
   const drop = `<div class="sl-drop${S.sl.drag ? ' on' : ''}" data-sl-drop
       ${bind('dragover', event => { event.preventDefault(); if (!S.sl.drag) { S.sl.drag = true; event.currentTarget && event.currentTarget.classList && event.currentTarget.classList.add('on'); } })}
       ${bind('dragleave', (event, element) => { S.sl.drag = false; element.classList.remove('on'); })}

@@ -1,0 +1,107 @@
+/* ==================================================================
+   第 38 輪 · 日誌 J-09～J-17 對照 after（journal-after.source.js）
+   顏色一律走 V5_PALETTES token；var(--x, fallback) 只是 token 打錯時的退路。
+   ================================================================== */
+
+/* J-10 右側「那天」：一行一行截短（要看全文用敘事流或「到這一天」） */
+.js-side .jr-pl,.js-side .jr-ob{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.js-side .jr-ob .jr-ob-t{overflow:hidden;text-overflow:ellipsis}
+
+/* J-11 物件索引：分組列的筆數與地標分開；參考碼接在名稱後面；檢查器按鈕貼在底部 */
+.oi-grp td{white-space:normal}
+.oi-grp td>span,.oi-grp td>em{margin-right:10px}
+.oi-grp .lmk{margin-left:6px;color:var(--text-3,#626b77)}
+.oi-tbl2 .oi-obj .oi-code,.oi-tbl2 .oi-obj [class*="oi-code"]{border:0;background:transparent;padding:0;color:var(--text-3,#626b77)}
+/* 右側面板自己捲動（≥ 1200）時主按鈕貼在面板底部；窄螢幕面板跟著頁面長，按鈕留在欄位下方 */
+@media (min-width:1200px){.js-insp{display:flex;flex-direction:column;min-height:100%}.js-foot.jx-foot{margin-top:auto;padding-top:16px}}
+
+/* J-12 團隊：預覽裡的同事行是唯讀行＋行尾膠囊，不整列粉紅 */
+.js-pv-doc .eb.rq-line{background:transparent!important}
+.js-pv-doc .eb.rq-line::before{display:none}
+.js-pv-doc .rq-pills{display:inline-flex;flex-wrap:wrap;gap:6px}
+.js-wc:not(.has){background:var(--surface-2,#151a20)!important}
+
+/* J-13 示範對話：底部「繼續問…」貼在面板底部 */
+.jx-demo-ai{flex:1 1 auto}
+.jx-comp textarea{width:100%;resize:none;border:0;border-radius:14px;padding:10px 14px;background:var(--surface,#11151a);color:var(--text-3,#626b77);font:inherit;font-size:13px}
+.jx-prop .aw-prop-t{margin:4px 0 8px}
+.jx-prop .ja-prop-a{display:flex;align-items:center;gap:12px;justify-content:flex-start}
+
+/* J-14 收工：確認收工貼在面板底部 */
+@media (min-width:1200px){.js-close{display:flex;flex-direction:column;min-height:100%}.js-close .js-close-f{margin-top:auto;padding-top:16px}}
+
+/* J-15 私人日誌：說明裡的「複製到圓展日誌」與複製對話框 */
+.jx-copy-l{display:inline;padding:0;font-size:inherit}
+.jx-copy-list{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow-y:auto}
+.jx-copy-r{display:flex;align-items:flex-start;gap:10px;padding:6px 4px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--text,#e9ecf1)}
+.jx-copy-r:hover{background:var(--hover-overlay,rgba(127,127,127,.06))}
+.jx-copy-r input{margin-top:3px;flex:none}
+.jx-copy-t.h{font-weight:600}
+.jx-copy-chip{margin-top:12px}
+
+/* J-16 我畫布底部的收到請求卡：after 沒有左側色條；手機上頭像和「宇星 問…」同一列，字不被色條壓到 */
+.rq-in.jf-in .rq-in-line::before{display:none}
+@media (max-width:760px){
+  .rq-in.jf-in .rq-in-line{flex-wrap:wrap;align-items:flex-start;row-gap:4px}
+  .rq-in.jf-in .rq-in-ic{display:none}
+  .rq-in.jf-in .rq-in-t{flex:1 1 calc(100% - 40px);min-width:0;white-space:normal}
+}
+
+/* J-17 手機：位置抽屜按鈕、位置抽屜、日期底部抽屜（桌面不顯示） */
+.jx-loc-b{display:none}
+.jx-d-short{display:none}
+@media (max-width:760px){.v5-root.jx-mob #jcDate>b .jx-d-short{display:inline}}
+@media (max-width:760px){
+  .v5-root.gs-on.jx-mob .app.gs-app{grid-template-rows:minmax(0,1fr)}
+  .v5-root.gs-on.jx-mob .gs-rail{display:none}
+  .v5-root.gs-on.jx-mob .app.gs-app>.main{grid-row:1}
+  .v5-root.jx-mob .wbhead .gs-crumb,.v5-root.jx-mob .wbhead #wbName,.v5-root.jx-mob .wbhead .jd-tree-b,.v5-root.jx-mob .wbhead #tabs,.v5-root.jx-mob .wbhead .gs-hr .jd-seg{display:none!important}
+  .v5-root.jx-mob .main>.wbhead{padding:8px 4px 2px!important;row-gap:2px}
+  .v5-root.jx-mob .wbhead .wbtitle{flex-wrap:wrap;justify-content:center;row-gap:4px;width:100%}
+  .v5-root.jx-mob #jcDate{width:100%;display:flex;align-items:center;gap:4px}
+  .v5-root.jx-mob #jcDate>b{flex:1;text-align:center;font-size:16px}
+  .v5-root.jx-mob #jcDate>b .jx-d-full{display:none}
+  .v5-root.jx-mob #jcDate .jc-today{display:none}
+  .v5-root.jx-mob #wbRule{width:100%;display:flex;justify-content:center;margin:0}
+  .v5-root.jx-mob .jx-loc-b{display:inline-flex;align-items:center;gap:2px;padding:0 6px;font-size:13px;color:var(--text-2,#99a2af)}
+  .v5-root.jx-mob #jcMine .jc-col-h{display:none}
+  .v5-root.jx-mob .jd-side-peer .jd-swap,.v5-root.jx-mob .jd-side-peer .jd-peer-f{display:none}
+  .v5-root.jx-mob .jd-side-peer .eb.rq-line{background:transparent!important}
+  .v5-root.jx-mob .jd-side-peer .eb.rq-line::before{display:none}
+  .v5-root.jx-mob .jd-side-peer .jo-ask .rq-thread{background:var(--surface,#11151a)!important;border:1px solid var(--border,#252b33)!important;border-radius:12px;padding:10px 12px}
+
+  /* 位置抽屜 */
+  .jx-loc-bd{position:fixed;z-index:95;background:var(--scrim,rgba(4,6,9,.62))}
+  .jx-loc{position:fixed;z-index:96;display:flex;flex-direction:column;gap:10px;padding:8px 16px 18px;overflow-y:auto;border-radius:18px 18px 0 0;background:var(--surface,#11151a);box-shadow:0 -12px 32px var(--scrim,rgba(4,6,9,.62))}
+  .jx-loc-h{font-size:16px;font-weight:650;color:var(--text,#e9ecf1)}
+  .jx-loc-t{font-size:12px;color:var(--text-3,#626b77)}
+  .jx-loc-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .jx-loc-g button{height:40px;border:0;border-radius:10px;background:var(--surface-2,#151a20);color:var(--text,#e9ecf1);font:inherit;font-size:14px;cursor:pointer}
+  .jx-loc-g button.on{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font-weight:600}
+  .jx-loc-g em{margin-left:4px;font-style:normal;font-size:11px;padding:0 5px;border-radius:8px;background:var(--surface-3,#1b2128)}
+  .jx-loc-a{display:flex;gap:8px}
+
+  /* 日期底部抽屜 */
+  .v5-root .jc-dp.jx-sheet{position:fixed!important;right:auto!important;bottom:auto!important;z-index:96;display:flex;flex-direction:column;gap:10px;padding:8px 18px 18px;border:0!important;border-radius:18px 18px 0 0!important;background:var(--surface,#11151a);box-shadow:0 -12px 32px var(--scrim,rgba(4,6,9,.62));overflow-y:auto;overscroll-behavior:contain}
+  .v5-root .jc-dp-bd:has(+ .jx-sheet){z-index:95;background:var(--scrim,rgba(4,6,9,.62))}
+  .jx-sheet .js-sheet-h,.jx-sheet .js-wstrip,.jx-sheet .js-recents,.jx-sheet .jd-legend,.jx-sheet .jc-dp-f{display:none!important}
+  .jx-sheet:not(.jx-month) .jc-dp-h,.jx-sheet:not(.jx-month) .jc-dp-w,.jx-sheet:not(.jx-month) .jc-dp-g{display:none!important}
+  .jx-grab{align-self:center;width:40px;height:4px;border-radius:2px;background:var(--border-2,#2c333c);margin-bottom:4px;flex:none}
+  .jx-sh-t{font-size:17px;font-weight:650;color:var(--text,#e9ecf1)}
+  .jx-wk-h,.jx-wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+  .jx-wk-h span{font-size:12px;color:var(--text-3,#626b77)}
+  .jx-wk{touch-action:pan-y}
+  .jx-wk button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 4px;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;cursor:pointer}
+  .jx-wk button b{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font-size:17px;font-weight:500}
+  .jx-wk button.on b{background:var(--pri,#6cb6ff);color:var(--on-pri,#0b1520)}
+  .jx-wk .jd-dots{position:static;transform:none;display:flex;justify-content:center;gap:2px;min-height:6px}
+  .jx-wk .jd-dot{width:6px!important;height:6px!important}
+  .jx-hint{align-self:flex-start;border:0;background:none;padding:0;font:inherit;font-size:12.5px;color:var(--text-3,#626b77);cursor:pointer}
+  .jx-sheet .jd-jump,.jx-sheet [class*="jd-jump"]{order:0}
+  .jx-recents{display:flex;flex-direction:column;gap:2px}
+  .jx-recent{display:flex;align-items:baseline;gap:14px;padding:8px 0;border:0;background:none;text-align:left;font:inherit;color:var(--text,#e9ecf1);cursor:pointer}
+  .jx-recent b{flex:none;font-weight:600;font-size:14.5px}
+  .jx-recent span{min-width:0;font-size:13.5px;color:var(--text-2,#99a2af);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .jx-sheet-f{padding-top:8px}
+  .jx-sheet-f .btn{height:40px;padding:0 18px;border-radius:20px}
+}

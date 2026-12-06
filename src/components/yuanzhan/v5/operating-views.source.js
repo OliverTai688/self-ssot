@@ -1453,7 +1453,7 @@ async function omAskAgenda(r) {
 /* ================================================================== */
 /* 示範資料（只在 showcase 的純示範資料上補；不得含帳號、手機、email）    */
 /* ================================================================== */
-if (initialState.mode === 'showcase') {
+if (demoInjectAllowed()) {
   const find = t => (DB.issues || []).find(i => i.t === t);
   const ms = t => (DB.milestones || []).find(m => m.title === t);
   const inv = find('邀請函模組');
