@@ -186,7 +186,7 @@ async function main() {
   ])
   await seed("contract", [{ collection: "contracts", id: `CT-${MARK("CONTRACT")}`, op: "create", after: { id: `CT-${MARK("CONTRACT")}`, p: PX, title: MARK("CONTRACT"), total: NUM_KINDS.CTTOTAL.value, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACT") } }])
   await seed("journal", [{ collection: "privateJournal", id: journalDay, op: "create", after: { title: MARK("JOURNAL"), blocks: [{ id: `${TAG}-b1`, type: "p", text: MARK("JOURNAL") }] } }])
-  await seed("period", [{ collection: "periods", id: periodId, op: "create", after: { st: "open", by: "yz", at: Date.now(), checklist: [{ t: MARK("PERIOD"), done: false }], log: [], findings: [{ t: MARK("PERIOD") }], snapshots: [], mailing: { note: MARK("PERIOD") }, vat: { note: MARK("PERIOD") }, reports: [{ t: MARK("PERIOD") }] } }])
+  await seed("period", [{ collection: "periods", id: periodId, op: "create", after: { st: "open", by: "yz", at: Date.now(), checklist: [{ t: MARK("PERIOD"), done: false }], log: [], findings: [{ t: MARK("PERIOD") }], snapshots: [], mailing: { note: MARK("PERIOD") }, vat: { note: MARK("PERIOD") }, reports: [{ id: "RPT-PROBE", kind: "bank", range: `${periodId.slice(0, 4)} Q${Math.ceil(Number(periodId.slice(5)) / 3)}`, text: MARK("PERIOD"), approvedAt: 0, approvedBy: "" }] } }]) // 第 34 輪：伺服器開始驗報告形狀（F-24），植入一份合法的草稿，標記放在說明裡
   const at = new Date(Date.now() + 30 * 86400_000).toISOString()
   await seed("reminders", [
     { collection: "reminders", id: `RM-${MARK("REMINDER")}`, op: "create", after: { id: `RM-${MARK("REMINDER")}`, who: "yz", by: "yz", text: MARK("REMINDER"), at, st: "pending" } },

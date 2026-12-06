@@ -93,7 +93,8 @@ export function toDraftView(row: DraftRow): AiDraftView {
 /** 只有建立者讀得到、改得到。 */
 async function ownDraft(actor: AiActor, id: string): Promise<DraftRow> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new AiNotFoundError("找不到這份草稿。")
-  const row = await db.operatingAiDraft.findFirst({ where: { id, workspaceId: actor.workspaceId, ownerId: actor.profileId } })
+  // artifact_extract_miss 只是費用紀錄，不是草稿：用 id 讀它一律當作找不到（第 15 輪 carry：原本會在 toDraftView 回 500）
+  const row = await db.operatingAiDraft.findFirst({ where: { id, workspaceId: actor.workspaceId, ownerId: actor.profileId, kind: { not: "artifact_extract_miss" } } })
   if (!row) throw new AiNotFoundError("找不到這份草稿。")
   return row
 }

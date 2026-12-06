@@ -2275,11 +2275,95 @@ async function applyPeriod(change: RowChange, ctx: ApplyContext): Promise<void> 
     snapshots: nextSnaps as Prisma.InputJsonValue,
     mailing: obj(row.mailing),
     vat: obj(row.vat),
-    reports: Array.isArray(row.reports) ? (row.reports as Prisma.InputJsonValue) : [],
+    reports: await guardReports(
+      period,
+      Array.isArray(existing?.reports) ? (existing!.reports as unknown[]) : [],
+      Array.isArray(row.reports) ? (row.reports as unknown[]) : Array.isArray(existing?.reports) ? (existing!.reports as unknown[]) : [],
+      nextSnaps,
+      ctx,
+    ),
   }
   await q().operatingPeriod.upsert({ where: key, create: { workspaceId: ctx.workspaceId, period, ...data }, update: data })
   if (status === "closed") closed.add(period)
   else closed.delete(period)
+}
+
+/* ── 對外報告（新版介面 F-24，第 34 輪；RES-048 §7 前置 3「reports 整包覆寫」） ─────────────
+   報告是公開輸出（AGENTS §11）：負責人按「核准並匯出 PDF」才算人工核准。伺服器擋：
+     - 報告不能刪；已核准的報告一個字都不能改；新報告一定先是草稿。
+     - 核准時期間內每個月都要有封帳快照；伺服器把當下各月最新快照的版本號鎖進報告（snaps），
+       之後再封帳出新版本，報告的數字也不會跟著變。核准人由伺服器蓋成送出命令的席位。 */
+const REPORT_KINDS = new Set(["bank", "gov"])
+/** 負責人說明保留換行；其他控制字元換成空白，4000 字內。 */
+const reportText = (value: unknown) => (typeof value === "string" ? value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, 4000) : "")
+function reportMonths(kind: string, range: string): string[] | null {
+  const m = /^(\d{4}) (Q[1-4]|上半年|下半年)$/.exec(range)
+  if (!m) return null
+  if (kind === "bank" ? !m[2].startsWith("Q") : m[2].startsWith("Q")) return null
+  const start = kind === "bank" ? (Number(m[2].slice(1)) - 1) * 3 + 1 : m[2] === "上半年" ? 1 : 7
+  return Array.from({ length: kind === "bank" ? 3 : 6 }, (_, i) => `${m[1]}-${String(start + i).padStart(2, "0")}`)
+}
+async function guardReports(host: string, before: unknown[], after: unknown[], hostSnaps: unknown[], ctx: ApplyContext): Promise<Prisma.InputJsonValue> {
+  if (after.length > 50) throw new ForbiddenChangeError("一個月份最多 50 份報告。")
+  const prevById = new Map<string, Record<string, unknown>>()
+  for (const raw of before) {
+    const r = asRecord(raw)
+    if (typeof r.id === "string") prevById.set(r.id, r)
+  }
+  const nextIds = new Set(after.map((raw) => asRecord(raw).id))
+  for (const id of prevById.keys()) if (!nextIds.has(id)) throw new ForbiddenChangeError("對外報告不能刪除。")
+  const out: unknown[] = []
+  for (const raw of after) {
+    const r = asRecord(raw)
+    const id = typeof r.id === "string" && /^[A-Za-z0-9_-]{2,64}$/.test(r.id) ? r.id : ""
+    if (!id) throw new ForbiddenChangeError("報告缺少代號。")
+    const prev = prevById.get(id)
+    const text = reportText(r.text)
+    if (prev && Number(prev.approvedAt) > 0) {
+      // 伺服器版本為準（核准時間、核准人、鎖住的快照版本都是伺服器蓋的）；畫面送來的只比對會改內容的欄位
+      if (r.kind !== prev.kind || r.range !== prev.range || text !== reportText(prev.text) || !(Number(r.approvedAt) > 0)) {
+        throw new ForbiddenChangeError("已核准的報告不能修改或撤回。")
+      }
+      out.push(prev)
+      continue
+    }
+    const kind = String(r.kind ?? "")
+    const range = String(r.range ?? "")
+    if (!REPORT_KINDS.has(kind)) throw new ForbiddenChangeError("報告只有銀行版與政府版。")
+    const months = reportMonths(kind, range)
+    if (!months || !months.includes(host)) throw new ForbiddenChangeError("報告的期間要和存放的月份對得上。")
+    if (prev && (prev.kind !== kind || prev.range !== range)) throw new ForbiddenChangeError("報告的版本與期間建立後不能改。")
+    const clean: Record<string, unknown> = {
+      id,
+      kind,
+      range,
+      at: prev ? prev.at : Number(r.at) > 0 ? Number(r.at) : Date.now(),
+      by: prev ? prev.by : ctx.actorKey,
+      text,
+      approvedAt: 0,
+      approvedBy: "",
+    }
+    if (Number(r.approvedAt) > 0) {
+      if (!prev) throw new ForbiddenChangeError("新報告要先存成草稿，再按核准。")
+      // 期間內每個月都要有封帳快照；鎖進當下各月最新快照的版本號
+      const rows = await q().operatingPeriod.findMany({ where: { workspaceId: ctx.workspaceId, period: { in: months } }, select: { period: true, snapshots: true } })
+      const snapsOf = (m: string): unknown[] => (m === host ? hostSnaps : (Array.isArray(rows.find((x) => x.period === m)?.snapshots) ? (rows.find((x) => x.period === m)!.snapshots as unknown[]) : []))
+      const missing = months.filter((m) => !snapsOf(m).length)
+      if (missing.length) throw new ForbiddenChangeError(`缺 ${missing.map((m) => Number(m.slice(5)) + " 月").join("、")}封帳快照，不能核准。`)
+      const locked: Record<string, number> = {}
+      for (const m of months) {
+        const list = snapsOf(m)
+        const v = Number(asRecord(list[list.length - 1]).v)
+        locked[m] = Number.isFinite(v) ? v : list.length
+      }
+      clean.approvedAt = Date.now()
+      clean.approvedBy = ctx.actorKey
+      clean.snaps = locked
+      ctx.auditNotes?.push(`核准對外報告 ${kind === "bank" ? "銀行版" : "政府版"} ${range}（公開輸出；PDF 只下載，不寄出）`)
+    }
+    out.push(clean)
+  }
+  return out as Prisma.InputJsonValue
 }
 
 /* ── 財務節奏（新版介面 F-01／F-02） ───────────────────────────────────────
@@ -2534,6 +2618,25 @@ async function termDunning(id: string, next: unknown, ctx: ApplyContext): Promis
   return [...before, ...clean] as Prisma.InputJsonValue
 }
 
+/**
+ * 完整帳號的樣子（第 34 輪安全修正 B1）：先 NFKC 正規化（全形數字、全形「－」變半形），
+ * 任何文字系統的數字（\p{Nd}，含阿拉伯-印度數字）連續 5 個以上，中間每處最多夾 3 個非字母非數字的分隔
+ * （空白、/、_、-、–、* 都算）。畫面（finance-confirm.source.js 的 FCF_ACCOUNT_FULL_NUMBER）是同一條。
+ */
+export const CASH_ACCOUNT_FULL_NUMBER = /\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){4,}/u
+export const isFullAccountNumber = (name: string) => CASH_ACCOUNT_FULL_NUMBER.test(name.normalize("NFKC"))
+const CASH_ACCOUNT_KINDS = new Set(["bank", "cash"])
+
+/**
+ * 確認層同一把鑰匙（工作區、文件類型、對象、對象人、期間）上的動作排隊（第 34 輪安全修正 B2）：
+ * 交易內的 advisory lock，交易結束自動放開；不需要 migration。確認、退回、作廢、上傳定稿都先拿這把鎖，
+ * 並行的兩個確認就不會各自以為「之前沒有確認值」而留下兩筆有效值。
+ */
+export async function lockConfirmationKey(client: Prisma.TransactionClient, key: { workspaceId: string; kind: string; subjectRef: string; seatKey: string | null; period: string }) {
+  const k = [key.workspaceId, key.kind, key.subjectRef, key.seatKey ?? "", key.period].join(":")
+  await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${k}))::text AS locked`
+}
+
 async function applyCashAccount(change: RowChange, ctx: ApplyContext): Promise<void> {
   if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("現金帳戶只有負責人看得到，也只有負責人改得動。")
   const id = rowUuid("accounts", change.id)
@@ -2544,11 +2647,18 @@ async function applyCashAccount(change: RowChange, ctx: ApplyContext): Promise<v
   const row = (change.after ?? {}) as Record<string, unknown>
   const openingAsOf = toDateOnly(row.asOf)
   if (!openingAsOf) throw new Error("cash account requires an opening date")
+  // F-23（第 34 輪 · preflight B5）：帳戶只存名稱與末四碼，不存完整帳號。
+  // 名稱裡連續 5 個以上數字（含中間夾空白或 -）就當成完整帳號拒收；末四碼寫成「****1234」。
+  const accountName = str(row.name) ?? "（未命名帳戶）"
+  if (isFullAccountNumber(accountName)) throw new ForbiddenChangeError("帳戶只記名稱與末四碼（例如「玉山 活存 ****1234」），不要存完整帳號。")
+  if (accountName.length > 60) throw new ForbiddenChangeError("帳戶名稱太長（60 字內）。")
+  const accountKind = str(row.kind) ?? "bank"
+  if (!CASH_ACCOUNT_KINDS.has(accountKind)) throw new ForbiddenChangeError("帳戶種類只有銀行或現金。")
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
-    name: str(row.name) ?? "（未命名帳戶）",
-    kind: str(row.kind) ?? "bank",
+    name: accountName,
+    kind: accountKind,
     openingBalance: toAmount(row.opening),
     openingAsOf,
   }
@@ -2578,6 +2688,20 @@ async function applyCashAssumption(change: RowChange, ctx: ApplyContext): Promis
     overdueRedDays: int(row.overdueRed, 30),
     probChallengeablePct: pct(row.probCHALLENGEABLE, 20),
     probProposedPct: pct(row.probPROPOSED, 50),
+  }
+  // F-23（第 34 輪）：門檻右側可就地改，伺服器再擋一次不合理的組合（綠要比黃嚴、天數與機率在範圍內）。
+  if (data.monthlyBurn > 1_000_000_000) throw new ForbiddenChangeError("每月支出估值太大。")
+  if (data.runwayAmberMonths < 0 || data.runwayGreenMonths > 60 || data.runwayGreenMonths < data.runwayAmberMonths) {
+    throw new ForbiddenChangeError("帳戶燈門檻：綠要大於等於黃，0～60 個月。")
+  }
+  if (data.coverageAmberPct < 0 || data.coverageGreenPct > 1000 || data.coverageGreenPct < data.coverageAmberPct) {
+    throw new ForbiddenChangeError("期款燈門檻：綠要大於等於黃，0～10 倍。")
+  }
+  if (data.overdueAmberDays < 1 || data.overdueRedDays > 365 || data.overdueRedDays < data.overdueAmberDays) {
+    throw new ForbiddenChangeError("逾期門檻：紅要大於等於黃，1～365 天。")
+  }
+  if ([data.probChallengeablePct, data.probProposedPct].some((v) => v < 0 || v > 100)) {
+    throw new ForbiddenChangeError("可能案機率要在 0～100% 之間。")
   }
   await q().operatingCashAssumption.upsert({
     where: { workspaceId: ctx.workspaceId },
@@ -3037,7 +3161,14 @@ async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<v
   }
   if (change.op === "delete") throw new ForbiddenChangeError("確認文件不能刪除；要作廢請寫原因。")
   if (!existing) throw new ForbiddenChangeError("確認文件要從「上傳定稿」或 AI 草稿送來，不能直接建立。")
-  const row = (change.after ?? {}) as Record<string, unknown>
+  const row0 = (change.after ?? {}) as Record<string, unknown>
+  if ((row0.st === "voided" && existing.status !== "voided") || (row0.st === "returned" && existing.status !== "returned")) {
+    // 退回／作廢和確認走同一把鎖；拿到鎖之後重讀一次狀態（第 34 輪安全修正 B2）
+    await lockConfirmationKey(q(), { workspaceId: ctx.workspaceId, kind: existing.kind, subjectRef: existing.subjectRef, seatKey: existing.seatKey, period: existing.period })
+    const fresh = await q().artifact.findFirst({ where: { id: existing.id } })
+    if (fresh) Object.assign(existing, fresh)
+  }
+  const row = row0
   if (row.st === "voided" && existing.status !== "voided") {
     const reason = cleanAuditText(row.voidReason, 200)
     if (reason.length < 2) throw new ForbiddenChangeError("作廢要寫原因。")
@@ -3053,6 +3184,22 @@ async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<v
       },
     })
     ctx.auditNotes?.push(`作廢 ${existing.refCode}`)
+  } else if (row.st === "returned" && existing.status !== "returned") {
+    // F-25（第 34 輪）：退回修改——讀回的這一版不採用，等下一次定稿上傳。只能退回「已抽出、還沒確認」的那一版，要寫原因。
+    if (existing.status !== "extracted") throw new ForbiddenChangeError("只有已抽出、還沒確認的那一版可以退回修改。")
+    const reason = cleanAuditText(row.returnReason, 200)
+    if (reason.length < 2) throw new ForbiddenChangeError("退回修改要寫原因。")
+    const locked = closedPeriodSet(await closedPeriodsOf(ctx), existing.period)
+    if (locked) throw new PeriodClosedError(locked)
+    const history = Array.isArray(existing.history) ? (existing.history as unknown[]) : []
+    await q().artifact.update({
+      where: { id: existing.id },
+      data: {
+        status: "returned",
+        history: [...history, { at: new Date().toISOString(), by: ctx.actorKey, status: "returned", versionSeq: existing.versionSeq, note: reason }] as Prisma.InputJsonValue,
+      },
+    })
+    ctx.auditNotes?.push(`退回修改 ${existing.refCode} v${existing.versionSeq}`)
   }
   // 其餘欄位（狀態、版本、確認人）由伺服器維護：不採用送來的值
 }
@@ -3091,6 +3238,8 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   if (ARTIFACT_KINDS[def.kind].needsSeat && (!seatKey || !getYuanzhanSeats().some((seat) => seat.actor === seatKey))) {
     throw new ForbiddenChangeError("獎金要指定是誰的。")
   }
+  // 同一把鑰匙排隊之後才讀文件狀態與之前的確認值（第 34 輪安全修正 B2）
+  await lockConfirmationKey(q(), { workspaceId: ctx.workspaceId, kind: def.kind, subjectRef, seatKey, period })
   const value = typeof row.value === "number" && Number.isInteger(row.value) ? row.value : NaN
   if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000) throw new ForbiddenChangeError("確認值要是 0 以上的整數。")
   const system = await systemValueOf(q(), ctx.workspaceId, field, project, seatKey)
@@ -3176,6 +3325,21 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   if (sourceId) {
     const artifact = await q().artifact.findUnique({ where: { id: sourceId } })
     if (artifact) {
+      // F-25（第 34 輪）：同一對象同一期間只會有一份「已確認」——另一份（例如 AI 草稿送來的那份）確認過的改標被新版取代
+      const others = await q().artifact.findMany({
+        where: { workspaceId: ctx.workspaceId, kind: artifact.kind, subjectRef: artifact.subjectRef, seatKey: artifact.seatKey, period: artifact.period, status: "confirmed", id: { not: artifact.id } },
+      })
+      for (const other of others) {
+        const h = Array.isArray(other.history) ? (other.history as unknown[]) : []
+        await q().artifact.update({
+          where: { id: other.id },
+          data: {
+            status: "superseded",
+            supersededById: artifact.id,
+            history: [...h, { at: new Date().toISOString(), by: ctx.actorKey, status: "superseded", versionSeq: other.versionSeq, note: `被 ${artifact.refCode} v${versionSeq} 取代` }] as Prisma.InputJsonValue,
+          },
+        })
+      }
       const history = Array.isArray(artifact.history) ? (artifact.history as unknown[]) : []
       await q().artifact.update({
         where: { id: sourceId },

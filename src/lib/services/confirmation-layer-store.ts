@@ -15,7 +15,8 @@ export async function loadConfirmationLayer(workspaceId: string): Promise<{ arti
     db.artifact.findMany({
       where: { workspaceId },
       orderBy: [{ period: "desc" }, { refCode: "asc" }],
-      include: { extractions: { orderBy: { versionSeq: "desc" }, take: 1 } },
+      // F-25 版本分頁（第 34 輪）：每一版讀回都帶（最多 12 版），比較 v2 與 v3 用；只有負責人拿得到 artifacts
+      include: { extractions: { orderBy: { versionSeq: "desc" }, take: 12 } },
     }),
     db.confirmedFact.findMany({ where: { workspaceId }, orderBy: { confirmedAt: "asc" } }),
   ])
@@ -38,6 +39,8 @@ export async function loadConfirmationLayer(workspaceId: string): Promise<{ arti
         confirmedBy: a.confirmedBy ?? "",
         confirmedAt: a.confirmedAt?.toISOString() ?? "",
         self: a.selfReviewed,
+        versions: a.extractions.map((x) => ({ v: x.versionSeq, method: x.method, fields: Array.isArray(x.fields) ? x.fields : [], at: x.createdAt.toISOString(), by: x.createdBy })),
+        supersededBy: a.supersededById ? (refById.get(a.supersededById) ?? "") : "",
         draft: a.sourceDraftId ? true : false,
         voidReason: a.voidReason ?? "",
         createdAt: a.createdAt.toISOString(),

@@ -128,7 +128,19 @@ function attachReconShowcase(d: FinanceData) {
   const net = (t: number) => Math.round(t / 1.05)
   const salesNet = net(180000), salesTax = 180000 - salesNet
   const purNet = net(18200) + net(32000) + net(4200), purTax = 18200 + 32000 + 4200 - purNet
+  // 第 34 輪 F-24：上半年各月已封帳（各一版快照），6 月放第 2 季銀行版（7/15 已核准、鎖住快照版本）與上半年政府版草稿
+  const h1 = [[1, 82000, -36000], [2, 64000, -35500], [3, 120000, -41000], [4, 90000, -39800], [5, 105000, -40200], [6, 98000, -42100]] as const
+  const firstHalf: Row[] = h1.map(([mo, inc, exp]) => {
+    const id = `2026-${String(mo).padStart(2, '0')}`
+    const at = Date.UTC(2026, mo, 6, 9)
+    const reports = mo === 6 ? [
+      { id: 'RPT-2026Q2-BANK', kind: 'bank', range: '2026 Q2', at: Date.UTC(2026, 6, 10, 2), by: 'yz', text: '第 2 季現金充足，期款依約收回。', approvedAt: Date.UTC(2026, 6, 15, 3), approvedBy: 'yz', snaps: { '2026-04': 1, '2026-05': 1, '2026-06': 1 } },
+      { id: 'RPT-2026H1-GOV', kind: 'gov', range: '2026 上半年', at: Date.UTC(2026, 8, 11, 2), by: 'yz', text: '上半年完成兩個導入專案與一個內部產品雛形。', approvedAt: 0, approvedBy: '' },
+    ] : []
+    return { id, st: 'closed', by: 'yz', at, checklist: [], findings: [], mailing: {}, vat: {}, reports, snapshots: [snapshot(1, at, inc, exp)], log: [{ action: 'close', by: 'yz', at }] }
+  })
   d.periods = [
+    ...firstHalf,
     { id: '2026-07', st: 'closed', by: 'yz', at: Date.UTC(2026, 7, 20, 7, 40), checklist: [], findings: [], mailing: {}, vat: {}, reports: [],
       snapshots: [snapshot(1, Date.UTC(2026, 7, 9, 10, 10), 96000, -41200), snapshot(2, Date.UTC(2026, 7, 20, 7, 40), 96000, -42400)],
       log: [
@@ -157,7 +169,9 @@ function attachReconShowcase(d: FinanceData) {
         },
       } },
     // 9 月還沒結：現金付的 cowork 咖啡已經說明過
-    { id: '2026-09', st: 'open', by: '', at: 0, checklist: [], snapshots: [], mailing: {}, vat: {}, reports: [], log: [],
+    // 第 34 輪 F-24：第 3 季銀行版草稿（9 月還沒封帳 → 缺 9 月快照）
+    { id: '2026-09', st: 'open', by: '', at: 0, checklist: [], snapshots: [], mailing: {}, vat: {},
+      reports: [{ id: 'RPT-2026Q3-BANK', kind: 'bank', range: '2026 Q3', at: Date.UTC(2026, 8, 10, 2), by: 'yz', text: '第 3 季營收集中在柏翰導入；應收款逐期追蹤中。', approvedAt: 0, approvedBy: '' }], log: [],
       findings: [{ id: 'A5:T5', rule: 'A5', ref: 'T5', title: '支出沒有憑證：cowork 咖啡', amount: -260, sev: 'mid', answer: '現金付款，收據在收件匣補', by: 'yz', at: Date.UTC(2026, 8, 12, 2) }] },
   ]
 }

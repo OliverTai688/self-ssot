@@ -287,6 +287,13 @@ export function snapshotCollections(
   for (const collection of collections) {
     const source = db[collection]
 
+    // 支出假設與燈號門檻（cashConfig）是一個物件、不是陣列：以前在這裡被略過，畫面改了門檻與支出估值
+    // 卻從來沒有送出（第 34 輪 F-23 發現；它列在 KEYED_COLLECTIONS，但值是數字不是列，整份被跳過）。當成身分固定為 'default' 的一列；空物件＝還沒設定，不產生列。
+    if (collection === 'cashConfig' && source && typeof source === 'object' && !Array.isArray(source)) {
+      out[collection] = Object.keys(source as Record<string, unknown>).length ? { default: stableStringify(source) } : {}
+      continue
+    }
+
     if (KEYED_COLLECTIONS.includes(collection)) {
       if (!source || typeof source !== 'object' || Array.isArray(source)) continue
       const byKey: Record<string, string> = {}

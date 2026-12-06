@@ -139,8 +139,8 @@ function flCompanyView() {
     ${kpi('net', spanLb + '淨額', flSigned(net), unrec ? `含 ${unrec} 筆未勾稽` : '全部已勾稽', '收入 − 支出（不含代收代付），來源：帳本', ledger('all'), net < 0 ? 'neg' : 'pos')}
     ${kpi('income', '收入', nt(incSum), `${inc.length} 筆${topClient ? ' · ' + esc(topClient) : ''}`, '帳本裡金額為正、不是代收代付的交易合計', ledger('income'))}
     ${kpi('expense', '支出', nt(expSum), `${exp.length} 筆（不含代收付）`, '帳本裡金額為負、不是代收代付的交易合計', ledger('expense'))}
-    ${L.unset ? kpi('cash', '現金 · 可撐', '尚未設定', esc((L.why || ['設定帳戶與期初餘額後計算'])[0]), '可動用現金 ÷ 每月支出估值；只認已勾稽的交易', () => { S.fl.kView = 'board'; cfGo('contract'); }, 'mute')
-      : kpi('cash', '現金 · 可撐', `${esc(L.v)} 個月`, `帳戶燈 ${ccWord(L.tone)} · 只認已勾稽`, (L.why || []).join('；'), () => { S.fl.kView = 'board'; cfGo('contract'); }, L.tone === 'g' ? 'pos' : L.tone === 'a' ? 'warn' : 'neg')}
+    ${L.unset ? kpi('cash', '現金 · 可撐', '尚未設定', esc((L.why || ['設定帳戶與期初餘額後計算'])[0]), '可動用現金 ÷ 每月支出估值；只認已勾稽的交易', () => cfGo(cfIdx('cash') >= 0 ? 'cash' : 'contract'), 'mute')
+      : kpi('cash', '現金 · 可撐', `${esc(L.v)} 個月`, `帳戶燈 ${ccWord(L.tone)} · 只認已勾稽`, (L.why || []).join('；'), () => cfGo(cfIdx('cash') >= 0 ? 'cash' : 'contract'), L.tone === 'g' ? 'pos' : L.tone === 'a' ? 'warn' : 'neg')}
     ${kpi('ar', '應收未收', R.n ? nt(R.sum) : '—', R.od.length ? `${R.od.length} 筆逾期 ${R.worst} 天` : R.n ? `${R.n} 期未收、沒有逾期` : '沒有未收的期款', '合約期款裡還沒收的金額；逾期＝過了預計收款日還沒收', () => { S.fl.kF = R.od.length ? 'overdue' : 'open'; S.fl.kView = 'table'; cfGo('contract'); }, R.od.length ? 'warn' : '')}
   </div>`;
   // 支出構成

@@ -26,7 +26,7 @@ import { costMicroUsd, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { journalAiModel } from "@/lib/ai/journal-ai/runner"
 import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { findWorkbenchProject, prefillValues, type ProjectSummary } from "@/lib/services/confirmation-system-values"
-import { OPERATING_OWNER_ACTOR, PeriodClosedError, runOperatingSideCommand, ForbiddenChangeError } from "@/lib/services/operating-commands.service"
+import { OPERATING_OWNER_ACTOR, PeriodClosedError, runOperatingSideCommand, ForbiddenChangeError, lockConfirmationKey } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
 import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
 
@@ -297,6 +297,8 @@ export async function uploadArtifactFinal(actor: ArtifactActor, input: UploadInp
     },
     async ({ workspaceId: ws, actorKey, tx, closedPeriods }) => {
       if (closedPeriods.has(target.period)) throw new PeriodClosedError(target.period)
+      // 和確認、退回、作廢同一把鎖（第 34 輪安全修正 B2）：上傳新版本不會和確認互相蓋掉
+      await lockConfirmationKey(tx, { workspaceId: ws, kind: target.kind, subjectRef: target.project, seatKey: target.seat, period: target.period })
       const project = await projectOrThrow(ws, target.project, tx)
       let artifact = target.ref
         ? await tx.artifact.findFirst({ where: { workspaceId: ws, refCode: target.ref } })

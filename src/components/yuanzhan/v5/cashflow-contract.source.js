@@ -541,11 +541,14 @@ function ccCashForm(id) {
       { k: 'runwayAmber', label: '黃燈門檻（月）', type: 'number' }
     ],
     values: {
-      name: a ? a.name : '', kind: a ? a.kind : 'bank', opening: a ? a.opening : '', asOf: a ? a.asOf : TODAY.slice(0, 8) + '01',
+      name: a ? (typeof fcfMask === 'function' ? fcfMask(a.name) : a.name) : '', kind: a ? a.kind : 'bank', opening: a ? a.opening : '', asOf: a ? a.asOf : TODAY.slice(0, 8) + '01',
       monthlyBurn: DB.cashConfig.monthlyBurn || '', runwayGreen: ccCfg('runwayGreen'), runwayAmber: ccCfg('runwayAmber')
     },
     effects: ['帳戶燈開始計算', '推演的餘額折線與燈號區間出現'],
     onSave: v => {
+      // 第 34 輪安全修正 B1：完整帳號不存（與伺服器同一條規則）
+      if (typeof fcfFullAccount === 'function' && fcfFullAccount(v.name)) return toast('帳戶只記名稱與末四碼（例如「玉山 活存 ****1234」），不要存完整帳號');
+      if (!['bank', 'cash'].includes(v.kind || 'bank')) return toast('帳戶種類只有銀行或現金');
       const beforeA = a ? { ...a } : null, beforeC = { ...DB.cashConfig };
       let created = '';
       commit('update', '資金設定', v.name, () => {
@@ -575,7 +578,7 @@ function ccBoundary() {
 function ccAccountsStrip() {
   if (!DB.accounts.length) return '';
   const cells = DB.accounts.map(x => `<button class="cc-acct" onclick="ccCashForm('${x.id}')">
-    <span>${esc(x.name)}</span><b>${nt(x.opening)}</b><span class="cc-sub">${x.kind === 'cash' ? '現金' : '銀行'} · 期初 ${x.asOf}</span></button>`).join('');
+    <span>${esc(typeof fcfMask === 'function' ? fcfMask(x.name) : x.name)}</span><b>${nt(x.opening)}</b><span class="cc-sub">${x.kind === 'cash' ? '現金' : '銀行'} · 期初 ${x.asOf}</span></button>`).join('');
   return `<div class="cc-accts">${cells}<button class="cc-acct add" onclick="ccCashForm('new')">${svg('plus', 12)} 新增帳戶</button></div>`;
 }
 function ccPane() {

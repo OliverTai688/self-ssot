@@ -76,6 +76,7 @@ function installGlobals(next: JSDOM) {
 }
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
+const quarterOf = (m: string) => { const q = Math.ceil(Number(m.slice(5)) / 3); return [1, 2, 3].map((i) => `${m.slice(0, 4)}-${String((q - 1) * 3 + i).padStart(2, '0')}`) }
 
 const OWNER: YuanzhanSeat = { email: 'taioliver688@gmail.com', actor: 'yz', role: 'owner', canSwitchActor: false }
 const MEMBER: YuanzhanSeat = { email: 'lilyzuo405@gmail.com', actor: 'lily', role: 'member', canSwitchActor: false }
@@ -309,7 +310,8 @@ async function main() {
     const m = await mount(OWNER, {
       txns: [txn('T1', 1, '顧問費', 50000, { v: ['發票'] }), txn('T2', 2, '文具', -500, { v: ['收據'] })],
       bank: [bank('B1', 1, '匯入 顧問費', 50000, 'T1'), bank('B2', 2, '文具', -500, 'T2')],
-      periods: [],
+      // 第 34 輪 F-24：核准對外報告要期間內每個月都有封帳快照（伺服器也擋）；同一季的其他月份先封好
+      periods: quarterOf(M).filter((x) => x !== M).map((x) => ({ id: x, st: 'closed', by: 'yz', at: 1, checklist: [], findings: [], mailing: {}, vat: {}, reports: [], log: [], snapshots: [{ v: 1, at: 1, by: 'yz', data: { month: x, kpi: { income: 0, expense: 0, net: 0 } } }] })),
     })
     ;(dom.window as unknown as { open: (u: string) => unknown }).open = () => ({})
     const g = globalThis as unknown as { URL: { createObjectURL: (b: Blob) => string; revokeObjectURL: () => void } }
@@ -345,19 +347,25 @@ async function main() {
     await m.click(m.button('洞察', '.cf-faces'))
     await m.click(m.button('報告', '.cf-subtabs'))
     check('報告分頁有銀行版、政府版與信用檔案室', ['銀行版', '政府版', '信用檔案室'].every((s) => m.text().includes(s)))
-    await m.click(m.button('銀行版', '#inner'))
+    // 第 34 輪 F-24（after 圖）：「新增報告」一顆按鈕，選單裡挑銀行版／政府版（原本兩顆按鈕並排）
+    await m.click(m.button('新增報告', '#inner'))
+    await m.click(m.all('#fbPop button').find((b) => (b.textContent || '').includes('銀行版')))
     setVal(m, '#f_text', '本季營收穩定')
     await save(m)
     const rep = ((period(m)?.reports || []) as Row[])[0] || rows(m, 'periods').flatMap((p) => (p.reports || []) as Row[])[0]
     check('建立銀行版草稿', rep?.kind === 'bank' && !rep?.approvedAt, JSON.stringify(rep))
+    // 第 34 輪 F-24（after 圖「預覽不再開新分頁」）：草稿的預覽在右側面板，不開分頁；同一份 HTML 內容
     await m.click(m.button('預覽', '#inner'))
-    opened = lastBlob ? await (lastBlob as Blob).text() : ''
+    opened = m.text('[data-fcf-preview]')
     check('未核准的預覽有草稿浮水印', opened.includes('尚未核准'))
     await m.click(m.button('核准', '#inner'))
+    // 「核准並匯出 PDF」等命令管線送出（伺服器接受）才匯出：給它一點時間
+    await tick(400)
     await m.click(m.button('匯出 PDF', '#inner'))
     opened = lastBlob ? await (lastBlob as Blob).text() : ''
     check('核准後匯出沒有草稿字樣、有負責人說明', !opened.includes('尚未核准') && opened.includes('本季營收穩定') && opened.includes('資金與營運報告'))
-    await m.click(m.button('政府版', '#inner'))
+    await m.click(m.button('新增報告', '#inner'))
+    await m.click(m.all('#fbPop button').find((b) => (b.textContent || '').includes('政府版')))
     await save(m)
     const gov = rows(m, 'periods').flatMap((p) => (p.reports || []) as Row[]).find((r) => r.kind === 'gov')
     check('建立政府版草稿', !!gov)

@@ -2104,6 +2104,153 @@ async function main() {
       }
     }
 
+    // R34（新版介面第 34 輪 · F-23／F-24／F-25；RES-048 §7 前置 3）：真的走命令管線，驗伺服器守門。
+    //   現金帳戶只存名稱＋末四碼、門檻範圍、支出假設只有負責人；對外報告：缺快照不能核准、核准鎖住快照版本、
+    //   核准人由伺服器蓋、已核准不能改／刪／撤回、新報告不能直接是已核准；確認文件退回修改要原因、只有負責人、
+    //   退回的那一版不能確認；同一對象同一期間只有一份「已確認」（另一份改標被新版取代）。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const art = await import("../src/lib/services/operating-artifacts.service")
+      const { readOperatingVersion } = await import("../src/lib/services/operating-commands.service")
+      const sync = async () => { version = await readOperatingVersion() }
+      const R = `R34-${ts}`
+      const PB = `PRJ-${R}-B`
+      const M = "2031-08"
+      const QM = ["2031-04", "2031-05", "2031-06"]
+      const ACC = `ACC-${R}`
+      const cfgBefore = await db.operatingCashAssumption.findUnique({ where: { workspaceId } })
+      const snap = (m: string, v: number) => ({ v, at: 1, by: "yz", data: { month: m, kpi: { income: 1, expense: 0, net: 1 } } })
+      try {
+        const setup = await run("yz", `rt-r34-setup-${ts}`, [
+          { collection: "projects", id: PB, op: "create", after: { id: PB, t: "R34 柏翰", client: "測試", owner: "lily", status: "進行中", type: "顧問", repo: "—", start: "2031-01-01", rate: 50, cap: 50, budget: 320000 } },
+          { collection: "txns", id: `T-${R}-1`, op: "create", after: { id: `T-${R}-1`, d: "2031-08-05", t: "R34 收入", p: PB, cat: "收入", amt: 210000, pass: false, v: [], files: [], note: "" } },
+        ])
+        check("R34 setup: project and a ledger row", setup.applied, JSON.stringify(setup.rejected ?? ""))
+
+        // F-23 現金帳戶與門檻
+        const acc = (name: string) => [{ collection: "accounts" as const, id: ACC, op: "create" as const, after: { id: ACC, name, kind: "bank", opening: 1000, asOf: "2031-08-01" } }]
+        const accFull = await run("yz", `rt-r34-acc-full-${ts}`, acc("玉山 活存 1234-5678-9012"))
+        const accOk = await run("yz", `rt-r34-acc-ok-${ts}`, acc("玉山 活存 ****9012"))
+        const accLily = await run("lily", `rt-r34-acc-lily-${ts}`, [{ collection: "accounts", id: ACC, op: "update", after: { id: ACC, name: "成員改的", kind: "bank", opening: 1, asOf: "2031-08-01" } }])
+        const accRow = await db.operatingCashAccount.findFirst({ where: { workspaceId, workbenchRef: ACC } })
+        check("R34 · 帳戶名稱塞完整帳號被拒；名稱＋末四碼可以；成員不能改", !accFull.applied && /末四碼/.test(accFull.rejected?.message ?? "") && accOk.applied && !accLily.applied && accRow?.name === "玉山 活存 ****9012", JSON.stringify({ f: accFull.rejected?.message, l: accLily.rejected?.message, n: accRow?.name }))
+        // 第 34 輪安全修正 B1：完整帳號的繞法與清單外的種類，每一種都被拒、DB 不變
+        {
+          const tricks = ["玉山 １２３４５６７８９", "玉山 1234/5678/90", "玉山 1234_5678_90", "玉山 12  34  56", "玉山 1234－5678", "玉山 1234–5678", "玉山 12*34*56*78", "玉山 ١٢٣٤٥٦٧٨"]
+          const results: string[] = []
+          for (const [i, t] of tricks.entries()) {
+            const r = await run("yz", `rt-r34-acc-trick${i}-${ts}`, [{ collection: "accounts", id: ACC, op: "update", after: { id: ACC, name: t, kind: "bank", opening: 1000, asOf: "2031-08-01" } }])
+            if (r.applied) results.push(t)
+          }
+          const kindBad = await run("yz", `rt-r34-acc-kind-${ts}`, [{ collection: "accounts", id: ACC, op: "update", after: { id: ACC, name: "玉山 活存 ****9012", kind: "1234567890123", opening: 1000, asOf: "2031-08-01" } }])
+          const after = await db.operatingCashAccount.findFirst({ where: { workspaceId, workbenchRef: ACC } })
+          check("R34 · 完整帳號的 8 種繞法（全形、/、_、雙空白、全形－、–、* 分段、阿拉伯-印度數字）與清單外的種類都被拒；DB 不變", results.length === 0 && !kindBad.applied && after?.name === "玉山 活存 ****9012" && after.kind === "bank", JSON.stringify({ results, kind: kindBad.rejected?.message, after: after && { n: after.name, k: after.kind } }))
+        }
+        const cfg = (over: Record<string, unknown>) => [{ collection: "cashConfig" as const, id: "default", op: "update" as const, after: { monthlyBurn: 173000, runwayGreen: 6, runwayAmber: 3, coverageGreen: 1.2, coverageAmber: 0.8, overdueAmber: 14, overdueRed: 30, probCHALLENGEABLE: 0.2, probPROPOSED: 0.5, ...over } }]
+        const cfgBad1 = await run("yz", `rt-r34-cfg-b1-${ts}`, cfg({ runwayGreen: 2 }))
+        const cfgBad2 = await run("yz", `rt-r34-cfg-b2-${ts}`, cfg({ overdueRed: 7 }))
+        const cfgBad3 = await run("yz", `rt-r34-cfg-b3-${ts}`, cfg({ probPROPOSED: 1.5 }))
+        const cfgLily = await run("lily", `rt-r34-cfg-l-${ts}`, cfg({ runwayGreen: 7 }))
+        const cfgOk = await run("yz", `rt-r34-cfg-ok-${ts}`, cfg({ runwayGreen: 7, monthlyBurn: 180000 }))
+        const cfgRow = await db.operatingCashAssumption.findUnique({ where: { workspaceId } })
+        check("R34 · 門檻：綠比黃小、紅比黃小、機率超過 100% 都被拒；成員不能改；負責人改成綠 7 個月、支出 180,000", !cfgBad1.applied && !cfgBad2.applied && !cfgBad3.applied && !cfgLily.applied && cfgOk.applied && cfgRow?.runwayGreenMonths === 7 && cfgRow.monthlyBurn === 180000, JSON.stringify([cfgBad1.rejected?.message, cfgBad2.rejected?.message, cfgBad3.rejected?.message, cfgLily.rejected?.message]))
+        const yzStore34 = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, unknown>
+        const lilyStore34 = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, unknown>
+        check("R34 · 讀回：負責人拿到門檻與帳戶（末四碼）；成員拿不到帳戶與門檻", ((yzStore34.cashConfig ?? {}) as Record<string, unknown>).runwayGreen === 7 && ((yzStore34.accounts ?? []) as Array<Record<string, unknown>>).some((a) => a.id === ACC && a.name === "玉山 活存 ****9012") && ((lilyStore34.accounts ?? []) as unknown[]).length === 0 && Object.keys((lilyStore34.cashConfig ?? {}) as object).length === 0)
+
+        // F-24 對外報告
+        for (const m of QM.slice(0, 2)) await db.operatingPeriod.upsert({ where: { workspaceId_period: { workspaceId, period: m } }, create: { workspaceId, period: m, status: "closed", closedBy: "yz", checklist: [], log: [], snapshots: [snap(m, 1)] }, update: { status: "closed", snapshots: [snap(m, 1)] } })
+        const per06 = (snapshots: unknown[], reports: unknown[]) => [{ collection: "periods" as const, id: "2031-06", op: "update" as const, after: { id: "2031-06", st: snapshots.length ? "closed" : "open", by: "yz", at: 1, checklist: [], log: [], findings: [], snapshots, mailing: {}, vat: {}, reports } }]
+        const draft = { id: `RPT-${R}`, kind: "bank", range: "2031 Q2", at: 1900000000000, by: "yz", text: "第二季說明\n第二行", approvedAt: 0, approvedBy: "" }
+        const rDraft = await run("yz", `rt-r34-rep-draft-${ts}`, per06([], [draft]))
+        const rMissing = await run("yz", `rt-r34-rep-missing-${ts}`, per06([], [{ ...draft, approvedAt: Date.now(), approvedBy: "yz" }]))
+        check("R34 · 報告草稿可以存；缺 6 月封帳快照不能核准", rDraft.applied && !rMissing.applied && /缺 6 月/.test(rMissing.rejected?.message ?? ""), JSON.stringify([rDraft.rejected, rMissing.rejected?.message]))
+        const rClose = await run("yz", `rt-r34-rep-close-${ts}`, per06([snap("2031-06", 1), snap("2031-06", 2)], [draft]))
+        // 之後送的快照要用讀回的（jsonb 會重排鍵；畫面送回的也是讀回的那份）
+        const S06 = ((await db.operatingPeriod.findUnique({ where: { workspaceId_period: { workspaceId, period: "2031-06" } } }))?.snapshots ?? []) as unknown[]
+        const rNewApproved = await run("yz", `rt-r34-rep-newap-${ts}`, per06(S06, [draft, { ...draft, id: `RPT-${R}-X`, approvedAt: Date.now(), approvedBy: "yz" }]))
+        const rLily = await run("lily", `rt-r34-rep-lily-${ts}`, per06(S06, [{ ...draft, approvedAt: Date.now(), approvedBy: "lily" }]))
+        const rApprove = await run("yz", `rt-r34-rep-ap-${ts}`, per06(S06, [{ ...draft, approvedAt: 5, approvedBy: "lily", snaps: { "2031-04": 9 } }]))
+        const pRow = await db.operatingPeriod.findUnique({ where: { workspaceId_period: { workspaceId, period: "2031-06" } } })
+        const rep = ((pRow?.reports ?? []) as Array<Record<string, unknown>>).find((r) => r.id === `RPT-${R}`)
+        check("R34 · 新報告不能直接是已核准；成員不能核准", rClose.applied && S06.length === 2 && !rNewApproved.applied && /先存成草稿/.test(rNewApproved.rejected?.message ?? "") && !rLily.applied && rLily.rejected?.code === "forbidden", JSON.stringify([rClose.rejected?.message, rNewApproved.rejected?.message, rLily.rejected]))
+        check("R34 · 核准：核准時間與核准人由伺服器蓋（送來 lily 也記成 yz）、鎖住當下快照版本（4、5 月 v1、6 月 v2，不採用送來的 v9）、說明保留換行", rApprove.applied && Number(rep?.approvedAt) > 1000 && rep?.approvedBy === "yz" && JSON.stringify(rep?.snaps) === JSON.stringify({ "2031-04": 1, "2031-05": 1, "2031-06": 2 }) && rep?.text === "第二季說明\n第二行", JSON.stringify(rep))
+        const approved = rep ?? {}
+        const rEdit = await run("yz", `rt-r34-rep-edit-${ts}`, per06(S06, [{ ...approved, text: "改掉已核准的說明" }]))
+        const rUnap = await run("yz", `rt-r34-rep-unap-${ts}`, per06(S06, [{ ...approved, approvedAt: 0 }]))
+        const rDrop = await run("yz", `rt-r34-rep-drop-${ts}`, per06(S06, []))
+        const rSame = await run("yz", `rt-r34-rep-same-${ts}`, per06(S06, [{ ...approved, approvedAt: 1, snaps: {} }]))
+        const pAfter = await db.operatingPeriod.findUnique({ where: { workspaceId_period: { workspaceId, period: "2031-06" } } })
+        const repAfter = ((pAfter?.reports ?? []) as Array<Record<string, unknown>>).find((r) => r.id === `RPT-${R}`)
+        check("R34 · 已核准的報告：改說明、撤回、刪掉都被拒；其他欄位送什麼都以伺服器為準（不變）", !rEdit.applied && /不能修改或撤回/.test(rEdit.rejected?.message ?? "") && !rUnap.applied && /不能修改或撤回/.test(rUnap.rejected?.message ?? "") && !rDrop.applied && /不能刪除/.test(rDrop.rejected?.message ?? "") && rSame.applied && JSON.stringify(repAfter) === JSON.stringify(approved), JSON.stringify([rEdit.rejected?.message, rUnap.rejected?.message, rDrop.rejected?.message, repAfter]))
+
+        // F-25 退回修改與「同一對象同期間只有一份已確認」
+        const gen = await art.generateArtifact({ user, seat }, { kind: "bonus", project: PB, seat: "lily", period: M })
+        const target = art.parseTarget({ kind: "bonus", project: PB, seat: "lily", period: M })
+        extraRefs.push(`rt-r34-up1-${ts}`, `rt-r34-up2-${ts}`)
+        const up1 = await art.uploadArtifactFinal({ user, seat }, { target, fileName: "獎金單_v1.docx", bytes: gen.bytes, clientRef: `rt-r34-up1-${ts}` })
+        await sync()
+        const retNo = await run("yz", `rt-r34-ret0-${ts}`, [{ collection: "artifacts", id: up1.refCode, op: "update", after: { id: up1.refCode, st: "returned", returnReason: "" } }])
+        const retLily = await run("lily", `rt-r34-retl-${ts}`, [{ collection: "artifacts", id: up1.refCode, op: "update", after: { id: up1.refCode, st: "returned", returnReason: "成員退回" } }])
+        const retOk = await run("yz", `rt-r34-ret-${ts}`, [{ collection: "artifacts", id: up1.refCode, op: "update", after: { id: up1.refCode, st: "returned", returnReason: "比例寫錯" } }])
+        const aRet = await db.artifact.findFirst({ where: { workspaceId, refCode: up1.refCode } })
+        const hist = (aRet?.history ?? []) as Array<Record<string, unknown>>
+        check("R34 · 退回修改：沒寫原因被拒、成員不能退回；負責人退回（狀態 returned、歷程只追加、原因留著）", !retNo.applied && !retLily.applied && retOk.applied && aRet?.status === "returned" && hist.at(-1)?.status === "returned" && hist.at(-1)?.note === "比例寫錯", JSON.stringify([retNo.rejected?.message, retLily.rejected?.message, aRet?.status]))
+        const sysAmount = Number((up1.fields.find((f) => f.key === "amount") ?? {}).value)
+        const fOnReturned = await run("yz", `rt-r34-f-ret-${ts}`, [{ collection: "facts", id: `CF-${R}-0`, op: "create", after: { id: `CF-${R}-0`, f: "bonus.amount", p: PB, seat: "lily", period: M, value: sysAmount, src: "artifact", a: up1.refCode, v: 1, self: true } }])
+        check("R34 · 退回的那一版不能確認", !fOnReturned.applied, JSON.stringify(fOnReturned.rejected))
+        const retAgain = await run("yz", `rt-r34-ret2-${ts}`, [{ collection: "artifacts", id: up1.refCode, op: "update", after: { id: up1.refCode, st: "voided", voidReason: "" } }])
+        check("R34 · 作廢仍要寫原因", !retAgain.applied)
+        const v2bytes = await (async () => { const PizZip = (await import("pizzip")).default; const z = new PizZip(gen.bytes); z.file("word/document.xml", z.file("word/document.xml")!.asText().replace(/(<w:t[^>]*>)([^<]*?)(<\/w:t>)/, "$1$2 $3")); return z.generate({ type: "nodebuffer" }) as Buffer })()
+        const up2 = await art.uploadArtifactFinal({ user, seat }, { target, fileName: "獎金單_v2.docx", bytes: v2bytes, clientRef: `rt-r34-up2-${ts}` })
+        await sync()
+        check("R34 · 退回之後上傳新版本：回到待確認（v2）", up2.refCode === up1.refCode && up2.versionSeq === 2 && (await db.artifact.findFirst({ where: { workspaceId, refCode: up1.refCode } }))?.status === "extracted")
+        // 另一份同一把鑰匙、已確認的文件（例如 AI 草稿送來、之前確認過的那份）
+        const older = await db.artifact.create({ data: { workspaceId, refCode: `BS-${M}-9${String(ts).slice(-2)}`, kind: "bonus", subjectType: "project", subjectRef: PB, seatKey: "lily", period: M, title: "R34 舊的一份", status: "confirmed", versionSeq: 1, confirmedVersionSeq: 1, confirmedBy: "yz", createdBy: "yz", history: [] } })
+        const amount2 = Number((up2.fields.find((f) => f.key === "amount") ?? {}).value)
+        const fOk = await run("yz", `rt-r34-f-ok-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: { id: `CF-${R}-1`, f: "bonus.amount", p: PB, seat: "lily", period: M, value: amount2, src: "artifact", a: up1.refCode, v: 2, self: true } }])
+        const olderAfter = await db.artifact.findUnique({ where: { id: older.id } })
+        const newer = await db.artifact.findFirst({ where: { workspaceId, refCode: up1.refCode } })
+        const confirmedCount = await db.artifact.count({ where: { workspaceId, kind: "bonus", subjectRef: PB, seatKey: "lily", period: M, status: "confirmed" } })
+        check("R34 · 同一對象同一期間只有一份已確認：新的確認後，另一份改標「被新版取代」並記下被誰取代", fOk.applied && newer?.status === "confirmed" && olderAfter?.status === "superseded" && olderAfter.supersededById === newer?.id && confirmedCount === 1, JSON.stringify({ f: fOk.rejected, o: olderAfter?.status, n: confirmedCount }))
+        // 第 34 輪安全修正 B2：同一把鑰匙並行確認兩次（命令管線兩個交易同時跑）→ 有效值恰好 1 筆
+        {
+          const { applyOperatingCommands, readOperatingVersion: rv } = await import("../src/lib/services/operating-commands.service")
+          const base = await rv()
+          const mk = (id: string, value: number) => ({ clientRef: `rt-r34-par-${id}-${ts}`, op: "create" as const, ent: "R34", label: id, changes: [{ collection: "facts" as const, id, op: "create" as const, after: { id, f: "bonus.amount", p: PB, seat: "lily", period: M, value, src: "manual", note: "並行測試 " + id, self: true } }] })
+          extraRefs.push(`rt-r34-par-CF-${R}-P1-${ts}`, `rt-r34-par-CF-${R}-P2-${ts}`)
+          const outs = await Promise.allSettled([
+            applyOperatingCommands(user, seat, base, [mk(`CF-${R}-P1`, 61000)] as never),
+            applyOperatingCommands(user, seat, base, [mk(`CF-${R}-P2`, 62000)] as never),
+          ])
+          await sync()
+          const active = await db.confirmedFact.findMany({ where: { workspaceId, field: "bonus.amount", subjectRef: PB, seatKey: "lily", period: M, supersededAt: null } })
+          const applied = outs.filter((o) => o.status === "fulfilled" && (o.value as { applied: string[] }).applied.length).length
+          check("R34 · 並行確認同一把鑰匙：之後有效值恰好 1 筆（advisory lock 排隊，後到的取代先到的）", active.length === 1 && applied >= 1, JSON.stringify({ active: active.map((f) => f.value), applied, outs: outs.map((o) => o.status === "fulfilled" ? (o.value as { applied: string[]; rejected: unknown[] }).applied.length + "/" + JSON.stringify((o.value as { rejected: unknown[] }).rejected).slice(0, 120) : String((o as PromiseRejectedResult).reason).slice(0, 120)) }))
+        }
+        const yzArts = (((await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, unknown>).artifacts ?? []) as Array<Record<string, unknown>>
+        const mineArt = yzArts.find((a) => a.id === up1.refCode)
+        check("R34 · 讀回：每一版讀回都帶（版本比較用）、被取代的那份標出取代者", Array.isArray(mineArt?.versions) && (mineArt!.versions as unknown[]).length === 2 && yzArts.find((a) => a.id === older.refCode)?.supersededBy === up1.refCode, JSON.stringify(mineArt?.versions && (mineArt.versions as Array<Record<string, unknown>>).map((x) => x.v)))
+      } finally {
+        const arts = await db.artifact.findMany({ where: { workspaceId, subjectRef: PB }, select: { id: true } })
+        await db.artifactExtraction.deleteMany({ where: { artifactId: { in: arts.map((a) => a.id) } } })
+        await db.artifact.deleteMany({ where: { id: { in: arts.map((a) => a.id) } } })
+        await db.confirmedFact.deleteMany({ where: { workspaceId, subjectRef: PB } })
+        await db.operatingCashAccount.deleteMany({ where: { workspaceId, workbenchRef: ACC } })
+        if (cfgBefore) {
+          const { workspaceId: _w, updatedAt: _u, ...rest } = cfgBefore
+          void _w; void _u
+          await db.operatingCashAssumption.update({ where: { workspaceId }, data: rest })
+        } else await db.operatingCashAssumption.deleteMany({ where: { workspaceId } })
+        await db.operatingPeriod.deleteMany({ where: { workspaceId, period: { in: QM } } })
+        await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: `T-${R}-1` } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PB } } }).catch(() => {})
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
     // AI-31（新版介面第 31 輪 · Owner #45、#19）：AI 每日備註管線＋月結助理補入帳類別清單。
     // 全程示範模式：產生器是規則版或測試注入的假產生器，不呼叫任何外部模型。
     {
