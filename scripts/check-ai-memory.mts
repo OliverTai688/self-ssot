@@ -326,10 +326,12 @@ for (const w of [1440, 1180, 1024, 820, 375]) {
 }
 
 /* K. 契約 */
-const mig = fs.readFileSync('prisma/migrations/20261207023000_ai_memory_skills/migration.sql', 'utf8')
-check('K migration 只新增：新表＋可空欄位，沒有 DROP／改型別／RENAME', !/DROP|ALTER COLUMN|RENAME/i.test(mig) && /CREATE TABLE "operating_ai_memories"/.test(mig) && /CREATE TABLE "operating_ai_memory_uses"/.test(mig) && /ADD COLUMN "toolsets_off" JSONB;/.test(mig))
 const migDirs = fs.readdirSync('prisma/migrations').filter((d) => /^\d{14}_/.test(d)).sort()
-check('K migration 用 C 線的 xx30 分、排在目前所有 migration 之後', migDirs[migDirs.length - 1] === '20261207023000_ai_memory_skills' && /^\d{10}30\d{2}$/.test('20261207023000'), migDirs.slice(-3))
+// 推送時 land.sh 會把時間戳排到 main 之後，所以依名稱找
+const migName = migDirs.filter((d) => d.endsWith('_ai_memory_skills'))
+const mig = migName.length === 1 ? fs.readFileSync(`prisma/migrations/${migName[0]}/migration.sql`, 'utf8') : ''
+check('K migration 只新增：新表＋可空欄位，沒有 DROP／改型別／RENAME', !/DROP|ALTER COLUMN|RENAME/i.test(mig) && /CREATE TABLE "operating_ai_memories"/.test(mig) && /CREATE TABLE "operating_ai_memory_uses"/.test(mig) && /ADD COLUMN "toolsets_off" JSONB;/.test(mig))
+check('K ai_memory_skills migration 只有一個（時間戳由 land.sh 排在 main 之後）', migName.length === 1, migName)
 check('K 路由都在', ['memories', 'memories/[id]', 'toolsets', 'habits'].every((p) => fs.existsSync(`src/app/api/company/operating/ai/${p}/route.ts`)))
 const manifest = JSON.parse(fs.readFileSync('docs/2_agent-input/generated/agent-loop/agent-registry/ai-work-desk.agentfacts-lite.json', 'utf8')).manifest
 const capIds = (manifest.capabilities as Array<{ id: string }>).map((c) => c.id)
