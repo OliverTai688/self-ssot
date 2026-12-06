@@ -371,7 +371,15 @@
         "P-19"
       ],
       "scope": "洞察各頁；RES-048 ART-1～4：Artifact／ArtifactTemplate／ArtifactExtraction／ConfirmedFact（只新增）、系統預設範本（docxtemplater 核心）、上傳定稿、內容控制項讀回／AI 附原文、逐欄確認（可自核）、讀取改走確認層；成員只看自己那一列；本輪必做的新能力（fidelity/new-capabilities.json，不能只做畫面）：確認文件 AI 抽取欄位（獎金單、預算單；附原文頁碼）＋逐欄確認、可自核／獎金單／預算單範本產生（docxtemplater）／確認層（三種來源、差額、確認後有變動）；讀取改走確認層／對外報告「核准並匯出 PDF」（拆輪：本輪只做 F-23, F-24, F-25, F-26, P-19，前半在第 15 輪）",
-      "status": "todo"
+      "status": "done",
+      "result": "check-finance-confirm 82、roundtrip 666；畫面驗證第一次 FAIL（銀行版報告預覽缺快照月份崩潰），修正後 PASS；安全驗證第一次 FAIL 兩項（完整帳號可用全形／分隔符繞過、並行確認留下兩筆有效確認值），修正後 PASS；CI PASS",
+      "carry": [
+        "P-19 確認文件只有預算單、獎金單（after 另有報價單、驗收單；依 Owner 決定先做兩種）",
+        "雲端 PDF 轉檔（RES-048 ART-6）未做，匯出用瀏覽器列印",
+        "F-25 部分確認（勾 3 欄就能確認）待 Owner 決定",
+        "刻意混淆仍可繞過完整帳號（每處 4 個以上分隔、中文數字、多個零寬字元）——建議 NFKC 後刪 \\p{Cf}",
+        "成員 P-20-b（pm-talk）文案要改讀確認值"
+      ]
     },
     {
       "n": 16,
@@ -843,6 +851,11 @@
     {
       "round": 21,
       "at": "2026-12-06T22:50",
+      "verdict": "PASS"
+    },
+    {
+      "round": 34,
+      "at": "2026-12-06T22:59",
       "verdict": "PASS"
     }
   ]
