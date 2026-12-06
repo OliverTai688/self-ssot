@@ -1396,6 +1396,11 @@ async function main() {
     check("S-04 · 「1 小時後再提醒」 from LINE reschedules her own reminder (the day's push count is kept)", pbSnooze === "reminder_snoozed" && pbRow?.status === "scheduled" && pbRow?.snoozed === 1 && !pbRow?.deliveredAt && pbRow?.linePushes === 1, JSON.stringify({ pbSnooze, pbRow }))
     const again = await dispatchDueReminders({ api: fakeLine, config: { enabled: true, dailyCap: 5 }, now: new Date(Date.now() + 2 * 3600e3) })
     const againRow = await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: lineRow.workbenchRef } })
+    // 台北 22:00 之後跑時，+2 小時已是隔天：上限本來就該重算（隔天第 1 則照送 LINE），這時改驗隔天的行為；同一天照原斷言
+    const tpeDay = (d: Date) => new Date(d.getTime() + 8 * 3600e3).toISOString().slice(0, 10)
+    if (tpeDay(new Date()) !== tpeDay(new Date(Date.now() + 2 * 3600e3))) {
+      check("S-04 · snoozed past Taipei midnight: the new day's cap starts over, so it goes by LINE once", again.line === 1 && againRow?.deliveredVia === "line" && againRow?.linePushDay === tpeDay(new Date(Date.now() + 2 * 3600e3)), JSON.stringify({ again, againRow }))
+    } else
     check("S-04 · snoozing cannot bypass the daily cap: the snoozed one goes in-site, LINE is not called again", again.line === 0 && again.site >= 1 && pushed.filter((x) => x === LU).length === 5 && againRow?.deliveredVia === "site" && /上限|已達/.test(againRow?.failReason ?? ""), JSON.stringify({ again, againRow }))
     const pbDone = await handleReminderPostback(LU, `rmd:${lineRow.workbenchRef}:done`)
     check("S-04 · 「完成了」 from LINE marks it done", pbDone === "reminder_done" && (await db.operatingReminder.findFirst({ where: { workspaceId, workbenchRef: lineRow.workbenchRef } }))?.status === "done", pbDone)
