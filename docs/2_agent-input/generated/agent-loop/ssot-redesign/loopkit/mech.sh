@@ -1,4 +1,5 @@
 #!/bin/zsh
+export npm_config_verify_deps_before_run=false
 # 用法: mech.sh <worktree> <label> [db名稱，預設 ssot_fix]
 # 機械檢查一次跑完，只印摘要；完整記錄在 scratchpad/mech/<label>/。
 WT=$1; L=$2; DB=${3:-ssot_fix}

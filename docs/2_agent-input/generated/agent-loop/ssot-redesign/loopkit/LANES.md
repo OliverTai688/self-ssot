@@ -79,3 +79,7 @@
 - 第 39 輪改在安全線（worktree `self-stucture-v1-buildtest`、DB `ssot_probe`、port 3025）提前做；C 線第 19 輪之後接 20、35。
 - known-flaky.txt 已清空（四支檢查已穩定化）；再失敗就是真的失敗。
 - **GitHub Actions 已上 main**：`loopkit/ci-check.sh <worktree> <標籤>`（約 2 分鐘：generate＋tsc＋53 支 ops 分 6 組＋roundtrip＋Vercel 預覽狀態），最後一行 `CI: PASS|FAIL`。驗證與推送前優先用它取代本機 mech（本機只跑 DB 實測與探針）。注意 repo 是公開的，CI 紀錄公開：不得在檢查輸出印出任何真實資料或密鑰。
+
+## pnpm 自動安裝（2026-12-06 第 21 輪驗證發現）
+- pnpm 的 verifyDepsBeforeRun 會在跑 `pnpm <script>` 前自動安裝依賴，曾在 worktree 觸發安裝。所有 agent 跑 pnpm 腳本前先 `export npm_config_verify_deps_before_run=false`；tsc 用 `./node_modules/.bin/tsc`，探針可用 `npx tsx scripts/probes/...` 直跑。
+- 探針 `ops:probes:layout --url` 一定要帶 `/company/operating`（根路徑 404 會等到逾時）。
