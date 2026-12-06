@@ -1,0 +1,113 @@
+{
+  "schema": "personal-os.agentfacts-lite",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-06",
+  "note": "Runtime entry point of the one company AI (RES-042: one AI + tool library; presets are not separate agents). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 30 (A-14 / A-16, AI-07, Owner decision #47).",
+  "manifest": {
+    "id": "personal-os:object-ai-inspector",
+    "agent_name": "urn:agent:personal-os:ObjectAiInspector",
+    "label": "ObjectAiInspector",
+    "description": "Ask the company AI about one object (project, task, decision, document, file, request …) from any module's inspector without leaving the page. The server re-checks that the asking seat can read the object, sends the object as context, answers with verified object citations, and can pin the conversation to the object so it is resumed next time. Uses the existing preset per module (project/operations → project assistant, finance → cashflow assistant, others → journal assistant), runner, monthly budget, citation verification and audit.",
+    "version": "0.1.0",
+    "provider": {
+      "name": "Same as journal-assistant / project-assistant (Claude API; OpenAI only if configured); demo (mock) mode when no provider or JOURNAL_AI_PROVIDER=mock",
+      "url": null
+    },
+    "lifecycle": {
+      "status": "prototype",
+      "ownerModule": "company/operating · every module inspector (AI tab)",
+      "sourceOfTruth": "docs/05_execution-plans/PLN-077_operating-workbench-ssot-polish-goal.md#5.1 (decision #47)",
+      "team": "One company AI + tool library (RES-042 Q1); no new preset",
+      "code": [
+        "src/lib/ai/object-access.ts",
+        "src/lib/services/operating-ai-object.service.ts",
+        "src/app/api/company/operating/ai/objects/route.ts",
+        "src/components/yuanzhan/v5/ai-inspector.source.js"
+      ]
+    },
+    "endpoints": {
+      "internal": [
+        "GET /api/company/operating/ai/objects?type=&id=",
+        "POST(SSE) /api/company/operating/ai/objects { objectType, objectId, question, sessionId?, pin?, fresh? }",
+        "PATCH /api/company/operating/ai/objects { sessionId, objectType, objectId } | { sessionId, unpin: true }"
+      ],
+      "external": []
+    },
+    "protocols": ["internal"],
+    "capabilities": [
+      {
+        "id": "object-question-answering",
+        "description": "Answer a question about one object the asking seat can read; the object is pinned into the turn's context; answers keep verified <type>:<id> citations and per-message sentRefs.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["object-registry types (read, viewer-scoped)", "journal (read)", "projects (read)"]
+      },
+      {
+        "id": "pin-conversation-to-object",
+        "description": "Store objectType/objectRef on the creator's own conversation (operating_ai_sessions.object_type/object_ref, nullable, additive migration 20261206120000). Auto-resume only the creator's own, unshared, unarchived pinned thread; colleagues' shared threads must be chosen explicitly.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["operating_ai_sessions (own rows only)"]
+      },
+      {
+        "id": "draft-proposals",
+        "description": "Same proposal cards as the AI module (agenda/task, project task, status change); nothing is written until a person presses the button.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["via the existing human-confirmed write paths"]
+      }
+    ],
+    "skills": [],
+    "auth": {
+      "methods": [
+        "requireUser()",
+        "Yuanzhan seat (resolveAiActor: no_seat / source_not_database)",
+        "object read check with the viewer-scoped store (loadOperatingStoreWithPrivacy) on every GET/POST/PATCH and on every later turn of a pinned conversation"
+      ],
+      "requiredScopes": ["operating seat"],
+      "errorCodes": {
+        "bad_request": 400,
+        "unsupported_object_type": 400,
+        "finance_object_denied": 403,
+        "object_not_visible": 404,
+        "finance_unpinnable": 409,
+        "pinned_elsewhere": 409,
+        "busy": 409,
+        "monthly_cap": 429
+      }
+    },
+    "trust": {
+      "approvalLevel": "READ_ONLY",
+      "dataVisibilityLevel": "viewer-scoped: what the asking seat can already read; shared conversations use company-visible data only",
+      "boundaryPolicy": "Owner decision #47 (PLN-077 §5.1): members may ask and pin only objects they can already see, the server checks again, finance objects cannot be pinned; #26 finance conversations are never shared; ARC-019 agent boundary policy",
+      "blockedActions": [
+        "pinning any finance object (txn, period, contract, term, invoice, reimb, payroll, bank, intake, account) — finance_unpinnable",
+        "members asking about or sending finance objects as context, from this entry or from the generic messages route — finance_object_denied",
+        "revealing whether an unreadable object exists (not found and not visible share one code and message)",
+        "auto-resuming a colleague's shared thread",
+        "any write without a person pressing a proposal button",
+        "calling an external model in checks (roundtrip forces JOURNAL_AI_PROVIDER=mock)"
+      ],
+      "attestations": [
+        "scripts/check-operating-roundtrip.ts AI-07 block (disposable DB ssot_fix_b, mock provider) 2026-12-06",
+        "scripts/check-ai-inspector.mts (jsdom, fake server) 2026-12-06"
+      ]
+    },
+    "observability": {
+      "evidenceReports": [],
+      "lastVerification": "2026-12-06",
+      "telemetryClaims": [
+        "per-answer audit row in operating_command_logs (counts and cost only, no content) — shared with the AI module",
+        "per-message sentRefs include <type>:<id> of the pinned object",
+        "monthly cap and owner reserve shared with the company AI budget; monthly_cap returned as 429",
+        "pinned_at timestamp on the conversation (object_pinned_at)"
+      ]
+    },
+    "registry": {
+      "internalDiscoverable": true,
+      "externalRegisterable": false,
+      "registrationStatus": "not-registered",
+      "registryTargets": []
+    }
+  }
+}

@@ -17,6 +17,7 @@ import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolSte
 import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
 import { livePresetIds, presetFor, presetRuntime } from "@/lib/ai/tool-library/registry"
 import { interviewCallsOf, interviewClientFromEnv } from "@/lib/ai/tool-library/toolsets/interview"
+import { AiObjectError, isFinanceObjectType, isOwnerSeat, readableObject } from "@/lib/ai/object-access"
 import {
   addSpend,
   BUDGET_TEXT,
@@ -65,6 +66,8 @@ export type AiSessionView = {
   /** 這個對話用的模型（RES-039），建立者隨時可換 */
   model: string
   modelLabel: string
+  /** 釘在哪一個物件上（AI-07）。只給建立者；同事在物件的 AI 分段（先查過讀得到那個物件）才看得到。 */
+  object: { type: string; ref: string } | null
 }
 
 export type AiProposal = Omit<ProposalDraft, "status"> & {
@@ -114,6 +117,7 @@ export function toSessionView(row: SessionRow, actor: AiActor): AiSessionView {
     archived: !!row.archivedAt,
     lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    object: row.ownerId === actor.profileId && row.objectType && row.objectRef ? { type: row.objectType, ref: row.objectRef } : null,
   }
 }
 
@@ -147,7 +151,7 @@ export function toMessageView(row: MessageRow): AiMessageView {
 export const UNSHAREABLE_AGENTS = new Set(["cashflow"])
 
 /** 讀得到、問得了：自己的，或已分享的（金流對話除外）。 */
-async function visibleSession(actor: AiActor, sessionId: string): Promise<SessionRow> {
+export async function visibleSession(actor: AiActor, sessionId: string): Promise<SessionRow> {
   const row = await db.operatingAiSession.findFirst({
     where: {
       id: sessionId,
@@ -161,7 +165,7 @@ async function visibleSession(actor: AiActor, sessionId: string): Promise<Sessio
 }
 
 /** 只有建立者能做的事（改名、釘選、封存、刪除、分享）。 */
-async function ownedSession(actor: AiActor, sessionId: string): Promise<SessionRow> {
+export async function ownedSession(actor: AiActor, sessionId: string): Promise<SessionRow> {
   const row = await db.operatingAiSession.findFirst({
     where: { id: sessionId, workspaceId: actor.workspaceId, ownerId: actor.profileId, deletedAt: null },
   })
@@ -196,7 +200,13 @@ function assertModelUsable(model: string): void {
   if (runProviderFor(model) === null) throw new AiStateError(`${modelLabel(model)} 目前沒有接上，請選別的模型。`)
 }
 
-export async function createSession(actor: AiActor, agent = "journal", model?: string): Promise<AiSessionView> {
+export async function createSession(
+  actor: AiActor,
+  agent = "journal",
+  model?: string,
+  /** 一開始就釘在物件上（AI-07）：呼叫端（operating-ai-object.service.ts）已經查過讀取權限、也擋了金流物件 */
+  object?: { type: string; ref: string },
+): Promise<AiSessionView> {
   if (!AI_AGENTS_LIVE.has(agent)) throw new AiStateError("這位助理還沒開放。")
   // 金流助理讀的是公司整體金流，只有負責人能開（RES-044 FIN-7、契約 §18）
   if (agent === "cashflow" && !getYuanzhanSeats().some((s) => s.actor === actor.seatKey && s.role === "owner")) {
@@ -204,7 +214,10 @@ export async function createSession(actor: AiActor, agent = "journal", model?: s
   }
   if (model) assertModelUsable(model)
   const row = await db.operatingAiSession.create({
-    data: { workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, model: model || journalAiModel(), agent },
+    data: {
+      workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, model: model || journalAiModel(), agent,
+      ...(object ? { objectType: object.type, objectRef: object.ref, objectPinnedAt: new Date() } : {}),
+    },
   })
   return toSessionView(row, actor)
 }
@@ -445,8 +458,18 @@ export function sanitizeTurnInput(raw: unknown): TurnInput | null {
  * 第一段：檢查、寫入使用者訊息與 assistant 佔位。失敗的話整則不成立，畫面拿到的是一般的錯誤回應。
  * 同一個對話同時只能有一則在跑：佔位列存在且還在 streaming 就拒絕。
  */
-export async function prepareTurn(actor: AiActor, sessionId: string, input: TurnInput): Promise<PreparedTurn> {
+export async function prepareTurn(
+  actor: AiActor,
+  sessionId: string,
+  input: TurnInput,
+  /** 物件入口已經用同一條規則查過這個對話釘的物件，不必再載一次 store */
+  opts: { objectChecked?: boolean } = {},
+): Promise<PreparedTurn> {
   const session = await visibleSession(actor, sessionId)
+  // Owner #47：金流物件不能當成員的上下文（不論從哪個入口釘進來）
+  if (!isOwnerSeat(actor.seatKey) && input.pins.some((p) => isFinanceObjectType(p.ty))) throw new AiObjectError("finance_object_denied")
+  // 釘在物件上的對話：每一則都再查一次這個人讀不讀得到那個物件（同事接著問、或成員已被移出專案）
+  if (session.objectType && session.objectRef && !opts.objectChecked) await readableObject(actor, session.objectType, session.objectRef)
   // 這個對話的模型那一家沒接上（例如金鑰被拿掉）：請人換模型，不偷偷改用別家
   if (runProviderFor(session.model) === null) {
     const who = providerOfModel(session.model)

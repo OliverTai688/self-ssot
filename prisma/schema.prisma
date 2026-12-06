@@ -3301,11 +3301,19 @@ model OperatingAiSession {
   deletedAt     DateTime? @map("deleted_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
+  /// 釘在哪一個物件上（AI-07 · Owner #47）：物件型別（object-registry 的 type，例如 issue、project）。
+  /// null＝沒有釘。只有建立者看得到這一欄（分享出去的對話，同事要先讀得到那個物件才會在物件上看到它）。
+  /// 金流物件（txn 等）一律不釘（operating-ai-object.service.ts 擋）。
+  objectType    String?   @map("object_type")
+  /// 物件代號（workbench id，例如 ISS-…、PRJ-…）。與 objectType 一起有值或一起為 null。
+  objectRef     String?   @map("object_ref")
+  objectPinnedAt DateTime? @map("object_pinned_at")
 
   messages OperatingAiMessage[]
 
   @@index([workspaceId, ownerId, lastMessageAt], map: "operating_ai_sessions_owner_idx")
   @@index([workspaceId, sharedAt], map: "operating_ai_sessions_shared_idx")
+  @@index([workspaceId, objectType, objectRef], map: "operating_ai_sessions_object_idx")
   @@map("operating_ai_sessions")
 }
 

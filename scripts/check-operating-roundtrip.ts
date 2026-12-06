@@ -967,6 +967,86 @@ async function main() {
     check("AI-02 · a cashflow conversation shared in the past is not visible to colleagues", !lilyList.some((x) => x.id === cash.id))
     await db.operatingAiSession.delete({ where: { id: cash.id } })
 
+    // AI-07 · Owner #47（第 30 輪）：在物件上問 AI、釘對話。只用示範模式（不呼叫任何外部模型）。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const oai = await import("../src/lib/services/operating-ai-object.service")
+      const access = await import("../src/lib/ai/object-access")
+      const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+      const lilyA = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+      const codeOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) { return error instanceof access.AiObjectError ? error.code : error instanceof ai.AiBudgetError ? "monthly_cap" : error instanceof ai.AiNotFoundError ? "not_found" : "other:" + String(error) }
+      }
+      const ask = (actor: typeof yzA, objectType: string, objectId: string, extra: Record<string, unknown> = {}) =>
+        oai.prepareObjectTurn(actor, oai.sanitizeObjectTurn({ objectType, objectId, question: "這個有什麼要注意的？", ...extra }))
+      const answer = async (actor: typeof yzA, p: Awaited<ReturnType<typeof ask>>) => ai.executeTurn(actor, p.prepared, p.input, () => {})
+      const madeSessions: string[] = []
+      const PRIV = `AS-AI07-${ts}`
+      await db.operatingAsset.create({ data: { workspaceId, refCode: PRIV, kind: "file", displayName: "yz 的私人檔", bucket: "rt", objectKey: `rt/${PRIV}`, status: "ready", space: "personal", authorKey: "yz" } })
+      try {
+        check("AI-07 · 物件型別閘門：沒登錄的型別回 unsupported_object_type", (await codeOf(() => ask(lilyA, "payroll_row", "X"))) === "unsupported_object_type")
+        const hidden = await codeOf(() => ask(lilyA, "asset", PRIV))
+        const missing = await codeOf(() => ask(lilyA, "asset", `AS-NOPE-${ts}`))
+        check("AI-07 · 成員問別人的私人物件被拒（object_not_visible）", hidden === "object_not_visible", hidden)
+        check("AI-07 · 不存在與看不到回同一個代碼（不洩漏存在與否）", missing === hidden, missing)
+        check("AI-07 · 成員讀物件 AI 分段也被拒", (await codeOf(() => oai.objectAiState(lilyA, "asset", PRIV))) === "object_not_visible")
+        check("AI-07 · 本人問自己的私人物件可以", (await codeOf(async () => { const p = await ask(yzA, "asset", PRIV); madeSessions.push(p.session.id) })) === "ok")
+        check("AI-07 · 成員不能在金流物件上問 AI（finance_object_denied）", (await codeOf(() => ask(lilyA, "txn", TXN_ID, { pin: false }))) === "finance_object_denied")
+        const lilyFree = await ai.createSession(lilyA, "journal")
+        madeSessions.push(lilyFree.id)
+        check("AI-07 · 成員從一般對話把金流物件釘進來也被拒（不當上下文）", (await codeOf(() => ai.prepareTurn(lilyA, lilyFree.id, { text: "看這筆", pins: [{ ty: "txn", rid: TXN_ID }] }))) === "finance_object_denied")
+        check("AI-07 · 金流物件不能釘（負責人也一樣，finance_unpinnable）", (await codeOf(() => ask(yzA, "txn", TXN_ID))) === "finance_unpinnable")
+        const yzFree = await ai.createSession(yzA, "journal")
+        madeSessions.push(yzFree.id)
+        check("AI-07 · 既有對話也不能釘到金流物件", (await codeOf(() => oai.pinSessionToObject(yzA, yzFree.id, { type: "txn", id: TXN_ID }))) === "finance_unpinnable")
+        const cashAsk = await ask(yzA, "txn", TXN_ID, { pin: false })
+        madeSessions.push(cashAsk.session.id)
+        const cashRow = await db.operatingAiSession.findUnique({ where: { id: cashAsk.session.id } })
+        check("AI-07 · 負責人問金流物件：走金流助理（不能分享）、不釘", cashRow?.agent === "cashflow" && cashRow.objectType === null, JSON.stringify({ agent: cashRow?.agent, object: cashRow?.objectType }))
+        await answer(yzA, cashAsk)
+
+        // 成員在看得到的專案上問 → 釘上 → 重新整理（重新讀）還在
+        const first = await ask(lilyA, "project", PA)
+        madeSessions.push(first.session.id)
+        const firstAnswer = await answer(lilyA, first)
+        check("AI-07 · 成員在看得到的物件上問，示範模式回答完成", firstAnswer.status === "done" && firstAnswer.mock === true, firstAnswer.status + " " + firstAnswer.error)
+        const pinnedRow = await db.operatingAiSession.findUnique({ where: { id: first.session.id } })
+        check("AI-07 · 對話釘在物件上，用專案助理（A-14-b）", pinnedRow?.objectType === "project" && pinnedRow.objectRef === PA && pinnedRow.agent === "project", JSON.stringify({ t: pinnedRow?.objectType, r: pinnedRow?.objectRef, a: pinnedRow?.agent }))
+        const reload = await oai.objectAiState(lilyA, "project", PA)
+        check("AI-07 · 重新整理後釘的對話還在，會自動接續", reload.resume?.id === first.session.id && reload.messages.length === 2 && reload.object.presetLabel === "專案助理", JSON.stringify({ resume: reload.resume?.id, n: reload.messages.length }))
+        check("AI-07 · 回答的來源記錄帶物件代號（project:<id>）", reload.messages[0]?.sentRefs.some((r) => r.cite === `project:${PA}`) === true, JSON.stringify(reload.messages[0]?.sentRefs))
+        const second = await ask(lilyA, "project", PA)
+        await answer(lilyA, second)
+        check("AI-07 · 再問一次接續同一串（只接續自己建立、未分享的）", second.session.id === first.session.id && (await oai.objectAiState(lilyA, "project", PA)).messages.length === 4)
+        const yzView = await oai.objectAiState(yzA, "project", PA)
+        check("AI-07 · 別人看不到成員的私人釘選對話（負責人也一樣）", !yzView.sessions.some((x) => x.id === first.session.id) && yzView.resume?.id !== first.session.id)
+        check("AI-07 · 別人直接讀那一串也被拒", (await codeOf(() => ai.listMessages(yzA, first.session.id))) === "not_found")
+        await ai.setShared(lilyA, first.session.id, true, true)
+        const yzShared = await oai.objectAiState(yzA, "project", PA)
+        check("AI-07 · 分享後同事在物件上看得到，但不會自動接續", yzShared.sessions.some((x) => x.id === first.session.id && x.shared) && yzShared.resume?.id !== first.session.id)
+        const yzNew = await ask(yzA, "project", PA)
+        madeSessions.push(yzNew.session.id)
+        check("AI-07 · 同事不帶 sessionId 問會開自己的新串", yzNew.session.id !== first.session.id)
+        check("AI-07 · 物件 A 的對話不能拿來問物件 B（pinned_elsewhere）", (await codeOf(() => ask(lilyA, "asset", PRIV, { sessionId: first.session.id }))) !== "ok")
+        check("AI-07 · 釘在別的物件上的對話（看得到的物件）回 pinned_elsewhere", (await codeOf(() => ask(yzA, "asset", PRIV, { sessionId: first.session.id }))) === "pinned_elsewhere")
+
+        // 預算用完：塞一則本月的超大費用，下一則就被拒（429 monthly_cap）
+        const burn = await db.operatingAiMessage.create({
+          data: { sessionId: lilyFree.id, seq: 900, role: "assistant", content: [], authorKey: "lily", usage: { costMicroUsd: 9_000_000_000_000 } },
+        })
+        const capped = await codeOf(() => ask(lilyA, "project", PA, { fresh: true }))
+        check("AI-07 · 預算用盡時回明確錯誤（monthly_cap）", capped === "monthly_cap", capped)
+        check("AI-07 · 預算用盡時物件 AI 分段標出原因", typeof (await oai.objectAiState(lilyA, "project", PA)).blocked === "string")
+        await db.operatingAiMessage.delete({ where: { id: burn.id } })
+      } finally {
+        await db.operatingAiSession.deleteMany({ where: { id: { in: madeSessions } } })
+        await db.operatingAsset.deleteMany({ where: { workspaceId, refCode: PRIV } })
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
     // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
     await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })

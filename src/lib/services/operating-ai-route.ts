@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/services/auth.service"
 import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
 
+import { AiObjectError } from "@/lib/ai/object-access"
+
 import { AiBudgetError, AiNotFoundError, AiStateError, type AiActor } from "./operating-ai.service"
 
 /** 日誌 AI 的路由共用的入口檢查與錯誤對應。與上傳路由同一個順序：登入 → 席位 → 資料來源 → 工作區。 */
@@ -36,6 +38,8 @@ export function isAiResponse(value: AiActor | NextResponse): value is NextRespon
 export function aiHandleError(scope: string, error: unknown) {
   if (error instanceof Error && error.message === "Unauthorized") return aiError(401, "unauthenticated", "請先登入。")
   if (error instanceof AiNotFoundError) return aiError(404, "not_found", error.message)
+  // 在物件上問 AI（AI-07 · Owner #47）：明確代碼，訊息不帶物件內容
+  if (error instanceof AiObjectError) return aiError(error.status, error.code, error.message)
   if (error instanceof AiStateError) return aiError(409, "busy", error.message)
   if (error instanceof AiBudgetError) return aiError(429, "monthly_cap", error.message)
   console.error(`[api/company/operating/ai] ${scope} failed:`, error)

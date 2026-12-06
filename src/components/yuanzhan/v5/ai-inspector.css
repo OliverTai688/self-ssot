@@ -1,0 +1,43 @@
+/* 檢查器「AI」分頁（A-14 · AI-07，第 30 輪 · B 線）。只用 V5_PALETTES token；容器寬度隨放進的檢查器。 */
+.aii-host{display:flex;flex-direction:column;min-height:0;flex:1;min-width:0}
+.aii{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1;min-width:0;font-size:13px;color:var(--text,#e9ecf1)}
+.aii-top{display:flex;align-items:center;gap:8px;min-width:0}
+.aii-sp{flex:1}
+.aii-preset{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--info-bg,#1c1a33);color:var(--info,#a99bff);font-size:12px;font-weight:600;white-space:nowrap}
+.aii-link{border:0;background:none;padding:0;color:var(--pri,#4c9aff);font:inherit;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.aii-link:hover{text-decoration:underline}
+.aii-ctx{color:var(--text-2,#b4bcc8);font-size:12.5px;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.aii-pin{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;max-width:100%;padding:3px 9px;border-radius:8px;background:var(--pri-bg,#11212e);color:var(--pri,#4c9aff);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aii-pin.off{background:var(--surface-2,#1a1f27);color:var(--text-3,#8a93a0)}
+.aii-shared summary{cursor:pointer;color:var(--text-2,#b4bcc8);font-size:12.5px}
+.aii-srow{display:flex;gap:8px;width:100%;border:0;background:none;padding:5px 2px;color:var(--text,#e9ecf1);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;border-radius:6px}
+.aii-srow:hover{background:var(--hover-overlay,rgba(255,255,255,.05))}
+.aii-srow span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aii-meta{color:var(--text-3,#8a93a0);white-space:nowrap}
+.aii-thread{flex:1;min-height:120px;max-height:56vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px 0}
+.aii-msg{display:flex;flex-direction:column;gap:6px;min-width:0}
+.aii-u{align-items:flex-end}
+.aii-bubble{max-width:92%;padding:7px 11px;border-radius:12px;background:var(--surface-2,#1a1f27);color:var(--text,#e9ecf1);line-height:1.6;overflow-wrap:anywhere}
+.aii-a .ja-ans{line-height:1.65;overflow-wrap:anywhere}
+.aii-a .ja-ans p{margin:0 0 6px}
+.aii-a .ja-prop{margin-top:4px}
+.aii-mock{align-self:flex-start}
+.aii-empty{color:var(--text-3,#8a93a0);font-size:12.5px;padding:8px 0}
+.aii-note{color:var(--text-2,#b4bcc8);font-size:12.5px;padding:10px 12px;border-radius:10px;background:var(--surface-2,#1a1f27);display:flex;gap:6px;align-items:flex-start;line-height:1.6}
+.aii-err{color:var(--danger,#ff6b6b);font-size:12.5px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.aii-foot{display:flex;flex-wrap:wrap;gap:12px;color:var(--text-3,#8a93a0);font-size:12px;padding-top:6px;border-top:1px solid var(--border,#262c36)}
+.aii-foot span{display:inline-flex;align-items:center;gap:4px}
+.aii-cap{color:var(--warn,#f5a524)}
+.aii-comp{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:var(--surface-2,#1a1f27);border:1px solid var(--border,#262c36);position:sticky;bottom:0}
+.aii-comp textarea{border:0;background:none;resize:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;line-height:1.55;min-height:22px;max-height:160px;outline:none;width:100%}
+.aii-comp-r{display:flex;align-items:center;gap:8px}
+.aii-pin-t{border:0;background:none;color:var(--text-3,#8a93a0);font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:3px 6px;border-radius:6px}
+.aii-pin-t.on{color:var(--pri,#4c9aff)}
+.aii-pin-t:hover{background:var(--hover-overlay,rgba(255,255,255,.05))}
+.aii-send{border:0;border-radius:999px;background:var(--pri,#4c9aff);color:var(--on-pri,#ffffff);font:inherit;font-size:12.5px;padding:5px 12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.aii-send:hover{background:var(--pri-hover,#3a86ea)}
+.aii-send:disabled{opacity:.45;cursor:default}
+.pmd-issue .aii-host{margin-top:4px}
+.aii-seg{align-self:stretch;margin-bottom:8px}
+.aii-seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.aii-side{display:flex;flex-direction:column;min-height:0}
