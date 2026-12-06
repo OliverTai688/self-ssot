@@ -2199,10 +2199,14 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
   const row = (change.after ?? {}) as Record<string, unknown>
   if (!existingDoc && str(row.author) !== ctx.actorKey) throw new ForbiddenChangeError("物件只能用自己的名義建立。")
   if (existingDoc && !docMine) {
+    // 別人只能動議題的協作狀態（結案、負責、到期…）。2026-12-07 Owner 回報：負責人在收工檢查結案時，
+    // 工作台帶著較舊的內容一起送來就整筆被拒——改成內容一律沿用資料庫現值，只套用協作狀態，不再因舊內容拒絕。
+    // 改種類、作者、標題（負責人可改標題）照舊拒絕；區段內容不同（多半是舊內容）就沿用資料庫現值。
     const before = (existingDoc.payload ?? {}) as Record<string, unknown>
-    const sameContent = stableJson(before.secs ?? []) === stableJson(row.secs ?? []) && existingDoc.kind === (str(row.type) ?? "note") && (existingDoc.subKind ?? null) === (str(row.subType) ?? null) && existingDoc.authorKey === str(row.author)
+    const sameShape = existingDoc.kind === (str(row.type) ?? "note") && (existingDoc.subKind ?? null) === (str(row.subType) ?? null) && existingDoc.authorKey === str(row.author)
     const titleOk = existingDoc.title === (str(row.title) ?? "（未命名）") || isOwnerActor(ctx)
-    if (!sameContent || !titleOk) throw new ForbiddenChangeError("只有建立的人可以修改這個物件的內容。")
+    if (!sameShape || !titleOk) throw new ForbiddenChangeError("只有建立的人可以修改這個物件的內容。")
+    row.secs = before.secs ?? []
   }
   const agenda = await agendaWithProject(row.agenda, existingDoc, ctx)
   const data = {

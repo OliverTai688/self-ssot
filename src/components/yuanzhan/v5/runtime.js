@@ -60260,7 +60260,7 @@ function gsOpenSave(anchor) {
   const n = GS.conflicts.length + GS.rejected.length;
   const rows = [];
   GS.rejected.forEach((x, i) => rows.push(`<div class="gs-sv-r bad"><b>被拒 · ${esc(x.label)}</b><span>${esc(x.reason)}${x.rolledBack ? '　已換回伺服器上的值。' : ''}</span><span class="gs-sv-a"><button type="button" class="btn pri sm" data-gs-rej-go="${i}">去處理</button><button type="button" class="btn sm" data-gs-rej-ok="${i}">知道了</button></span></div>`));
-  GS.conflicts.forEach((x, i) => rows.push(`<div class="gs-sv-r warn"><b>衝突 · ${esc(x.label)}</b><span>${esc(x.who)}也改了「${esc(x.fields.map(f => GS_FIELD_NM[f] || f).join('、'))}」：${x.fields.map(f => `${esc(GS_FIELD_NM[f] || f)} ${esc(String(x.theirs[f] ?? '—'))}（你的：${esc(String(x.mine[f] ?? '—'))}）`).join('；')}</span><span class="gs-sv-a"><button type="button" class="btn sm" data-gs-cf-theirs="${i}">${x.self ? '用另一個分頁的' : '用 ' + esc(x.who) + ' 的'}</button><button type="button" class="btn sm" data-gs-cf-mine="${i}">保留我的</button></span></div>`));
+  GS.conflicts.forEach((x, i) => rows.push(`<div class="gs-sv-r warn"><b>衝突 · ${esc(x.label)}</b><span>${esc(x.who)}也改了「${esc(x.fields.map(f => GS_FIELD_NM[f] || f).join('、'))}」：${x.fields.map(f => `${esc(GS_FIELD_NM[f] || f)} ${esc(gsFmtVal(x.theirs[f]))}（你的：${esc(gsFmtVal(x.mine[f]))}）`).join('；')}</span><span class="gs-sv-a"><button type="button" class="btn sm" data-gs-cf-theirs="${i}">${x.self ? '用另一個分頁的' : '用 ' + esc(x.who) + ' 的'}</button><button type="button" class="btn sm" data-gs-cf-mine="${i}">保留我的</button></span></div>`));
   if (!n && st.k === 'error') rows.push(`<div class="gs-sv-r bad"><b>沒存進去</b><span>${esc(st.note || '連線或伺服器沒有回應。你的改動還在這台電腦上。')}</span><span class="gs-sv-a"><button type="button" class="btn pri sm" data-gs-sv="retry">重試</button></span></div>`);
   if (!n && st.k === 'conflict') rows.push(`<div class="gs-sv-r warn"><b>衝突</b><span>${esc(st.note || '有人同時改了同一筆。')}</span><span class="gs-sv-a"><button type="button" class="btn sm" data-gs-sv="merge">載入對方的版本並重送我的</button></span></div>`);
   if (st.k === 'stale') rows.push(`<div class="gs-sv-r warn"><b>有新變更</b><span>${esc(st.note || '另一個席位剛改了資料。')}</span><span class="gs-sv-a"><button type="button" class="btn sm" data-gs-sv="merge">載入最新</button></span></div>`);
@@ -60355,7 +60355,16 @@ function gsMarkRows() {
    - 對方是誰：伺服器記錄的「這一列」最後寫入者（store 回傳的 editors[集合][列 id]，只含看得到的列）；是自己 → 「你在另一個分頁」。
    - 被拒：等送出的回應讀完（runtime._cmdSnapP）再記，按「知道了」才收。
    ------------------------------------------------------------------ */
+/* 衝突值的顯示：物件、陣列不要印成 [object Object]（2026-12-07 Owner 回報） */
+function gsFmtVal(v) {
+  if (v == null || v === '') return '—';
+  if (Array.isArray(v)) return v.length ? `${v.length} 段` : '—';
+  if (typeof v === 'object') return String(v.st || v.status || v.title || v.t || '（已更新）');
+  return String(v);
+}
 const GS_FIELD_NM = {
+  secs: '內容',
+  agenda: '議題狀態',
   t: '標題',
   st: '狀態',
   due: '期限',
