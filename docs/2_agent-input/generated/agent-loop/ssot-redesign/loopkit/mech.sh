@@ -5,6 +5,7 @@ WT=$1; L=$2; DB=${3:-ssot_fix}
 OUT=/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/mech/$L
 mkdir -p $OUT; cd $WT || exit 2
 R=src/components/yuanzhan/v5
+pnpm exec prisma generate > $OUT/prisma-generate.log 2>&1 || { echo "prisma generate 失敗"; tail -5 $OUT/prisma-generate.log; }
 b=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')
 node scripts/generate-yuanzhan-v5.mjs > $OUT/generate.log 2>&1; g=$?
 a=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')

@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### LOOP-16 訊號提醒、通知、收工檢查（docx S-04～S-08，並修 S-01～S-03）— 2026-12-06
+- 結果：提醒表新表（migration 20261206150000_operating_reminders，只新增）；到期提醒寫進本人站內通知；LINE 私訊做好但預設關閉（PERSONAL_OS_REMINDER_LINE_PUSH=on 才推）、只推本人、每日上限 5、按鈕回寫；/api/cron/reminders 需 CRON_SECRET；節奏「提前 N 天」接進提醒表；通知取消 20 則上限、逐人已讀；收工檢查的家在訊號；處理紀錄可放回／撤回。訊號表改表格｜依對象｜時間軸，修欄寬、拿掉紅色逾期橫幅、頭像尺寸、去敏示範資料。
+- 驗證：MECH: PASS、roundtrip 264；獨立驗證第一次 FAIL 兩項，修正後複驗 PASS。
+- 剩餘風險：排程未加進 vercel.json（正式站不會自動觸發提醒）；系統發現成員過濾仍在前端。
+
 ### LOOP-30 AI 分段伺服器（docx A-14、A-16）— 2026-12-06
 - 結果：新增 /api/company/operating/ai/objects（GET 物件與對話、POST SSE 回答、PATCH 釘／取消釘）；operating_ai_sessions 只新增三個可空欄位；權限 requireUser → 席位 → 物件型別 → 看的人自己的 store；金流物件成員不能問、誰都不能釘；釘住的對話每則再查權限。前端 aiInspectorHtml／aiInspectorMount 給各模組檢查器用。AgentFacts-lite 產物 externalRegisterable:false。
 - 驗證：check-ai-inspector 32/32、roundtrip 243、MECH: PASS；獨立驗證 PASS（API 直打 44/44、全程 mock）。
