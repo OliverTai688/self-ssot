@@ -97,6 +97,8 @@ const openP = async (pid: string) => {
   await click(one(`.pm-tree [data-pm-tree-proj="${pid}"]`), 60)
 }
 const tab = async (k: string) => click(one(`.pm-tree [data-pm-tree-tab="${k}"]`), 60)
+// assert-change: 第 33 輪外殼把頁內視圖列（.pm-subnav）搬到右上 .gs-hr；同一組按鈕、同一個行為，兩個位置都認
+const SUBNAV = '.gs-hr .pm-subnav button, .pmd-top .pm-subnav button'
 const rowOf = (tbl: string, t: string) => all(`[data-ssot-tbl="${tbl}"] tr.ssot-r`).find((tr) => text(tr).includes(t))
 const proj = (id: string) => (db().projects.find((p) => p.id === id) || {}) as Row
 
@@ -207,10 +209,10 @@ check('F 會議一張表：日期、會議、參與者、四件套、結論、�
 const mtChips = all('.pmt-mt .ssot-filters .ssot-fc').map(text)
 check('F 篩選：全部／缺結論／四件套不齊／有未完成待辦（含計數）', ['全部', '缺結論', '四件套不齊', '有未完成待辦'].every((k) => mtChips.some((c) => c.startsWith(k))), mtChips)
 check('F 缺結論紅字', !!one('[data-pmt-norecap]'))
-check('F 視圖列 表格｜時間軸（照 after）', all('.pmd-top .pm-subnav button').map(text).join('|') === '表格|時間軸', all('.pmd-top .pm-subnav button').map(text))
-await click(all('.pmd-top .pm-subnav button').find((b) => text(b) === '時間軸'), 50)
+check('F 視圖列 表格｜時間軸（照 after）', all(SUBNAV).map(text).join('|') === '表格|時間軸', all(SUBNAV).map(text))
+await click(all(SUBNAV).find((b) => text(b) === '時間軸'), 50)
 check('F 時間軸：同一批會議排在一條線上（缺結論、有結論標示）', all('[data-pmt-tl]').length >= 3 && /缺結論/.test(text(one('[data-pmt-timeline]'))))
-await click(all('.pmd-top .pm-subnav button').find((b) => text(b) === '表格'), 50)
+await click(all(SUBNAV).find((b) => text(b) === '表格'), 50)
 await click(rowOf('pmtMt', '驗收前確認')?.querySelector('td'), 60)
 check('F 右側 會議｜四件套｜待辦', all('[data-pmt-mt-insp] .pmr-seg button').map(text).join('|').startsWith('會議|四件套|待辦'))
 const occ = () => (db().occasions.find((o) => o.id === 'OC-PM-2') || {}) as Row
@@ -245,16 +247,16 @@ check('F 建立會議', db().occasions.length === nOcc + 1 && db().occasions.som
 await tab('chat')
 check('G 左樹「對話」下列頻道與 LINE 群（唯讀）', all('[data-pmt-ch]').length >= 2 && /LINE 群（唯讀）/.test(text(one('.pmt-ch-tree'))))
 check('G 訊息 hover 工具列：轉任務、加備註、開議題', !!one('[data-pmt-promote-msg]') && !!one('[data-pmt-note-msg]') && !!one('[data-pmt-thread-msg]'))
-check('G 視圖列 訊息｜檔案｜議題', all('.pmd-top .pm-subnav button').map(text).join('|') === '訊息|檔案|議題', all('.pmd-top .pm-subnav button').map(text))
+check('G 視圖列 訊息｜檔案｜議題', all(SUBNAV).map(text).join('|') === '訊息|檔案|議題', all(SUBNAV).map(text))
 check('G 右側 頻道｜附件｜AI；主頻道不能封存', all('[data-pmt-ch-side] .pmr-seg button').map(text).join('|') === '頻道|附件|AI' && /主頻道（不能封存）/.test(text(one('[data-pmt-ch-side]'))))
 await type(one('[data-pmt-ch-side] input[aria-label="頻道名稱"]'), '專案主頻道（改）', 'change')
 check('G 頻道名稱就地改', db().chatChannels.some((c) => c.name === '專案主頻道（改）'))
 const notesBefore = (db().objectComments || []).length
 await click(one('[data-pmt-note-msg]'), 60)
 check('G 加備註：專案備註多一則（引用訊息）', (db().objectComments || []).length === notesBefore + 1)
-await click(all('.pmd-top .pm-subnav button').find((b) => text(b) === '檔案'), 50)
+await click(all(SUBNAV).find((b) => text(b) === '檔案'), 50)
 check('G 「檔案」視圖：對話裡的附件一張表', /客戶提供_組織圖/.test(text(one('[data-pmt-ch-files]'))))
-await click(all('.pmd-top .pm-subnav button').find((b) => text(b) === '訊息'), 50)
+await click(all(SUBNAV).find((b) => text(b) === '訊息'), 50)
 const thBefore = (db().threads || []).length
 await click(one('[data-pmt-thread-msg]'), 60)
 check('G 開議題：議題多一列，跳到議題視圖', (db().threads || []).length === thBefore + 1 && !!one('[data-ssot-tbl="pmtTh"]'))
@@ -369,7 +371,7 @@ check('K 路由：登入→席位→資料來源→工作區；拒收 workspaceI
 const schema = fs.readFileSync('prisma/schema.prisma', 'utf8')
 const cmds = fs.readFileSync('src/lib/services/operating-commands.service.ts', 'utf8')
 const store = fs.readFileSync('src/lib/services/operating-store.service.ts', 'utf8')
-check('K 會議時間有欄位：schema、migration（只加欄）、寫入（沒帶鍵不動）、store 回傳', /timeText\s+String\?\s+@map\("time_text"\)/.test(schema) && /ADD COLUMN "time_text" TEXT;/.test(fs.readFileSync('prisma/migrations/20261207011000_project_meeting_time/migration.sql', 'utf8')) && /"at" in row \? \{ timeText/.test(cmds) && /at: row\.timeText/.test(store))
+check('K 會議時間有欄位：schema、migration（只加欄）、寫入（沒帶鍵不動）、store 回傳', /timeText\s+String\?\s+@map\("time_text"\)/.test(schema) && /ADD COLUMN "time_text" TEXT;/.test(fs.readFileSync('prisma/migrations/' + (fs.readdirSync('prisma/migrations').find((d) => d.endsWith('_project_meeting_time')) || 'missing') + '/migration.sql', 'utf8')) && /"at" in row \? \{ timeText/.test(cmds) && /at: row\.timeText/.test(store))
 const rest = fs.readFileSync('src/components/yuanzhan/v5/pm-rest.source.js', 'utf8')
 check('K AI 草稿走既有的物件 AI（不釘、新對話），沒有自己呼叫模型', /fetch\('\/api\/company\/operating\/ai\/objects'/.test(rest) && /pin: false, fresh: true/.test(rest) && !/anthropic|messages\.create/i.test(rest))
 

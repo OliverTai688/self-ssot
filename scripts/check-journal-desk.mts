@@ -266,7 +266,8 @@ check('C 重新載入照存的節奏畫', /10:15\s*寫 Standup/.test(text(one('#
 await click(one('#jdSide [data-jd-adjust]'))
 await click(one('#jdSide [data-jd-adj-reset]'))
 await click(one('#jdSide [data-jd-adj-save]'), 60)
-const reset = calls.filter((c) => c.method === 'PATCH').pop()
+// assert-change: 外殼 nav.last 也會寫設定，改取 journal 相關 key
+const reset = calls.filter((c) => c.method === 'PATCH' && c.body?.key === 'journal.rhythm').pop()
 check('C 回到預設＝存空字串', reset?.body?.key === 'journal.rhythm' && reset?.body?.value === '', reset?.body)
 r.workbench.destroy()
 r = await mount({ settings: { 'journal.rhythm': '{壞掉的值' } })
