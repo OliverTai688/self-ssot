@@ -1,0 +1,159 @@
+/* 金流 › 洞察：公司、專案、人事、合約與期款＋確認層（新版介面第 15 輪 · F-19～F-22）。顏色只用 token。 */
+.fl-page.ssot-split.open{grid-template-columns:minmax(0,1fr) minmax(280px,360px)}
+@media(min-width:1600px){.fl-page.ssot-split.open{grid-template-columns:minmax(0,1fr) minmax(300px,400px)}}
+@media(max-width:1300px){.fl-page.ssot-split.open{grid-template-columns:minmax(0,1fr)}.fl-page .ssot-insp{position:static;max-height:none}}
+.fl-page .om-head{flex-wrap:wrap;align-items:flex-end}
+.fl-page .om-head .om-title{overflow-wrap:anywhere}
+.fl-page .fb-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fl-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-page .ssot-tbl td[data-col="contract"],.fl-page .ssot-tbl td[data-col="got"],.fl-page .ssot-tbl td[data-col="cost"],.fl-page .ssot-tbl td[data-col="margin"],.fl-page .ssot-tbl td[data-col="base"],.fl-page .ssot-tbl td[data-col="ot"],.fl-page .ssot-tbl td[data-col="bonus"],.fl-page .ssot-tbl td[data-col="ms"],.fl-page .ssot-tbl td[data-col="pay"],.fl-page .ssot-tbl td[data-col="amount"],.fl-page .ssot-tbl td[data-col="b"]{text-align:right}
+.fl-page .ssot-tbl th[data-col="contract"],.fl-page .ssot-tbl th[data-col="got"],.fl-page .ssot-tbl th[data-col="cost"],.fl-page .ssot-tbl th[data-col="margin"],.fl-page .ssot-tbl th[data-col="base"],.fl-page .ssot-tbl th[data-col="ot"],.fl-page .ssot-tbl th[data-col="bonus"],.fl-page .ssot-tbl th[data-col="ms"],.fl-page .ssot-tbl th[data-col="pay"],.fl-page .ssot-tbl th[data-col="amount"],.fl-page .ssot-tbl th[data-col="b"]{text-align:right}
+@media(max-width:820px){.fl-page .ssot-tbl [data-col="contract"],.fl-page .ssot-tbl [data-col="cost"],.fl-page .ssot-tbl [data-col="ot"],.fl-page .ssot-tbl [data-col="ms"],.fl-page .ssot-tbl [data-col="land"]{display:none}}
+@media(max-width:480px){.fl-page .ssot-tbl [data-col="got"],.fl-page .ssot-tbl [data-col="base"],.fl-page .ssot-tbl [data-col="exp"],.fl-page .ssot-tbl [data-col="seq"]{display:none}}
+
+/* 來源標籤：已確認／試算／待確認／沒有資料／確認後有變動 */
+.fl-src{display:inline-flex;align-items:center;gap:3px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:1.7;white-space:nowrap;background:var(--surface-3,#1d232b);color:var(--text-2,#9aa3ae)}
+.fl-src.ok{background:var(--ok-bg,rgba(63,178,127,.14));color:var(--ok,#3fb27f)}
+.fl-src.pend,.fl-src.warn{background:var(--warn-bg,rgba(240,180,41,.14));color:var(--warn,#f0b429)}
+.fl-src.ai{background:var(--info-bg,rgba(167,139,245,.14));color:var(--info,#a78bf5)}
+.fl-src.none{color:var(--text-3,#626b77)}
+.fl-src + .fl-src{margin-left:4px}
+.fl-bchip{display:inline-flex;gap:4px;outline-offset:2px}
+.fl-bonus{display:inline-block;padding:1px 4px;border-radius:6px;cursor:help;color:var(--pri,#4f8cff)}
+.fl-bonus.conf{color:var(--ok,#3fb27f)}
+.fl-bonus:focus-visible,.fl-bchip:focus-visible,.fl-land:focus-visible,.fl-col:focus-visible,.fl-wf-c:focus-visible{outline:2px solid var(--pri,#4f8cff)}
+
+/* 浮在旁邊的提示 */
+.fl-tip{position:fixed;z-index:60;display:none;padding:10px 12px;border-radius:12px;background:var(--surface,#111418);color:var(--text,#e9ecf1);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.28));font-size:13px;line-height:1.6;pointer-events:none}
+.fl-tip.on{display:block}
+.fl-tip-r{display:flex;align-items:center;gap:8px;margin-top:6px}
+.fl-tip-r b{font-variant-numeric:tabular-nums}
+.fl-tip-r b.warn,.fl-cmp b.warn{color:var(--warn,#f0b429)}
+.fl-tip-s{margin-top:8px;color:var(--text-3,#626b77);font-size:12px}
+
+/* F-19 公司 */
+.fl-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--border,#262c34)}
+@media(max-width:1180px){.fl-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.fl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fl-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:6px 8px;border:0;border-radius:10px;background:none;font:inherit;color:var(--text,#e9ecf1);text-align:left;cursor:pointer}
+.fl-kpi:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fl-kpi:focus-visible{outline:2px solid var(--pri,#4f8cff)}
+.fl-kpi .lb{font-size:12.5px;color:var(--text-2,#9aa3ae)}
+.fl-kpi .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:anywhere}
+.fl-kpi .v.pos{color:var(--ok,#3fb27f)}
+.fl-kpi .v.neg{color:var(--danger,#e5484d)}
+.fl-kpi .v.warn{color:var(--warn,#f0b429)}
+.fl-kpi .v.mute{font-size:16px;color:var(--text-3,#626b77)}
+.fl-kpi .s{font-size:12px;color:var(--text-3,#626b77);overflow-wrap:anywhere}
+.fl-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.fl-two{grid-template-columns:minmax(0,1fr)}}
+.fl-sec{margin:14px 0 4px}
+.fl-sec h4,.fl-srcs h4{margin:0 0 10px;font-size:14px;font-weight:500;color:var(--text-2,#9aa3ae)}
+.fl-cats{display:flex;flex-direction:column;gap:6px}
+.fl-cat{display:grid;grid-template-columns:72px minmax(0,1fr) 84px;align-items:center;gap:10px;padding:6px 4px;border:0;border-radius:8px;background:none;font:inherit;color:var(--text,#e9ecf1);text-align:left;cursor:pointer}
+.fl-cat:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fl-cat:focus-visible{outline:2px solid var(--pri,#4f8cff)}
+.fl-cat .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-cat .tr{height:14px;border-radius:999px;background:none}
+.fl-cat .tr i{display:block;height:100%;border-radius:999px;background:var(--pri,#4f8cff)}
+.fl-cat .num{text-align:right;font-variant-numeric:tabular-nums}
+.fl-cols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;height:calc(var(--fl-h) + 40px);border-top:0}
+.fl-col{position:relative;height:var(--fl-h);outline-offset:2px}
+.fl-col::after{content:"";position:absolute;left:-6px;right:-6px;top:var(--fl-zero);border-top:1px solid var(--border,#262c34)}
+.fl-col .bar{position:absolute;left:18%;right:18%;border-radius:6px}
+.fl-col .bar.pos{background:var(--ok,#3fb27f)}
+.fl-col .bar.neg{background:var(--danger,#e5484d)}
+.fl-col .mlb{position:absolute;left:0;right:0;top:calc(var(--fl-h) + 8px);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--text-2,#9aa3ae)}
+.fl-lock{display:inline-flex;color:var(--text-3,#626b77)}
+.fl-note{margin-top:10px;font-size:12px;color:var(--text-3,#626b77)}
+.fl-srcs{margin-top:20px}
+.fl-srcs-r{display:flex;flex-wrap:wrap;gap:10px 28px;font-size:13px;color:var(--text,#e9ecf1)}
+.fl-srcs-r > span{display:inline-flex;align-items:center;gap:8px}
+
+/* F-20 專案 */
+.fl-lines h4{color:var(--text-2,#9aa3ae)}
+.fl-line{display:grid;grid-template-columns:72px minmax(80px,1fr) 52px minmax(0,1.1fr);align-items:center;gap:12px;padding:8px 0}
+.fl-line .lb{color:var(--text-2,#9aa3ae)}
+.fl-line .tr{height:8px;border-radius:999px;background:var(--surface-3,#1d232b);overflow:hidden}
+.fl-line .tr i{display:block;height:100%;border-radius:999px}
+.fl-line .tr i.info{background:var(--pri,#4f8cff)}
+.fl-line .tr i.cost{background:var(--warn,#f0b429)}
+.fl-line .tr i.warn{background:var(--danger,#e5484d)}
+.fl-line .tr i.ok{background:var(--ok,#3fb27f)}
+.fl-line b{font-variant-numeric:tabular-nums;text-align:right}
+.fl-line .s{font-size:12.5px;color:var(--text-3,#626b77);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:560px){.fl-line{grid-template-columns:64px minmax(60px,1fr) 44px}.fl-line .s{grid-column:1/-1}}
+.fl-insp .fl-it{margin:4px 0 0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.fl-is{font-size:12.5px;color:var(--text-3,#626b77)}
+.fl-h4{margin:12px 0 2px;font-size:14px;font-weight:600}
+.fl-h4 small{font-weight:400;color:var(--text-3,#626b77)}
+.fl-wf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:6px 0 4px}
+.fl-wf-c{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.fl-wf-v{font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--text-2,#9aa3ae);white-space:nowrap}
+.fl-wf-t{position:relative;width:100%;border-bottom:1px solid var(--border,#262c34)}
+.fl-wf-t i{position:absolute;left:12%;right:12%;border-radius:4px}
+.fl-wf-t i.in{background:var(--ok,#3fb27f)}
+.fl-wf-t i.out{background:var(--danger,#e5484d)}
+.fl-wf-t i.pass{background:var(--text-3,#626b77)}
+.fl-wf-t i.sum{background:var(--pri,#4f8cff)}
+.fl-wf-l{font-size:11.5px;color:var(--text-2,#9aa3ae);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fl-cmp{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:5px 0}
+.fl-cmp b{font-size:15px;font-variant-numeric:tabular-nums}
+.fl-cmp b.dim{color:var(--text-2,#9aa3ae);font-weight:500}
+.fl-cmp-s{font-size:12.5px;color:var(--text-3,#626b77)}
+.fl-diff{margin-left:auto;color:var(--warn,#f0b429);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* F-21 人事 */
+.fl-gate{display:flex;flex-direction:column}
+.fl-gr{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 0}
+.fl-gr.y svg{color:var(--ok,#3fb27f)}
+.fl-gr.n svg{color:var(--text-3,#626b77)}
+.fl-gr em{font-style:normal;font-size:12.5px;color:var(--text-2,#9aa3ae);text-align:right}
+.fl-doc{display:flex;align-items:flex-start;gap:10px;width:100%;padding:12px 14px;border:0;border-radius:12px;background:var(--surface-2,#161b21);font:inherit;color:var(--text,#e9ecf1);text-align:left;cursor:pointer}
+.fl-doc:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fl-doc svg{flex:none;margin-top:2px;color:var(--pri,#4f8cff)}
+.fl-doc b{display:block;font-weight:600;overflow-wrap:anywhere}
+.fl-doc small{display:block;font-size:12.5px;color:var(--text-3,#626b77)}
+.fl-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
+.fl-upl{cursor:pointer}
+.fl-back{align-self:flex-start;padding:0;border:0;background:none;color:var(--pri,#4f8cff);font:inherit;font-size:13px;cursor:pointer}
+.fl-cf{display:flex;flex-direction:column;gap:8px}
+.fl-cf-r{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid var(--border,#262c34)}
+.fl-cf-h{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:8px;cursor:pointer}
+.fl-cf-h b{font-variant-numeric:tabular-nums}
+.fl-cf-m{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:26px}
+.fl-quote{font-size:12px;color:var(--text-2,#9aa3ae);quotes:"「" "」"}
+.fl-cf-c{padding-left:26px}
+.fl-srcseg button{font-size:12px}
+.fl-man{display:flex;gap:6px;padding-left:26px}
+.fl-man input{min-width:0;flex:1}
+.fl-self{display:flex;align-items:center;gap:8px;font-size:13px}
+.fl-hist{display:flex;flex-direction:column;gap:6px}
+.fl-hr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:13px}
+.fl-hr b{font-variant-numeric:tabular-nums}
+.fl-hr small{color:var(--text-3,#626b77)}
+.fl-hr p{flex-basis:100%;margin:0;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.fl-hr.sup b,.fl-hr.sup span{color:var(--text-3,#626b77);text-decoration:line-through}
+
+/* F-22 合約與期款 */
+.fl-land{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-land.od{color:var(--danger,#e5484d);font-weight:600}
+.fl-chips{display:flex;flex-wrap:wrap;gap:6px}
+.fl-kv{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;margin:6px 0 0}
+.fl-kv dt{color:var(--text-3,#626b77)}
+.fl-kv dd{margin:0;overflow-wrap:anywhere}
+.fl-dun{width:100%;min-height:72px;padding:8px 10px;border:1px solid var(--border,#262c34);border-radius:10px;background:var(--field,var(--surface-2,#161b21));color:var(--text,#e9ecf1);font:inherit;resize:vertical;box-sizing:border-box}
+.fl-addr td{padding:4px 12px}
+.fl-time{display:flex;flex-direction:column;gap:14px}
+.fl-time h4{margin:0 0 6px;font-size:14px;font-weight:600}
+.fl-time h4 small{font-weight:400;color:var(--text-3,#626b77);font-variant-numeric:tabular-nums}
+.fl-ti{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;align-items:center;gap:12px;width:100%;padding:8px 6px;border:0;border-radius:8px;background:none;font:inherit;color:var(--text,#e9ecf1);text-align:left;cursor:pointer}
+.fl-ti:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fl-ti .d{color:var(--text-2,#9aa3ae);font-variant-numeric:tabular-nums}
+.fl-ti .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-ti b{font-variant-numeric:tabular-nums}
+@media(max-width:560px){.fl-ti{grid-template-columns:44px minmax(0,1fr) auto}.fl-ti .ssot-st{display:none}}
+.fl-page td .tc-v,.fl-page td .cf-gap{min-width:max-content;max-width:none}
+.fl-page .ssot-tbl td[data-col="base"],.fl-page .ssot-tbl td[data-col="ot"],.fl-page .ssot-tbl td[data-col="b"],.fl-page .ssot-tbl td[data-col="amount"]{white-space:nowrap}
+.fl-wf-s{font-size:11px;color:var(--text-3,#626b77);white-space:nowrap}
+@media(max-width:760px){.fl-page .ssot-tbl .ssot-h-person[data-col="who"],.fl-page .ssot-tbl .ssot-d-person[data-col="who"]{display:table-cell}}

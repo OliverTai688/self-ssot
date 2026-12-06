@@ -6,6 +6,7 @@ import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlo
 import { editorRowIds, scopeOperatingStore } from "@/lib/services/operating-store-scope"
 import { parseCommandRowRef, snapshotCollections } from "@/lib/ui-data/yuanzhan/operating-commands"
 import { normalizeMemberAccess } from "@/lib/services/project-member-access"
+import { loadConfirmationLayer } from "@/lib/services/confirmation-layer-store"
 
 /**
  * 讀取路徑（PLN-074 M5）。
@@ -654,6 +655,8 @@ export async function loadOperatingStoreWithPrivacy(
       settledOn: iso(row.settledOn),
       st: row.status,
       txn: row.txnRef ?? "",
+      // 催款紀錄（F-22，第 15 輪；只追加）
+      dunning: Array.isArray(row.dunning) ? row.dunning : [],
     })),
 
     accounts: withRef(accountRows).map((row) => ({
@@ -1039,6 +1042,8 @@ export async function loadOperatingStoreWithPrivacy(
       .flatMap((row) => docObjectBlockIds(((row.payload ?? {}) as Record<string, unknown>).secs)),
   ])
   store.requests = classifyRequestScope(store.requests as Array<Record<string, unknown>>, companyBlocks)
+  // 確認層（第 15 輪 · RES-048）：確認文件與確認值；成員的範圍在 scopeOperatingStore 收斂
+  Object.assign(store, await loadConfirmationLayer(workspaceId))
   // 過濾前的快照（字串）：editors 只給過濾前後一字不差的列（editorRowIds，第 33 輪 E33）
   const rawRows = snapshotCollections(store)
   const visible = redactCommentLineOrigins(redactRequestOrigins(

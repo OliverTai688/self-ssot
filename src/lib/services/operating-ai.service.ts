@@ -397,6 +397,20 @@ async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise
       seat.micro += micro
     }
   }
+  // 確認文件 AI 抽取（第 15 輪 B 線 · RES-048 ART-3）的呼叫也算進同一本帳（只追加這一段，其他行為不變）
+  const extractions = await db.artifactExtraction.findMany({ where: { createdAt: to ? { gte: from, lt: to } : { gte: from }, artifact: { workspaceId } }, select: { usage: true } })
+  for (const d of extractions) {
+    for (const u of Array.isArray(d.usage) ? (d.usage as Array<{ costMicroUsd?: number; at?: string; by?: string }>) : []) {
+      const at = Date.parse(String(u?.at ?? ""))
+      if (!Number.isFinite(at) || at < from.getTime() || (to && at >= to.getTime())) continue
+      const micro = Number(u.costMicroUsd) || 0
+      const seatKey = String(u.by ?? "")
+      if (!seatKey) continue
+      addSpend(spend, seatKey, micro)
+      const seat = (bySeat[seatKey] ??= { micro: 0, answers: 0 })
+      seat.micro += micro
+    }
+  }
   return { spend, bySeat, interview }
 }
 

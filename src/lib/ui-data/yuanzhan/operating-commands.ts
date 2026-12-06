@@ -76,6 +76,10 @@ export const PERSISTED_COLLECTIONS = [
   'finRuns',
   // 新版介面 S-04：提醒（新表；LINE 私訊推送預設關閉，只推本人）
   'reminders',
+  // 第 15 輪 確認層（RES-048 ART-1～4）：確認文件（定稿上傳走 /api/company/operating/artifacts，
+  // 這裡只收作廢）與確認值（只新增；被取代只由伺服器補標記）
+  'artifacts',
+  'facts',
 ] as const
 
 export type PersistedCollection = (typeof PERSISTED_COLLECTIONS)[number]
@@ -168,6 +172,9 @@ export const WRITE_ENABLED_COLLECTIONS: readonly PersistedCollection[] = [
   'finRuns',
   // S-04：提醒（只有設的人與被提醒的人能改；送出時刻與結果只由伺服器排程寫）
   'reminders',
+  // 第 15 輪 確認層：只有負責人能確認、作廢；成員送一律拒收（operating-commands.service.ts）
+  'artifacts',
+  'facts',
 ]
 
 /**
@@ -198,6 +205,9 @@ export const HIGH_RISK_COLLECTIONS: readonly PersistedCollection[] = [
   'finRuns',
   // 會排定對外的 LINE 私訊（預設關閉）：提高稽核層級
   'reminders',
+  // 確認層：獎金、預算的確認值
+  'artifacts',
+  'facts',
 ]
 
 export function isPersistedCollection(value: unknown): value is PersistedCollection {

@@ -419,7 +419,8 @@ export async function listDrafts(actor: AiActor, filter: { sessionId?: string; k
       workspaceId: actor.workspaceId,
       ownerId: actor.profileId,
       ...(filter.sessionId ? { sessionId: filter.sessionId } : {}),
-      ...(filter.kind ? { kind: filter.kind } : {}),
+      // artifact_extract_miss 只是費用紀錄（operating-artifacts.service），不是草稿
+      ...(filter.kind ? { kind: filter.kind } : { kind: { not: "artifact_extract_miss" } }),
       ...(filter.subjectRef ? { subjectRef: filter.subjectRef } : {}),
     },
     orderBy: { createdAt: "desc" },

@@ -225,7 +225,9 @@ async function main() {
 
     await m.click(m.button('洞察', '.cf-faces'))
     check('洞察不寫死 Runway', m.text().includes('尚未設定現金帳戶') && !m.text().includes('6.8'), m.text().slice(0, 160))
-    check('洞察不寫死應收未收', m.text().includes('交易還沒有到期日') && !m.text().includes('88,000'), '')
+    // 第 15 輪 F-19：應收未收接合約期款（沒有期款時說「沒有未收的期款」），仍不寫死數字
+    // assert-change: F-19 應收未收改接合約期款，空狀態文案由「交易還沒有到期日」換成「沒有未收的期款」；仍斷言不寫死 88,000，未放寬
+    check('洞察不寫死應收未收', m.text().includes('沒有未收的期款') && !m.text().includes('88,000'), '')
     await m.click(m.root.querySelector('.cf-kpi') as HTMLElement)
     check('點 KPI 下鑽到帳本', m.tab() === '帳本', m.tab())
     m.wb.destroy()

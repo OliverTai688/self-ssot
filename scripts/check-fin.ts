@@ -294,7 +294,8 @@ async function main() {
     check('人力成本＝10 小時 × 52000/130', pt.includes('4,000') && pt.includes('10 小時'), (pt.match(/人力成本.{0,30}/) || [''])[0])
     check('收款多於完成度時不誤報預收', !pt.includes('多出來的是預收'))
     // 產品線
-    await m.click(m.button('產品線', '#inner .seg'))
+    // 第 15 輪 F-20：產品線在頁首的視圖切換（專案｜產品線）
+    await m.click((m.root.querySelector('[data-fl-seg="pView:line"]') as HTMLElement | null) ?? m.button('產品線', '#inner .seg'))
     const sel = m.root.querySelector('#finLine_PRJ1') as HTMLSelectElement | null
     if (sel) { sel.value = '顧問'; sel.dispatchEvent(new dom.window.Event('change')) }
     await tick()

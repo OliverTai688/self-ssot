@@ -2429,6 +2429,8 @@ model OperatingContractTerm {
   status       String   @default("pending")
   /// 勾稽到帳本哪一筆收入（工作台的業務 id，不做外鍵：對不上的那幾筆正是要看的東西）
   txnRef       String?  @map("txn_ref")
+  /// 催款紀錄（新版介面 F-22，第 15 輪；只追加）：[{ at, by, text }]
+  dunning      Json     @default("[]")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -3561,4 +3563,132 @@ model PersonalAiRun {
 
   @@index([profileId, createdAt], map: "personal_ai_runs_profile_created_idx")
   @@map("personal_ai_runs")
+}
+
+// ─── 確認層（RES-048 ART-1～4；PLN-077 第 15 輪 · Owner #9、#31：只新增）──────────────
+// 管理數字三種來源：系統試算（參考）／文件抽取（確認文件）／人工。人逐欄確認後才寫進 ConfirmedFact。
+// 讀取規則：最新一筆未被取代的確認值；沒有 → 系統試算（標「試算」）；也沒有 → 沒有資料。
+
+/// 確認文件的範本與欄位 schema（有版本）。獎金單、預算單先用系統預設範本（origin = system）。
+model ArtifactTemplate {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId     String   @map("workspace_id") @db.Uuid
+  /// bonus（獎金單）｜budget（預算單）
+  kind            String
+  version         Int      @default(1)
+  label           String
+  /// [{ key, label, type, fact? }]：fact 是確認後寫進確認層的欄位代號
+  fieldSchema     Json     @default("[]") @map("field_schema")
+  origin          String   @default("system")
+  templateAssetId String?  @map("template_asset_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([workspaceId, kind, version], map: "artifact_templates_kind_version_key")
+  @@map("artifact_templates")
+}
+
+/// 一份確認文件（對象 × 期間；獎金單再加對象人）。同一把鑰匙只有一份，定稿每上傳一次 versionSeq + 1。
+model Artifact {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String    @map("workspace_id") @db.Uuid
+  /// BS-2026-09-001（獎金單）／BG-2026-09-001（預算單）；永不重生
+  refCode             String    @map("ref_code")
+  kind                String
+  templateId          String?   @map("template_id") @db.Uuid
+  subjectType         String    @default("project") @map("subject_type")
+  /// 專案的工作台代號（PRJ-…）
+  subjectRef          String    @map("subject_ref")
+  /// 獎金單的對象人（席位代號）；預算單為 null
+  seatKey             String?   @map("seat_key")
+  /// YYYY-MM
+  period              String
+  title               String
+  /// draft｜in_review｜extracted｜confirmed｜superseded｜voided
+  status              String    @default("draft")
+  versionSeq          Int       @default(0) @map("version_seq")
+  fileName            String?   @map("file_name")
+  fileSha256          String?   @map("file_sha256")
+  fileBytes           Int?      @map("file_bytes")
+  assetId             String?   @map("asset_id") @db.Uuid
+  /// 從 AI 文件草稿送來的（A-04 → CONFIRMATION_ADAPTER）
+  sourceDraftId       String?   @map("source_draft_id") @db.Uuid
+  uploadedBy          String?   @map("uploaded_by")
+  uploadedAt          DateTime? @map("uploaded_at")
+  confirmedVersionSeq Int?      @map("confirmed_version_seq")
+  confirmedBy         String?   @map("confirmed_by")
+  confirmedAt         DateTime? @map("confirmed_at")
+  /// 上傳的人自己確認（兩人公司允許負責人自核，RES-048 Q2）
+  selfReviewed        Boolean   @default(false) @map("self_reviewed")
+  supersededById      String?   @map("superseded_by_id") @db.Uuid
+  voidReason          String?   @map("void_reason")
+  /// 狀態歷程（只追加）：[{ at, by, status, versionSeq, note }]
+  history             Json      @default("[]")
+  createdBy           String    @map("created_by")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  extractions ArtifactExtraction[]
+
+  @@unique([workspaceId, refCode], map: "artifacts_ref_code_key")
+  @@index([workspaceId, kind, subjectRef, period], map: "artifacts_subject_idx")
+  @@index([sourceDraftId], map: "artifacts_source_draft_idx")
+  @@map("artifacts")
+}
+
+/// 某一版抽出的欄位（只新增）。method：sdt（Word 內容控制項讀回）｜ai（附頁碼＋原文引句）｜draft（AI 草稿送來的值）
+model ArtifactExtraction {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  artifactId  String   @map("artifact_id") @db.Uuid
+  artifact    Artifact @relation(fields: [artifactId], references: [id], onDelete: Restrict)
+  versionSeq  Int      @map("version_seq")
+  fileSha256  String?  @map("file_sha256")
+  method      String
+  /// [{ key, label, value, method, page?, quote?, locator?, confidence? }]
+  fields      Json     @default("[]")
+  /// AI 抽取的用量：[{ costMicroUsd, model, mock, at, by }]
+  usage       Json     @default("[]")
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([artifactId, versionSeq], map: "artifact_extractions_version_key")
+  @@map("artifact_extractions")
+}
+
+/// 確認層（只新增）：人確認過的值。被新的確認取代時只補 supersededAt／supersededById，值永遠不改。
+model ConfirmedFact {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId          String    @map("workspace_id") @db.Uuid
+  /// 工作台給的代號（CF-…）；讀回時用它當列的身分
+  workbenchRef         String?   @map("workbench_ref")
+  subjectType          String    @default("project") @map("subject_type")
+  subjectRef           String    @map("subject_ref")
+  /// 獎金類的對象人；成員只讀得到 seatKey 是自己的那一列
+  seatKey              String?   @map("seat_key")
+  period               String
+  /// bonus.amount、budget.projectBudget…
+  field                String
+  value                Int
+  unit                 String    @default("TWD")
+  /// artifact（文件抽取）｜manual（人工）｜system（採用系統試算）
+  sourceKind           String    @map("source_kind")
+  sourceId             String?   @map("source_id") @db.Uuid
+  versionSeq           Int?      @map("version_seq")
+  extractionId         String?   @map("extraction_id") @db.Uuid
+  method               String?
+  sourceLabel          String    @map("source_label")
+  /// 確認當下伺服器算的系統試算（之後試算變了就標「確認後有變動」）
+  systemValueAtConfirm Int?      @map("system_value_at_confirm")
+  confirmedBy          String    @map("confirmed_by")
+  confirmedByProfile   String    @map("confirmed_by_profile") @db.Uuid
+  confirmedAt          DateTime  @default(now()) @map("confirmed_at")
+  selfReviewed         Boolean   @default(false) @map("self_reviewed")
+  note                 String?
+  supersededAt         DateTime? @map("superseded_at")
+  supersededById       String?   @map("superseded_by_id") @db.Uuid
+  /// owner（只有負責人）｜subject（負責人＋對象本人）｜participants（參與專案的人）
+  visibility           String    @default("owner")
+
+  @@index([workspaceId, field, subjectRef, period], map: "confirmed_facts_lookup_idx")
+  @@index([workspaceId, seatKey], map: "confirmed_facts_seat_idx")
+  @@map("confirmed_facts")
 }

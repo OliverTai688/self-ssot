@@ -12,6 +12,8 @@
  * 介接點不得自己改寫帳、不得對外發送；確認層上線前回傳 artifactRef: null，畫面顯示「審閱中」。
  */
 
+import { CONFIRMATION_LAYER_ADAPTER } from "@/lib/services/artifact-confirmation-adapter"
+
 export type HandoffDraft = {
   id: string
   workspaceId: string
@@ -43,8 +45,8 @@ export const PENDING_CONFIRMATION_ADAPTER: ConfirmationAdapter = {
   },
 }
 
-/** 第 15 輪把這一行換成確認層的實作（同一個介面）。 */
-export let CONFIRMATION_ADAPTER: ConfirmationAdapter = PENDING_CONFIRMATION_ADAPTER
+/** 第 15 輪：換成確認層的實作（同一個介面；src/lib/services/artifact-confirmation-adapter.ts）。 */
+export let CONFIRMATION_ADAPTER: ConfirmationAdapter = CONFIRMATION_LAYER_ADAPTER
 
 /** 測試用：換成假的確認層，確認呼叫端只透過這個介面交接。 */
 export function setConfirmationAdapterForTest(adapter: ConfirmationAdapter): void {

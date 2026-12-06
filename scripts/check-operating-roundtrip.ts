@@ -1817,6 +1817,206 @@ async function main() {
       }
     }
 
+    // R15（新版介面第 15 輪 · RES-048 ART-1～4 · Owner #2、#3、#9、#31、#49）：確認層。
+    // 產生範本（docxtemplater）→ 上傳定稿 → 內容控制項讀回／AI 示範抽取（頁碼＋原文）→ 逐欄確認（命令管線、自核、取代可追）
+    // → 讀取收斂（成員只看自己的獎金、參與專案的預算）；AI 草稿送去確認進入確認層；期款催款只追加。全程不呼叫模型。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const art = await import("../src/lib/services/operating-artifacts.service")
+      const { CONFIRMATION_LAYER_ADAPTER } = await import("../src/lib/services/artifact-confirmation-adapter")
+      const PizZip = (await import("pizzip")).default
+      const fs = await import("node:fs")
+      const R = `R15-${ts}`
+      // 上傳定稿與 AI 草稿交接走命令管線的旁路入口，也會推進版本號：之後的命令要對齊
+      const { readOperatingVersion } = await import("../src/lib/services/operating-commands.service")
+      const sync = async () => { version = await readOperatingVersion() }
+      const PB = `PRJ-${R}-B` // yz 帶的專案，lily 有一筆工作（參與者）
+      const PX = `PRJ-${R}-X` // lily 沒有參與
+      const M = "2031-04" // 測試期間：不碰真實月份
+      const MC = "2031-03" // 已結帳的測試月份
+      const yzActor = { user, seat }
+      const lilyActor = { user: lilyUser, seat: lilySeat }
+      const codeOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) {
+          return error instanceof art.ArtifactForbiddenError ? "forbidden" : error instanceof art.ArtifactInputError ? "input" : error instanceof art.ArtifactStateError ? "state" : error instanceof art.PeriodClosedError ? "period_closed" : error instanceof art.ForbiddenChangeError ? "forbidden_change" : "other:" + String(error)
+        }
+      }
+      const tweak = (buf: Buffer, fn: (xml: string) => string) => {
+        const z = new PizZip(buf)
+        z.file("word/document.xml", fn(z.file("word/document.xml")!.asText()))
+        return z.generate({ type: "nodebuffer" }) as Buffer
+      }
+      try {
+        const setup = await run("yz", `rt-r15-setup-${ts}`, [
+          { collection: "projects", id: PB, op: "create", after: { id: PB, t: "R15 柏翰", client: "測試", owner: "lily", status: "進行中", type: "顧問", repo: "—", start: "2031-01-01", rate: 50, cap: 50, budget: 320000 } },
+          { collection: "projects", id: PX, op: "create", after: { id: PX, t: "R15 只有負責人", client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2031-01-01", rate: 10, cap: 10, budget: 90000 } },
+          { collection: "issues", id: `ISS-${R}-L`, op: "create", after: { id: `ISS-${R}-L`, t: "R15 工作", p: PB, owner: "lily", st: "Todo", pri: 2, size: "M", rel: [], cf: {}, sub: [] } },
+          { collection: "txns", id: `T-${R}-1`, op: "create", after: { id: `T-${R}-1`, d: "2031-04-05", t: "R15 收入", p: PB, cat: "收入", amt: 210000, pass: false, v: [], files: [], note: "" } },
+          { collection: "txns", id: `T-${R}-2`, op: "create", after: { id: `T-${R}-2`, d: "2031-04-06", t: "R15 外包", p: PB, cat: "外包", amt: -114000, pass: false, v: [], files: [], note: "" } },
+        ])
+        check("R15 setup: projects, a participant task, ledger rows", setup.applied, JSON.stringify(setup.rejected ?? ""))
+        await db.operatingPeriod.upsert({ where: { workspaceId_period: { workspaceId, period: MC } }, create: { workspaceId, period: MC, status: "closed", closedBy: "yz", checklist: [], log: [] }, update: { status: "closed" } })
+
+        // 產生（系統預設範本，docxtemplater）
+        const gen = await art.generateArtifact(yzActor, { kind: "bonus", project: PB, seat: "lily", period: M })
+        const genText = new PizZip(gen.bytes).file("word/document.xml")!.asText()
+        check("R15 · 產生獎金單：Word 檔、系統試算 48,000 已填（可分配毛利 96,000 × 50%）、欄位包在內容控制項", gen.fileName.endsWith(".docx") && genText.includes("48,000") && genText.includes('w:val="yz:amount"') && genText.includes(PB), gen.fileName)
+        check("R15 · 成員不能產生（不透露有沒有這個專案）", (await codeOf(() => art.generateArtifact(lilyActor, { kind: "bonus", project: PB, seat: "lily", period: M }))) === "forbidden")
+        check("R15 · 清單外的文件類型被拒", (await codeOf(() => art.generateArtifact(yzActor, { kind: "quote", project: PB, period: M }))) === "input")
+
+        // 上傳定稿：Owner 在 Word 把獎金改成 52,000
+        const target = art.parseTarget({ kind: "bonus", project: PB, seat: "lily", period: M })
+        const v1 = tweak(gen.bytes, (x) => x.replace("48,000", "52,000"))
+        check("R15 · 成員不能上傳定稿", (await codeOf(() => art.uploadArtifactFinal(lilyActor, { target, fileName: "獎金單.docx", bytes: v1, clientRef: `rt-r15-up-lily-${ts}` }))) === "forbidden")
+        check("R15 · 不是 docx 的檔被拒", (await codeOf(() => art.uploadArtifactFinal(yzActor, { target, fileName: "x.docx", bytes: Buffer.from("not a zip at all"), clientRef: `rt-r15-up-bad-${ts}` }))) === "input")
+        const wrongTarget = art.parseTarget({ kind: "bonus", project: PX, seat: "lily", period: M })
+        check("R15 · 傳錯檔（範本裡的專案和選的不一樣）被拒", (await codeOf(() => art.uploadArtifactFinal(yzActor, { target: wrongTarget, fileName: "獎金單.docx", bytes: v1, clientRef: `rt-r15-up-wrong-${ts}` }))) === "input")
+        const closedTarget = art.parseTarget({ kind: "bonus", project: PB, seat: "lily", period: MC })
+        const genClosed = await art.generateArtifact(yzActor, { kind: "bonus", project: PB, seat: "lily", period: MC })
+        check("R15 · 已結帳月份不能上傳新版本", (await codeOf(() => art.uploadArtifactFinal(yzActor, { target: closedTarget, fileName: "獎金單.docx", bytes: genClosed.bytes, clientRef: `rt-r15-up-closed-${ts}` }))) === "period_closed")
+        extraRefs.push(`rt-r15-up-${ts}`, `rt-r15-up2-${ts}`, `rt-r15-up-ai-${ts}`, `rt-r15-up-dup-${ts}`)
+        const up = await art.uploadArtifactFinal(yzActor, { target, fileName: "獎金單_v3.docx", bytes: v1, clientRef: `rt-r15-up-${ts}` })
+        await sync()
+        const amount = up.fields.find((f) => f.key === "amount")
+        check("R15 · 上傳定稿：內容控制項讀回（確定性）、獎金 52,000、v1、BS 代號", up.method === "sdt" && amount?.value === 52000 && up.versionSeq === 1 && /^BS-2031-04-\d{3}$/.test(up.refCode), JSON.stringify(up))
+        check("R15 · 同一個檔再傳一次被拒（內容一樣）", (await codeOf(() => art.uploadArtifactFinal(yzActor, { target, fileName: "獎金單_v3.docx", bytes: v1, clientRef: `rt-r15-up-dup-${ts}` }))) === "state")
+        const row = await db.artifact.findFirst({ where: { workspaceId, refCode: up.refCode }, include: { extractions: true } })
+        check("R15 · DB：Artifact 狀態 extracted、雜湊鎖定、讀回只新增一列、上傳的人記下", row?.status === "extracted" && row.fileSha256?.length === 64 && row.extractions.length === 1 && row.uploadedBy === "yz" && row.templateId !== null, JSON.stringify(row && { st: row.status, ex: row.extractions.length }))
+        const log = await db.operatingCommandLog.findFirst({ where: { workspaceId, clientRefHash: createHash("sha256").update(`rt-r15-up-${ts}`).digest("hex") } })
+        check("R15 · 上傳寫進命令紀錄（riskLevel high），版本號前進", log?.riskLevel === "high" && log.entity === "確認文件", JSON.stringify(log?.label))
+
+        // 安全修正 B1：AI 抽取費用進公司 AI 帳本；預算用盡就拒絕抽取；被拒的上傳在呼叫模型之前就擋下（不花錢、不留列）
+        {
+          const aiSvc = await import("../src/lib/services/operating-ai.service")
+          const code2 = async (fn: () => Promise<unknown>) => {
+            try { await fn(); return "ok" } catch (error) { return error instanceof aiSvc.AiBudgetError ? "budget" : (await codeOf(async () => { throw error })) }
+          }
+          const needsAi = tweak(gen.bytes, (x) => x.replace(/<w:sdt>[\s\S]*?<w:sdtContent>([\s\S]*?)<\/w:sdtContent><\/w:sdt>/g, "$1").replace("48,000", "53,000"))
+          const ext1 = await db.artifactExtraction.findFirst({ where: { artifact: { workspaceId, refCode: up.refCode }, versionSeq: 1 } })
+          const before = await aiSvc.companyBudgetBlock(workspaceId, "yz")
+          await db.artifactExtraction.update({ where: { id: ext1!.id }, data: { usage: [{ costMicroUsd: 9_000_000_000_000, model: "rt", mock: false, at: new Date().toISOString(), by: "yz" }] } })
+          const after = await aiSvc.companyBudgetBlock(workspaceId, "yz")
+          check("R15 · AI 抽取的費用算進公司 AI 帳本（spendBetween 讀確認文件的抽取紀錄）", before === null && after !== null, JSON.stringify({ before, after }))
+          const n0 = await db.artifactExtraction.count({ where: { artifact: { workspaceId, subjectRef: PB } } })
+          check("R15 · 公司 AI 額度用完：需要 AI 抽取的上傳被拒（429 等級的明確錯誤）", (await code2(() => art.uploadArtifactFinal(yzActor, { target, fileName: "雲端版.docx", bytes: needsAi, clientRef: `rt-r15-up-budget-${ts}` }))) === "budget")
+          const closedAi = tweak(genClosed.bytes, (x) => x.replace(/<w:sdt>[\s\S]*?<w:sdtContent>([\s\S]*?)<\/w:sdtContent><\/w:sdt>/g, "$1"))
+          check("R15 · 被拒的上傳先過便宜的守門：已結帳月份＋額度用完 → 回 period_closed（沒有走到模型）", (await code2(() => art.uploadArtifactFinal(yzActor, { target: closedTarget, fileName: "雲端版.docx", bytes: closedAi, clientRef: `rt-r15-up-closed2-${ts}` }))) === "period_closed")
+          check("R15 · 被拒的上傳先過便宜的守門：重放同一個動作代號 → state（沒有走到模型）", (await code2(() => art.uploadArtifactFinal(yzActor, { target, fileName: "雲端版.docx", bytes: needsAi, clientRef: `rt-r15-up-${ts}` }))) === "state")
+          check("R15 · 被拒的上傳不留抽取列、不記帳", (await db.artifactExtraction.count({ where: { artifact: { workspaceId, subjectRef: PB } } })) === n0)
+          await db.artifactExtraction.update({ where: { id: ext1!.id }, data: { usage: [] } })
+        }
+
+        // 逐欄確認（命令管線 facts）
+        const fact = (id: string, extra: Record<string, unknown>) => ({ id, f: "bonus.amount", p: PB, seat: "lily", period: M, value: 52000, src: "artifact", a: up.refCode, v: 1, ...extra })
+        const fLily = await run("lily", `rt-r15-f-lily-${ts}`, [{ collection: "facts", id: `CF-${R}-L`, op: "create", after: fact(`CF-${R}-L`, { self: true }) }])
+        check("R15 · 成員不能確認（連自核也不行）", !fLily.applied && fLily.rejected?.code === "forbidden", JSON.stringify(fLily.rejected))
+        const fNoSelf = await run("yz", `rt-r15-f-noself-${ts}`, [{ collection: "facts", id: `CF-${R}-N`, op: "create", after: fact(`CF-${R}-N`, {}) }])
+        check("R15 · 上傳的人自己確認沒勾「自核」被拒（maker-checker）", !fNoSelf.applied && /自核/.test(fNoSelf.rejected?.message ?? ""), JSON.stringify(fNoSelf.rejected))
+        const fWrong = await run("yz", `rt-r15-f-wrong-${ts}`, [{ collection: "facts", id: `CF-${R}-W`, op: "create", after: fact(`CF-${R}-W`, { self: true, value: 99999 }) }])
+        check("R15 · 值和讀回的不一樣被拒（要改請用人工值）", !fWrong.applied, JSON.stringify(fWrong.rejected))
+        const fOther = await run("yz", `rt-r15-f-other-${ts}`, [{ collection: "facts", id: `CF-${R}-O`, op: "create", after: fact(`CF-${R}-O`, { self: true, seat: "yz" }) }])
+        check("R15 · 塞別人的對象（seat 和文件不一致）被拒", !fOther.applied, JSON.stringify(fOther.rejected))
+        const fUnknown = await run("yz", `rt-r15-f-unk-${ts}`, [{ collection: "facts", id: `CF-${R}-U`, op: "create", after: fact(`CF-${R}-U`, { self: true, f: "payroll.base" }) }])
+        check("R15 · 清單外的確認欄位被拒", !fUnknown.applied)
+        const fClosed = await run("yz", `rt-r15-f-closed-${ts}`, [{ collection: "facts", id: `CF-${R}-C`, op: "create", after: { id: `CF-${R}-C`, f: "budget.projectBudget", p: PB, period: MC, value: 300000, src: "manual", note: "測試", self: true } }])
+        check("R15 · 已結帳月份不能確認", !fClosed.applied && fClosed.rejected?.code === "period_closed", JSON.stringify(fClosed.rejected))
+        const f1 = await run("yz", `rt-r15-f1-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: fact(`CF-${R}-1`, { self: true, sys: 1 }) }])
+        const c1 = await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-1` } })
+        const a1 = await db.artifact.findFirst({ where: { workspaceId, refCode: up.refCode } })
+        check("R15 · 負責人自核確認 52,000：寫入確認層、標自核、系統試算快照由伺服器算（48,000，不採用送來的 1）", f1.applied && c1?.value === 52000 && c1.selfReviewed && c1.systemValueAtConfirm === 48000 && c1.sourceKind === "artifact" && c1.method === "sdt" && c1.visibility === "subject", JSON.stringify(c1))
+        check("R15 · 確認後文件狀態 confirmed、記下確認的版本與人", a1?.status === "confirmed" && a1.confirmedVersionSeq === 1 && a1.confirmedBy === "yz" && a1.selfReviewed, JSON.stringify(a1 && { st: a1.status, v: a1.confirmedVersionSeq }))
+        const fEdit = await run("yz", `rt-r15-f-edit-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "update", after: fact(`CF-${R}-1`, { self: true, value: 1 }) }])
+        const fDel = await run("yz", `rt-r15-f-del-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "delete" }])
+        check("R15 · 確認值不能改、不能刪（只新增）", !fEdit.applied && !fDel.applied && (await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-1` } }))?.value === 52000)
+        const fNoNote = await run("yz", `rt-r15-f-nonote-${ts}`, [{ collection: "facts", id: `CF-${R}-M0`, op: "create", after: { ...fact(`CF-${R}-M0`, {}), src: "manual", value: 50000 } }])
+        check("R15 · 人工值沒寫原因被拒", !fNoNote.applied)
+        const fManual = await run("yz", `rt-r15-f-manual-${ts}`, [{ collection: "facts", id: `CF-${R}-2`, op: "create", after: { ...fact(`CF-${R}-2`, {}), src: "manual", value: 50000, note: "Owner 調降 2,000（扣折讓）" } }])
+        const old = await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-1` } })
+        check("R15 · 覆寫：新的人工值取代舊的確認值，舊值留著並記下被誰取代（可追）", fManual.applied && old?.value === 52000 && old.supersededAt !== null && old.supersededById === resolveWorkbenchRowId("facts", `CF-${R}-2`), JSON.stringify(old && { sup: old.supersededAt, by: old.supersededById }))
+        const fSysBad = await run("yz", `rt-r15-f-sysbad-${ts}`, [{ collection: "facts", id: `CF-${R}-S0`, op: "create", after: { id: `CF-${R}-S0`, f: "budget.projectBudget", p: PB, period: M, value: 1, src: "system" } }])
+        check("R15 · 採用系統試算但值不是伺服器的試算被拒", !fSysBad.applied)
+        const fSys = await run("yz", `rt-r15-f-sys-${ts}`, [{ collection: "facts", id: `CF-${R}-S`, op: "create", after: { id: `CF-${R}-S`, f: "budget.projectBudget", p: PB, period: M, value: 320000, src: "system" } }])
+        check("R15 · 採用系統試算（預算 320,000）", fSys.applied, JSON.stringify(fSys.rejected))
+        const fBudgetX = await run("yz", `rt-r15-f-bx-${ts}`, [{ collection: "facts", id: `CF-${R}-X`, op: "create", after: { id: `CF-${R}-X`, f: "budget.projectBudget", p: PX, period: M, value: 90000, src: "system" } }])
+        const fBonusYz = await run("yz", `rt-r15-f-byz-${ts}`, [{ collection: "facts", id: `CF-${R}-Y`, op: "create", after: { id: `CF-${R}-Y`, f: "bonus.amount", p: PB, seat: "yz", period: M, value: 30000, src: "manual", note: "負責人的獎金（測試）" } }])
+        check("R15 setup: another project's budget and the owner's own bonus", fBudgetX.applied && fBonusYz.applied, JSON.stringify([fBudgetX.rejected, fBonusYz.rejected]))
+
+        // 讀取收斂
+        const facts = (st: Record<string, unknown>) => ((st.facts ?? []) as Array<Record<string, unknown>>).filter((f) => String(f.p).includes(R))
+        const yzStore = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, unknown>
+        const lilyStore = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, unknown>
+        const yzFacts = facts(yzStore), lilyFacts = facts(lilyStore)
+        check("R15 · 負責人讀回全部確認值（含被取代的，可追）與確認文件", yzFacts.length === 5 && yzFacts.some((f) => f.id === `CF-${R}-1` && f.sup) && ((yzStore.artifacts ?? []) as Array<Record<string, unknown>>).some((a) => a.id === up.refCode && a.st === "confirmed"), JSON.stringify(yzFacts.map((f) => f.id)))
+        check("R15 · 成員只讀到自己的獎金與參與專案的預算；別人的獎金、沒參與專案的預算不出伺服器", lilyFacts.map((f) => f.id).sort().join() === [`CF-${R}-1`, `CF-${R}-2`, `CF-${R}-S`].sort().join() && !JSON.stringify(lilyStore.facts).includes("負責人的獎金"), JSON.stringify(lilyFacts.map((f) => f.id)))
+        check("R15 · 成員拿不到確認文件（檔名、讀回欄位）", Array.isArray(lilyStore.artifacts) && (lilyStore.artifacts as unknown[]).length === 0)
+        const { effectiveValue } = await import("../src/lib/finance/confirmation-layer")
+        const eff = effectiveValue(yzFacts as never, { f: "bonus.amount", p: PB, seat: "lily", period: M }, 48000)
+        check("R15 · 讀取規則：以最新未被取代的確認值為準（50,000），差 +2,000 並列", eff.source === "confirmed" && eff.value === 50000 && eff.diff === 2000 && eff.showDiff, JSON.stringify(eff))
+
+        // AI 抽取退路：內容控制項被剝掉（例如雲端編輯）
+        const stripped = tweak(gen.bytes, (x) => x.replace(/<w:sdt>[\s\S]*?<w:sdtContent>([\s\S]*?)<\/w:sdtContent><\/w:sdt>/g, "$1").replace("48,000", "55,000"))
+        const up2 = await art.uploadArtifactFinal(yzActor, { target, fileName: "獎金單_v4（雲端）.docx", bytes: stripped, clientRef: `rt-r15-up-ai-${ts}` })
+        await sync()
+        const a2 = up2.fields.find((f) => f.key === "amount")
+        check("R15 · 讀不到內容控制項 → AI 抽取（示範模式），附頁碼＋原文引句、不給座標（#49）", up2.method === "ai" && a2?.value === 55000 && a2.page === 1 && typeof a2.quote === "string" && a2.quote.includes("55,000") && !("box" in (a2 as object)) && up2.versionSeq === 2, JSON.stringify(a2))
+        const a2row = await db.artifact.findFirst({ where: { workspaceId, refCode: up.refCode } })
+        check("R15 · 新版本上傳後回到「待確認」，但已確認的值不被自動改掉", a2row?.status === "extracted" && a2row.confirmedVersionSeq === 1 && (await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-2` } }))?.supersededAt === null)
+        const fStale = await run("yz", `rt-r15-f-stale-${ts}`, [{ collection: "facts", id: `CF-${R}-3`, op: "create", after: fact(`CF-${R}-3`, { self: true, value: 52000, v: 1 }) }])
+        check("R15 · 對舊版本確認被拒（文件已有新版本）", !fStale.applied && /新版本/.test(fStale.rejected?.message ?? ""), JSON.stringify(fStale.rejected))
+
+        // 作廢
+        const voidNo = await run("yz", `rt-r15-void0-${ts}`, [{ collection: "artifacts", id: up.refCode, op: "update", after: { id: up.refCode, st: "voided", voidReason: "" } }])
+        const voidLily = await run("lily", `rt-r15-voidl-${ts}`, [{ collection: "artifacts", id: up.refCode, op: "update", after: { id: up.refCode, st: "voided", voidReason: "成員作廢" } }])
+        const forge = await run("yz", `rt-r15-forge-${ts}`, [{ collection: "artifacts", id: `BS-${M}-999`, op: "create", after: { id: `BS-${M}-999`, kind: "bonus", st: "confirmed" } }])
+        check("R15 · 作廢要寫原因；成員不能作廢；不能直接造一份確認文件", !voidNo.applied && !voidLily.applied && !forge.applied, JSON.stringify([voidNo.rejected?.message, voidLily.rejected?.message, forge.rejected?.message]))
+
+        // AI 草稿送去確認 → 確認層
+        const draftId = "00000000-0000-4000-8000-" + String(ts).slice(-12).padStart(12, "0")
+        const handed = await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId, workspaceId, ownerKey: "yz", template: "budget", title: "R15 預算單", version: 3, fields: [{ key: "projectBudget", value: 350000, source: { kind: "ai", label: "AI 依 預算檔 p.2", page: 2, quote: "專案預算 350,000" } }, { key: "labor", value: 180000, source: { kind: "chat", label: "你在對話裡改的" } }], subjectType: "project", subjectRef: PB })
+        const again = await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId, workspaceId, ownerKey: "yz", template: "budget", title: "R15 預算單", version: 3, fields: [], subjectType: "project", subjectRef: PB })
+        await sync()
+        const hrow = handed.artifactRef ? await db.artifact.findFirst({ where: { workspaceId, refCode: handed.artifactRef }, include: { extractions: true } }) : null
+        const hf = (hrow?.extractions[0]?.fields ?? []) as Array<Record<string, unknown>>
+        check("R15 · AI 草稿送去確認：建一份預算單（審閱中、v0、讀回 method=draft、保留頁碼與引句），重送同一份不重複建立", handed.adapter === "confirmation-layer" && /^BG-/.test(handed.artifactRef ?? "") && again.artifactRef === handed.artifactRef && hrow?.status === "in_review" && hrow.versionSeq === 0 && hf.find((f) => f.key === "projectBudget")?.page === 2 && hf.every((f) => f.method === "draft"), JSON.stringify({ handed, hf }))
+        const quoteHand = await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId.replace(/.$/, "9"), workspaceId, ownerKey: "yz", template: "quote", title: "報價", version: 1, fields: [], subjectType: "project", subjectRef: PB })
+        check("R15 · 報價單沒有確認層類型：照舊停在審閱中（artifactRef null）", quoteHand.artifactRef === null)
+        const fDraft = await run("yz", `rt-r15-f-draft-${ts}`, [{ collection: "facts", id: `CF-${R}-D`, op: "create", after: { id: `CF-${R}-D`, f: "budget.projectBudget", p: PB, period: hrow?.period ?? M, value: 350000, src: "artifact", a: handed.artifactRef, v: 0, self: true } }])
+        check("R15 · 草稿的值不能直接確認（要先上傳定稿讀回）", !fDraft.applied, JSON.stringify(fDraft.rejected))
+        const handoffSrc = fs.readFileSync("src/lib/ai/doc-drafts/confirmation-handoff.ts", "utf8")
+        check("R15 · 第 18 輪的介接點預設接上確認層（只換 adapter 實作）", /export let CONFIRMATION_ADAPTER: ConfirmationAdapter = CONFIRMATION_LAYER_ADAPTER/.test(handoffSrc))
+
+        // 期款催款紀錄只追加（F-22）
+        const CT = `CT-${R}`, TM = `TM-${R}-1`
+        const termRow = (dunning: unknown[]) => ({ id: TM, c: CT, seq: 1, label: "簽約款", amount: 90000, pct: 30, trigger: "date", ms: "", expectedOn: "2031-04-10", invoicedOn: "", settledOn: "", txn: "", dunning })
+        const ct = await run("yz", `rt-r15-ct-${ts}`, [
+          { collection: "contracts", id: CT, op: "create", after: { id: CT, p: PB, total: 300000, termsDays: 30, clause: "§9.1", signedOn: "2031-01-01" } },
+          { collection: "terms", id: TM, op: "create", after: termRow([]) },
+        ])
+        const d1 = { at: "2031-04-20T10:00:00.000Z", by: "yz", text: "打電話給對方窗口，說下週付款" }
+        const dun1 = await run("yz", `rt-r15-dun1-${ts}`, [{ collection: "terms", id: TM, op: "update", after: termRow([d1]) }])
+        const dunEdit = await run("yz", `rt-r15-dun2-${ts}`, [{ collection: "terms", id: TM, op: "update", after: termRow([{ ...d1, text: "改掉原本的紀錄" }]) }])
+        const dunDrop = await run("yz", `rt-r15-dun3-${ts}`, [{ collection: "terms", id: TM, op: "update", after: termRow([]) }])
+        const dunLily = await run("lily", `rt-r15-dun4-${ts}`, [{ collection: "terms", id: TM, op: "update", after: termRow([d1, { at: "2031-04-21", by: "lily", text: "成員記的" }]) }])
+        const termDb = await db.operatingContractTerm.findFirst({ where: { workspaceId, workbenchRef: TM } })
+        const dunStore = ((yzStore.terms ?? []) as unknown[]).length >= 0 ? ((((await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, unknown>).terms ?? []) as Array<Record<string, unknown>>).find((t) => t.id === TM) : null
+        check("R15 · 催款紀錄：負責人追加一筆；改舊的、刪掉、成員寫都被拒；重新讀回還在", ct.applied && dun1.applied && !dunEdit.applied && !dunDrop.applied && !dunLily.applied && Array.isArray(termDb?.dunning) && (termDb!.dunning as unknown[]).length === 1 && Array.isArray(dunStore?.dunning) && (dunStore!.dunning as unknown[]).length === 1, JSON.stringify({ d: termDb?.dunning, e: dunEdit.rejected?.message }))
+      } finally {
+        const arts = await db.artifact.findMany({ where: { workspaceId, subjectRef: { in: [PB, PX] } }, select: { id: true } })
+        await db.artifactExtraction.deleteMany({ where: { artifactId: { in: arts.map((a) => a.id) } } })
+        await db.artifact.deleteMany({ where: { id: { in: arts.map((a) => a.id) } } })
+        await db.confirmedFact.deleteMany({ where: { workspaceId, subjectRef: { in: [PB, PX] } } })
+        await db.operatingContractTerm.deleteMany({ where: { workspaceId, workbenchRef: `TM-${R}-1` } })
+        await db.operatingContract.deleteMany({ where: { workspaceId, workbenchRef: `CT-${R}` } })
+        await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: { in: [`T-${R}-1`, `T-${R}-2`] } } })
+        await db.projectTask.deleteMany({ where: { project: { operatingProfile: { workbenchRef: { in: [PB, PX] } } } } }).catch(() => {})
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PB, PX] } } } }).catch(() => {})
+        await db.operatingPeriod.deleteMany({ where: { workspaceId, period: MC } })
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
     // AI-31（新版介面第 31 輪 · Owner #45、#19）：AI 每日備註管線＋月結助理補入帳類別清單。
     // 全程示範模式：產生器是規則版或測試注入的假產生器，不呼叫任何外部模型。
     {

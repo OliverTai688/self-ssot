@@ -124,6 +124,8 @@ async function mount(seat: YuanzhanSeat, store: Record<string, unknown>) {
     wb,
     db: () => wb.snapshot(),
     go: async (tab?: number) => { wb.navigate('money', tab); await tick() },
+    // 第 15 輪 F-22：合約與期款預設是期款表；原本的兩顆燈、四欄 pipeline、推演、專案下鑽搬到視圖「看板」
+    board: async () => { const b = root.querySelector('[data-fl-seg="kView:board"]') as HTMLElement | null; if (b) { b.click(); await tick() } },
     text: (sel = '#inner') => flat(root.querySelector(sel)),
     face: () => flat(root.querySelector('.cf-face.on b')),
     tab: () => flat(root.querySelector('.cf-subtabs .tab.on')),
@@ -175,6 +177,7 @@ async function main() {
   {
     const m = await mount(OWNER, { projects: [], contracts: [], terms: [], accounts: [], cashConfig: {} })
     await m.go(9)
+    await m.board()
     const t = m.text()
     check('沒有帳戶時帳戶燈寫「尚未設定」，不給 0', t.includes('尚未設定現金帳戶') && !t.includes('0.0個月'), t.slice(0, 120))
     check('沒有期款時不畫堆疊圖骨架', !m.root.querySelector('.cc-chart'))
@@ -199,6 +202,7 @@ async function main() {
       txns: [], bank: [], reimb: [], intake: [], periods: [], payroll: [],
     })
     await m.go(9)
+    await m.board()
     const cols = m.all('.cc-col').map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
     check('四狀態分成四欄', cols.length === 4, String(cols.length))
     check('可挑戰欄標明加權 20%', cols[0].includes('加權 20%'), cols[0].slice(0, 80))
@@ -237,6 +241,7 @@ async function main() {
       txns: [], bank: [], reimb: [], intake: [], periods: [], payroll: [],
     })
     await m.go(9)
+    await m.board()
     await m.click(m.button('表格', '#inner'))
     const rows = m.all('table.tbl tbody tr').map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim())
     check('推演有 6 列', rows.length === 6, String(rows.length))
@@ -282,16 +287,19 @@ async function main() {
     const cfg = (burn: number) => ({ monthlyBurn: burn, runwayGreen: 6, runwayAmber: 3, coverageGreen: 1.2, coverageAmber: 0.8, overdueAmber: 14, overdueRed: 30, probCHALLENGEABLE: 0.2, probPROPOSED: 0.5 })
     const a = await mount(OWNER, { ...base, cashConfig: cfg(100000) })
     await a.go(9)
+    await a.board()
     const one = a.text('.cc-light')
     a.wb.destroy()
     const b = await mount(OWNER, { ...base, cashConfig: cfg(200000) })
     await b.go(9)
+    await b.board()
     const two = b.text('.cc-light')
     check('每月支出改一半，帳戶燈從 6.0 變 3.0', one.includes('6.0') && two.includes('3.0'), `${one.slice(0, 40)} / ${two.slice(0, 40)}`)
     b.wb.destroy()
 
     const c = await mount(OWNER, { ...base, cashConfig: {} })
     await c.go(9)
+    await c.board()
     check('有帳戶但沒填支出估值時說「尚未填」，不用預設值假裝算得出來', c.text().includes('尚未填每月支出估值'), c.text().slice(0, 140))
     c.wb.destroy()
   }
@@ -307,6 +315,7 @@ async function main() {
       txns: [], bank: [], reimb: [], intake: [], periods: [], payroll: [],
     })
     await m.go(9)
+    await m.board()
     const t = m.text()
     check('成員看不到公司整體資金', t.includes('只有負責人看得到'), t.slice(0, 80))
     check('成員看不到推演與兩顆燈', !m.root.querySelector('.cc-chart') && !m.root.querySelector('.cc-light'), '')
@@ -358,6 +367,7 @@ async function main() {
     check('未達成的里程碑標成不計入', t.includes('未達成 · 不計入'), t.slice(-260))
 
     await m.go(9)
+    await m.board()
     check('多帳戶：兩個帳戶都列出來', m.all('.cc-acct').length === 3, String(m.all('.cc-acct').length))
     const lights = m.all('.cc-light').map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
     check('帳戶燈加總所有帳戶的期初（400,000 ＋ 200,000 ÷ 100,000 = 6.0）', lights[0].includes('6.0'), lights[0].slice(0, 140))

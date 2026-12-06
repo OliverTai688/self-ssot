@@ -7,7 +7,7 @@
  * 公式、已結帳的 8 月、代墊的狀態軸）在這裡補。示範原話不含帳號、手機、email。
  */
 type Row = Record<string, unknown>
-type FinanceData = { txns: Row[]; reimb: Row[]; bank: Row[]; intake?: Row[]; periods?: Row[]; invoices?: Row[] }
+type FinanceData = { txns: Row[]; reimb: Row[]; bank: Row[]; intake?: Row[]; periods?: Row[]; invoices?: Row[]; artifacts?: Row[]; facts?: Row[]; milestones?: Row[] }
 
 const file = (name: string, type: string, bytes: number, at: string, by: string) => ({ name, type, bytes, at, by })
 
@@ -36,6 +36,7 @@ export function attachFinanceShowcase<T extends object>(data: T): T {
     { id: 'T14', d: '2026-08-26', t: 'cowork 場地費', p: '公司層級', cat: '場地', amt: -1680, pass: false, v: ['發票'], files: [], note: '' },
   )
   attachReconShowcase(d)
+  attachConfirmationShowcase(d)
   // 報帳：等你核准 2、待付款 2（其中一筆是自己代墊）、已付款 2（F-07）
   d.reimb = [
     { id: 'R1', who: 'lily', t: 'cowork 場地費 ×4', amt: 1840, st: '已送', d: '2026-09-09', steps: { sent: { at: '2026-09-09 10:15', by: 'lily' } } },
@@ -161,3 +162,40 @@ function attachReconShowcase(d: FinanceData) {
   ]
 }
 
+
+/**
+ * 確認層示範（第 15 輪 · F-20／F-21 的 after 圖）：柏翰的預算單 v2 已確認（自核）、Lily 的 9 月獎金單 v3 已讀回 4 欄待確認；
+ * 里程碑獎金掛在里程碑上（達成才計入）。示範文字不含帳號、手機、email。
+ */
+function attachConfirmationShowcase(d: FinanceData) {
+  d.artifacts = [
+    { id: 'BG-2026-09-001', kind: 'budget', p: 'PRJ-2026-004', seat: '', period: '2026-09', title: '柏翰 · Google Workspace 導入 · 9 月預算單', st: 'confirmed', v: 2,
+      file: { name: '預算單_柏翰_v2.docx', sha: '', bytes: 24576, at: '2026-09-03T10:20:00.000Z', by: 'yz' },
+      ext: { v: 2, method: 'sdt', at: '2026-09-03T10:20:00.000Z', by: 'yz', fields: [
+        { key: 'projectBudget', label: '專案預算', value: 120000, method: 'sdt', quote: '120,000', confidence: 'high' },
+        { key: 'labor', label: '人力', value: 45000, method: 'sdt', quote: '45,000', confidence: 'high' },
+        { key: 'outsource', label: '外包', value: 50000, method: 'sdt', quote: '50,000', confidence: 'high' },
+        { key: 'misc', label: '雜支上限', value: 5000, method: 'sdt', quote: '5,000', confidence: 'high' },
+        { key: 'period', label: '本期預算', value: 100000, method: 'sdt', quote: '100,000', confidence: 'high' },
+      ] },
+      confirmedV: 2, confirmedBy: 'yz', confirmedAt: '2026-09-03T11:00:00.000Z', self: true, draft: false, voidReason: '', createdAt: '2026-09-01T09:00:00.000Z',
+      history: [{ at: '2026-09-03T11:00:00.000Z', by: 'yz', status: 'confirmed', versionSeq: 2, note: '專案預算 120000 · 自核' }] },
+    { id: 'BS-2026-09-003', kind: 'bonus', p: 'PRJ-2026-004', seat: 'lily', period: '2026-09', title: '柏翰 · Google Workspace 導入 · 9 月獎金單 · lily', st: 'extracted', v: 3,
+      file: { name: '獎金單_2026Q3_柏翰_v3.docx', sha: '', bytes: 22528, at: '2026-09-11T15:20:00.000Z', by: 'yz' },
+      ext: { v: 3, method: 'sdt', at: '2026-09-11T15:20:00.000Z', by: 'yz', fields: [
+        { key: 'base', label: '獎金基數', value: 68000, method: 'sdt', quote: '68,000', confidence: 'high' },
+        { key: 'rate', label: '分配比例（%）', value: 20, method: 'sdt', quote: '20', confidence: 'high' },
+        { key: 'amount', label: '獎金', value: 17600, method: 'sdt', quote: '17,600', confidence: 'high' },
+        { key: 'note', label: '說明', value: '依可分配毛利；驗收提前加計 4,000', method: 'sdt', quote: '依可分配毛利；驗收提前加計 4,000', confidence: 'high' },
+      ] },
+      confirmedV: null, confirmedBy: '', confirmedAt: '', self: false, draft: false, voidReason: '', createdAt: '2026-09-09T09:00:00.000Z',
+      history: [{ at: '2026-09-11T15:20:00.000Z', by: 'yz', status: 'extracted', versionSeq: 3, note: 'sdt 4 欄' }] },
+  ]
+  d.facts = [
+    { id: 'CF-DEMO-001', f: 'budget.projectBudget', p: 'PRJ-2026-004', seat: '', period: '2026-09', value: 120000, src: 'artifact', label: '預算單 v2', a: 'BG-2026-09-001', v: 2, method: 'sdt', sys: 90000, by: 'yz', at: '2026-09-03T11:00:00.000Z', self: true, note: '', sup: '' },
+  ]
+  const ms = (id: string, bonus: number, done = false) => { const m = (d.milestones ?? []).find((x) => x.id === id); if (m) { m.bonus = bonus; if (done) m.state = 'done' } }
+  ms('MS-PRJ-2026-004-D1', 5000)
+  ms('MS-PRJ-2026-004-D3', 5000)
+  ms('MS-PRJ-2026-007-D1', 8000)
+}

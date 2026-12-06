@@ -2486,8 +2486,31 @@ async function applyContractTerm(change: RowChange, ctx: ApplyContext): Promise<
     settledOn,
     status,
     txnRef: str(row.txn),
+    dunning: await termDunning(id, row.dunning, ctx),
   }
   await q().operatingContractTerm.upsert({ where: { id }, create: { id, ...data }, update: data })
+}
+
+/**
+ * 期款的催款紀錄（新版介面 F-22，第 15 輪）：只追加。
+ * 既有的每一筆要原樣留著；新的一筆只收 { at, by, text }，by 由伺服器蓋成送出命令的席位，文字 200 字內。
+ */
+async function termDunning(id: string, next: unknown, ctx: ApplyContext): Promise<Prisma.InputJsonValue> {
+  const existing = await q().operatingContractTerm.findUnique({ where: { id }, select: { dunning: true } })
+  const before = Array.isArray(existing?.dunning) ? (existing!.dunning as unknown[]) : []
+  if (next === undefined) return before as Prisma.InputJsonValue
+  const list = Array.isArray(next) ? next : []
+  const added = appendedOnly(before, list)
+  if (added === null) throw new ForbiddenChangeError("催款紀錄只能新增，不能修改或刪除。")
+  if (added.length > 5) throw new ForbiddenChangeError("一次最多記 5 筆催款。")
+  const clean = added.map((raw) => {
+    const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
+    const text = typeof r.text === "string" ? cleanAuditText(r.text, 200) : ""
+    if (!text) throw new ForbiddenChangeError("催款紀錄要寫內容。")
+    const at = typeof r.at === "string" && /^\d{4}-\d{2}-\d{2}/.test(r.at) ? r.at.slice(0, 25) : new Date().toISOString()
+    return { at, by: ctx.actorKey, text }
+  })
+  return [...before, ...clean] as Prisma.InputJsonValue
 }
 
 async function applyCashAccount(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -2972,6 +2995,183 @@ async function syncChannelCounters(channelId: string): Promise<void> {
   })
 }
 
+/* ------------------------------------------------------------------ */
+/* 確認層（RES-048 ART-1～4；PLN-077 第 15 輪 · Owner #2、#3、#9、#31）   */
+/* ------------------------------------------------------------------ */
+//
+// 確認文件（artifacts）由上傳定稿的路由與 AI 草稿交接建立（/api/company/operating/artifacts、
+// artifact-confirmation-adapter.ts）；這條管線只收兩種人按的決定：
+//   - facts：逐欄確認（只新增）。值要等於那一版讀回的值（文件抽取）、等於伺服器算的系統試算（採用試算），
+//     或是人工值（要寫原因）。成員一律拒收；已結帳月份拒收；上傳的人自己確認要標「自核」。
+//     同一把鑰匙之前的確認值只補 supersededAt／supersededById，值不改（可追）。
+//   - artifacts：作廢（要寫原因）。其餘欄位由伺服器維護，送來的不採用。
+
+const ARTIFACT_STATUSES_CONFIRMABLE = new Set(["extracted", "confirmed"])
+
+async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<void> {
+  const existing = await q().artifact.findFirst({ where: { workspaceId: ctx.workspaceId, refCode: change.id } })
+  if (!isOwnerActor(ctx)) {
+    // 畫面補衍生欄位時偶爾會帶到沒變的列：照現值比對，一樣就不寫也不擋
+    throw new ForbiddenChangeError("確認文件只有負責人能處理。")
+  }
+  if (change.op === "delete") throw new ForbiddenChangeError("確認文件不能刪除；要作廢請寫原因。")
+  if (!existing) throw new ForbiddenChangeError("確認文件要從「上傳定稿」或 AI 草稿送來，不能直接建立。")
+  const row = (change.after ?? {}) as Record<string, unknown>
+  if (row.st === "voided" && existing.status !== "voided") {
+    const reason = cleanAuditText(row.voidReason, 200)
+    if (reason.length < 2) throw new ForbiddenChangeError("作廢要寫原因。")
+    const locked = closedPeriodSet(await closedPeriodsOf(ctx), existing.period)
+    if (locked) throw new PeriodClosedError(locked)
+    const history = Array.isArray(existing.history) ? (existing.history as unknown[]) : []
+    await q().artifact.update({
+      where: { id: existing.id },
+      data: {
+        status: "voided",
+        voidReason: reason,
+        history: [...history, { at: new Date().toISOString(), by: ctx.actorKey, status: "voided", versionSeq: existing.versionSeq, note: reason }] as Prisma.InputJsonValue,
+      },
+    })
+    ctx.auditNotes?.push(`作廢 ${existing.refCode}`)
+  }
+  // 其餘欄位（狀態、版本、確認人）由伺服器維護：不採用送來的值
+}
+
+function closedPeriodSet(closed: Set<string>, period: string): string | null {
+  return closed.has(period) ? period : null
+}
+
+async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise<void> {
+  const id = rowUuid("facts", change.id)
+  const existing = await q().confirmedFact.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  if (change.op === "delete") throw new ForbiddenChangeError("確認值只能新增；要改請再確認一次新的值（舊的會留著）。")
+  if (existing) {
+    // 只新增：已寫入的確認值一個欄位都不改（被取代由伺服器補標記）。
+    // 畫面順手帶到、內容沒變的列（例如本地標了「已被取代」）照現值比對，一樣就不寫也不擋。
+    const row = (change.after ?? {}) as Record<string, unknown>
+    const same = row.value === existing.value && row.f === existing.field && (row.p ?? "") === existing.subjectRef && (row.seat || null) === (existing.seatKey ?? null) && row.period === existing.period
+    if (!same) throw new ForbiddenChangeError("確認值不能修改；要改請再確認一次新的值。")
+    return
+  }
+  if (!isOwnerActor(ctx)) throw new ForbiddenChangeError("只有負責人能確認獎金與預算。")
+  const row = (change.after ?? {}) as Record<string, unknown>
+  const { FACT_FIELDS, isFactField, isPeriod, ARTIFACT_KINDS } = await import("@/lib/finance/confirmation-layer")
+  const { findWorkbenchProject, systemValueOf } = await import("@/lib/services/confirmation-system-values")
+  const field = row.f
+  if (!isFactField(field)) throw new ForbiddenChangeError("不認得這個確認欄位。")
+  const period = row.period
+  if (!isPeriod(period)) throw new ForbiddenChangeError("確認值要有期間（YYYY-MM）。")
+  const locked = closedPeriodSet(await closedPeriodsOf(ctx), period)
+  if (locked) throw new PeriodClosedError(locked)
+  const def = FACT_FIELDS[field]
+  const subjectRef = str(row.p) ?? ""
+  const project = await findWorkbenchProject(q(), ctx.workspaceId, subjectRef)
+  if (!project) throw new ForbiddenChangeError("找不到這個專案。")
+  const seatKey = ARTIFACT_KINDS[def.kind].needsSeat ? str(row.seat) : null
+  if (ARTIFACT_KINDS[def.kind].needsSeat && (!seatKey || !getYuanzhanSeats().some((seat) => seat.actor === seatKey))) {
+    throw new ForbiddenChangeError("獎金要指定是誰的。")
+  }
+  const value = typeof row.value === "number" && Number.isInteger(row.value) ? row.value : NaN
+  if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000) throw new ForbiddenChangeError("確認值要是 0 以上的整數。")
+  const system = await systemValueOf(q(), ctx.workspaceId, field, project, seatKey)
+  const src = row.src
+  let sourceId: string | null = null
+  let versionSeq: number | null = null
+  let extractionId: string | null = null
+  let method: string | null = null
+  let sourceLabel = ""
+  let selfReviewed = false
+  let note: string | null = null
+  if (src === "artifact") {
+    const artifact = await q().artifact.findFirst({ where: { workspaceId: ctx.workspaceId, refCode: str(row.a) ?? "" } })
+    if (!artifact || artifact.status === "voided" || artifact.status === "superseded") throw new ForbiddenChangeError("這份確認文件不能確認（不存在或已作廢）。")
+    if (artifact.kind !== def.kind || artifact.subjectRef !== subjectRef || artifact.period !== period || (artifact.seatKey ?? null) !== (seatKey ?? null)) {
+      throw new ForbiddenChangeError("確認值的對象和確認文件不一致。")
+    }
+    if (!ARTIFACT_STATUSES_CONFIRMABLE.has(artifact.status)) throw new ForbiddenChangeError("要先上傳定稿、讀回欄位，才能確認。")
+    const v = typeof row.v === "number" ? row.v : artifact.versionSeq
+    if (v !== artifact.versionSeq) throw new ForbiddenChangeError("文件已經有新版本，請對新版本確認。")
+    const extraction = await q().artifactExtraction.findFirst({ where: { artifactId: artifact.id, versionSeq: v } })
+    if (!extraction || extraction.method === "draft") throw new ForbiddenChangeError("草稿的值不能直接確認：要先上傳定稿讀回。")
+    const fields = Array.isArray(extraction.fields) ? (extraction.fields as Array<Record<string, unknown>>) : []
+    const hit = fields.find((f) => f && f.key === def.key)
+    if (!hit || hit.value !== value) throw new ForbiddenChangeError("確認值要等於這一版讀回的值；要改成別的值請用人工值並寫原因。")
+    // maker-checker（RES-048 Q2）：上傳的人自己確認要標「自核」
+    if (artifact.uploadedBy === ctx.actorKey) {
+      if (row.self !== true) throw new ForbiddenChangeError("上傳定稿的人自己確認時要勾「自核」。")
+      selfReviewed = true
+    }
+    sourceId = artifact.id
+    versionSeq = v
+    extractionId = extraction.id
+    method = String(hit.method ?? extraction.method)
+    sourceLabel = `${ARTIFACT_KINDS[def.kind].label} v${v}`
+  } else if (src === "system") {
+    if (system == null || system !== value) throw new ForbiddenChangeError("採用系統試算時，值要等於伺服器算的試算。")
+    sourceLabel = "採用系統試算"
+    selfReviewed = row.self === true
+  } else if (src === "manual") {
+    note = cleanAuditText(row.note, 200)
+    if (note.length < 2) throw new ForbiddenChangeError("人工值要寫原因。")
+    sourceLabel = "人工"
+    selfReviewed = row.self === true
+  } else {
+    throw new ForbiddenChangeError("確認值的來源只能是文件、系統試算或人工。")
+  }
+  const previous = await q().confirmedFact.findMany({
+    where: { workspaceId: ctx.workspaceId, field, subjectRef, seatKey, period, supersededAt: null },
+    select: { id: true },
+  })
+  await q().confirmedFact.create({
+    data: {
+      id,
+      workspaceId: ctx.workspaceId,
+      workbenchRef: change.id,
+      subjectType: "project",
+      subjectRef,
+      seatKey,
+      period,
+      field,
+      value,
+      sourceKind: src,
+      sourceId,
+      versionSeq,
+      extractionId,
+      method,
+      sourceLabel,
+      systemValueAtConfirm: system,
+      confirmedBy: ctx.actorKey,
+      confirmedByProfile: actorProfileId(ctx),
+      selfReviewed,
+      note,
+      visibility: def.visibility,
+    },
+  })
+  if (previous.length) {
+    await q().confirmedFact.updateMany({
+      where: { id: { in: previous.map((p) => p.id) } },
+      data: { supersededAt: new Date(), supersededById: id },
+    })
+  }
+  if (sourceId) {
+    const artifact = await q().artifact.findUnique({ where: { id: sourceId } })
+    if (artifact) {
+      const history = Array.isArray(artifact.history) ? (artifact.history as unknown[]) : []
+      await q().artifact.update({
+        where: { id: sourceId },
+        data: {
+          status: "confirmed",
+          confirmedVersionSeq: versionSeq,
+          confirmedBy: ctx.actorKey,
+          confirmedAt: new Date(),
+          selfReviewed: artifact.selfReviewed || selfReviewed,
+          history: [...history, { at: new Date().toISOString(), by: ctx.actorKey, status: "confirmed", versionSeq, note: `${def.label} ${value}${selfReviewed ? " · 自核" : ""}` }] as Prisma.InputJsonValue,
+        },
+      })
+    }
+  }
+  ctx.auditNotes?.push(`${def.label} ${subjectRef}${seatKey ? " · " + seatKey : ""} ${period} = ${value}（${sourceLabel}${selfReviewed ? "，自核" : ""}${previous.length ? "，取代前一筆" : ""}）`)
+}
+
 const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: ApplyContext) => Promise<void>>> = {
   occasions: applyOccasion,
   rhythms: applyRhythm,
@@ -3019,6 +3219,8 @@ const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: App
   chatChannels: applyChatChannel,
   chatMessages: applyChatMessage,
   links: applyLinkObject,
+  artifacts: applyArtifactRow,
+  facts: applyConfirmedFact,
 }
 
 /* ------------------------------------------------------------------ */
@@ -3170,3 +3372,49 @@ export async function applyOperatingCommands(
 export async function readOperatingVersion(): Promise<number> {
   return readVersion()
 }
+
+/**
+ * 命令管線的旁路入口（第 15 輪 確認層）：帶檔案 bytes 的動作（上傳定稿、AI 草稿交接）不能走 diff 佇列，
+ * 但要和佇列一樣：在一個交易裡寫資料與命令紀錄（riskLevel high）、同一個 clientRef 不重放、成功後推進全公司版本號，
+ * 其他分頁與裝置的輪詢才會把新的確認文件併進來。
+ */
+export async function runOperatingSideCommand<T>(
+  user: AuthenticatedUser,
+  seat: YuanzhanSeat,
+  meta: { clientRef: string; op: "create" | "update"; ent: string; label: string; detail?: string; collections: string[] },
+  fn: (ctx: { workspaceId: string; actorKey: string; profileId: string; tx: Prisma.TransactionClient; closedPeriods: Set<string> }) => Promise<T>,
+): Promise<{ result: T; version: number }> {
+  const workspaceId = await ensureOperatingWorkspace(user)
+  const base = await readVersion()
+  const clientRefHash = createHash("sha256").update(meta.clientRef).digest("hex")
+  const result = await db.$transaction(
+    (tx) =>
+      commandTx.run(tx, async () => {
+        const seen = await tx.operatingCommandLog.findUnique({ where: { workspaceId_clientRefHash: { workspaceId, clientRefHash } }, select: { id: true } })
+        if (seen) throw new ForbiddenChangeError("這個動作已經處理過了。")
+        const closed = new Set((await tx.operatingPeriod.findMany({ where: { workspaceId, status: "closed" }, select: { period: true } })).map((r) => r.period))
+        const out = await fn({ workspaceId, actorKey: seat.actor, profileId: user.id, tx, closedPeriods: closed })
+        await tx.operatingCommandLog.create({
+          data: {
+            workspaceId,
+            clientRefHash,
+            actorProfileId: user.id,
+            actorKey: seat.actor,
+            op: meta.op,
+            entity: meta.ent,
+            label: meta.label.slice(0, MAX_COMMAND_LABEL),
+            detail: cleanAuditText(meta.detail ?? "", MAX_COMMAND_DETAIL) || null,
+            collections: meta.collections,
+            changeCount: 1,
+            riskLevel: "high",
+          },
+        })
+        return out
+      }),
+    COMMAND_TX_OPTIONS,
+  )
+  const version = await bumpVersion(user.id, base)
+  return { result, version }
+}
+
+export { OWNER_ACTOR as OPERATING_OWNER_ACTOR }

@@ -106,6 +106,8 @@ const DEPENDENCIES = {
     'id', 'workspaceId', 'workbenchRef', 'contractId', 'seq', 'label', 'amount',
     'pctOfTotal', 'triggerKind', 'milestoneRef', 'expectedOn', 'invoicedOn',
     'settledOn', 'status', 'txnRef',
+    // F-22（第 15 輪）：催款紀錄，只追加
+    'dunning',
   ],
   OperatingCashAccount: [
     'id', 'workspaceId', 'workbenchRef', 'name', 'kind', 'openingBalance',
@@ -141,6 +143,19 @@ const DEPENDENCIES = {
     'id', 'workspaceId', 'workbenchRef', 'authorId', 'authorKey', 'onDate', 'blockId',
     'text', 'flaggedAt', 'doneAt', 'deferred', 'projectId',
   ],
+  // 確認層（RES-048 ART-1～4，第 15 輪）：上傳定稿寫 Artifact／ArtifactExtraction，逐欄確認寫 ConfirmedFact
+  ArtifactTemplate: ['workspaceId', 'kind', 'version', 'label', 'fieldSchema', 'origin'],
+  Artifact: [
+    'id', 'workspaceId', 'refCode', 'kind', 'templateId', 'subjectType', 'subjectRef', 'seatKey', 'period',
+    'title', 'status', 'versionSeq', 'fileName', 'fileSha256', 'fileBytes', 'sourceDraftId', 'uploadedBy',
+    'uploadedAt', 'confirmedVersionSeq', 'confirmedBy', 'confirmedAt', 'selfReviewed', 'voidReason', 'history', 'createdBy',
+  ],
+  ArtifactExtraction: ['id', 'artifactId', 'versionSeq', 'fileSha256', 'method', 'fields', 'usage', 'createdBy'],
+  ConfirmedFact: [
+    'id', 'workspaceId', 'workbenchRef', 'subjectType', 'subjectRef', 'seatKey', 'period', 'field', 'value', 'sourceKind',
+    'sourceId', 'versionSeq', 'extractionId', 'method', 'sourceLabel', 'systemValueAtConfirm', 'confirmedBy',
+    'confirmedByProfile', 'confirmedAt', 'selfReviewed', 'note', 'supersededAt', 'supersededById', 'visibility',
+  ],
 }
 
 /**
@@ -167,6 +182,8 @@ const COMPOSITE_KEYS = {
   OperatingTimesheet: ['workspaceId', 'actorKey'],
   OperatingPayrollDraft: ['workspaceId', 'actorKey'],
   OperatingPeriod: ['workspaceId', 'period'],
+  ArtifactTemplate: ['workspaceId', 'kind', 'version'],
+  ArtifactExtraction: ['artifactId', 'versionSeq'],
 }
 
 let failed = 0

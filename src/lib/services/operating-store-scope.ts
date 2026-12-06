@@ -128,6 +128,17 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
     out.terms = arr(store.terms).filter((t) => contracts.has(str(t.c)))
   }
 
+  // 確認層（第 15 輪 · Owner #9／RES-048 Q3）：確認文件只有負責人看；確認值成員只拿到
+  // 自己的獎金（seat 是自己）與參與專案的預算。別人的獎金連列都不給（名稱、金額、確認人都不出伺服器）。
+  if ("artifacts" in store) out.artifacts = []
+  if ("facts" in store) {
+    out.facts = arr(store.facts).filter((f) => {
+      const field = str(f.f)
+      if (field.startsWith("bonus.")) return mine.has(str(f.seat))
+      if (field.startsWith("budget.")) return projects.has(str(f.p))
+      return false
+    })
+  }
   if ("bank" in store) out.bank = []
   if ("accounts" in store) out.accounts = []
   if ("invoices" in store) out.invoices = []
