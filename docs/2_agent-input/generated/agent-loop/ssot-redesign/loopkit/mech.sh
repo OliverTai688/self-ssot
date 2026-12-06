@@ -5,6 +5,12 @@ WT=$1; L=$2; DB=${3:-ssot_fix}
 OUT=/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/mech/$L
 mkdir -p $OUT; cd $WT || exit 2
 R=src/components/yuanzhan/v5
+# base 檢查：必須已接上最新 origin/main；新 migration 時間戳必須大於 main 上最大的
+git fetch -q origin 2>/dev/null
+if git merge-base --is-ancestor origin/main HEAD; then base=yes; else base="NO（HEAD 沒有包含最新 origin/main，先 git pull --rebase origin main）"; fi
+mainmax=$(git ls-tree --name-only origin/main prisma/migrations/ | grep -oE '[0-9]{14}' | sort | tail -1)
+newmig=$( (git diff --name-only --diff-filter=A origin/main -- prisma/migrations; git ls-files --others --exclude-standard prisma/migrations) | grep -oE '[0-9]{14}' | sort -u)
+migok=yes; for m in $newmig; do [ "$m" -le "$mainmax" ] && migok="NO（新 migration $m 不大於 main 的 $mainmax，請改名）"; done
 pnpm exec prisma generate > $OUT/prisma-generate.log 2>&1 || { echo "prisma generate 失敗"; tail -5 $OUT/prisma-generate.log; }
 b=$(md5 -q $R/runtime.js $R/styles.ts | tr '\n' ' ')
 node scripts/generate-yuanzhan-v5.mjs > $OUT/generate.log 2>&1; g=$?
@@ -29,10 +35,11 @@ if [ -n "$schema" ]; then
   [ $? = 0 ] && db="通過（validate＋migrate＋roundtrip，DB=$DB）" || db="失敗（見 $OUT/db.log 尾段）"
 fi
 echo "== 機械檢查 $L ($WT)"
+echo "base: $base；migration 時間戳: $migok"
 echo "generate: exit $g；可重現: $repro"
 echo "tsc: exit $t"; [ $t != 0 ] && head -15 $OUT/tsc.log
 echo "ops:check: exit $o"; [ $o != 0 ] && { grep -n -E "FAIL|✗|Error|failed" $OUT/ops.log | head -15; tail -5 $OUT/ops.log; }
 echo "build: exit $bd"; [ $bd != 0 ] && tail -20 $OUT/build.log
 echo "schema/DB: $db"; [ -n "$schema" ] && tail -4 $OUT/db.log
 echo "完整記錄: $OUT"
-[ $g = 0 -a $t = 0 -a $o = 0 -a $bd = 0 ] && [ "$repro" = yes ] && [[ "$db" != 失敗* ]] && echo "MECH: PASS" || echo "MECH: FAIL"
+[ $g = 0 -a $t = 0 -a $o = 0 -a $bd = 0 ] && [ "$repro" = yes ] && [ "$base" = yes ] && [ "$migok" = yes ] && [[ "$db" != 失敗* ]] && echo "MECH: PASS" || echo "MECH: FAIL"

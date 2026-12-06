@@ -42,3 +42,10 @@
 - Vercel 預覽 build（`loopkit/vbuild.sh`）需要把未驗證程式推到暫時分支，**被 auto mode 權限擋下，暫停使用**，等 Owner 決定是否加權限規則。目前：實作 agent 用 `MECH_SKIP_BUILD=1`，驗證 agent 跑完整 mech（本機 build，已加鎖、同時只一個）。
 - 若一定要本機 build，mech.sh 已加鎖，四條線同時只會有一個 build。
 - 一輪最多 5 個介面，大輪已拆（15→15／34、20→20／35、21→21／36、25→25／37、27→27／38）。
+
+## 第一次驗證就過（2026-12-06 Owner：「四項都做」）
+
+1. **驗證清單前移**：主 agent 派實作時，把這輪要給驗證 agent 的「特別查」清單一起給實作 agent（實作 agent 交件前逐條自查並在回報對應）。
+2. **品質探針**（`scripts/probes/`，工具 agent 製作中）：隱私探針（標記字串）、守門一致探針、版面探針（五種寬度＋檢查器開）、斷言守衛（與 main 比舊斷言）。完成後實作與驗證都必跑。
+3. **base 檢查**：mech.sh 會檢查 HEAD 是否包含最新 origin/main、新 migration 時間戳是否大於 main 上最大的；不符就 MECH: FAIL。
+4. **先修誤報檢查**：check-journal-desk（K 依真實時鐘、B 書寫區重建時序）、check-journal-objects（游標）、check-finance-rhythm（Tab 焦點）、check-ssot-ui（@ 提及）由工具 agent 一併穩定化（只改測試，不放寬斷言）。
