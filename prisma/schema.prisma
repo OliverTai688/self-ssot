@@ -3692,3 +3692,108 @@ model ConfirmedFact {
   @@index([workspaceId, seatKey], map: "confirmed_facts_seat_idx")
   @@map("confirmed_facts")
 }
+
+/// 實況訪談（RES-048 ITV-1 · PLN-077 第 23 輪；Owner #31 只新增、RES-048 Q4／Q5）。
+/// 和研究訪談（RES-042，interview-ai）完全分開：這是公司自己的每週實況，存在這裡。
+/// 原文一直保留（不刪）；90 天後只標封存（archivedAt），AI 不再讀封存的原文（Owner 2026-12-06）。
+/// 讀取權限：本人看自己的全部；負責人只看本人確認過的觀察；其他成員看不到別人的任何一筆（status-interview.service.ts）。
+model StatusInterviewTemplate {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// weekly | milestone
+  kind        String   @default("weekly")
+  version     Int
+  /// [{ key, q, hint }]
+  questions   Json
+  /// [{ code, label }]
+  codebook    Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([workspaceId, kind, version], map: "status_interview_templates_version_key")
+  @@map("status_interview_templates")
+}
+
+model StatusInterviewSession {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId     String              @map("workspace_id") @db.Uuid
+  /// 受訪者的席位（yz、lily…）
+  seat            String
+  projectId       String?             @map("project_id")
+  kind            String              @default("weekly")
+  /// ISO 週（台灣時間），例如 2026-W37
+  week            String
+  templateVersion Int                 @map("template_version")
+  /// open | answered | skipped | expired
+  status          String              @default("open")
+  opensAt         DateTime            @map("opens_at")
+  closesAt        DateTime            @map("closes_at")
+  answeredAt      DateTime?           @map("answered_at")
+  codedAt         DateTime?           @map("coded_at")
+  /// AI 呼叫用量：[{ id, step, questionKey, costMicroUsd, model, mock, at, by }]（一次模型呼叫一筆，原子追加；算進公司 AI 月預算）
+  usage           Json                @default("[]")
+  /// API 的 clientRef（同一個只處理一次；網路重送不重複收費）
+  clientRefs      Json                @default("[]") @map("client_refs")
+  /// 90 天後封存（不刪）；封存後 AI 不再讀這一場的原文
+  archivedAt      DateTime?           @map("archived_at")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  answers         StatusAnswer[]
+  observations    StatusObservation[]
+
+  @@unique([workspaceId, seat, kind, week], map: "status_interview_sessions_seat_week_key")
+  @@index([workspaceId, week], map: "status_interview_sessions_week_idx")
+  @@map("status_interview_sessions")
+}
+
+model StatusAnswer {
+  id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId    String                 @map("session_id") @db.Uuid
+  session      StatusInterviewSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  questionKey  String                 @map("question_key")
+  /// 原始回答（一直保留）
+  text         String
+  /// AI 追問與回答：[{ q, a, at }]，每題最多 2 次
+  followups    Json                   @default("[]")
+  /// 這一天之後進入封存（建立後 90 天）
+  archiveAfter DateTime               @map("archive_after")
+  archivedAt   DateTime?              @map("archived_at")
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+
+  @@unique([sessionId, questionKey], map: "status_answers_session_question_key")
+  @@index([archiveAfter], map: "status_answers_archive_after_idx")
+  @@map("status_answers")
+}
+
+model StatusObservation {
+  id          String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String                  @map("workspace_id") @db.Uuid
+  seat        String
+  sessionId   String?                 @map("session_id") @db.Uuid
+  session     StatusInterviewSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  projectId   String?                 @map("project_id")
+  /// 對到的營運項目（tk:ISS-1、ms:…）；對不到是 null
+  itemRef     String?                 @map("item_ref")
+  itemLabel   String                  @map("item_label")
+  /// codebook：doing | blocked | waiting | todo | done | next | confidence
+  code        String
+  value       String
+  /// 原話與來源：[{ kind: answer|journal|task, label, ref, text }]
+  quotes      Json                    @default("[]")
+  /// signal（兩個以上來源）| clue（單一來源）| talk（來源矛盾）| self（自評）
+  strength    String
+  confidence  Float?
+  /// pending | confirmed | edited | hidden（本人決定；負責人只看 confirmed／edited）
+  personState String                  @default("pending") @map("person_state")
+  /// 本人修改後的說法
+  personText  String?                 @map("person_text")
+  week        String
+  observedOn  String                  @map("observed_on")
+  decidedAt   DateTime?               @map("decided_at")
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+
+  @@index([workspaceId, seat, week], map: "status_observations_seat_week_idx")
+  @@index([workspaceId, week, personState], map: "status_observations_week_state_idx")
+  @@map("status_observations")
+}

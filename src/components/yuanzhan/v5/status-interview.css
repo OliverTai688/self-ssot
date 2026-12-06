@@ -1,0 +1,79 @@
+
+/* 實況訪談（第 23 輪 · O-03、O-16 右側「實況」＋今天的實況欄）。顏色只用 token。 */
+.sitv-side .sitv-seg,.om-insp .sitv-seg{margin-bottom:10px}
+.sitv{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sitv-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+.sitv-h b{font-size:17px;font-weight:600;color:var(--text,#e9ecf1)}
+.sitv-h em{margin-left:auto;font-style:normal;font-size:12px;color:var(--text-3,#626b77)}
+.sitv-h .sitv-only{margin-left:auto}
+.sitv-cap{font-size:12.5px;color:var(--text-2,#99a2af);line-height:1.5}
+.sitv-none{padding:6px 0;font-size:12.5px}
+.sitv-p{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid var(--border,#232a33)}
+.sitv-p:last-of-type{border-bottom:0}
+.sitv-ph{display:flex;align-items:center;gap:8px;min-width:0}
+.sitv-ph b{font-size:14px;font-weight:600;color:var(--text,#e9ecf1)}
+.sitv-wip{margin-left:auto;font-size:13px;color:var(--text,#e9ecf1)}
+.sitv-ph em{font-style:normal;font-size:12px;color:var(--text-3,#626b77);min-width:56px;text-align:right}
+.sitv-ol{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--text,#e9ecf1);line-height:1.5}
+.sitv-ol .ssot-tag{flex:none}
+.sitv-ot{min-width:0;overflow-wrap:anywhere}
+.sitv-lk{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.sitv-lk:hover,.sitv-lk:focus-visible{color:var(--pri,#6cb6ff);text-decoration:underline}
+.sitv-from,.sitv-src{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--pri,#6cb6ff);min-width:0}
+.sitv-from span:not(.ssot-chip),.sitv-src span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sitv-from .ssot-chip{margin-left:auto;flex:none}
+.sitv-foot{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border,#232a33);font-size:12.5px}
+.sitv-next{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.sitv-all{align-self:flex-start;color:var(--pri,#6cb6ff)}
+.sitv-hist{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto}
+.sitv-hr{display:flex;gap:8px;font-size:12px;color:var(--text-2,#99a2af)}
+.sitv-hr em{font-style:normal;color:var(--text-3,#626b77);min-width:30px}
+.sitv-ht{min-width:0;overflow-wrap:anywhere;color:var(--text,#e9ecf1)}
+.sitv-entry,.sitv-sig{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:6px 10px;border:0;border-radius:8px;background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.sitv-entry span,.sitv-sig span{flex:1;min-width:0}
+.sitv-entry:hover,.sitv-sig:hover{box-shadow:inset 0 0 0 1px var(--pri-br,#1f4d73)}
+.sitv-sig{margin-bottom:10px}
+.sitv-sig em{font-style:normal;font-weight:600}
+.sitv-back{align-self:flex-start}
+/* 成員的觀察：一筆一段，不做卡片套卡片；hover／待確認的那筆才有淡底 */
+.sitv-card{display:flex;flex-direction:column;gap:5px;padding:10px;margin:0 -10px;border-radius:10px}
+.sitv-card.pending{background:var(--surface-2,#161a20)}
+.sitv-card.hidden{opacity:.6}
+.sitv-ch{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.sitv-ch span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sitv-cb{font-size:15px;font-weight:600;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.sitv-q{font-size:12.5px;color:var(--text-2,#99a2af);overflow-wrap:anywhere}
+.sitv-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px}
+.sitv-acts .btn:not(.pri){color:var(--pri,#6cb6ff)}
+.sitv-ed,.sitv-ta{width:100%;box-sizing:border-box;min-height:52px;padding:7px 9px;border:1px solid var(--border,#232a33);border-radius:8px;background:var(--surface,#111418);color:var(--text,#e9ecf1);font:inherit;font-size:13px;resize:vertical}
+.sitv-ed:focus,.sitv-ta:focus{outline:2px solid var(--pri-br,#1f4d73);outline-offset:0}
+/* 作答 */
+.sitv-qa{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-bottom:1px solid var(--border,#232a33)}
+.sitv-qh{font-size:13px;font-weight:600;color:var(--text,#e9ecf1)}
+.sitv-ans{font-size:13px;color:var(--text,#e9ecf1);white-space:pre-wrap;overflow-wrap:anywhere}
+.sitv-fu{display:flex;flex-direction:column;gap:4px;padding-left:10px;font-size:12.5px;color:var(--text,#e9ecf1)}
+.sitv-fq{display:flex;align-items:center;gap:4px;color:var(--info,#a78bf5)}
+.sitv-scale{display:flex;gap:6px}
+.sitv-scale button{width:34px;height:30px;border:1px solid var(--border,#232a33);border-radius:8px;background:var(--surface,#111418);color:var(--text,#e9ecf1);font:inherit;cursor:pointer}
+.sitv-scale button.on{background:var(--pri-bg,#11212e);border-color:var(--pri-br,#1f4d73);color:var(--pri,#6cb6ff)}
+.sitv-submit{padding-top:6px}
+/* 今天的實況欄 */
+.sitv-cell{display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:12.5px}
+.sitv-cell span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sitv-cell.ok{color:var(--ok,#5fd09a)}
+.sitv-cell.info{color:var(--info,#a78bf5)}
+.sitv-cell.warn{color:var(--warn,#f2b95e)}
+.sitv-cell.muted{color:var(--text-3,#626b77)}
+.ssot-tbl th[data-col="live"]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ssot-tbl td[data-col="live"]{max-width:190px;overflow:hidden}
+/* 右側放實況時表格變窄：固定欄寬、項目欄吃剩下的寬度（實況欄不被切到捲動區外） */
+.sitv-open .ssot-tbl{table-layout:fixed;width:100%}
+.sitv-open .ssot-tbl td{overflow:hidden}
+.sitv-open .ssot-tbl th[data-col="kind"]{width:64px!important}
+.sitv-open .ssot-tbl th[data-col="who"]{width:88px!important}
+.sitv-open .ssot-tbl th[data-col="st"]{width:112px!important}
+.sitv-open .ssot-tbl th[data-col="date"]{width:52px!important}
+.sitv-open .ssot-tbl th[data-col="live"]{width:170px!important}
+.sitv-open .ssot-c-t .ssot-t1,.sitv-open .ssot-c-t .ssot-t2{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 右側容器沒停靠（較窄）時：實況放到表格下方，表格維持全寬 */
+@media (max-width:1300px){.ssot-split.open.sitv-open{grid-template-columns:minmax(0,1fr)}.sitv-open > aside.sitv-side{position:static;max-height:none}}

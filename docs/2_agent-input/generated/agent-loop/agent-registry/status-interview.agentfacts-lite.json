@@ -1,0 +1,118 @@
+{
+  "schema": "personal-os.agentfacts-lite",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-06",
+  "note": "Weekly status-interview pass of the one company AI (RES-042: one AI + tool library; this is a toolset of that AI, not a separate agent). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. Completely separate from research interviews (RES-042 Q2, interview-ai): research interviews are never given to the company AI; this is the company's own weekly status interview stored in Personal OS. PLN-077 round 23 (RES-048 ITV-1..6, O-03, O-16); Owner decisions 2026-12-06: Friday 09:00 Asia/Taipei for 48 hours, raw text always kept and only archived after 90 days (never deleted), AI follow-ups on by default (#10 approves AI interviews), owner can turn it off.",
+  "manifest": {
+    "id": "personal-os:status-interview",
+    "agent_name": "urn:agent:personal-os:StatusInterview",
+    "label": "StatusInterview",
+    "description": "Runs the weekly status check-in for one person: asks up to 2 follow-up questions per answer, then codes the person's own answers plus the person's own team-space journal paragraphs into draft status observations (codebook: doing, blocked, waiting, todo, done, next, confidence) with verbatim quotes and sources. The person confirms, edits or hides each draft; the owner only ever sees confirmed or edited observations. No scores, no rankings, no inferred mood.",
+    "version": "0.1.0",
+    "provider": {
+      "name": "Claude API (claude-sonnet-5-5, forced tools followup and status_observations). When Claude is not connected, JOURNAL_AI_PROVIDER=mock, the org setting is off or the company monthly budget is exhausted: no follow-ups and a rule-based coder produces the drafts (still drafts that need the person's confirmation). Checks use the rule-based path only",
+      "url": null
+    },
+    "lifecycle": {
+      "status": "prototype",
+      "ownerModule": "company/operating · right panel 'Status' tab (O-03 owner, O-16 member) and the Today table status column",
+      "sourceOfTruth": "docs/07_research-and-design/RES-048_confirmed-documents-and-status-interviews-research.md#6 and PLN-077 #5 (RES-048 Q4, Q5)",
+      "team": "One company AI + tool library (RES-042 Q1); no new preset",
+      "code": [
+        "src/lib/status-interview/status-interview.ts",
+        "src/lib/services/status-interview.service.ts",
+        "src/app/api/company/operating/status-interview/route.ts",
+        "src/app/api/cron/status-interview/route.ts",
+        "src/lib/services/operating-ai.service.ts (spendBetween counts status_interview_sessions.usage)",
+        "src/lib/settings/operating-settings.catalog.ts (org setting ai.statusInterview, hidden, default on)",
+        "prisma/migrations/20261207025500_status_interviews/migration.sql",
+        "src/components/yuanzhan/v5/status-interview.source.js"
+      ]
+    },
+    "schedule": {
+      "window": "Friday 09:00 to Sunday 09:00 Asia/Taipei (48 hours); can be skipped, never chased",
+      "cron": "7 * * * *",
+      "cronJob": "GET /api/cron/status-interview (CRON_SECRET): open sessions past closesAt become expired; answers 90 days after creation and sessions 90 days after closing get archived_at. Nothing is deleted."
+    },
+    "retention": {
+      "rawText": "always kept",
+      "archiveAfterDays": 90,
+      "deletes": false,
+      "afterArchive": "the person and the owner can still see what they could see before; the AI never reads archived raw text (aiReadable)",
+      "foreignKeys": "status_answers.session_id and status_observations.session_id ON DELETE RESTRICT"
+    },
+    "budget": {
+      "perCall": "follow-up max_tokens 300, coding max_tokens 1500",
+      "monthlyBudget": "counted in the company AI monthly budget via spendBetween, billed to the interviewee's pool; if the month is blocked no model is called",
+      "record": "status_interview_sessions.usage (per call cost, model, at, by, step); numbers only"
+    },
+    "endpoints": {
+      "internal": ["GET/POST /api/company/operating/status-interview (signed-in seat, database mode)", "GET /api/cron/status-interview (CRON_SECRET only)"],
+      "external": []
+    },
+    "protocols": ["internal"],
+    "capabilities": [
+      {
+        "id": "ask-followup",
+        "description": "After an answer, decide whether to ask one short follow-up question (max 2 per question, never on the 1-5 confidence scale). Output must be a question or it is dropped.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["status_answers.followups"]
+      },
+      {
+        "id": "code-observations",
+        "description": "Code the person's own non-archived answers plus the person's own team-space journal paragraphs of that week into draft observations. Unknown codes and unknown sources are dropped; quotes must be verbatim or are replaced by the source text. Server-side cross-check with the person's own task statuses (not sent to the model) sets strength: signal (2+ sources), clue (1 source), talk (contradiction), self (self-rating).",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": ["status_observations (personState = pending)"]
+      },
+      {
+        "id": "owner-status-view",
+        "description": "Owner-only view of confirmed or edited observations per person with status WIP (confirmed 'doing' items; 'waiting on external' counted separately; WIP limit 3 is a reference only) and the person's confidence.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": ["status_observations (read, confirmed/edited only)"]
+      }
+    ],
+    "skills": [],
+    "auth": {
+      "methods": ["Supabase session or explicit dev mock → YUANZHAN seat; owner = seat role owner", "cron: CRON_SECRET bearer token compared with timingSafeEqual"],
+      "requiredScopes": ["operating seat"],
+      "errorCodes": { "unauthenticated": 401, "no_seat": 403, "source_not_database": 403, "not_found": 404, "closed": 409, "no_followup": 409 }
+    },
+    "trust": {
+      "approvalLevel": "DRAFT_ONLY",
+      "dataVisibilityLevel": "raw answers: the person only; observations: the person sees all of their own, the owner sees only confirmed or edited ones, other members see none (canSeeObservation)",
+      "boundaryPolicy": "AGENTS.md §11: AI drafts, the person decides. Not written to shared notes, not shared in AI conversations, not readable by any company AI tool or anyone's AI context.",
+      "blockedActions": [
+        "reading any private journal or sending it to the model",
+        "sending task data, other people's text or archived raw text to the model",
+        "deleting raw answers or sessions",
+        "showing pending or hidden observations to the owner, or any observation to another member",
+        "writing shared notes (operating_comments) or company AI conversation messages",
+        "scores, rankings or inferred mood",
+        "calling an external model in checks",
+        "external registration or cross-organization access"
+      ],
+      "attestations": [
+        "scripts/check-status-interview.mts (pure functions, static guards, cron, setting, budget, manifest, jsdom O-03/O-16) 2026-12-06",
+        "scripts/check-operating-roundtrip.ts ITV-23 block (disposable DB ssot_fix_f, rule-based and injected mock AI) 2026-12-06"
+      ]
+    },
+    "observability": {
+      "evidenceReports": [],
+      "lastVerification": "2026-12-06",
+      "telemetryClaims": [
+        "per-call usage stored on the session and counted into the company AI monthly budget",
+        "session status open / answered / skipped / expired with opensAt, closesAt, answeredAt, codedAt",
+        "archive timestamps on answers and sessions"
+      ]
+    },
+    "registry": {
+      "internalDiscoverable": true,
+      "externalRegisterable": false,
+      "registrationStatus": "not-registered",
+      "registryTargets": []
+    }
+  }
+}

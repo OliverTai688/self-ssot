@@ -270,6 +270,26 @@ async function main() {
     seedErrors.push(`ai: ${(error as Error).message.split("\n").slice(-1)[0]}`)
   }
 
+  // 實況訪談（第 23 輪 · RES-048）：負責人自己的原文與觀察（就算已確認）成員一律看不到；成員自己的觀察是對照
+  try {
+    const { displayWeek, windowState } = await import("../../src/lib/status-interview/status-interview")
+    const week = displayWeek(new Date())
+    const w = windowState(new Date()).previous
+    const ownerSession = await db.statusInterviewSession.create({
+      data: { workspaceId, seat: "yz", kind: `probe-${RUN}`, projectId: `PROBE-${RUN}`, week, templateVersion: 1, status: "answered", opensAt: w.opensAt, closesAt: w.closesAt, answeredAt: new Date() },
+      select: { id: true },
+    })
+    await db.statusAnswer.create({ data: { sessionId: ownerSession.id, questionKey: "stuck", text: MARK("SITVRAW"), archiveAfter: new Date(Date.now() + 90 * 86400000) } })
+    await db.statusObservation.create({
+      data: { workspaceId, seat: "yz", sessionId: ownerSession.id, itemLabel: MARK("SITVOBS"), code: "blocked", value: MARK("SITVOBS"), quotes: [{ kind: "answer", label: "x", ref: "sitv:x", text: MARK("SITVOBS") }], strength: "clue", personState: "confirmed", week, observedOn: "2026-01-01" },
+    })
+    await db.statusObservation.create({
+      data: { workspaceId, seat: "lily", itemLabel: CTRL("SITVMINE"), code: "todo", value: CTRL("SITVMINE"), quotes: [], strength: "clue", personState: "pending", week, observedOn: "2026-01-01" },
+    })
+  } catch (error) {
+    seedErrors.push(`status-interview: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+  }
+
   if (seedErrors.length) {
     console.error(`探針植入失敗 ${seedErrors.length} 項（schema 或寫入規則可能改了，請更新探針）：`)
     for (const e of seedErrors) console.error("  - " + e)
@@ -370,7 +390,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED"]
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE"]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

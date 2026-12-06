@@ -224,6 +224,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     defaultValue: true,
     hidden: true,
   },
+  {
+    // 實況訪談的 AI 追問與編碼（PLN-077 第 23 輪 · RES-048；#10 核准用 AI 訪談，預設開）。負責人可關；設定頁在第 25 輪。
+    // 關掉時不追問、編碼改用規則版（一樣只是草稿，本人確認才算）。
+    key: "ai.statusInterview",
+    section: "org",
+    kind: "boolean",
+    label: "實況訪談 AI",
+    defaultValue: true,
+    hidden: true,
+  },
 ]
 
 const FIELDS_BY_KEY = new Map(OPERATING_SETTING_FIELDS.map((field) => [field.key, field]))
