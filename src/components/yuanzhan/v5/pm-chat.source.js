@@ -32,6 +32,8 @@ function formPmChannel(id) {
   const p = P(S.proj);
   if (!p) return;
   const e = id ? DB.chatChannels.find(c => c.id === id) : null;
+  // 改設定與刪除：負責人或建立這個頻道的人（與伺服器 applyChatChannel 同一條；安全線 H1 B5）。
+  if (e && !(isOwner() || e.author === DB.me)) return deny();
   openForm({
     crumb: e ? '頻道 · ' + e.name : '新頻道',
     title: e ? '頻道設定' : '新增主題頻道',
@@ -204,7 +206,7 @@ function pmChatRoom(p, c) {
       <span class="pm-chip">${PM_CH_KIND[c.kind] || c.kind}</span>
       ${c.topic ? `<span class="pm-dim">${esc(c.topic)}</span>` : ''}
       <span class="pm-sp"></span>
-      <div class="pm-bar tight"><button class="btn" onclick="formPmChannel('${c.id}')">${svg('pen')} 設定</button></div>
+      ${isOwner() || c.author === DB.me ? `<div class="pm-bar tight"><button class="btn" onclick="formPmChannel('${c.id}')">${svg('pen')} 設定</button></div>` : ''}
     </div>
     <div class="pm-chat-log" id="pmChatLog" data-pm-surface="primary" role="log" aria-label="訊息">
       ${log || pmEmpty('這個頻道還沒有訊息。')}

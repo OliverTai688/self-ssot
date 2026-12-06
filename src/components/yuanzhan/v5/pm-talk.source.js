@@ -446,7 +446,8 @@ function pmtMsgThread(p, mid) {
   });
   pmGo('chat', 'threads');
 }
-const pmtCanChannel = (p, c) => !!c && (isOwner() || pmCanEditProject(p) || c.author === DB.me);
+// 頻道的名稱、說明、封存：負責人或建立這個頻道的人（與伺服器 applyChatChannel 同一條；安全線 H1 B5）。
+const pmtCanChannel = (p, c) => !!c && (isOwner() || c.author === DB.me);
 function pmtSetChannel(p, c, patch, label) {
   if (!pmtCanChannel(p, c)) return deny();
   if ('name' in patch) {

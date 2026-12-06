@@ -3267,7 +3267,10 @@ function toChatOrigin(value: unknown): ChatOrigin {
  */
 async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("chatChannels", change.id)
-  const existing = await q().projectChatChannel.findUnique({ where: { id }, select: { workspaceId: true, kind: true, createdByProfileId: true, deletedAt: true } })
+  const existing = await q().projectChatChannel.findUnique({
+    where: { id },
+    select: { workspaceId: true, projectId: true, kind: true, name: true, topic: true, isReadOnly: true, isArchived: true, sortOrder: true, dropFolderId: true, createdByProfileId: true, deletedAt: true },
+  })
   if (existing && existing.workspaceId !== ctx.workspaceId) throw new ForbiddenChangeError("這個頻道不屬於目前的工作區。")
 
   if (change.op === "delete") {
@@ -3309,6 +3312,27 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
     deletedAt: null,
   }
   await guardRevive("ProjectChatChannel", existing, id, ctx)
+
+  // 頻道的建立與修改（安全線 H1 B5）：非負責人
+  //   - 新建：只能用自己的名義；
+  //   - 既有：建立者不能改（送來不同的 author 就拒，防止「先把作者改成自己再刪」）；種類與所屬專案不能改；
+  //     只有建立者能改名稱、說明、封存、排序；別人的頻道原樣送回（畫面順手帶上）照舊放行、不寫。
+  if (!isOwnerActor(ctx)) {
+    if (!existing) {
+      if (!data.createdByProfileId || data.createdByProfileId !== actorProfileId(ctx)) throw new ForbiddenChangeError("頻道只能用自己的名義建立。")
+    } else {
+      // 送來的作者對得到人、又跟資料庫的建立者不同＝想改建立者：一律拒（送空值或對不到人的就沿用資料庫的值）。
+      if (data.createdByProfileId && data.createdByProfileId !== existing.createdByProfileId) throw new ForbiddenChangeError("頻道的建立者不能改。")
+      data.createdByProfileId = existing.createdByProfileId
+      const asSent = { projectId: data.projectId, kind: data.kind, name: data.name, topic: data.topic, isReadOnly: data.isReadOnly, isArchived: data.isArchived, sortOrder: data.sortOrder, dropFolderId: data.dropFolderId }
+      const creator = !!existing.createdByProfileId && existing.createdByProfileId === actorProfileId(ctx)
+      if (!creator) {
+        if (!existing.deletedAt && unchanged(existing, asSent)) return
+        throw new ForbiddenChangeError("只有負責人或建立這個頻道的人能修改它。")
+      }
+      if (data.kind !== existing.kind || data.projectId !== existing.projectId) throw new ForbiddenChangeError("頻道的種類與所屬專案不能改。")
+    }
+  }
 
   await q().projectChatChannel.upsert({ where: { id }, create: { id, ...data }, update: data })
 }

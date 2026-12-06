@@ -1340,6 +1340,42 @@ async function main() {
       const delOther = await run("lily", `rt-h1-b4-ch-del-other-${ts}`, [{ collection: "chatChannels", id: CHO, op: "delete" }])
       check("H1 · a member cannot delete a channel the owner created", !delOther.applied && delOther.rejected?.code === "forbidden" && (await storeHas(lilyProfile.id, "chatChannels", CHO)), JSON.stringify(delOther.rejected ?? "applied"))
 
+      // H1 B5：建立與修改也要守——非負責人不能把別人頻道的作者改成自己、不能改種類，改完再刪也不行；只有建立者能改。
+      const CHMAIN = `CH-${D}`
+      const mainRow = (extra: Record<string, unknown> = {}) => ({ id: CHMAIN, projectId: PA, kind: "MAIN", name: "主頻道", topic: "", readOnly: false, archived: false, sortOrder: 0, author: "yz", ...extra })
+      const chDb = async (ref: string) => JSON.stringify(await db.projectChatChannel.findFirst({ where: { workbenchRef: ref }, select: { name: true, kind: true, createdByProfileId: true, deletedAt: true, isArchived: true } }))
+      const choBefore = await chDb(CHO)
+      const mainBefore = await chDb(CHMAIN)
+      const b5Denied: Array<[string, Change[]]> = [
+        ["rename a channel the owner created", [{ collection: "chatChannels", id: CHO, op: "update", after: { ...chRow(CHO, "yz"), name: "成員改的頻道名" } }]],
+        ["archive a channel the owner created", [{ collection: "chatChannels", id: CHO, op: "update", after: { ...chRow(CHO, "yz"), archived: true } }]],
+        ["make herself the author of the owner's channel", [{ collection: "chatChannels", id: CHO, op: "update", after: chRow(CHO, "lily") }]],
+        ["rewrite the author and then delete, in one command", [{ collection: "chatChannels", id: CHO, op: "update", after: chRow(CHO, "lily") }, { collection: "chatChannels", id: CHO, op: "delete" }]],
+        ["turn the main channel into a topic channel (as its author)", [{ collection: "chatChannels", id: CHMAIN, op: "update", after: mainRow({ kind: "TOPIC", author: "lily" }) }]],
+        ["delete the main channel", [{ collection: "chatChannels", id: CHMAIN, op: "delete" }]],
+        ["create a channel in someone else's name", [{ collection: "chatChannels", id: `CH-${B4}-F`, op: "create", after: chRow(`CH-${B4}-F`, "yz") }]],
+      ]
+      for (const [i, [label, changes]] of b5Denied.entries()) {
+        const res = await run("lily", `rt-h1-b5-deny-${i}-${ts}`, changes)
+        check(`H1 B5 · a member cannot ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      const delAfter = await run("lily", `rt-h1-b5-del-after-${ts}`, [{ collection: "chatChannels", id: CHO, op: "delete" }])
+      check("H1 B5 · after those attempts she still cannot delete it", !delAfter.applied && delAfter.rejected?.code === "forbidden", JSON.stringify(delAfter.rejected ?? "applied"))
+      eq("H1 B5 · the owner's channels did not move (name, kind, creator, not deleted)", [await chDb(CHO), await chDb(CHMAIN)], [choBefore, mainBefore])
+      check("H1 B5 · no channel was created in the owner's name", !(await db.projectChatChannel.findFirst({ where: { workbenchRef: `CH-${B4}-F` } })))
+      const ride5 = await run("lily", `rt-h1-b5-ride-${ts}`, [{ collection: "chatChannels", id: CHO, op: "update", after: chRow(CHO, "yz") }])
+      check("H1 B5 · the owner's channel sent back unchanged does not block a member's command", ride5.applied && (await chDb(CHO)) === choBefore, JSON.stringify(ride5.rejected ?? ""))
+      const CHC = `CH-${B4}-C`
+      const mine5 = await run("lily", `rt-h1-b5-mine-${ts}`, [{ collection: "chatChannels", id: CHC, op: "create", after: chRow(CHC, "lily") }])
+      const rename5 = await run("lily", `rt-h1-b5-rename-${ts}`, [{ collection: "chatChannels", id: CHC, op: "update", after: { ...chRow(CHC, "lily"), name: "建立者改的名字", topic: "說明", archived: true } }])
+      const kind5 = await run("lily", `rt-h1-b5-kind-${ts}`, [{ collection: "chatChannels", id: CHC, op: "update", after: { ...chRow(CHC, "lily", "MAIN"), name: "建立者改的名字", topic: "說明", archived: true } }])
+      const handOff = await run("lily", `rt-h1-b5-handoff-${ts}`, [{ collection: "chatChannels", id: CHC, op: "update", after: { ...chRow(CHC, "yz"), name: "建立者改的名字", topic: "說明", archived: true } }])
+      const chc = JSON.parse(await chDb(CHC)) as { name?: string; kind?: string; createdByProfileId?: string; isArchived?: boolean } | null
+      check("H1 B5 · the creator can rename, describe and archive her channel; the kind and the creator cannot change", mine5.applied && rename5.applied && !kind5.applied && kind5.rejected?.code === "forbidden" && !handOff.applied && handOff.rejected?.code === "forbidden" && chc?.name === "建立者改的名字" && chc.kind === "TOPIC" && chc.isArchived === true && chc.createdByProfileId === lilyProfile.id, JSON.stringify([mine5.rejected, rename5.rejected, kind5.rejected, handOff.rejected, chc]))
+      const ownerRename = await run("yz", `rt-h1-b5-owner-rename-${ts}`, [{ collection: "chatChannels", id: CHC, op: "update", after: { ...chRow(CHC, "lily"), name: "負責人改的名字" } }])
+      check("H1 B5 · the owner can still edit a member's channel", ownerRename.applied && (JSON.parse(await chDb(CHC)) as { name?: string } | null)?.name === "負責人改的名字", JSON.stringify(ownerRename.rejected ?? ""))
+      await db.projectChatChannel.deleteMany({ where: { workbenchRef: CHC } })
+
       const ownerDel = await run("yz", `rt-h1-b4-owner-del-${ts}`, [
         { collection: "chatMessages", id: `MSG-${B4}-L`, op: "delete" },
         { collection: "chatChannels", id: CHO, op: "delete" },

@@ -234,6 +234,17 @@ function staticChecks() {
       check(`${name} writes deletedAt: null only after guardRevive`, /await guardRevive\("\w+", \w+, id, ctx\)/.test(body), name)
     }
     check("guardRevive goes through the soft-delete scope's beforeRevive and refuses without it", /const hook = currentSoftDeleteScope\(\)\?\.beforeRevive\s*\n\s*if \(!hook\) throw new ForbiddenChangeError/.test(cmd))
+    // 安全線 H1 B5：軟刪除範圍（刪除者、重建前的 beforeRevive、還原模式）只在命令管線裡設；別處設範圍等於自己決定誰能復活。
+    const scopeCallers: string[] = []
+    const scan = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) scan(full)
+        else if (/\.(ts|tsx|mts|js|mjs)$/.test(entry.name) && !/runtime\.js$/.test(entry.name) && /withSoftDeleteScope\(/.test(fs.readFileSync(full, "utf8"))) scopeCallers.push(path.relative(process.cwd(), full))
+      }
+    }
+    scan(path.join(process.cwd(), "src"))
+    check("withSoftDeleteScope is only called by the command pipeline", scopeCallers.join(",") === "src/lib/services/operating-commands.service.ts", scopeCallers.join(","))
   }
 
   const rawGuardedTables = Object.entries(SOFT_DELETE_MODELS)

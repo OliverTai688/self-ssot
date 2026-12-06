@@ -68,6 +68,7 @@ const project = (id: string, owner: string, t: string) => ({ id, t, client: "探
 const issue = (id: string, p: string, owner: string, st = "Todo") => ({ id, t: `探針工作 ${id}`, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
 const milestone = (id: string, projectId: string, title: string, state = "open") => ({ id, projectId, title, dueOn: "2026-12-20", accept: "", state })
 const repo = (frozen: boolean, version = frozen ? "v1.0" : "v0.1", readme = "探針證據庫") => ({ version, frozen, readme, versions: [], tree: [] })
+const channel = (id: string, projectId: string, author: string) => ({ id, projectId, kind: "TOPIC", name: `探針主題 ${id}`, topic: "", readOnly: false, archived: false, sortOrder: 5, author })
 const cycle = (id: string, projectId: string, budget: number, ordinal: number) => ({ id, projectId, ordinal, title: `第 ${ordinal} 期`, budget, startOn: "2026-11-01", endOn: "2026-12-31", status: "ACTIVE", note: "" })
 
 const rhythm = (id: string, projectId: string, ownerIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `探針節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=MONTHLY;BYDAY=+3FR", dtstart: "2026-11-01", projectId, ...extra })
@@ -101,11 +102,15 @@ const SCENARIOS: Scenario[] = [
   // 解凍：新版 P-14 對已凍結的版本不給任何人入口（「建立新版本」只留在舊版專案頁）；伺服器只收負責人，前端判定以負責人為準。
   { id: "repo.freeze", label: "凍結 Evidence Repo", needs: (i) => `!!DB.repos[${q(i.pid)}]`, fe: (i) => `pmrCanEdit(P(${q(i.pid)})) && !DB.repos[${q(i.pid)}].frozen`, change: (i) => [{ collection: "repos", id: i.pid, op: "update", after: repo(true, "v1.0") }] },
   { id: "repo.unfreeze", label: "解凍已凍結的 Evidence Repo", needs: (i) => `!!DB.repos[${q(i.pid)}]`, fe: () => `isOwner()`, change: (i) => [{ collection: "repos", id: i.pid, op: "update", after: repo(false, "v1.1", `解凍後改的 README ${i.n}`) }] },
+  // 安全線 H1 B5：頻道的設定（名稱、說明、封存）與刪除——負責人或建立者；主頻道只有負責人能刪（畫面不給刪主頻道）。
+  { id: "channel.edit", label: "改負責人建的主題頻道名稱", needs: (i) => `!!DB.chatChannels.find((c) => c.id === ${q(i.ch + "-T")})`, fe: (i) => `pmtCanChannel(P(${q(i.pid)}), DB.chatChannels.find((c) => c.id === ${q(i.ch + "-T")}))`, change: (i) => [{ collection: "chatChannels", id: `${i.ch}-T`, op: "update", after: { ...channel(`${i.ch}-T`, i.pid, "yz"), name: `改名 ${i.n}` } }] },
+  { id: "channel.delete", label: "刪負責人建的主題頻道", needs: (i) => `!!DB.chatChannels.find((c) => c.id === ${q(i.ch + "-T")})`, fe: (i) => `(() => { const c = DB.chatChannels.find((x) => x.id === ${q(i.ch + "-T")}); return !!c && c.kind !== 'MAIN' && (isOwner() || c.author === DB.me) })()`, change: (i) => [{ collection: "chatChannels", id: `${i.ch}-T`, op: "delete" }] },
+  { id: "channel.edit-own", label: "改成員自己建的主題頻道名稱", needs: (i) => `!!DB.chatChannels.find((c) => c.id === ${q(i.ch + "-L")})`, fe: (i) => `pmtCanChannel(P(${q(i.pid)}), DB.chatChannels.find((c) => c.id === ${q(i.ch + "-L")}))`, change: (i) => [{ collection: "chatChannels", id: `${i.ch}-L`, op: "update", after: { ...channel(`${i.ch}-L`, i.pid, "lily"), name: `自己改名 ${i.n}` } }] },
   { id: "period.edit", label: "月結（建立／改月結檢查）", fe: () => `isOwner()`, change: (i) => [{ collection: "periods", id: i.period, op: "update", after: { st: "open", by: i.me, at: Date.now(), checklist: [{ t: TAG }], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] } }] },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels"])
 
 function q(s: string) {
   return JSON.stringify(s)
@@ -177,6 +182,8 @@ async function main() {
         { collection: "rhythms", id: ids.rh, op: "create", after: rhythm(ids.rh, pid, ["yz"]) },
         { collection: "docs", id: ids.doc, op: "create", after: sourceDoc(ids.doc, `探針文件 ${k}`) },
         { collection: "commitments", id: ids.cm, op: "create", after: commitment(ids.cm, pid, ids.doc) },
+        { collection: "chatChannels", id: `${ids.ch}-T`, op: "create", after: channel(`${ids.ch}-T`, pid, "yz") },
+        { collection: "chatChannels", id: `${ids.ch}-L`, op: "create", after: channel(`${ids.ch}-L`, pid, "lily") },
         // 解凍情境的 repo 一開始就是凍結的
         { collection: "repos", id: pid, op: "create", after: repo(s.id === "repo.unfreeze") },
       ])
