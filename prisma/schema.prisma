@@ -3402,6 +3402,9 @@ model OperatingAiSession {
   projectId     String?   @map("project_id") @db.Uuid
   /// 工作模式連結的雲端資料夾（drive_folders.drive_folder_id），必須在該專案已確認對應的範圍裡。
   driveFolderId String?   @map("drive_folder_id")
+  /// 這個對話關掉的工具組（新版介面 A-07，PLN-077 第 19 輪）：["project", "drive", …]。null＝照預設全開。
+  /// 只影響這個對話、下一則起生效；負責人關掉的整組（組織設定 ai.toolsets.off）不論這裡怎麼設都不給。
+  toolsetsOff   Json?     @map("toolsets_off")
 
   messages OperatingAiMessage[]
 
@@ -3796,4 +3799,61 @@ model StatusObservation {
   @@index([workspaceId, seat, week], map: "status_observations_seat_week_idx")
   @@index([workspaceId, week, personState], map: "status_observations_week_state_idx")
   @@map("status_observations")
+/// AI 長期記憶（新版介面 A-06，PLN-077 第 19 輪；Owner #31 第二批，只新增）。
+///
+/// 人按「記住」才生效：AI 從對話抽出的只是 candidate（等你確認），只有記憶的主人看得到。
+/// scope：personal（只有主人看得到、用得到）｜project（看得到那個專案的人用得到；負責人建立與管理）｜
+///        company（全公司用得到；只有負責人能建立與管理）｜finance（只在負責人的金流對話裡用，#26 不跨人分享）。
+/// 研究訪談、別人的私人日誌與私人對話永遠不會變成記憶；讀過私人資料的對話學到的只能是私人記憶。
+/// status：candidate｜active｜disabled｜rejected（按「不要」，留著擋同一句再被提議）。刪除＝deletedAt（不再讀回、不再使用）。
+model OperatingAiMemory {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  /// 記憶的主人（Profile.id，不設外鍵，與對話同一個慣例）
+  ownerId         String    @map("owner_id") @db.Uuid
+  ownerKey        String    @map("owner_key")
+  scope           String    @default("personal")
+  /// scope = project 時的專案（workbench 代號 PRJ-…）
+  projectRef      String?   @map("project_ref")
+  body            String
+  status          String    @default("candidate")
+  /// 學自哪裡：said（你說的／手動新增）｜conversation（某個對話）｜close（月結對話）
+  sourceKind      String    @map("source_kind")
+  /// 對話 id（conversation／close）
+  sourceRef       String?   @map("source_ref")
+  sourceMessageId String?   @map("source_message_id") @db.Uuid
+  /// 畫面上的「學自」文字（對話標題與日期）
+  sourceLabel     String    @default("") @map("source_label")
+  /// 正規化內容的雜湊：同一個人同一句不重複提議
+  bodyHash        String    @map("body_hash")
+  useCount        Int       @default(0) @map("use_count")
+  lastUsedAt      DateTime? @map("last_used_at")
+  confirmedAt     DateTime? @map("confirmed_at")
+  confirmedById   String?   @map("confirmed_by_id") @db.Uuid
+  disabledAt      DateTime? @map("disabled_at")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  uses OperatingAiMemoryUse[]
+
+  @@index([workspaceId, ownerId, status], map: "operating_ai_memories_owner_idx")
+  @@index([workspaceId, scope, status], map: "operating_ai_memories_scope_idx")
+  @@map("operating_ai_memories")
+}
+
+/// 哪一則回答用了哪幾條記憶（A-06「這個對話用到的記憶」、全部記憶表「歷次使用的對話」）。只追加。
+model OperatingAiMemoryUse {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memoryId  String            @map("memory_id") @db.Uuid
+  memory    OperatingAiMemory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  sessionId String            @map("session_id") @db.Uuid
+  messageId String            @map("message_id") @db.Uuid
+  /// 提問者席位
+  actorKey  String            @map("actor_key")
+  usedAt    DateTime          @default(now()) @map("used_at")
+
+  @@index([memoryId, usedAt], map: "operating_ai_memory_uses_memory_idx")
+  @@index([sessionId], map: "operating_ai_memory_uses_session_idx")
+  @@map("operating_ai_memory_uses")
 }

@@ -22,11 +22,11 @@ export async function POST(request: NextRequest) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
-    const body = (await request.json().catch(() => null)) as { agent?: unknown; model?: unknown; mode?: unknown } | null
+    const body = (await request.json().catch(() => null)) as { agent?: unknown; model?: unknown; mode?: unknown; toolsetsOff?: unknown } | null
     const agent = typeof body?.agent === "string" ? body.agent : "journal"
     const model = typeof body?.model === "string" && body.model ? body.model.slice(0, 60) : undefined
     const mode = body?.mode === "work" ? "work" : "chat"
-    return NextResponse.json({ session: await createSession(actor, agent, model, undefined, mode) }, { status: 201, headers: aiNoStore })
+    return NextResponse.json({ session: await createSession(actor, agent, model, undefined, mode, body?.toolsetsOff) }, { status: 201, headers: aiNoStore })
   } catch (error) {
     return aiHandleError("POST sessions", error)
   }

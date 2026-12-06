@@ -176,7 +176,8 @@ check('C 「改欄位」才展開表單', !!one('.ja-prop:not(.aw-prop) textarea
 check('C 標題列「送出 N 項、約 N 字」hover 列出看過的資料', /送出 \d+ 項/.test(text(one('.aw-sent'))))
 await hover(one('.aw-sent'))
 check('C 送出量 hover：薪資與銀行對帳不會送出', /薪資與銀行對帳不會送出/.test(text(tip())))
-check('C 右上「聊天｜工作」切換、麵包屑 AI › 聊天 › 對話', /AI\s*›\s*聊天\s*›\s*柏翰報價的付款條件/.test(text(one('.aw-crumb'))) && all('.aw-top .aw-seg button').map(text).join('|') === '聊天|工作')
+// assert-change: Owner 2026-12-06「全域外殼照 after」——麵包屑只留外殼那一條（第 33 輪 G-02），斷言內容不變只改找的位置
+check('C 右上「聊天｜工作」切換、麵包屑 AI › 聊天 › 對話（只有外殼那一條）', /AI\s*›\s*聊天\s*›\s*柏翰報價的付款條件/.test(text(one('.gs-crumb'))) && !one('.aw-crumb') && all('.aw-top .aw-seg button').map(text).join('|') === '聊天|工作')
 check('C 右側：長期記憶｜技能｜對話習慣，進到對話預設長期記憶', all('.aw-stabs button[role="tab"]').map(text).join('|') === '長期記憶|技能|對話習慣' && text(one('.aw-stabs .on')) === '長期記憶')
 
 /* D. 工作（A-03） */
@@ -229,8 +230,9 @@ await click(one('[data-aw-submit]'), 120)
 check('E 送去確認：POST submit，畫面變審閱中、不能再改', aiCalls(/\/drafts\/D-1$/, 'POST').some((c) => c.body?.action === 'submit') && /審閱中/.test(text(one('.aw-stages li.on'))) && !!(one('[data-aw-submit]') as HTMLButtonElement | null)?.disabled)
 
 /* F. 待確認（A-05） */
-check('E 文件草稿頁沒有左樹，麵包屑可以回到那個對話', !one('.aw-tree') && all('.aw-crumb .aw-crumb-a').some((b) => /柏翰 · 報價 v3/.test(text(b))))
-await click(all('.aw-crumb .aw-crumb-a').find((b) => /柏翰 · 報價 v3/.test(text(b))), 150)
+// assert-change: Owner 2026-12-06「全域外殼照 after」——麵包屑只留外殼那一條（第 33 輪 G-02），斷言內容不變只改找的位置
+check('E 文件草稿頁沒有左樹，麵包屑可以回到那個對話', !one('.aw-tree') && all('.gs-crumb .gs-clink').some((b) => /柏翰 · 報價 v3/.test(text(b))) && !one('.aw-crumb'))
+await click(all('.gs-crumb .gs-clink').find((b) => /柏翰 · 報價 v3/.test(text(b))), 150)
 await click(tree(/^提案/), 200)
 check('F 標題：待確認 · 3 個提案、1 份文件草稿；AI 草擬的，等你決定', /3 個提案、1 份文件草稿/.test(text(one('.aw-ph'))) && /AI 草擬的，等你決定/.test(text(one('.aw-ph h2'))))
 check('F 篩選：全部／任務／專案工作／狀態變更／文件草稿＋負責／來自對話＋搜尋', ['全部', '任務', '專案工作', '狀態變更', '文件草稿'].every((t) => all('.ssot-filters .ssot-fc').some((b) => text(b).startsWith(t))) && all('.ssot-filters .ssot-fd').map(text).join('|').includes('來自對話'))

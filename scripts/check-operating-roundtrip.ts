@@ -2187,6 +2187,20 @@ async function main() {
         check("AI-31 · 成員看得到自己負責的工作上的 AI 備註（含來源）", lilyStore.objectComments.some((n) => n.id === refIJ && n.aiNote === true && (n.source as { kind?: string } | undefined)?.kind === "journal"))
         check("AI-31 · 負責人兩則都看得到", yzStore.objectComments.some((n) => n.id === refY) && yzStore.objectComments.some((n) => n.id === refIJ))
 
+        // 第 19 輪先修：AI 備註的主鍵照命令管線的約定（resolveWorkbenchRowId），工作台把 AI 備註跟著「改寫」一起送回時不被擋
+        check("AI-19 · AI 每日備註主鍵＝resolveWorkbenchRowId(objectComments, workbenchRef)", !!onIJ && !!onY && onIJ.id === resolveWorkbenchRowId("objectComments", String(onIJ.workbenchRef)) && onY.id === resolveWorkbenchRowId("objectComments", String(onY.workbenchRef)), JSON.stringify([onIJ?.id, onIJ?.workbenchRef]))
+        const aiBack = lilyStore.objectComments.find((n) => n.id === refIJ) ?? {}
+        const rewriteRef = `${IJ}|lily|09:30:00`
+        const rewrite = await run("lily", `rt-r19-rewrite-${ts}`, [
+          { collection: "objectComments", id: String(refIJ), op: "update", after: { ...aiBack } },
+          { collection: "objectComments", id: rewriteRef, op: "create", after: { parent: IJ, w: "lily", x: "客戶延到週五，我週四先追", ts: "09:30:00", day: days[0], aiRef: refIJ, verdict: "applied" } },
+        ])
+        check("AI-19 · 改寫 AI 每日備註（AI 備註原樣跟著送回＋自己的一則指回它）不被擋", rewrite.applied, JSON.stringify(rewrite.rejected ?? ""))
+        const afterRewrite = await db.operatingComment.findMany({ where: { workspaceId, targetRef: IJ, deletedAt: null } })
+        check("AI-19 · 改寫後 AI 備註原文不變、只多一則自己的備註（沒有多寫一則 AI 備註）", afterRewrite.filter((c) => (c.meta as Record<string, unknown>)?.aiNote === true).length === 1 && afterRewrite.some((c) => c.workbenchRef === rewriteRef && c.authorKey === "lily") && afterRewrite.find((c) => c.workbenchRef === refIJ)?.body === onIJ?.body, JSON.stringify(afterRewrite.map((c) => [c.workbenchRef, c.authorKey])))
+        const tamper = await run("lily", `rt-r19-tamper-${ts}`, [{ collection: "objectComments", id: String(refIJ), op: "update", after: { ...aiBack, x: "被改掉的 AI 備註" } }])
+        check("AI-19 · 真的去改 AI 每日備註：認得出是既有 AI 備註（「不能修改」），照樣擋", !tamper.applied && tamper.rejected?.code === "forbidden" && JSON.stringify(tamper.rejected).includes("不能修改"), JSON.stringify(tamper.rejected ?? "applied"))
+
         // 每日上限 US$1：每批估價 US$0.5、實花 US$0.45 → 跑兩批、第三批停，當天剩下的不跑
         const many = Array.from({ length: 6 }, (_, i) => blk(`m${i}`, `${nameIJ} 第 ${i + 1} 件事`))
         await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jd(days[1]), visibility: "company", blocks: many } })
@@ -2226,6 +2240,7 @@ async function main() {
         check("AI-31 · 月結助理（伺服器）補入帳的類別在帳本清單內", !!adopt && ["收入", "外包", "素材", "工具", "金流", "媒體", "場地", "其他"].includes(String(adopt.category)), JSON.stringify(closeRes.reply.actions))
       } finally {
         await cleanupNotes()
+        await db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: `${IJ}|lily|09:30:00` } })
         await cleanupRuns()
         await cleanupJournal()
         await db.operatingCommandLog.deleteMany({ where: { workspaceId, entity: "AI 每日備註", label: { startsWith: "2031-05-0" } } })
@@ -2440,6 +2455,242 @@ async function main() {
         if (settingBefore) await db.organizationSetting.upsert({ where: settingKey, create: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY, value: settingBefore.value as never }, update: { value: settingBefore.value as never } })
         else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: lib.STATUS_INTERVIEW_SETTING_KEY } })
         await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: P23 } } })
+    // AI-19（新版介面第 19 輪 · A-06～A-08 · Owner #26、#31）：長期記憶、技能（工具組開關）、對話習慣。
+    // 三種身分：負責人 yz、參與成員 lily（在 PJ19 有一筆工作）、沒參與的成員 ken（另一個 Profile，席位字串同為成員）。
+    // 全程示範模式（JOURNAL_AI_PROVIDER=mock），不呼叫任何外部模型。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const ai = await import("../src/lib/services/operating-ai.service")
+      const mem = await import("../src/lib/services/ai-memory.service")
+      const memLib = await import("../src/lib/ai/memory/memory")
+      const { presetRuntime } = await import("../src/lib/ai/tool-library/registry")
+      const drafts = await import("../src/lib/services/operating-ai-drafts.service")
+      const kenProfile = await db.profile.upsert({ where: { email: "r19-ken@example.test" }, create: { email: "r19-ken@example.test", fullName: "Roundtrip Non-member", role: "PARTNER" }, update: {}, select: { id: true } })
+      const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+      const lilyA = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+      const kenA = { profileId: kenProfile.id, seatKey: "lily", workspaceId }
+      const R = `R19-${ts}`
+      const PJ19 = `PRJ-${R}-J`
+      const PY19 = `PRJ-${R}-Y`
+      const madeSessions: string[] = []
+      const orgKeys = [memLib.TOOLSETS_OFF_KEY, memLib.HABITS_COMPANY_KEY]
+      const orgBefore = await db.organizationSetting.findMany({ where: { orgKey: DEFAULT_ORG_KEY, key: { in: orgKeys } } })
+      const userBefore = await db.userSetting.findMany({ where: { profileId: { in: [yzProfile.id, lilyProfile.id] }, key: memLib.HABITS_USER_KEY } })
+      const errOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) { return error instanceof ai.AiForbiddenError ? "forbidden" : error instanceof ai.AiNotFoundError ? "not_found:" + error.message : error instanceof ai.AiStateError ? "state:" + error.message : "other:" + String(error) }
+      }
+      const session = async (actor: typeof yzA, agent = "journal", extra: Record<string, unknown> = {}) => {
+        const s = await db.operatingAiSession.create({ data: { workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, title: `${R} ${agent}`, model: "claude-sonnet-5-5", agent, ...extra } })
+        madeSessions.push(s.id)
+        return s
+      }
+      const turn = async (actor: typeof yzA, sid: string, text: string) => {
+        const p = await ai.prepareTurn(actor, sid, { text, pins: [] })
+        const view = await ai.executeTurn(actor, p, { text, pins: [] }, () => {})
+        const user = await db.operatingAiMessage.findUnique({ where: { id: p.user.id } })
+        return { view, userContent: JSON.stringify(user?.content ?? []) }
+      }
+      try {
+        const setup = await run("yz", `rt-r19-setup-${ts}`, [
+          { collection: "projects", id: PJ19, op: "create", after: { id: PJ19, t: `R19 參與專案 ${ts}`, client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
+          { collection: "projects", id: PY19, op: "create", after: { id: PY19, t: `R19 只有負責人 ${ts}`, client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" } },
+          { collection: "issues", id: `ISS-${R}-J`, op: "create", after: { ...issue(`ISS-${R}-J`, PJ19, "lily", "Todo"), t: `R19 lily 的工作 ${ts}` } },
+        ])
+        check("AI-19 setup: two projects, lily works on one", setup.applied, JSON.stringify(setup.rejected ?? ""))
+
+        // ---- 建立：範圍與來源規則 ----
+        const yzPersonal = await mem.createMemory(yzA, { body: `${R} 我偏好先看結論再看依據`, scope: "personal", source: { kind: "said" } })
+        const company = await mem.createMemory(yzA, { body: `${R} 報價一律分兩期：簽約 50%、驗收 50%`, scope: "company", source: { kind: "said" } })
+        const projJ = await mem.createMemory(yzA, { body: `${R} 參與專案對口是行政經理`, scope: "project", projectRef: PJ19, source: { kind: "said" } })
+        const projY = await mem.createMemory(yzA, { body: `${R} 只有負責人的專案：秘密條件`, scope: "project", projectRef: PY19, source: { kind: "said" } })
+        check("AI-19 · 人按「記住」：建立就生效，標範圍與來源", yzPersonal.status === "active" && company.scope === "company" && projJ.projectRef === PJ19 && /說的/.test(yzPersonal.source.label), JSON.stringify(company))
+        const cashS = await session(yzA, "cashflow", { title: "月結 2031-01" })
+        const fin = await mem.createMemory(yzA, { body: `${R} 銀行手續費每月約 90`, scope: "finance", source: { kind: "conversation", sessionId: cashS.id } })
+        check("AI-19 · 金流對話學到的記成金流記憶（來源標月結對話）", fin.scope === "finance" && fin.source.kind === "close", JSON.stringify(fin.source))
+        check("AI-19 · 金流對話學到的不能記成公司記憶（#26）", (await errOf(() => mem.createMemory(yzA, { body: `${R} 金流進公司`, scope: "company", source: { kind: "conversation", sessionId: cashS.id } }))) === "forbidden")
+        check("AI-19 · 不是金流對話不能選金流範圍", (await errOf(() => mem.createMemory(yzA, { body: `${R} 亂選金流`, scope: "finance", source: { kind: "said" } }))) === "forbidden")
+        check("AI-19 · 成員不能建立公司記憶", (await errOf(() => mem.createMemory(lilyA, { body: `${R} 成員想記公司`, scope: "company", source: { kind: "said" } }))) === "forbidden")
+        check("AI-19 · 成員不能建立專案記憶", (await errOf(() => mem.createMemory(lilyA, { body: `${R} 成員想記專案`, scope: "project", projectRef: PJ19, source: { kind: "said" } }))) === "forbidden")
+        const lilyPersonal = await mem.createMemory(lilyA, { body: `${R} lily 回覆前先附報價單版本號`, scope: "personal", source: { kind: "said" } })
+        check("AI-19 · 成員可以建立自己的私人記憶", lilyPersonal.status === "active" && lilyPersonal.isMine && lilyPersonal.canManage)
+        // 讀過私人日誌的對話：學到的只能是私人記憶
+        const privDay = "2031-06-01"
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: yzProfile.id, onDate: new Date(`${privDay}T00:00:00.000Z`), visibility: "private", blocks: [{ id: "p19", t: "p", text: `${R} 私人想法` }] } })
+        const privS = await session(yzA)
+        await db.operatingAiMessage.create({ data: { sessionId: privS.id, seq: 1, role: "assistant", content: [], text: "x", status: "done", sentRefs: [{ cite: `line:${privDay}:yz:p19`, label: "私人日誌", chars: 4 }] } })
+        check("AI-19 · 讀過私人日誌的對話學到的不能記成公司記憶", (await errOf(() => mem.createMemory(yzA, { body: `${R} 從私人日誌來的`, scope: "company", source: { kind: "conversation", sessionId: privS.id } }))) === "forbidden")
+        const privOk = await mem.createMemory(yzA, { body: `${R} 從私人日誌來的（私人）`, scope: "personal", source: { kind: "conversation", sessionId: privS.id } })
+        check("AI-19 · 同一個對話記成私人記憶可以", privOk.scope === "personal")
+        check("AI-19 · 成員拿別人的對話當來源：當作不存在", (await errOf(() => mem.createMemory(lilyA, { body: `${R} 偷用來源`, scope: "personal", source: { kind: "conversation", sessionId: privS.id } }))).startsWith("not_found"))
+
+        // ---- 讀：誰看得到什麼 ----
+        const ids = (l: { memories: Array<{ id: string }> }) => new Set(l.memories.map((m) => m.id))
+        const lilyList = ids(await mem.listMemories(lilyA))
+        const kenList = ids(await mem.listMemories(kenA))
+        const yzList = ids(await mem.listMemories(yzA))
+        check("AI-19 · 參與成員看得到：自己的、公司、參與的專案", lilyList.has(lilyPersonal.id) && lilyList.has(company.id) && lilyList.has(projJ.id))
+        check("AI-19 · 參與成員看不到：負責人的私人、沒參與的專案、金流", !lilyList.has(yzPersonal.id) && !lilyList.has(projY.id) && !lilyList.has(fin.id) && !lilyList.has(privOk.id))
+        check("AI-19 · 沒參與的成員只看得到公司記憶", kenList.has(company.id) && !kenList.has(projJ.id) && !kenList.has(projY.id) && !kenList.has(lilyPersonal.id) && !kenList.has(yzPersonal.id))
+        check("AI-19 · 負責人看不到成員的私人記憶", !yzList.has(lilyPersonal.id) && yzList.has(projY.id) && yzList.has(fin.id))
+        const lilyRaw = JSON.stringify(await mem.listMemories(lilyA))
+        check("AI-19 · 成員的清單回應不帶別人私人與金流記憶的內容", !lilyRaw.includes("我偏好先看結論") && !lilyRaw.includes("秘密條件") && !lilyRaw.includes("手續費"))
+
+        // ---- 越權：拿別人的記憶 id 讀、改、刪、停用 ----
+        for (const [label, actor, target] of [["成員 → 負責人的私人", lilyA, yzPersonal], ["成員 → 金流", lilyA, fin], ["沒參與的成員 → 參與專案", kenA, projJ], ["負責人 → 成員的私人", yzA, lilyPersonal], ["另一個成員 → lily 的私人", kenA, lilyPersonal]] as const) {
+          const r1 = await errOf(() => mem.memoryUses(actor, target.id))
+          const r2 = await errOf(() => mem.updateMemory(actor, target.id, { body: "被改掉" }))
+          const r3 = await errOf(() => mem.deleteMemory(actor, target.id))
+          const r4 = await errOf(() => mem.disableMemories(actor, [target.id]))
+          check(`AI-19 · ${label}：讀、改、刪、停用都當作不存在，訊息不帶內容`, [r1, r2, r3, r4].every((r) => r === "not_found:找不到這則記憶。"), JSON.stringify([r1, r2, r3, r4]))
+        }
+        const still = await db.operatingAiMemory.findMany({ where: { id: { in: [yzPersonal.id, fin.id, projJ.id, lilyPersonal.id] } } })
+        check("AI-19 · 被擋的越權寫入沒有改到資料", still.every((m) => !m.deletedAt && m.status === "active" && m.body.startsWith(R)))
+        check("AI-19 · 成員改公司記憶：看得到但不能改（403）", (await errOf(() => mem.updateMemory(lilyA, company.id, { body: "x" }))) === "forbidden" && (await errOf(() => mem.deleteMemory(lilyA, company.id))) === "forbidden" && (await errOf(() => mem.disableMemories(lilyA, [company.id, lilyPersonal.id]))) === "forbidden")
+        check("AI-19 · 批次停用夾一筆不能改的：整批不做", (await db.operatingAiMemory.findUnique({ where: { id: lilyPersonal.id } }))?.status === "active")
+        check("AI-19 · 參與成員可以讀專案記憶的使用紀錄", (await errOf(() => mem.memoryUses(lilyA, projJ.id))) === "ok")
+        check("AI-19 · 隨便塞的 id：一樣回找不到", (await errOf(() => mem.updateMemory(lilyA, "not-a-uuid", { body: "x" }))) === "not_found:找不到這則記憶。")
+
+        // ---- 用在回答裡：只取這個人有權用的 ----
+        const lilyS = await session(lilyA)
+        const usableIds = async (actor: typeof yzA, s: { id: string; agent: string; ownerId: string; sharedAt: Date | null }) => new Set((await mem.usableMemories(actor, s)).map((m) => m.id))
+        const uLily = await usableIds(lilyA, lilyS)
+        check("AI-19 · 成員回答可用：自己的私人＋公司＋參與專案；不含負責人私人、沒參與專案、金流", uLily.has(lilyPersonal.id) && uLily.has(company.id) && uLily.has(projJ.id) && !uLily.has(yzPersonal.id) && !uLily.has(projY.id) && !uLily.has(fin.id))
+        const uKen = await usableIds(kenA, await session(kenA))
+        check("AI-19 · 沒參與的成員回答只用公司記憶（與自己的）", uKen.has(company.id) && !uKen.has(projJ.id) && !uKen.has(lilyPersonal.id))
+        const yzS = await session(yzA)
+        const uYz = await usableIds(yzA, yzS)
+        check("AI-19 · 負責人一般對話：自己的私人＋公司＋專案，不含金流", uYz.has(yzPersonal.id) && uYz.has(company.id) && uYz.has(projY.id) && !uYz.has(fin.id) && !uYz.has(lilyPersonal.id))
+        check("AI-19 · 負責人自己的金流對話才用金流記憶", (await usableIds(yzA, cashS)).has(fin.id))
+        const sharedS = await session(yzA, "journal", { sharedAt: new Date(), sharedById: yzProfile.id })
+        const uShared = await usableIds(lilyA, sharedS)
+        check("AI-19 · 共享對話不用任何人的私人記憶（答案大家都看得到）", !uShared.has(lilyPersonal.id) && uShared.has(company.id) && !(await usableIds(yzA, sharedS)).has(yzPersonal.id))
+
+        // ---- 跑一則（示範模式）：附上記憶、記下用了哪幾條、抽出候選 ----
+        const t1 = await turn(lilyA, lilyS.id, "柏翰的報價怎麼付款？以後回覆客戶都要先附報價單版本號")
+        check("AI-19 · 送給模型的內容帶著這個人可用的記憶與習慣", t1.userContent.includes("<memory>") && t1.userContent.includes("lily 回覆前先附報價單版本號") && t1.userContent.includes("報價一律分兩期") && t1.userContent.includes("<habits>"))
+        check("AI-19 · 送給模型的內容沒有別人的私人、沒參與的專案、金流記憶", !t1.userContent.includes("我偏好先看結論") && !t1.userContent.includes("秘密條件") && !t1.userContent.includes("手續費"))
+        const usesRows = await db.operatingAiMemoryUse.findMany({ where: { messageId: t1.view.id } })
+        check("AI-19 · 記下這一則用了哪幾條記憶", usesRows.length >= 3 && usesRows.every((u) => uLily.has(u.memoryId)) && usesRows.every((u) => u.actorKey === "lily"), JSON.stringify(usesRows.map((u) => u.memoryId)))
+        check("AI-19 · 用過次數與最後使用時間更新", ((await db.operatingAiMemory.findUnique({ where: { id: company.id } }))?.useCount ?? 0) >= 1)
+        const sm = await mem.sessionMemories(lilyA, lilyS.id)
+        const cand = sm.candidates.find((c) => c.body.includes("報價單版本號"))
+        check("AI-19 · 右側：這個對話用到的記憶、每則回答對到哪幾條", sm.used.some((m) => m.id === company.id) && (sm.byMessage[t1.view.id] ?? []).includes(lilyPersonal.id))
+        check("AI-19 · 從提問者自己的話抽出候選：等你確認、私人、只給本人", !!cand && cand.status === "candidate" && cand.scope === "personal" && cand.isMine, JSON.stringify(sm.candidates))
+        check("AI-19 · 候選不會被拿來回答（按「記住」才生效）", !(await usableIds(lilyA, lilyS)).has(cand!.id))
+        check("AI-19 · 別人讀不到候選", (await errOf(() => mem.updateMemory(yzA, cand!.id, { status: "active" }))).startsWith("not_found"))
+        check("AI-19 · 別人沒分享的對話：讀不到它用了哪些記憶", (await errOf(() => mem.sessionMemories(yzA, lilyS.id))).startsWith("not_found"))
+        await mem.updateMemory(lilyA, cand!.id, { status: "active" })
+        check("AI-19 · 按「記住」後下一則起用得到", (await usableIds(lilyA, lilyS)).has(cand!.id))
+        await turn(lilyA, lilyS.id, "以後回覆客戶都要先附報價單版本號")
+        check("AI-19 · 同一句不再重複提議", (await db.operatingAiMemory.count({ where: { ownerId: lilyProfile.id, body: { contains: "以後回覆客戶都要先附報價單版本號" } } })) <= 1 && (await db.operatingAiMemory.count({ where: { ownerId: lilyProfile.id, bodyHash: cand!.id ? (await db.operatingAiMemory.findUnique({ where: { id: cand!.id } }))!.bodyHash : "" } })) === 1)
+        const t3 = await turn(lilyA, sharedS.id, "共享對話裡問一下付款條件")
+        check("AI-19 · 在共享對話裡問：不帶提問者的私人記憶", !t3.userContent.includes("lily 回覆前先附報價單版本號") && t3.userContent.includes("報價一律分兩期"))
+        const sharedView = await mem.sessionMemories(yzA, sharedS.id)
+        check("AI-19 · 共享對話的右側：每個人都看得到用了哪些公司記憶", sharedView.used.some((m) => m.id === company.id))
+        // 停用、改、刪
+        await mem.updateMemory(yzA, company.id, { status: "disabled" })
+        check("AI-19 · 停用後不再用", !(await usableIds(lilyA, lilyS)).has(company.id))
+        await mem.updateMemory(yzA, company.id, { status: "active", body: `${R} 報價一律分兩期（改過）` })
+        check("AI-19 · 重新啟用＋改內容", (await usableIds(lilyA, lilyS)).has(company.id) && !!(await db.operatingAiMemory.findUnique({ where: { id: company.id } }))?.body.endsWith("（改過）"))
+        await mem.deleteMemory(lilyA, lilyPersonal.id)
+        check("AI-19 · 刪除後讀不到、不再用", !(await usableIds(lilyA, lilyS)).has(lilyPersonal.id) && (await errOf(() => mem.memoryUses(lilyA, lilyPersonal.id))).startsWith("not_found"))
+        const yzT = await turn(yzA, yzS.id, "看一下報價")
+        check("AI-19 · 負責人的回答帶自己的私人記憶", yzT.userContent.includes("我偏好先看結論"))
+        const preview = await ai.sharePreview(yzA, yzS.id)
+        check("AI-19 · 分享前清單列出用過的私人記憶", preview.privateItems.some((i) => i.cite === `memory:${yzPersonal.id}`), JSON.stringify(preview.privateItems))
+        // 安全驗證 B1（第 1 次修正）：依工具的資料類別判斷，不比對字串。讀過訪談（get_interview／ask_interviews）、
+        // 只引用訪談、或用了沒登記的工具的對話，「記住」只能存私人。
+        const stepSession = async (steps: unknown[], sentRefs: unknown[] = []) => {
+          const s = await session(yzA)
+          await db.operatingAiMessage.create({ data: { sessionId: s.id, seq: 1, role: "assistant", content: [], text: "x", status: "done", steps: steps as never, sentRefs: sentRefs as never } })
+          return s
+        }
+        for (const [label, s] of [
+          ["get_interview", await stepSession([{ tool: "get_interview", label: "讀一場訪談", hits: 1 }])],
+          ["ask_interviews", await stepSession([{ tool: "ask_interviews", label: "跨訪談問答", hits: 1 }])],
+          ["只引用訪談（interview:）", await stepSession([], [{ cite: "interview:9001#m2", label: "訪談", chars: 10 }])],
+          ["沒登記的新工具", await stepSession([{ tool: "brand_new_tool", label: "新工具", hits: 1 }])],
+          ["失敗的訪談步驟也算", await stepSession([{ tool: "get_interview", label: "讀一場訪談", failed: true }])],
+        ] as const) {
+          const co = await errOf(() => mem.createMemory(yzA, { body: `${R} 訪談學到的 ${label}`, scope: "company", source: { kind: "conversation", sessionId: s.id } }))
+          const pj = await errOf(() => mem.createMemory(yzA, { body: `${R} 訪談學到的專案 ${label}`, scope: "project", projectRef: PJ19, source: { kind: "conversation", sessionId: s.id } }))
+          const pv = await mem.createMemory(yzA, { body: `${R} 訪談學到的私人 ${label}`, scope: "personal", source: { kind: "conversation", sessionId: s.id } })
+          const up = await errOf(() => mem.updateMemory(yzA, pv.id, { scope: "company" }))
+          check(`AI-19 · 讀過訪談的對話（${label}）：記成公司、專案都拒，私人可以，事後改成公司也拒`, co === "forbidden" && pj === "forbidden" && pv.scope === "personal" && up === "forbidden", JSON.stringify([co, pj, up]))
+        }
+        const teamOnly = await stepSession([{ tool: "search_journal", label: "搜尋日誌", hits: 1 }, { tool: "get_project", label: "讀專案", hits: 1 }])
+        check("AI-19 · 只用公司資料工具的對話：可以記成公司記憶", (await errOf(() => mem.createMemory(yzA, { body: `${R} 公司工具學到的`, scope: "company", source: { kind: "conversation", sessionId: teamOnly.id } }))) === "ok")
+        const reg = await import("../src/lib/ai/tool-library/registry")
+        check("AI-19 · 工具庫每支工具都標了資料類別；沒標的一律當敏感", reg.TOOL_LIBRARY.every((t) => !!reg.TOOL_SENSITIVITY[t.id]) && reg.toolSensitivityByName("brand_new_tool") === "private" && reg.toolSensitivityByName("get_interview") === "interview")
+
+        // 安全驗證 B2：共享對話只用公司記憶（讀者裡有沒參與專案的成員）；分享前清單列出用過的專案記憶
+        const uSharedYz = await usableIds(yzA, sharedS)
+        check("AI-19 · 共享對話：負責人提問也不用專案記憶（含成員沒參與的）", !uSharedYz.has(projJ.id) && !uSharedYz.has(projY.id) && uSharedYz.has(company.id))
+        const tShared = await turn(yzA, sharedS.id, "共享對話裡問專案對口")
+        check("AI-19 · 共享對話送給模型的內容不含專案記憶", !tShared.userContent.includes("秘密條件") && !tShared.userContent.includes("參與專案對口是行政經理") && tShared.userContent.includes("<memory>"), tShared.userContent.slice(0, 300))
+        check("AI-19 · 分享前清單列出用過的專案記憶", preview.privateItems.some((i) => i.cite === `memory:${projY.id}`) && preview.privateItems.some((i) => i.cite === `memory:${projJ.id}`), JSON.stringify(preview.privateItems))
+        const auditCount = await db.operatingCommandLog.count({ where: { workspaceId, entity: "AI 記憶" } })
+        const auditRaw = JSON.stringify(await db.operatingCommandLog.findMany({ where: { workspaceId, entity: "AI 記憶" }, select: { detail: true, label: true }, take: 50, orderBy: { createdAt: "desc" } }))
+        check("AI-19 · 記憶的建立、修改、刪除留稽核，不記內容", auditCount >= 5 && !auditRaw.includes("報價一律") && !auditRaw.includes("偏好"))
+
+        // ---- 技能：每個對話開關、負責人逐組開關 ----
+        const projS = await session(yzA, "project")
+        check("AI-19 · 成員不能開關整個公司的工具組", (await errOf(() => mem.setOrgToolset(lilyA, "project", false))) === "forbidden")
+        check("AI-19 · 成員不能開關別人對話的工具組", (await errOf(() => mem.setSessionToolset(lilyA, projS.id, "project", false))).startsWith("not_found"))
+        const lilyShared = await errOf(() => mem.setSessionToolset(lilyA, sharedS.id, "journal", false))
+        check("AI-19 · 共享對話：同事不能開關工具組（只有建立者）", lilyShared === "forbidden", lilyShared)
+        const sk = await mem.setSessionToolset(yzA, projS.id, "project", false)
+        check("AI-19 · 建立者關掉這個對話的專案工具組", sk.groups.find((g) => g.id === "project")?.on === false && sk.groups.find((g) => g.id === "journal")?.on === true)
+        const projRow = await db.operatingAiSession.findUnique({ where: { id: projS.id } })
+        const offS = await mem.offGroupsFor(projRow!)
+        const toolsNow = memLib.filterToolsByGroups(presetRuntime("project").tools, offS)
+        check("AI-19 · 下一則起工具清單沒有專案工具，日誌工具還在", !toolsNow.some((t) => t.id.startsWith("project.")) && toolsNow.some((t) => t.id === "journal.search"))
+        check("AI-19 · 工具組清單外的值被拒", (await errOf(() => mem.setSessionToolset(yzA, projS.id, "payroll", false))).startsWith("state"))
+        await mem.setOrgToolset(yzA, "journal", false)
+        const offOrg = await mem.offGroupsFor({ toolsetsOff: null })
+        check("AI-19 · 負責人關掉整組：每個對話都沒有那組", offOrg.has("journal") && !memLib.filterToolsByGroups(presetRuntime("journal").tools, offOrg).some((t) => t.toolset === "journal" || t.toolset === "objects"))
+        const lib = await mem.toolLibrary(lilyA)
+        check("AI-19 · 工具庫表：成員看得到開關狀態、看不到金流那一組", lib.groups.find((g) => g.id === "journal")?.on === false && !lib.groups.some((g) => g.id === "cashflow") && !lib.isOwner)
+        check("AI-19 · 金流工具組不能從工具庫開關", (await errOf(() => mem.setOrgToolset(yzA, "cashflow", false))).startsWith("state"))
+        await mem.setOrgToolset(yzA, "journal", true)
+        await mem.setOrgToolset(yzA, "docs", false)
+        const workS = await session(yzA, "project", { mode: "work" })
+        check("AI-19 · 文件生成被負責人關掉：伺服器不生成", (await errOf(() => drafts.generateDocument(yzA, workS.id, "quote", ""))).includes("文件生成"))
+        await mem.setOrgToolset(yzA, "docs", true)
+        check("AI-19 · 換工具組預設：不能換成金流", (await errOf(() => mem.setSessionPreset(yzA, projS.id, "cashflow"))).startsWith("state"))
+        check("AI-19 · 金流對話不能換成別的工具組", (await errOf(() => mem.setSessionPreset(yzA, cashS.id, "journal"))).startsWith("state"))
+        const swapped = await mem.setSessionPreset(yzA, projS.id, "journal")
+        check("AI-19 · 日誌與專案之間可以換", swapped.agent === "journal")
+
+        // ---- 對話習慣 ----
+        check("AI-19 · 成員不能改公司預設", (await errOf(() => mem.updateHabits(lilyA, { company: { never: "x" } }))) === "forbidden")
+        await mem.updateHabits(yzA, { company: { naming: `${R} 客戶用公司名` } })
+        const lilyH = await mem.updateHabits(lilyA, { mine: { tone: "concise", format: "nope" } })
+        check("AI-19 · 個人習慣存在個人設定、清單外的值不收", lilyH.mine.tone === "concise" && lilyH.mine.format === "conclusion" && lilyH.company.naming === `${R} 客戶用公司名`)
+        check("AI-19 · 改自己的習慣不影響別人", (await mem.habitsView(yzA)).mine.tone === "normal")
+        for (let i = 0; i < 3; i++) await db.operatingAiMessage.create({ data: { sessionId: lilyS.id, seq: 100 + i, role: "user", content: [], text: `第 ${i} 次：請先列重點`, authorId: lilyProfile.id, authorKey: "lily" } })
+        await mem.updateHabits(lilyA, { mine: { format: "prose" } })
+        const hv2 = await mem.habitsView(lilyA)
+        const s2 = hv2.suggestions.find((x) => x.id === "format-conclusion")
+        check("AI-19 · 近 7 天說了 3 次「先列重點」→ 提議改成先結論（附次數），習慣本身沒被自動改", !!s2 && s2.count >= 3 && hv2.mine.format === "prose", JSON.stringify(hv2.suggestions))
+        const adopted = await mem.updateHabits(lilyA, { adopt: "format-conclusion" })
+        check("AI-19 · 按「採用」才生效", adopted.mine.format === "conclusion" && !adopted.suggestions.some((x) => x.id === "format-conclusion"))
+        check("AI-19 · 採用清單外的建議被拒", (await errOf(() => mem.updateHabits(lilyA, { adopt: "tone-nope" }))).startsWith("state"))
+        const ctx = await mem.turnContext(lilyA, { id: lilyS.id, agent: "journal", ownerId: lilyProfile.id, sharedAt: null })
+        check("AI-19 · 送給模型的習慣：公司預設＋自己的習慣", ctx.text.includes("客戶用公司名") && ctx.text.includes("回答盡量短"))
+      } finally {
+        await db.operatingAiMemory.deleteMany({ where: { workspaceId, OR: [{ body: { startsWith: R } }, { sourceRef: { in: madeSessions } }, { body: { contains: "報價單版本號" }, ownerId: lilyProfile.id }] } })
+        await db.operatingAiSession.deleteMany({ where: { id: { in: madeSessions } } })
+        await db.operatingJournalEntry.deleteMany({ where: { workspaceId, onDate: new Date("2031-06-01T00:00:00.000Z") } })
+        await db.operatingCommandLog.deleteMany({ where: { workspaceId, entity: "AI 記憶", createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } } })
+        await db.organizationSetting.deleteMany({ where: { orgKey: DEFAULT_ORG_KEY, key: { in: orgKeys } } })
+        for (const o of orgBefore) await db.organizationSetting.create({ data: { orgKey: o.orgKey, key: o.key, value: o.value as never, updatedById: o.updatedById } })
+        await db.userSetting.deleteMany({ where: { profileId: { in: [yzProfile.id, lilyProfile.id] }, key: memLib.HABITS_USER_KEY } })
+        for (const u of userBefore) await db.userSetting.create({ data: { profileId: u.profileId, scope: u.scope, key: u.key, value: u.value as never } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PJ19, PY19] } } } })
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
       }
     }
 

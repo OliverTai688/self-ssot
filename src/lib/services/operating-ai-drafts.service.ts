@@ -188,6 +188,9 @@ export async function generateDocument(actor: AiActor, sessionId: string, templa
   const session = await visibleSession(actor, sessionId)
   if (session.ownerId !== actor.profileId) throw new AiNotFoundError("找不到這個對話。")
   if (session.mode !== "work") throw new AiStateError("先切到工作模式、連結資料夾，再生成文件。")
+  // 技能（A-07，第 19 輪）：「文件生成」這組被負責人或這個對話關掉 → 不生成
+  const { assertGroupOn } = await import("./ai-memory.service")
+  await assertGroupOn(session, "docs")
   // 獎金單牽涉每個人的獎金（PLN-077 #9 成員只看自己那一列）：範本只給負責人
   if (templateId === "bonus" && !isOwnerSeat(actor.seatKey)) throw new AiStateError("獎金單只有負責人能產生。")
   // 第 18 輪 B1：每一次都用雲端工具同一套判定重算（參與、機密、資料夾範圍）。連結了專案但現在看不到 → 當作沒有這個對話。

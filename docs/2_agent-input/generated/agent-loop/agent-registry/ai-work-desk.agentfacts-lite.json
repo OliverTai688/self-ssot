@@ -2,7 +2,7 @@
   "schema": "personal-os.agentfacts-lite",
   "version": "0.3.0",
   "generatedAt": "2026-12-06",
-  "note": "Work-mode and draft surfaces of the one company AI (RES-042: one AI + tool library; presets are not separate agents). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 18 (A-01..A-05, F-02 AI read of the 401 form, S-02-b discussion conclusion draft); Owner decisions #2, #19, #26, #27 (deferred to round 20), #44, #47, #49.",
+  "note": "Work-mode and draft surfaces of the one company AI (RES-042: one AI + tool library; presets are not separate agents). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 18 (A-01..A-05, F-02 AI read of the 401 form, S-02-b discussion conclusion draft); Owner decisions #2, #19, #26, #27 (deferred to round 20), #44, #47, #49. Round 19 (A-06..A-08, Owner #26 #31): long-term memory (new tables operating_ai_memories / operating_ai_memory_uses, human-confirmed only), per-conversation and owner-level toolset switches, conversation habits (personal + company defaults; observed preferences are only proposed).",
   "manifest": {
     "id": "personal-os:ai-work-desk",
     "agent_name": "urn:agent:personal-os:AiWorkDesk",
@@ -29,7 +29,15 @@
         "src/app/api/company/operating/ai/drafts/route.ts",
         "src/app/api/company/operating/ai/drafts/[id]/route.ts",
         "src/app/api/company/operating/ai/pending/route.ts",
-        "src/components/yuanzhan/v5/ai-work.source.js"
+        "src/components/yuanzhan/v5/ai-work.source.js",
+        "src/lib/ai/memory/memory.ts",
+        "src/lib/services/ai-memory.service.ts",
+        "src/app/api/company/operating/ai/memories/route.ts",
+        "src/app/api/company/operating/ai/memories/[id]/route.ts",
+        "src/app/api/company/operating/ai/toolsets/route.ts",
+        "src/app/api/company/operating/ai/habits/route.ts",
+        "prisma/migrations/20261207023000_ai_memory_skills/migration.sql",
+        "src/components/yuanzhan/v5/ai-memory.source.js"
       ]
     },
     "endpoints": {
@@ -40,63 +48,120 @@
         "GET /api/company/operating/ai/drafts?sessionId=&kind=&subject=",
         "POST /api/company/operating/ai/drafts { action: generate, sessionId, template, instruction } | { action: read401, runRef } | { action: summarize, requestRef }",
         "GET|PATCH|POST /api/company/operating/ai/drafts/{id}  (PATCH fields | cloud; POST revise | submit | dismiss | apply)",
-        "GET /api/company/operating/ai/pending"
+        "GET /api/company/operating/ai/pending",
+        "GET/POST/PATCH /api/company/operating/ai/memories (GET ?session= for the right-hand panel)",
+        "GET/PATCH/DELETE /api/company/operating/ai/memories/[id]",
+        "GET/PATCH /api/company/operating/ai/toolsets",
+        "GET/PATCH /api/company/operating/ai/habits"
       ],
       "external": []
     },
-    "protocols": ["internal"],
+    "protocols": [
+      "internal"
+    ],
     "capabilities": [
       {
         "id": "work-mode-folder-link",
         "description": "Link a conversation to one folder inside a project's confirmed cloud scope (operating_ai_sessions.mode/project_id/drive_folder_id, nullable, additive migration 20261206213000). Linking checks projectDriveAccess and folder scope; unreadable and nonexistent return the same not_found.",
         "riskLevel": "MEDIUM",
         "requiresHumanApproval": false,
-        "allowedTargetModules": ["operating_ai_sessions (own rows only)"]
+        "allowedTargetModules": [
+          "operating_ai_sessions (own rows only)"
+        ]
       },
       {
         "id": "drive-read-tools",
         "description": "drive.list / drive.read: only files in the linked folder subtree that the asking seat can see (confidential only for owner and project lead), recomputed every turn; read returns an asset_ref that attachments.ts hydrates with the existing permission check and size caps. No write tool.",
         "riskLevel": "MEDIUM",
         "requiresHumanApproval": false,
-        "allowedTargetModules": ["drive cloud scope (read)", "operating_assets via attachments.ts (read)"]
+        "allowedTargetModules": [
+          "drive cloud scope (read)",
+          "operating_assets via attachments.ts (read)"
+        ]
       },
       {
         "id": "document-draft",
         "description": "Generate a quote / budget / bonus draft from system templates; fields carry draft value, system formula, source (system / chat / human / AI with cite, page and quote) and confidence; every change is a new version with history appended.",
         "riskLevel": "MEDIUM",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["operating_ai_drafts (own rows only)"]
+        "allowedTargetModules": [
+          "operating_ai_drafts (own rows only)"
+        ]
       },
       {
         "id": "send-to-confirmation",
         "description": "Hand a document draft to the confirmation layer (RES-048 ART-1..4, round 15) through CONFIRMATION_ADAPTER only; until that layer exists the draft stays 'submitted' with artifactRef null. Save to cloud uses the existing project cloud upload with the client-shared 409 confirmation.",
         "riskLevel": "HIGH",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["confirmation layer adapter", "project cloud folder (human upload)"]
+        "allowedTargetModules": [
+          "confirmation layer adapter",
+          "project cloud folder (human upload)"
+        ]
       },
       {
         "id": "pending-summary",
         "description": "One table of the seat's own pending proposals (agenda, task, project task, status change) and document drafts, with tree counts and processed items of the last 7 days; batch create only for kinds that need no reason, each through the existing human write path.",
         "riskLevel": "LOW",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["existing human-confirmed write paths (agCreate, project task, pmStatusApply)"]
+        "allowedTargetModules": [
+          "existing human-confirmed write paths (agCreate, project task, pmStatusApply)"
+        ]
       },
       {
         "id": "finance-401-read",
         "description": "Owner only: read the uploaded 401 form of one rhythm period into five pending values with page + quote (decision #49: no position box unless trustworthy; never requested). Values are shown purple next to the ledger with differences and likely reasons; the owner presses 'confirm numbers and complete' to write. Receipts are never sent (decision #44).",
         "riskLevel": "HIGH",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["operating_ai_drafts (owner only)"]
+        "allowedTargetModules": [
+          "operating_ai_drafts (owner only)"
+        ]
       },
       {
         "id": "discussion-conclusion-draft",
         "description": "Initiator only: draft 'current conclusion + next steps' from the discussion visible to the initiator (viewer-scoped store); the initiator confirms to write the decision record (decision #2).",
         "riskLevel": "LOW",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["operating_ai_drafts (own rows only)"]
+        "allowedTargetModules": [
+          "operating_ai_drafts (own rows only)"
+        ]
+      },
+      {
+        "id": "long-term-memory",
+        "description": "Memories are injected into a turn as data (user-turn block, system prompt unchanged) only when the asker may use them: own personal memories (never in shared conversations), company memories, project memories for projects the asker participates in, finance memories only in the owner's own cashflow conversations. Each answer records which memories it used (operating_ai_memory_uses) and the UI shows \"used N memories\". Candidates are extracted by rules from the asker's own words, are visible only to that person and take effect only after the person presses \"remember\".",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "operating_ai_memories (create on human click; candidates written by rules)",
+          "operating_ai_memory_uses (append-only)"
+        ]
+      },
+      {
+        "id": "toolset-switches",
+        "description": "Per-conversation toolset switches (only the conversation creator, effective from the next answer) and owner-only company-wide switches (organization setting ai.toolsets.off). Turned-off groups are removed from the model's tool list; document generation is blocked server-side when \"docs\" is off. Presets can switch only between journal and project; cashflow stays its own conversation.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": [
+          "operating_ai_sessions.toolsets_off",
+          "organization_settings ai.toolsets.off (owner only)"
+        ]
+      },
+      {
+        "id": "conversation-habits",
+        "description": "Personal habits (tone, format, act-before, when unsure, citations) in user_settings ai.habits and company defaults (language, money, naming, never) in organization_settings ai.habits.company (owner only). Suggestions are counted by rules from the person's own messages in the last 7 days and only applied when the person presses \"adopt\".",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "user_settings ai.habits",
+          "organization_settings ai.habits.company (owner only)"
+        ]
       }
     ],
-    "skills": [],
+    "skills": [
+      "remember-this",
+      "memory-review",
+      "toolset-preset-switch",
+      "habit-suggestion"
+    ],
     "auth": {
       "methods": [
         "requireUser()",
@@ -104,7 +169,9 @@
         "drive seat + projectDriveAccess + canSeeConfidential on link, folder view and every turn",
         "draft ownership (ownerId) on every read and write; owner seat for 401; discussion initiator for summaries"
       ],
-      "requiredScopes": ["operating seat"],
+      "requiredScopes": [
+        "operating seat"
+      ],
       "errorCodes": {
         "bad_request": 400,
         "not_found": 404,
@@ -114,8 +181,8 @@
     },
     "trust": {
       "approvalLevel": "DRAFT_ONLY",
-      "dataVisibilityLevel": "viewer-scoped; drafts visible to their creator only; 401 owner only",
-      "boundaryPolicy": "AGENTS.md §11 high-risk modules (Finance, Company): AI suggests, human writes. Owner decisions #2 (discussion conclusion by initiator), #26 (finance conversations never shared), #44 (receipts not sent to AI), #49 (page + quote instead of untrusted boxes); RES-047 cloud scope and client-shared 409 confirmation; ARC-019 agent boundary policy",
+      "dataVisibilityLevel": "viewer-scoped; drafts visible to their creator only; 401 owner only; memories: personal = owner only, project = project participants, company = everyone (owner manages), finance = owner only in cashflow conversations; unseeable memory ids return the same not_found as nonexistent",
+      "boundaryPolicy": "AGENTS.md §11 high-risk modules (Finance, Company): AI suggests, human writes. Owner decisions #2 (discussion conclusion by initiator), #26 (finance conversations never shared), #44 (receipts not sent to AI), #49 (page + quote instead of untrusted boxes); RES-047 cloud scope and client-shared 409 confirmation; ARC-019 agent boundary policy; Owner #31 (AI memory tables additive only), #26 (finance memory never shared across people), #19 (visibility follows the source); research interviews never become memories; conversations that read private data or interviews can only produce personal memories",
       "blockedActions": [
         "writing any ledger, month-close record, decision record or confirmation-layer row",
         "saving to a client-shared cloud folder without the 409 confirmation",
@@ -123,11 +190,21 @@
         "members reading the 401 or anyone else's drafts (same not_found as nonexistent)",
         "sending receipts to the model (#44)",
         "calling an external model in checks (roundtrip forces JOURNAL_AI_PROVIDER=mock)",
-        "external registration or cross-organization access"
+        "external registration or cross-organization access",
+        "members creating or managing company / project / finance memories",
+        "reading, editing, disabling or deleting another person's memory (404 without content)",
+        "using personal memories in shared conversations or finance memories outside the owner's cashflow conversations",
+        "turning a candidate into an active memory without a human click",
+        "members switching toolsets company-wide or in someone else's conversation",
+        "switching a conversation into or out of the cashflow preset",
+        "remembering anything from a conversation that used interview, finance or unclassified tools as company or project memory (tool data classes in registry.ts TOOL_SENSITIVITY; unclassified = private)",
+        "using project memories in shared conversations (shared answers are company-visible)"
       ],
       "attestations": [
         "scripts/check-operating-roundtrip.ts AI-18 block (disposable DB ssot_fix_c, mock provider) 2026-12-06",
-        "scripts/check-ai-work.mts (jsdom, fake server) 2026-12-06"
+        "scripts/check-ai-work.mts (jsdom, fake server) 2026-12-06",
+        "scripts/check-operating-roundtrip.ts AI-19 block (disposable DB ssot_fix_c, mock provider, owner / participating member / non-participating member) 2026-12-06",
+        "scripts/check-ai-memory.mts (jsdom, fake server, pure rules) 2026-12-06"
       ]
     },
     "observability": {
@@ -137,7 +214,10 @@
         "audit row in operating_command_logs for every draft generation, revision, submission, 401 read and summary (counts and cost only, no content)",
         "per-call usage on operating_ai_drafts.usage, counted into the company AI monthly budget (same caps and owner reserve)",
         "draft history (append-only versions) and handoff record (who, when, adapter, artifactRef)",
-        "per-message steps show which drive files were actually read ('this time' column)"
+        "per-message steps show which drive files were actually read ('this time' column)",
+        "operating_ai_memory_uses: one row per (answer, memory) with asker seat; use_count and last_used_at on the memory",
+        "operating_command_logs entity \"AI 記憶\" for every create / update / disable / delete and every toolset or company-default change (action and scope only, never memory text)",
+        "share preview lists personal memories a conversation used before it can be shared"
       ]
     },
     "registry": {

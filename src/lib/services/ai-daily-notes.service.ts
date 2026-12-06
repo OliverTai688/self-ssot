@@ -35,6 +35,7 @@ import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
+import { resolveWorkbenchRowId } from "@/lib/services/operating-commands.service"
 import { companyBudgetBlock } from "@/lib/services/operating-ai.service"
 
 /**
@@ -220,6 +221,9 @@ export async function runDailyNotes(opts: RunDailyNotesOptions): Promise<DailyNo
         const n = drafts[k]
         await db.operatingComment.create({
           data: {
+            // 主鍵要照命令管線的約定（operating-commands.service.ts applyComment）：工作台送回這則 AI 備註時
+            // 用 workbenchRef 算主鍵查它；隨機主鍵會查不到，被當成「新的 AI 備註」整批擋掉（人改寫 AI 備註時就會發生）。
+            id: resolveWorkbenchRowId("objectComments", refs[k]),
             workspaceId,
             authorId: null,
             authorKey: DAILY_NOTES_AUTHOR_KEY,

@@ -103,3 +103,42 @@ export function toolsByToolset(): Record<ToolsetId, ToolDef[]> {
   for (const t of TOOL_LIBRARY) out[t.toolset].push(t)
   return out
 }
+
+/**
+ * 每支工具讀到的資料屬於哪一類（第 19 輪 · 長期記憶的來源判斷，安全驗證 B1）。
+ *   team       讀的是提問者看得到的公司資料（日誌、物件、專案、雲端）：讀了哪些私人項目由分享前清單同一條規則判斷
+ *   interview  訪談 AI（外部）：讀過就只能記成私人記憶
+ *   finance    金流：只在負責人的金流對話
+ *   private    其他一律當成敏感（沒登記在這裡的新工具也是這一類：失效即收緊）
+ * 判斷用的是步驟裡的工具名（模型看到的名字），不比對字串片段。
+ */
+export type ToolSensitivity = "team" | "interview" | "finance" | "private"
+export const TOOL_SENSITIVITY: Readonly<Record<string, ToolSensitivity>> = {
+  "journal.search": "team",
+  "journal.read_day": "team",
+  "objects.search": "team",
+  "objects.get": "team",
+  "journal.activity": "team",
+  "files.read": "team",
+  "journal.propose_item": "team",
+  "project.list": "team",
+  "project.get": "team",
+  "project.risks": "team",
+  "project.propose_task": "team",
+  "project.propose_status": "team",
+  "drive.list": "team",
+  "drive.read": "team",
+  "interview.list": "interview",
+  "interview.get": "interview",
+  "interview.ask": "interview",
+  "finance.months": "finance",
+  "finance.period": "finance",
+  "finance.projects": "finance",
+}
+
+/** 步驟裡記的工具名（definition.name）→ 資料類別。沒登記的工具、認不得的名字一律 private。 */
+export function toolSensitivityByName(name: unknown): ToolSensitivity {
+  if (typeof name !== "string" || !name) return "private"
+  const tool = TOOL_LIBRARY.find((t) => t.definition.name === name || t.id === name)
+  return (tool && TOOL_SENSITIVITY[tool.id]) || "private"
+}

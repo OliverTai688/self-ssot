@@ -131,9 +131,11 @@ function awNewChat() {
 }
 
 function awTop(crumbs, seg) {
-  // 麵包屑：[文字] 或 [文字, 點了去哪]（文件草稿頁沒有左樹，靠麵包屑回到對話）
-  const item = (c, i) => { const [label, go] = Array.isArray(c) ? c : [c, null]; const on = i === crumbs.length - 1 ? ' on' : ''; return go ? `<button type="button" class="aw-crumb-a${on}" ${bind('click', go)}>${esc(label)}</button>` : `<span class="${on.trim()}">${esc(label)}</span>`; };
-  return `<div class="aw-top"><nav class="aw-crumb" aria-label="位置">${crumbs.map((c, i) => `${i ? `<span class="aw-sep">›</span>` : ''}${item(c, i)}`).join('')}</nav><span class="sp"></span>${seg || ''}</div>`;
+  // 第 19 輪修正：位置只留外殼那一條麵包屑（第 33 輪全域外殼）。段落交給外殼（ai-memory.source.js 接 gsPmfCrumb），
+  // 能點的段落（例如文件草稿頁回到對話）在外殼麵包屑一樣能點；這裡只留右上的視圖切換。
+  // 段落：[文字] 或 [文字, 點了去哪]；第一段「AI」是模組名，外殼自己會寫。
+  AW.crumb = (crumbs || []).slice(1).map(c => (Array.isArray(c) ? c : [c, null]));
+  return seg ? `<div class="aw-top"><span class="sp"></span>${seg}</div>` : '';
 }
 function awSeg(items, cur, onPick, label) {
   return `<div class="aw-seg" role="tablist" aria-label="${esc(label)}">${items.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" ${bind('click', () => onPick(k))}>${esc(l)}</button>`).join('')}</div>`;
@@ -162,7 +164,7 @@ function awTree() {
     <div class="aw-tg">設定</div>
     ${awTreeRow('用量與預算', AW.page === 'usage', () => awGo('usage'))}
     ${awTreeRow('模型與連線', false, () => nav('ai', 1))}
-    ${awTreeRow('工具庫', false, () => nav('ai', 1))}
+    ${awTreeRow('工具庫', AW.page === 'toolbox', () => awGo('toolbox'))}
     ${JA.err ? `<div class="sg-warn">${svg('warn', 12)} ${esc(JA.err)}</div>` : ''}
   </aside>`;
 }
@@ -177,6 +179,8 @@ const AW_SKILLS = [
   { k: 'cashflow', name: '金流', mode: '唯讀 · 負責人', tone: 'danger', desc: '月結摘要、異常說明', on: (a) => a === 'cashflow', owner: true }
 ];
 function awSide(s) {
+  // 第 19 輪：長期記憶、技能、對話習慣接上伺服器（ai-memory.source.js）
+  if (typeof amSide === 'function') return amSide(s);
   const agent = s ? s.agent || 'journal' : AW.pick.agent;
   const mode = s ? s.mode : AW.pick.mode;
   const tabs = [['memory', '長期記憶'], ['skills', '技能'], ['habits', '對話習慣']];
@@ -207,6 +211,9 @@ function awView() {
   if (AW.page === 'pending') return `<div class="ja aw aw-p2 ${JA.drawer ? 'drawer' : ''}">${awTree()}<section class="ja-main aw-main">${awPendingView()}</section></div>`;
   if (AW.page === 'usage') return `<div class="ja aw aw-p2 ${JA.drawer ? 'drawer' : ''}">${awTree()}<section class="ja-main aw-main">${awTop(['AI', '設定', '用量與預算'])}<div class="aw-pad">${jaUsageHtml()}</div></section></div>`;
   if (AW.page === 'draft') return awDraftPage();
+  // 第 19 輪：設定 › 長期記憶（A-06-b）、設定 › 工具庫（A-07-b）
+  if (AW.page === 'memories') return `<div class="ja aw aw-p2 ${JA.drawer ? 'drawer' : ''}">${awTree()}<section class="ja-main aw-main">${amMemoriesPage()}</section></div>`;
+  if (AW.page === 'toolbox') return `<div class="ja aw aw-p2 ${JA.drawer ? 'drawer' : ''}">${awTree()}<section class="ja-main aw-main">${amToolboxPage()}</section></div>`;
   return awChatPage();
 }
 

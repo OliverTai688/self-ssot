@@ -169,7 +169,7 @@ async function jaSend(text) {
   if (!JA.active) {
     // 新對話（A-02）：在 AI 模組就帶著畫面上選的模式與工具組預設；從日誌、物件進來的一律聊天
     const pick = typeof AW !== 'undefined' && jaOnPage() ? AW.pick : null;
-    try { const { session } = await jaFetch(JA_API, { method: 'POST', body: JSON.stringify({ model: JA.pickModel || undefined, ...(pick ? { agent: pick.agent, mode: pick.mode } : {}) }) }); jaPatchSession(session); JA.active = session.id; JA.msgs[session.id] = []; }
+    try { const { session } = await jaFetch(JA_API, { method: 'POST', body: JSON.stringify({ model: JA.pickModel || undefined, ...(pick ? { agent: pick.agent, mode: pick.mode, ...(pick.off && pick.off.length ? { toolsetsOff: pick.off } : {}) } : {}) }) }); jaPatchSession(session); JA.active = session.id; JA.msgs[session.id] = []; }
     catch (e) { return toast(esc(e.message)); }
   }
   const id = JA.active, refs = orRefsOf(JA_KEY);
