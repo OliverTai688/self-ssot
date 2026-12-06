@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "pnpm install --frozen-lockfile --ignore-scripts",
-  "buildCommand": "pnpm prisma generate && pnpm prisma migrate deploy && pnpm build",
+  "buildCommand": "pnpm prisma generate && if [ \"$VERCEL_ENV\" = \"production\" ]; then pnpm prisma migrate deploy; else echo \"preview build: skip prisma migrate deploy\"; fi && pnpm build",
   "crons": [
     {
       "path": "/api/cron/drive-sync",
