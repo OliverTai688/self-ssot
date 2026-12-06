@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   experimental: {
     webpackBuildWorker: true,
     webpackMemoryOptimizations: true,
+    // 生成的 v5 工作台（runtime.js ≈2.4MB）讓正式 build 在 Vercel 撞到記憶體上限（2026-12-06 第 18 輪 OOM）。
+    // 依可用記憶體決定平行工作數，並把平行數壓在 1（2 在 Vercel 仍 OOM，1 通過），換取穩定，build 會慢一點。
+    memoryBasedWorkersCount: true,
+    cpus: 1,
   },
   async redirects() {
     return [
