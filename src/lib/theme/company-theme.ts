@@ -199,6 +199,12 @@ const BLACK: V5Palette = {
   "--ag-done-bg": "#10221a",
   "--ag-done-br": "#2a4a3a",
   "--ag-done-ink": "#5fd09a",
+  // ── 金流連拍面板（F-03）：相機取景一律是暗底，跨佈景一致 ──
+  "--cam-bg": "#16181c",
+  "--cam-fg": "#f5f6f8",
+  "--cam-dim": "#a3a9b3",
+  "--cam-chip": "#2b2f36",
+  "--cam-frame": "#4ea1ff",
 }
 
 const WHITE: V5Palette = {
@@ -300,6 +306,12 @@ const WHITE: V5Palette = {
   "--ag-done-bg": "#f1f8f4",
   "--ag-done-br": "#cfe4d8",
   "--ag-done-ink": "#15803d",
+  // ── 金流連拍面板（F-03）：相機取景一律是暗底，跨佈景一致 ──
+  "--cam-bg": "#16181c",
+  "--cam-fg": "#f5f6f8",
+  "--cam-dim": "#a3a9b3",
+  "--cam-chip": "#2b2f36",
+  "--cam-frame": "#4ea1ff",
 }
 
 /**

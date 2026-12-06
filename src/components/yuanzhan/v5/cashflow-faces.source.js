@@ -287,8 +287,9 @@ async function cfDownloadViewing() {
    四塊加起來不到 600px，下面全是空白。改成一塊 .cf-deck 填滿該區域，
    內部只用 1px 分隔線，狀態降級成分組標題或篩選鍵。
 
-   兩種檢視，角色決定預設（可手動切換，記在 S.cfInboxMode）：
-     成員   → focus 逐筆過單：一次一題，系統決定先問什麼，做完就沒了
+   檢視，角色決定預設（可手動切換，記在 S.cfInboxMode；預設由 finance-capture 的 fcMode() 決定）：
+     成員   → focus 逐張卡片（新版介面 F-04 ②；2026-12-06 Owner：「逐筆過單收成一條，用新的逐張卡片」）
+              金額、日期、是什麼、歸屬一張卡片一次填，舊的一題一題已移除；手機寬度落在拍照首頁（cap）
      負責人 → table 一張清單：缺什麼就地補，可勾選多筆一次處理
 
    拖放不再常駐佔頂部 180px：整塊 deck 都是 drop 區，拖進來才浮出 overlay。
@@ -296,7 +297,6 @@ async function cfDownloadViewing() {
    ================================================================== */
 S.cfInboxMode = S.cfInboxMode || '';
 S.cfInFilter = S.cfInFilter || 'todo';
-S.cfStep = S.cfStep || '';
 S.cfQueueTail = S.cfQueueTail || [];
 S.cfChecked = S.cfChecked || [];
 S.cfCell = S.cfCell || '';
@@ -306,7 +306,6 @@ S.cfReimbSel = S.cfReimbSel || '';
 S.cfViewing = S.cfViewing || null;
 S.cfViewSrc = S.cfViewSrc || null;
 
-const cfInboxMode = () => S.cfInboxMode || (isOwner() ? 'table' : 'focus');
 function cfSetInboxMode(m) { S.cfInboxMode = m; S.cfErr = ''; S.cfCell = ''; S.cfPickFor = ''; render(); }
 
 /* ---------- 草稿疊在原值之上：畫面一律看疊完的結果 ---------- */
@@ -359,8 +358,6 @@ function cfReadDraft(id) {
   if (t) d.t = t.value;
   return d;
 }
-function cfEdit(id) { S.cfEditing = id; S.cfStep = 'amt'; S.cfErr = ''; render(); setTimeout(() => getById('cfAmt-' + id)?.focus(), 0); }
-function cfCancel() { S.cfEditing = null; S.cfStep = ''; S.cfErr = ''; render(); }
 function cfPickProj(id, p) {
   cfReadDraft(id).p = p;
   S.cfErr = '';
@@ -456,16 +453,6 @@ function cfQueue() {
   const tail = S.cfQueueTail;
   return [...q.filter(i => !tail.includes(cfQueueKey(i))), ...q.filter(i => tail.includes(cfQueueKey(i)))];
 }
-/** 跳過不是丟掉：排到隊尾，這一輪還是會回來。 */
-function cfSkip() {
-  const q = cfQueue();
-  if (q.length < 2) return;
-  const k = cfQueueKey(q[0]);
-  S.cfQueueTail = [...S.cfQueueTail.filter(i => i !== k), k];
-  S.cfStep = '';
-  S.cfErr = '';
-  render();
-}
 
 /* ---------- 外框：一塊工作面，整塊都是 drop 區 ---------- */
 function cfDeck(bar, body) {
@@ -475,11 +462,11 @@ function cfDeck(bar, body) {
 function cfAddButtons() {
   return `<button class="btn" onclick="cfPick(true,cfIngest)">${svg('camera', 13)} 拍照</button><button class="btn" onclick="cfPick(false,cfIngest)">${svg('paperclip', 13)} 選檔案</button>`;
 }
+/** 檢視切換：手機多一個「首頁」（拍照首頁）；「逐張」是逐張卡片，「清單」是一張表。 */
 function cfModeSwitch() {
-  const m = cfInboxMode();
-  return `<span class="cf-seg" role="group" aria-label="收件匣檢視">
-    <button class="${m === 'focus' ? 'on' : ''}" aria-pressed="${m === 'focus'}" onclick="cfSetInboxMode('focus')" title="一次只問一件事">${svg('layers', 13)} 逐筆</button>
-    <button class="${m === 'table' ? 'on' : ''}" aria-pressed="${m === 'table'}" onclick="cfSetInboxMode('table')" title="一張清單就地補">${svg('table', 13)} 清單</button></span>`;
+  const m = fcMode();
+  const seg = (k, ic, label, title) => `<button type="button" class="${m === k && !S.fc.sheet ? 'on' : ''}" aria-pressed="${m === k && !S.fc.sheet}" title="${title}" ${bind('click', () => cfSetInboxMode(k))}>${svg(ic, 13)} ${label}</button>`;
+  return `<span class="cf-seg" role="group" aria-label="收件匣檢視">${fcNarrow() || m === 'cap' ? seg('cap', 'camera', '首頁', '拍照首頁') : ''}${seg('focus', 'layers', '逐張', '一張卡片一次填完')}${seg('table', 'table', '清單', '一張清單就地補')}</span>`;
 }
 function cfInboxBar() {
   const q = cfQueue().length, sent = cfSentList().length;
@@ -487,118 +474,35 @@ function cfInboxBar() {
     <span class="cf-muted">${cfMonthLabel(TODAY.slice(0, 7))} 已交件 ${sent} 筆</span>
     <span class="sp"></span>${cfModeSwitch()}${cfAddButtons()}</div>`;
 }
+/** 收件匣：處理面板（清單、一次處理、結果）→ 拍照首頁 → 逐張卡片 → 清單。卡片與面板在 finance-capture。 */
 function cfInboxView() {
-  return cfDeck(cfInboxBar(), cfInboxMode() === 'table' ? cfTableBody() : cfFocusBody());
+  const sheet = S.fc.sheet;
+  // 手機的拍照首頁與處理面板自己有標題與出口（after 圖 F-03／F-04），不再疊一條收件匣標題列。
+  const bar = fcNarrow() && (sheet || fcMode() === 'cap') ? '' : cfInboxBar();
+  if (sheet === 'list') return cfDeck(bar, fcListSheet());
+  if (sheet === 'proc') return cfDeck(bar, fcProcSheet());
+  if (sheet === 'done') return cfDeck(bar, fcDoneSheet());
+  const mode = fcMode();
+  if (mode === 'cap') return cfDeck(bar, fcHome());
+  if (mode !== 'table') {
+    const drafts = cfDrafts().length;
+    const proc = drafts > 1 ? `<div class="fc-procbar"><span>${drafts} 張收據等你補，可以一次處理</span><button class="btn sm" type="button" ${bind('click', () => fcSheet('proc'))}>處理 ${drafts} 張</button></div>` : '';
+    return cfDeck(bar + fcStrip(), proc + fcCardBody());
+  }
+  const sel = fcRows().find(r => r.id === S.fc.sel);
+  if (!sel) S.fc.sel = '';
+  const body = cfTableBody();
+  return cfDeck(bar + fcStrip(), sel ? `<div class="fc-split"><div class="fc-main">${body}</div>${fcInspector(sel)}</div>` : body);
 }
 
 /* ==================================================================
-   檢視一：逐筆過單（成員預設）
-   哪一筆先處理、這一筆缺什麼、下一題是什麼，都由系統排好，人只要回答。
+   逐張卡片共用：照片（沒有附檔時給「補上收據」）、成績單、最近送出、送出後的狀態
    ================================================================== */
-function cfFocusBody() {
-  const q = cfQueue();
-  // 清空之後仍然看得到自己送出去的東西：成績單在上、最近送出在下。
-  if (!q.length) return cfCleared() + cfQuiet();
-  const it = q[0];
-  return cfRail(q) + (it.kind === 'appr' ? cfApproveStage(it) : cfAskStage(it.x)) + cfQuiet();
-}
-function cfRail(q) {
-  const done = Math.min(cfSentList().length, 6);
-  const head = q[0];
-  return `<div class="cf-rail"><span class="cf-rail-t">還剩 <b>${q.length}</b> 筆</span>
-    <span class="cf-pips" aria-hidden="true">${Array.from({ length: done }, () => '<i class="done"></i>').join('')}${q.map((it, i) => `<i class="${i ? '' : 'now'}"></i>`).join('')}</span>
-    <span class="cf-rail-a">${q.length > 1 ? `<button class="btn sm" onclick="cfSkip()">${svg('skip', 12)} 晚點再說</button>` : ''}${head.kind === 'draft' ? `<button class="btn sm dgr" onclick="cfDiscard('${head.x.id}')">${svg('trash', 12)} 丟棄</button>` : ''}</span></div>`;
-}
 function cfShot(x) {
   if (!x || !x.file) return `<div class="cf-shot-none">${svg('file', 26)}<span>這一筆沒有附檔</span>${x && x.st === 'draft' ? `<button class="btn sm" onclick="cfAttachIntake('${x.id}')">${svg('paperclip', 12)} 補上收據</button>` : ''}</div>`;
   const f = x.file;
   if (cfIsImage(f) && (f.objectKey || f.data)) return cfHoldImg(f, 'cfBig-' + x.id, 'cf-shot-img');
   return `<div class="cf-shot-none">${svg('file', 26)}<span>${esc(f.name)}</span><button class="btn sm" onclick="cfOpenIntakeFile('${x.id}')">${svg('maximize', 12)} 開啟</button></div>`;
-}
-function cfShotPane(x, sub) {
-  return `<div class="cf-shotwrap"><div class="cf-shot-meta"><b>${esc(cfTitleOf(x))}</b><span>${sub}</span></div>${cfShot(x)}${x && x.file ? `<span class="cf-shot-tools"><button class="btn sm" onclick="cfOpenIntakeFile('${x.id}')" title="看原圖">${svg('maximize', 12)}</button></span>` : ''}</div>`;
-}
-/** 下一題＝cfMissing 的第一個缺項；都不缺就是確認頁。 */
-function cfAskStep(x) {
-  if (S.cfStep) return S.cfStep;
-  const miss = cfMissing(x);
-  if (miss.includes('金額')) return 'amt';
-  if (miss.includes('歸屬')) return 'proj';
-  return 'confirm';
-}
-function cfAskNext(id) {
-  const x = DB.intake.find(y => y.id === id);
-  if (!x) return;
-  // 先判斷現在在哪一題，再把畫面上的值收進草稿：
-  // 反過來的話，cfReadDraft 寫進去的金額會讓 cfAskStep 以為這一題已經答完，
-  // 同一次點擊就直接掉到下一題並報「還差歸屬」。
-  const step = cfAskStep(x);
-  const d = cfReadDraft(id);
-  if (step === 'amt') {
-    const raw = String(d.amt != null ? d.amt : (x.amt ?? '')).replace(/[^\d]/g, '');
-    if (!raw) { S.cfErr = '還差金額。'; render(); return; }
-    d.amt = raw;
-    S.cfErr = '';
-    S.cfStep = '';
-    render();
-    return;
-  }
-  if (step === 'proj') { S.cfErr = '還差歸屬。'; render(); return; }
-  cfSubmit(id);
-}
-function cfAskBack(id, k) { cfReadDraft(id); S.cfStep = k; S.cfErr = ''; render(); }
-function cfAskStage(x) {
-  const step = cfAskStep(x);
-  const amt = cfAmtOf(x), p = cfProjOf(x), miss = cfMissing(x);
-  const total = x.p ? 1 : 2;
-  const crumbs = [
-    amt != null && step !== 'amt' ? `<button class="cf-crumb" onclick="cfAskBack('${x.id}','amt')">${svg('check', 11)} 金額 <b>${nt(amt)}</b></button>` : '',
-    p && step !== 'proj' ? `<button class="cf-crumb" onclick="cfAskBack('${x.id}','proj')">${svg('check', 11)} 歸屬 <b>${esc(cfProjLabel(p))}</b></button>` : ''
-  ].filter(Boolean).join('');
-  const left = cfQueue().length - 1;
-  let qbody = '', act = '';
-  if (step === 'amt') {
-    qbody = `<div class="cf-qk">第 1 題 · 共 ${total} 題</div><h3 class="cf-q">這張多少錢？</h3>
-      <p class="cf-qh">看左邊那張收據的合計欄，含稅金額就好。</p>
-      <input id="cfAmt-${x.id}" class="cf-bigin" inputmode="numeric" aria-label="金額（新台幣）" value="${esc(amt == null ? '' : amt)}" placeholder="0" onkeydown="if(event.key==='Enter')cfAskNext('${x.id}')">
-      <div class="cf-qhint">發票號碼與日期不必填，系統從檔案帶。</div>`;
-    act = `<button class="btn pri cf-go" onclick="cfAskNext('${x.id}')">${total > 1 ? '下一題' : '送出'} ${svg('arrowRight', 14)}</button><span class="sp"></span><span class="cf-muted">${left ? `做完這筆還有 ${left} 筆` : '這是最後一筆'}</span>`;
-  } else if (step === 'proj') {
-    qbody = `<div class="cf-qk">第 ${amt == null ? 1 : 2} 題 · 最後一題</div><h3 class="cf-q">這筆算誰的？</h3>
-      <p class="cf-qh">選錯了記帳的時候還能改，先挑最接近的就好。</p>
-      <div class="cf-opts">${cfProjOptions().map(o => `<button class="cf-opt ${p === o ? 'on' : ''}" onclick="cfPickProj('${x.id}','${o}')"><b>${esc(cfProjLabel(o))}</b></button>`).join('')}</div>`;
-    act = `<button class="btn cf-go" disabled>選一個就會自動往下</button><span class="sp"></span><button class="btn" onclick="cfAskBack('${x.id}','amt')">${svg('undo', 12)} 回上一題</button>`;
-  } else {
-    qbody = `<div class="cf-qk">確認</div><h3 class="cf-q">送出這一筆？</h3>
-      <p class="cf-qh">${isOwner() ? '送出後進入帳本的待歸帳，補上類別就會入帳。' : '送出後由負責人核准，核准完進入帳本的待歸帳。可以在「我的報帳」看它走到哪。'}</p>
-      <div class="cf-sum">
-        <label class="cf-sum-r"><span>是什麼</span><input id="cfTitle-${x.id}" value="${esc(cfTitleOf(x))}" aria-label="這是什麼"></label>
-        <div class="cf-sum-r"><span>金額</span><b class="n">${nt(amt)}</b><button class="cf-ed" onclick="cfAskBack('${x.id}','amt')">改</button></div>
-        <div class="cf-sum-r"><span>歸屬</span><b>${esc(cfProjLabel(p))}</b><button class="cf-ed" onclick="cfAskBack('${x.id}','proj')">改</button></div>
-        <div class="cf-sum-r"><span>日期</span><b>${esc(x.d || TODAY)}</b></div>
-      </div>`;
-    act = `<button class="btn pri cf-go" onclick="cfSubmit('${x.id}')">${svg('send', 14)} 送出</button><span class="sp"></span>${left ? `<button class="btn" onclick="cfSkip()">晚點再說</button>` : ''}`;
-  }
-  const sub = `${(x.d || '').slice(5)} · ${person(x.who)}${miss.length ? ` · <span class="cf-need">缺${miss.join('、')}</span>` : ''}`;
-  return `<div class="cf-stagewrap">${cfShotPane(x, sub)}
-    <div class="cf-ask">${crumbs ? `<div class="cf-crumbs">${crumbs}</div>` : ''}
-      <div class="cf-qbody">${qbody}${S.cfErr ? `<div class="cf-err" role="alert">${S.cfErr}</div>` : ''}</div>
-      <div class="cf-act">${act}</div></div></div>`;
-}
-function cfApproveStage(it) {
-  const r = it.r, x = it.x || { id: r.id, t: r.t, file: null, d: r.d, who: r.who, st: 'unfiled' };
-  const sub = `${(r.d || '').slice(5)} · ${person(r.who)} 代墊`;
-  return `<div class="cf-stagewrap">${cfShotPane(x, sub)}
-    <div class="cf-ask"><div class="cf-qbody">
-      <div class="cf-qk">需要你核准 · 還有 ${cfApprovals().length} 筆</div>
-      <h3 class="cf-q">要核准這筆代墊嗎？</h3>
-      <p class="cf-qh">${person(r.who)} 先墊了這筆錢。核准後進入帳本的<b>待歸帳</b>，由記帳者補上類別才算入帳。</p>
-      <div class="cf-sum">
-        <div class="cf-sum-r"><span>項目</span><b>${esc(r.t)}</b></div>
-        <div class="cf-sum-r"><span>金額</span><b class="n">${nt(r.amt)}</b></div>
-        <div class="cf-sum-r"><span>歸屬</span><b>${it.x && it.x.p ? esc(cfProjLabel(it.x.p)) : '記帳時再選'}</b></div>
-      </div></div>
-      <div class="cf-act"><button class="btn pri cf-go" onclick="advReimb('${r.id}')">${svg('checkCircle', 14)} 核准，進待歸帳</button><span class="sp"></span><button class="btn" onclick="cfSkip()">晚點再說</button></div></div></div>`;
 }
 function cfQuiet() {
   const sent = cfSentList().slice(0, 6);
@@ -669,7 +573,6 @@ function cfBulkApprove() {
   S.cfChecked = S.cfChecked.filter(i => !ids.includes(i));
   ids.forEach(id => advReimb(id));
 }
-function cfSubmitReady() { cfDrafts().filter(x => !cfMissing(x).length).forEach(x => cfSubmit(x.id)); }
 function cfInRows() {
   const f = S.cfInFilter;
   const ap = isOwner() ? cfApprovals().map(r => ({ kind: 'appr', id: r.id, r, x: DB.intake.find(y => y.reimb === r.id) })) : [];
@@ -685,79 +588,100 @@ function cfThumb(x) {
   if (x && x.file) return `<button class="cf-thb" onclick="cfOpenIntakeFile('${x.id}')" title="看憑證">${cfFileTile(x.file, x.id)}</button>`;
   return `<span class="cf-thumb cf-doc">${svg('file', 15)}</span>`;
 }
+/**
+ * 一列（新版介面 F-05）：憑證｜日期｜項目｜金額｜歸屬｜交件｜狀態。
+ * 紫色＝AI 讀到、待你確認；琥珀色空格＝缺的、點了就地補。點一列（不是點按鈕）開右側檢查器。
+ * 列尾：待你核准的代墊直接「核准」（functions_kept：列內或檢查器核准）；自己的草稿只有「更多」選單（丟棄）。
+ */
 function cfRow(it) {
   const x = it.x, own = !!x && x.st === 'draft' && x.who === DB.me;
   const amt = x ? cfAmtOf(x) : it.r.amt;
   const p = x ? cfProjOf(x) : '';
   const checked = S.cfChecked.includes(it.id);
   const canCheck = it.kind === 'draft' ? own : it.kind === 'appr';
+  const aiAmt = own && fcAiAmt(x), aiTitle = own && fcAiTitle(x), aiDate = own && fcAiDate(x);
   const amtCell = S.cfCell === it.id
     ? `<input id="cfAmt-${it.id}" class="cf-cellin" inputmode="numeric" aria-label="金額" value="${esc(amt == null ? '' : amt)}" onblur="cfCellSave('${it.id}',this.value)" onkeydown="if(event.key==='Enter')this.blur()">`
     : amt == null
       ? `<button class="cf-gap" onclick="cfCellEdit('${it.id}')">${svg('plus', 11)} 金額</button>`
       : own
-        ? `<button class="cf-amt" onclick="cfCellEdit('${it.id}')" title="點一下改">${nt(amt)}</button>`
+        ? `<button class="cf-amt${aiAmt ? ' fc-ai' : ''}" onclick="cfCellEdit('${it.id}')" title="${aiAmt ? esc(fcAiTip(x)) : '點一下改'}">${aiAmt ? svg('sparkles', 11) : ''}${nt(amt)}</button>`
         : `<span class="n">${nt(amt)}</span>`;
   const projCell = p
     ? (own ? `<button class="cf-proj" onclick="cfPickOpen('${it.id}')">${esc(cfProjLabel(p))}</button>` : `<span class="cf-proj ro">${esc(cfProjLabel(p))}</span>`)
     : own ? `<button class="cf-gap" onclick="cfPickOpen('${it.id}')">${svg('plus', 11)} 歸屬</button>` : '<span class="cf-muted">記帳時再選</span>';
-  const status = it.kind === 'appr' ? '<span class="chip c-i">待你核准</span>' : it.kind === 'draft' ? '<span class="chip c-w">待補</span>' : cfSentStatus(x);
-  const acts = it.kind === 'appr'
-    ? `<button class="btn sm pri" onclick="advReimb('${it.r.id}')">核准</button>`
-    : own
-      ? `<button class="btn sm pri" onclick="cfSubmit('${it.id}')">送出</button>${mini('trash', `cfDiscard('${it.id}')`, 'dgr', '丟棄')}`
-      : x && x.file ? mini('maximize', `cfOpenIntakeFile('${x.id}')`, '', '看憑證') : '';
   const miss = it.kind === 'draft' ? cfMissing(x) : [];
-  const label = it.kind === 'appr' ? it.r.t : cfTitleOf(x);
+  const status = it.kind === 'appr' ? '<span class="chip c-i">待你核准</span>'
+    : it.kind === 'draft' ? (miss.length ? `<span class="chip c-w">缺${miss[0]}</span>` : '<span class="chip c-t">可送出</span>')
+      : cfSentStatus(x);
+  const label = it.kind === 'appr' ? it.r.t : fcTitleOf(x);
+  const day = it.kind === 'appr' ? it.r.d : it.kind === 'draft' ? fcDateOf(x) : x.d;
   const who = it.kind === 'appr' ? it.r.who : x.who;
-  const main = `<tr class="${checked ? 'sel' : ''}">
+  const more = own
+    ? `<span class="fc-more"><button class="miniact" type="button" aria-label="更多" aria-expanded="${S.fc.more === it.id}" ${bind('click', () => { S.fc.more = S.fc.more === it.id ? '' : it.id; render(); })}>${svg('chevronDown', 13)}</button>${S.fc.more === it.id ? `<span class="fc-more-pop" role="menu"><button type="button" role="menuitem" class="dgr" ${bind('click', () => { S.fc.more = ''; cfDiscard(it.id); })}>${svg('trash', 12)} 丟棄草稿</button></span>` : ''}</span>`
+    : '';
+  const acts = it.kind === 'appr' ? `<button class="btn sm pri" onclick="advReimb('${it.r.id}')">核准</button>` : more;
+  const on = S.fc.sel === it.id;
+  const main = `<tr class="${checked ? 'sel' : ''}${on ? ' fc-on' : ''}" data-fc-row="${esc(it.id)}" ${bind('click', e => {
+    if (e.target && e.target.closest && e.target.closest('button,input,a,select,label')) return;
+    fcSelect(it.id);
+  })}>
     <td class="ck">${canCheck ? `<button class="cf-ck ${checked ? 'on' : ''}" role="checkbox" aria-checked="${checked}" aria-label="選取 ${esc(label)}" onclick="cfCheck('${it.id}')">${checked ? svg('check', 11) : ''}</button>` : ''}</td>
     <td class="thc">${cfThumb(x)}</td>
-    <td class="m">${((x ? x.d : it.r.d) || '').slice(5)}</td>
-    <td class="k">${esc(label)}<small>${person(who)} 交件${miss.length ? ` · <span class="cf-need">缺${miss.join('、')}</span>` : ''}</small></td>
-    <td>${projCell}</td>
+    <td class="m">${aiDate ? `<span class="fc-ai" title="${esc(fcAiTip(x))}">${esc((day || '').slice(5))}</span>` : esc((day || '').slice(5))}</td>
+    <td class="k">${aiTitle ? `<span class="fc-ai" title="${esc(fcAiTip(x))}">${svg('sparkles', 11)}${esc(label)}</span>` : esc(label)}</td>
     <td class="num">${amtCell}</td>
+    <td>${projCell}</td>
+    <td class="fc-who">${esc(person(who))}</td>
     <td>${status}</td>
     <td class="acts"><span class="rowacts">${acts}</span></td></tr>`;
-  const picker = S.cfPickFor === it.id ? `<tr class="cf-pickrow"><td colspan="8"><span class="cf-pick-l">歸到哪裡</span><span class="chipset">${cfProjOptions().map(o => `<button type="button" class="${p === o ? 'on' : ''}" onclick="cfPickProj('${it.id}','${o}')">${esc(cfProjLabel(o))}</button>`).join('')}</span><button class="btn sm" onclick="cfPickOpen('')">取消</button></td></tr>` : '';
+  const picker = S.cfPickFor === it.id ? `<tr class="cf-pickrow"><td colspan="9"><span class="cf-pick-l">歸到哪裡</span><span class="chipset">${cfProjOptions().map(o => `<button type="button" class="${p === o ? 'on' : ''}" onclick="cfPickProj('${it.id}','${o}')">${esc(cfProjLabel(o))}</button>`).join('')}</span><button class="btn sm" onclick="cfPickOpen('')">取消</button></td></tr>` : '';
   return main + picker;
 }
+S.cfInWho = S.cfInWho || '';
 function cfTableBody() {
-  const rows = cfInRows();
+  const all = cfInRows();
+  const whoOf = r => (r.kind === 'appr' ? r.r.who : r.x.who);
+  const people = [...new Set(all.map(whoOf))];
+  if (S.cfInWho && !people.includes(S.cfInWho)) S.cfInWho = '';
+  const rows = S.cfInWho ? all.filter(r => whoOf(r) === S.cfInWho) : all;
   const drafts = cfDrafts(), ap = isOwner() ? cfApprovals() : [];
   const sent = cfSentList();
   const count = k => k === 'todo' ? drafts.length + ap.length : k === 'draft' ? drafts.length : k === 'appr' ? ap.length : k === 'sent' ? sent.length : 0;
-  const tools = `<div class="cf-tools"><span class="cf-seg2" role="group" aria-label="篩選">${CF_IN_FILTERS.filter(([k]) => k !== 'appr' || isOwner()).map(([k, nm]) => `<button class="${S.cfInFilter === k ? 'on' : ''}" aria-pressed="${S.cfInFilter === k}" onclick="cfSetInFilter('${k}')">${nm}${count(k) ? `<i>${count(k)}</i>` : ''}</button>`).join('')}</span></div>`;
+  const whoSel = isOwner() && people.length > 1
+    ? `<label class="fc-whof">${svg('users', 12)}<select aria-label="交件人" ${bind('change', (e, el) => { S.cfInWho = el.value; S.cfChecked = []; render(); })}><option value="">交件人</option>${people.map(k => `<option value="${esc(k)}" ${S.cfInWho === k ? 'selected' : ''}>${esc(person(k))}</option>`).join('')}</select></label>`
+    : '';
+  const tools = `<div class="cf-tools"><span class="cf-seg2" role="group" aria-label="篩選">${CF_IN_FILTERS.filter(([k]) => k !== 'appr' || isOwner()).map(([k, nm]) => `<button class="${S.cfInFilter === k ? 'on' : ''}" aria-pressed="${S.cfInFilter === k}" onclick="cfSetInFilter('${k}')">${nm}${count(k) ? `<i>${count(k)}</i>` : ''}</button>`).join('')}</span><span class="sp"></span>${whoSel}</div>`;
   const checkable = rows.filter(r => r.kind === 'appr' || (r.x && r.x.st === 'draft' && r.x.who === DB.me)).map(r => r.id);
   const allOn = checkable.length > 0 && checkable.every(i => S.cfChecked.includes(i));
   const hasIntake = S.cfChecked.some(i => DB.intake.some(x => x.id === i));
   const hasReimb = S.cfChecked.some(i => DB.reimb.some(r => r.id === i));
+  const readyN = S.cfChecked.filter(id => { const x = DB.intake.find(y => y.id === id); return x && x.st === 'draft' && !cfMissing(x).length; }).length;
   const bulk = S.cfChecked.length ? `<div class="cf-bulk">已選 <b>${S.cfChecked.length}</b> 筆<span class="sp"></span>
-    ${hasIntake ? `<button class="btn sm" onclick="cfPickOpen('__bulk')">一次指定歸屬</button><button class="btn sm pri" onclick="cfBulkSubmit()">${svg('send', 12)} 全部送出</button>` : ''}
-    ${hasReimb ? `<button class="btn sm pri" onclick="cfBulkApprove()">${svg('checkCircle', 12)} 全部核准</button>` : ''}
-    <button class="btn sm" onclick="cfCheckAll([])">取消選取</button></div>${S.cfPickFor === '__bulk' ? `<div class="cf-bulkpick"><span class="cf-pick-l">全部歸到</span><span class="chipset">${cfProjOptions().map(o => `<button type="button" onclick="cfBulkProj('${o}')">${esc(cfProjLabel(o))}</button>`).join('')}</span><button class="btn sm" onclick="cfPickOpen('')">取消</button></div>` : ''}` : '';
+    ${hasIntake ? `<button class="btn sm" onclick="cfPickOpen('__bulk')">一次指定歸屬</button><button class="btn sm pri" ${readyN ? '' : 'disabled title="勾選的單據還缺金額或歸屬"'} onclick="cfBulkSubmit()">${svg('send', 12)} 送出 ${readyN} 筆</button>` : ''}
+    ${hasReimb ? `<button class="btn sm pri" onclick="cfBulkApprove()">${svg('checkCircle', 12)} 全部核准</button>` : ''}</div>${S.cfPickFor === '__bulk' ? `<div class="cf-bulkpick"><span class="cf-pick-l">全部歸到</span><span class="chipset">${cfProjOptions().map(o => `<button type="button" onclick="cfBulkProj('${o}')">${esc(cfProjLabel(o))}</button>`).join('')}</span><button class="btn sm" onclick="cfPickOpen('')">取消</button></div>` : ''}` : '';
   let body = '';
   if (!rows.length) {
     body = `<div class="cf-zero"><span class="ic">${svg('check', 20)}</span><h4>${S.cfInFilter === 'todo' ? '沒有等你處理的單據' : '這個篩選底下沒有單據'}</h4>
-      <p>有收據就拖進來，或按右上「拍照 / 選檔案」。缺什麼會直接標在那一格。</p></div>`;
+      <p>有收據就拖進來，或按右上「拍照 / 上傳多張」。缺什麼會直接標在那一格。</p></div>`;
   } else {
-    const group = (label, hint, list) => list.length ? `<tr class="cf-grp"><td colspan="8"><b>${label}</b><span>${hint}</span></td></tr>` + list.map(cfRow).join('') : '';
+    const group = (label, list) => list.length ? `<tr class="cf-grp"><td colspan="9"><b>${label}</b></td></tr>` + list.map(cfRow).join('') : '';
+    const apr = rows.filter(r => r.kind === 'appr');
+    const dr = rows.filter(r => r.kind === 'draft');
+    const ready = dr.filter(r => !cfMissing(r.x).length), need = dr.filter(r => cfMissing(r.x).length);
+    const names = [...new Set(apr.map(r => person(r.r.who)))].join('、');
+    const ai = ready.some(r => fcAiAmt(r.x) || fcAiTitle(r.x));
     const inner = S.cfInFilter === 'todo'
-      ? group('需要你核准', `${rows.filter(r => r.kind === 'appr').length} 筆代墊，核准後進入帳本待歸帳`, rows.filter(r => r.kind === 'appr'))
-        + group('你要補齊', `${rows.filter(r => r.kind === 'draft').length} 筆，補上標色的空格就能送出`, rows.filter(r => r.kind === 'draft'))
+      ? group(`需要你核准 · ${apr.length}（${esc(names)} 代墊）`, apr)
+        + group(`${ai ? 'AI 已讀 · 紫色＝待你確認' : '可以送出'} · ${ready.length}`, ready)
+        + group(`要你補 · ${need.length}`, need)
       : rows.map(cfRow).join('');
     body = `<div class="cf-tw"><table class="cf-grid">
       <thead><tr><th class="ck">${checkable.length ? `<button class="cf-ck ${allOn ? 'on' : ''}" role="checkbox" aria-checked="${allOn}" aria-label="全選" onclick="cfCheckAll(${esc(JSON.stringify(checkable))})">${allOn ? svg('check', 11) : ''}</button>` : ''}</th>
-        <th></th><th>日期</th><th>項目</th><th>歸屬</th><th class="num">金額</th><th>狀態</th><th></th></tr></thead>
-      <tbody>${inner}</tbody></table>
-      <div class="cf-ghost">${svg('inbox', 15)} 把收據或發票拖到這裡 —— 分類是之後的事</div></div>`;
+        <th>憑證</th><th>日期</th><th>項目</th><th class="num">金額</th><th>歸屬</th><th>交件</th><th>狀態</th><th></th></tr></thead>
+      <tbody>${inner}</tbody></table></div>`;
   }
-  const readyN = drafts.filter(x => !cfMissing(x).length).length;
-  const owe = cfOwnIntake().filter(x => x.st === 'draft' || cfReimbOf(x)?.st === '已送').reduce((a, c) => a + (cfAmtOf(c) || 0), 0);
-  const foot = `<div class="cf-foot"><span>待補 <b class="warn">${drafts.length}</b> 筆</span>${isOwner() ? `<span>待核准 <b>${ap.length}</b> 筆</span>` : ''}
-    <span>我還沒拿回的代墊 <b class="n">${nt(owe)}</b></span><span class="sp"></span>
-    ${readyN ? `<span>有 <b>${readyN}</b> 筆已經補齊</span><button class="btn sm pri" onclick="cfSubmitReady()">${svg('send', 12)} 一次送出</button>` : '<span class="cf-muted">補齊金額與歸屬後，這裡會出現「一次送出」</span>'}</div>`;
-  return tools + bulk + (S.cfErr ? `<div class="cf-err cf-err-bar" role="alert">${S.cfErr}</div>` : '') + body + foot;
+  return tools + bulk + (S.cfErr ? `<div class="cf-err cf-err-bar" role="alert">${S.cfErr}</div>` : '') + body;
 }
 
 /** 核准代墊不再自動以「公司層級／場地」寫進帳本：它進待歸帳，由記帳者補類別。 */

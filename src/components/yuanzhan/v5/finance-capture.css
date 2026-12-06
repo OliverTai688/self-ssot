@@ -1,0 +1,171 @@
+/* ── 金流 › 收單：多檔上傳、連拍、拍完一次處理（新版介面 F-03／F-04／F-05）──────── */
+.fc-dim{font-size:12.5px;color:var(--text-3,#626b77)}
+.fc-bad{font-size:12px;color:var(--danger,#ef8a82)}
+.fc-grow{flex:1}
+.fc-sec-h{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:14px 0 6px;font-size:12.5px;font-weight:600;color:var(--text-2,#99a2af)}
+
+/* AI 讀到的值：紫色＝待確認 */
+.fc-ai{display:inline-flex;align-items:center;gap:3px;color:var(--info,#a78bf5)}
+.fc-ai svg{flex:none}
+button.cf-amt.fc-ai{color:var(--info,#a78bf5)}
+.fc-ai-tag{display:inline-grid;place-items:center;color:var(--info,#a78bf5);margin-right:4px}
+.fc-ai-in{color:var(--info,#a78bf5)}
+.fc-ai-chip{margin-left:6px;vertical-align:middle}
+
+/* 進度條 */
+.fc-bar{flex:1;min-width:60px;max-width:280px;height:6px;border-radius:3px;background:var(--surface-3,#1d232b);overflow:hidden}
+.fc-bar i{display:block;height:100%;border-radius:3px;background:var(--info,#a78bf5);transition:width .25s ease}
+.fc-bar.sm{display:block;max-width:none;height:4px;margin-top:6px}
+.fc-bar.sm.pri i{background:var(--pri,#6cb6ff)}
+.fc-bar.sm.ok i{background:var(--ok,#5fd09a)}
+.fc-bar.sm.muted i{background:var(--border-3,#465060)}
+
+/* 上傳條（F-05 ①） */
+.fc-strip{display:grid;gap:4px;margin:8px 14px 0;padding:9px 12px;border-radius:10px;background:var(--surface-2,#161a20)}
+.fc-strip-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--text,#e9ecf1)}
+.fc-strip-h b{font-weight:600}
+.fc-strip-h .btn{margin-left:auto}
+.fc-strip-bad{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--danger,#ef8a82)}
+.fc-strip-bad span{min-width:0;overflow-wrap:anywhere}
+.fc-procbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 14px 0;padding:8px 12px;border-radius:10px;background:var(--pri-bg,#11212e);font-size:13px;color:var(--text-2,#99a2af)}
+.fc-procbar .btn{margin-left:auto}
+
+/* 面板共用 */
+.fc-sheet{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;padding:14px 16px}
+.fc-sheet-h{text-align:center}
+.fc-sheet-h h3{margin:0;font-size:18px;font-weight:600}
+.fc-sheet-h p{margin:4px 0 0;font-size:12.5px;color:var(--text-3,#626b77)}
+.fc-list{display:grid;gap:2px;min-width:0}
+.fc-foot{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding:10px 0 4px;background:var(--surface,#111418)}
+.fc-foot .sp{flex:1}
+.fc-foot-col{flex-direction:column;align-items:stretch}
+.fc-foot-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fc-foot-a .sp{flex:1}
+.fc-apply{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* 已收進收件匣（F-03 ③） */
+.fc-li{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--border,#232931)}
+.fc-li-pic,.fc-pr-pic{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;overflow:hidden;background:var(--surface-3,#1d232b);color:var(--text-3,#626b77)}
+.fc-li-pic img{width:100%;height:100%;object-fit:cover}
+.fc-li-m{display:grid;min-width:0}
+.fc-li-m b{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-li.rm{display:none}
+
+/* 一次處理（F-04 ①） */
+.fc-pr{display:grid;grid-template-columns:20px 40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--border,#232931)}
+.fc-pr .cf-ck[disabled]{opacity:.4;cursor:not-allowed}
+.fc-pr-pic{padding:0;border:0;cursor:zoom-in}
+.fc-pr-pic .cf-thumb{width:40px;height:40px}
+.fc-pr-m{display:grid;min-width:0}
+.fc-pr-m b{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-pr-m small{font-size:12px;color:var(--text-3,#626b77)}
+.fc-pr-n{text-align:right;font-family:var(--mono);font-size:13.5px}
+.fc-amt{border:0;background:none;padding:2px 4px;border-radius:6px;font:inherit;color:inherit;cursor:pointer}
+.fc-amt:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fc-gap{border:0;cursor:pointer}
+.fc-projs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.fc-pj{height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--border-2,#333b45);background:var(--surface,#111418);color:var(--text-2,#99a2af);font-size:12.5px;cursor:pointer}
+.fc-pj:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fc-pj.on{background:var(--pri,#6cb6ff);border-color:var(--pri,#6cb6ff);color:var(--on-pri,#04121f)}
+.fc-pq{width:120px;height:28px}
+
+/* 逐張確認（F-04 ②）與檢查器共用欄位 */
+.fc-card-shot{position:relative;display:grid;place-items:center;padding:10px;border-radius:12px;background:var(--surface-2,#161a20);touch-action:pan-y}
+.fc-card-shot .fc-zoom{position:absolute;top:8px;right:8px}
+.fc-fields{display:grid;gap:8px;margin-top:6px}
+.fc-f{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:8px;font-size:13px}
+.fc-f > span:first-child{color:var(--text-3,#626b77);font-size:12.5px}
+.fc-f label,.fc-f{min-width:0}
+.fc-f .om-in{width:100%;min-width:0}
+.fc-f:has(.fc-ai-tag){grid-template-columns:56px auto minmax(0,1fr)}
+
+/* 逐張卡片：說明列、缺的欄位、進度 */
+.fc-card .fc-sheet-h .cf-pips{display:flex;max-width:280px;margin:6px auto 0}
+.fc-card-meta{display:grid;gap:2px;min-width:0}
+.fc-card-meta b{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.fc-card-meta span{font-size:12.5px;color:var(--text-3,#626b77)}
+.fc-f.miss > span:first-child{color:var(--warn,#f2b95e);font-weight:600}
+.fc-f.miss .om-in{border-color:var(--warn,#f2b95e)}
+.fc-card-hint{margin:2px 0 0}
+.fc-cleared{flex:none}
+
+/* 送出結果（F-04 ③） */
+.fc-done-ic{display:grid;place-items:center;width:64px;height:64px;margin:6px auto;border-radius:50%;background:var(--ok-bg,#0f2620);color:var(--ok,#5fd09a)}
+.fc-need{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--warn-bg,#2a2111);color:var(--warn,#f2b95e);font-size:13px}
+.fc-need b{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.fc-need-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.fc-where{display:grid}
+.fc-where div{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid var(--border,#232931);font-size:13.5px}
+.fc-where b{font-family:var(--mono);font-weight:500}
+
+/* 手機首頁（F-03 ①） */
+.fc-home{display:flex;flex-direction:column;gap:4px;flex:1;min-height:min(560px,calc(100vh - 260px));padding:12px 16px 16px}
+.fc-home-h{display:grid;justify-items:center;margin-bottom:4px}
+.fc-home-h b{font-size:18px;font-weight:600}
+.fc-home-h small{font-size:12.5px;color:var(--text-3,#626b77)}
+.fc-home .fc-strip{margin:4px 0}
+.fc-hr{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:10px 2px;border:0;border-bottom:1px solid var(--border,#232931);background:none;color:var(--text,#e9ecf1);text-align:left;font:inherit;font-size:14px;cursor:pointer}
+.fc-hr span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fc-album{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:12px 16px;border:0;border-radius:14px;background:var(--surface-2,#161a20);color:var(--text,#e9ecf1);text-align:left;font:inherit;cursor:pointer}
+.fc-album span{display:grid}
+.fc-album small{font-size:12px;color:var(--text-3,#626b77)}
+.fc-fab{position:sticky;bottom:16px;align-self:center;display:grid;place-items:center;width:72px;height:72px;margin-top:14px;border:0;border-radius:50%;background:var(--pri,#6cb6ff);color:var(--on-pri,#04121f);box-shadow:var(--elev-3,0 4px 12px rgba(0,0,0,.3));cursor:pointer}
+
+/* 桌面檢查器（F-05 ④） */
+.fc-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:14px;align-items:start}
+.fc-main{min-width:0}
+.fc-insp{margin:10px 12px 10px 0}
+.fc-insp-shot{display:grid;place-items:center;padding:8px;border-radius:10px;background:var(--surface-2,#161a20)}
+.fc-insp-shot .cf-shot-img{max-height:300px}
+.fc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fc-keys{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--text-3,#626b77)}
+.fc-keys kbd{display:inline-block;min-width:18px;margin-right:3px;padding:1px 5px;border-radius:4px;background:var(--surface-3,#1d232b);font-family:var(--mono);font-size:11px;text-align:center;color:var(--text-2,#99a2af)}
+tr.fc-on td{background:var(--pri-bg,#11212e)}
+tr[data-fc-row]{cursor:pointer}
+@media(max-width:1100px){.fc-split{grid-template-columns:minmax(0,1fr)}.fc-insp{margin:0 12px 12px}}
+
+/* 連拍面板（F-03 ②）：系統相機拍完回到這裡；相機取景一律暗底 */
+.fc-cam{position:fixed;inset:0;z-index:240;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:12px;padding:max(14px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));background:var(--cam-bg,#16181c);color:var(--cam-fg,#f5f6f8)}
+.fc-cam-top{text-align:center;font-size:15px;padding-top:6px}
+.fc-cam-x{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:var(--cam-chip,#2b2f36);color:var(--cam-fg,#f5f6f8);cursor:pointer}
+.fc-cam-frame{position:relative;display:grid;place-items:center;margin:0 auto;width:min(100%,340px);height:100%;min-height:200px;border-radius:6px;overflow:hidden}
+.fc-cam-frame img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px}
+.fc-cam-frame i{position:absolute;width:26px;height:26px;border:3px solid var(--cam-frame,#4ea1ff)}
+.fc-cam-frame .tl{top:0;left:0;border-right:0;border-bottom:0}
+.fc-cam-frame .tr{top:0;right:0;border-left:0;border-bottom:0}
+.fc-cam-frame .bl{bottom:0;left:0;border-right:0;border-top:0}
+.fc-cam-frame .br{bottom:0;right:0;border-left:0;border-top:0}
+.fc-cam-tip{display:grid;justify-items:center;gap:6px;padding:0 20px;text-align:center;color:var(--cam-dim,#a3a9b3)}
+.fc-cam-tip b{color:var(--cam-fg,#f5f6f8);font-weight:500}
+.fc-cam-tip small{font-size:12px}
+.fc-cam-pill{justify-self:center;max-width:100%;padding:7px 16px;border-radius:18px;background:var(--cam-chip,#2b2f36);font-size:13px;text-align:center}
+.fc-cam-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+.fc-cam-stack{position:relative;justify-self:start;display:grid;place-items:center;width:56px;height:56px;padding:0;border:2px solid var(--cam-chip,#2b2f36);border-radius:10px;background:var(--cam-chip,#2b2f36);color:var(--cam-dim,#a3a9b3);overflow:visible;cursor:pointer}
+.fc-cam-stack img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+.fc-cam-stack[disabled]{opacity:.5;cursor:default}
+.fc-cam-n{position:absolute;top:-8px;right:-8px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--cam-frame,#4ea1ff);color:var(--cam-fg,#f5f6f8);font-size:12px;font-style:normal;font-weight:600}
+.fc-cam-shutter{display:grid;place-items:center;width:76px;height:76px;padding:0;border:4px solid var(--cam-fg,#f5f6f8);border-radius:50%;background:none;cursor:pointer}
+.fc-cam-shutter i{display:block;width:60px;height:60px;border-radius:50%;background:var(--cam-fg,#f5f6f8)}
+.fc-cam-shutter:active i{transform:scale(.92)}
+.fc-cam-done{justify-self:end;padding:8px 12px;border:0;background:none;color:var(--cam-fg,#f5f6f8);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+@media(min-width:761px){.fc-cam{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;height:min(760px,calc(100vh - 40px));border-radius:24px;box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55))}}
+@media(max-width:760px){.fc-card-shot .cf-shot-img,.fc-card-shot .cf-hold.cf-shot-img img{max-height:220px}.fc-strip,.fc-procbar{margin:8px 10px 0}.fc-sheet{padding:12px 10px}.fc-f{grid-template-columns:50px minmax(0,1fr)}}
+
+/* 桌面清單（F-05）：交件欄、交件人篩選、列尾更多選單 */
+.cf-grid td.fc-who{white-space:nowrap;color:var(--text-2,#99a2af);font-size:13px}
+.cf-tools .sp{flex:1}
+.fc-whof{display:inline-flex;align-items:center;gap:4px;color:var(--text-3,#626b77);font-size:12.5px}
+.fc-whof select{border:0;background:none;color:var(--text-2,#99a2af);font:inherit;cursor:pointer}
+.fc-more{position:relative;display:inline-flex}
+.fc-more-pop{position:absolute;right:0;top:100%;z-index:20;display:grid;min-width:120px;margin-top:4px;padding:4px;border-radius:10px;background:var(--surface,#111418);border:1px solid var(--border-2,#333b45);box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55))}
+.fc-more-pop button{display:flex;align-items:center;gap:6px;padding:7px 10px;border:0;border-radius:6px;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.fc-more-pop button:hover{background:var(--hover-overlay,rgba(255,255,255,.04))}
+.fc-more-pop button.dgr{color:var(--danger,#ef8a82)}
+.fc-card-sub .cf-need{color:var(--warn,#f2b95e)}
+
+/* 手機首頁：從相簿選多張＋拍照鍵固定在首屏下緣正中央（F-03 ①），清單在上面捲。#fcDock 掛在 root（見 fcDockPaint） */
+.fc-dock{display:grid;justify-items:center;gap:0}
+.fc-dock.fixed{position:fixed;left:0;right:0;bottom:0;z-index:30;gap:12px;padding:12px 16px max(16px,env(safe-area-inset-bottom));background:var(--surface,#111418);box-shadow:var(--elev-3,0 -4px 12px rgba(0,0,0,.3))}
+.fc-dock.fixed .fc-album{margin-top:0}
+.fc-dock.fixed .fc-fab{position:static;margin-top:0}
+@media(max-width:760px){.fc-home{padding-bottom:190px}}
