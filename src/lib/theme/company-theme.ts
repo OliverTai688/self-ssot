@@ -143,6 +143,10 @@ const BLACK: V5Palette = {
   "--av-lily-br": "#4e416d",
   "--av-lily-lc-bg": "#1a1220",
   "--av-lily-tl": "#e58bc0",
+  // ── 私人日誌（J-15）：紫色「私人 · 不分享」標記與畫布底部那一行 ──
+  "--private-bg": "#241b33",
+  "--private-fg": "#c4a2f5",
+  "--private-br": "#3d2f57",
   // ── 細微 hover 與互動一致性 ──
   "--hover-overlay": "rgba(255, 255, 255, 0.035)",
   "--item-on-ic": "#1d3446",
@@ -250,6 +254,9 @@ const WHITE: V5Palette = {
   "--av-lily-br": "#e9d5ff",
   "--av-lily-lc-bg": "#faf5ff",
   "--av-lily-tl": "#9333ea",
+  "--private-bg": "#f5edff",
+  "--private-fg": "#7e22ce",
+  "--private-br": "#e9d5ff",
   // ── 細微 hover 與互動一致性 ──
   "--hover-overlay": "rgba(0, 0, 0, 0.035)",
   "--item-on-ic": "#ffffff",

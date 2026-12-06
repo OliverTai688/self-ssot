@@ -1,0 +1,223 @@
+/* 日誌外殼：回顧、物件索引、團隊、私人日誌、收工、日誌 AI、手機（新版介面第 8 輪 · J-10～J-17）。
+   顏色只用 token（V5_PALETTES），fallback 是黑佈景的值。 */
+
+/* ---- 標題列：日誌 › 回顧、日期列、保存狀態、視圖 ---- */
+.wbhead .tabs.js-hide{display:none}
+.jc-head .js-crumb{order:1;font-size:15px;color:var(--text-2,#99a2af);white-space:nowrap}
+.jc-head .js-private{order:2;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:var(--private-bg,#241b33);color:var(--private-fg,#c4a2f5);font-size:12.5px;white-space:nowrap}
+.jc-head .js-hr{order:6;margin-left:auto;display:flex;align-items:center;gap:12px}
+.jc-head .js-hr .jd-seg{order:0}
+.jr-sync{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--text-2,#99a2af);white-space:nowrap}
+.jr-sync b{font-weight:500}
+.jr-sync.ok svg{color:var(--ok,#7fd19b)}
+.jr-sync.warn svg{color:var(--warn,#e0b25a)}
+.jr-sync.bad{color:var(--danger,#ef8a82)}
+.jr-sync.off{color:var(--text-3,#626b77)}
+.jr-sync-r{display:inline-flex;padding:2px;border:0;background:none;color:var(--text-3,#626b77);cursor:pointer;border-radius:6px}
+.jr-sync-r:hover{background:var(--hover-overlay,rgba(255,255,255,.035));color:var(--text,#e9ecf1)}
+.jr-pend{font-family:var(--mono);font-size:11.5px;color:var(--danger,#ef8a82)}
+
+/* ---- 外殼：左樹＋主內容＋右側面板 ---- */
+.jc.js-shell .js-main{overflow-y:auto;overflow-x:hidden;min-height:0}
+.js-page{padding:20px 26px 32px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.js-sub{font-size:12.5px;color:var(--text-3,#626b77)}
+.js-h{margin:-6px 0 2px;font-size:22px;font-weight:650;color:var(--text,#e9ecf1);letter-spacing:.01em}
+.js-side .jc-side-b{gap:10px}
+/* 右側面板是可捲的直欄：裡面的東西不准被壓扁（壓扁了文字會溢出、蓋住底部按鈕），太長就整欄捲動 */
+.js-side-b>*{flex-shrink:0}
+.js-side-b .doc{min-height:auto}
+.jd-th-b{display:block;width:calc(100% - 20px);padding:0;border:0;background:none;text-align:left;font:inherit;font-size:11px;color:var(--text-3,#626b77);cursor:pointer}
+.jd-th-b:hover,.jd-th-b.on{color:var(--pri,#6cb6ff)}
+.js-tree-gap{height:10px}
+.js-lock{display:flex;align-items:center;gap:5px;color:var(--private-fg,#c4a2f5)}
+a.om-ti{text-decoration:none}
+.om-ti em svg{width:11px;height:11px;color:var(--private-fg,#c4a2f5)}
+
+/* ---- 右側：來源一行、標題、欄位、底部按鈕 ---- */
+.js-src{font-size:12px;color:var(--text-3,#626b77);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.js-title{margin:0;font-size:17px;font-weight:650;color:var(--text,#e9ecf1)}
+.js-insp{display:flex;flex-direction:column;gap:8px}
+.js-f{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;font-size:13px}
+.js-f>span{color:var(--text-3,#626b77)}
+.js-f>div{min-width:0;color:var(--text,#e9ecf1)}
+.js-sec-h{margin-top:6px;font-size:12px;color:var(--text-3,#626b77)}
+.js-x{font-size:13.5px;line-height:1.6;color:var(--text,#e9ecf1);white-space:pre-wrap}
+.js-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:10px}
+.js-note{font-size:12px;color:var(--text-3,#626b77)}
+.js-foot .js-note{margin-left:auto}
+.js-pv{display:flex;flex-direction:column;gap:4px;padding-bottom:8px}
+.js-pv-h{display:flex;align-items:center;gap:7px;font-size:13.5px}
+.js-pv .jr-doc,.js-pv-doc{padding:0;font-size:13px}
+
+/* ---- J-10 回顧 ---- */
+.jr-filters{flex-wrap:wrap}
+.jr-mem{position:relative}
+.jr-tbl td{vertical-align:top}
+.jr-tbl .jr-dcol{width:120px}
+.jr-tbl td.jr-dcol b{display:block;font-weight:600;font-size:13.5px;white-space:nowrap}
+.jr-tbl td.jr-dcol span{display:block;margin-top:2px;font:12px var(--mono);color:var(--text-3,#626b77)}
+.jr-c{position:relative;min-width:0}
+.jr-card{display:flex;flex-direction:column;gap:5px;min-width:0}
+.jr-ob{display:flex;align-items:center;gap:6px;min-width:0}
+.jr-ob-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.jr-ob em{font-style:normal;font-size:11px;padding:0 6px;border-radius:999px;background:var(--surface-2,#151a20);color:var(--text-3,#626b77)}
+.jr-l{font-size:13px;line-height:1.5;color:var(--text,#e9ecf1);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
+.jr-none,.jr-dim{color:var(--text-3,#626b77);font-size:13px}
+.jr-go{position:absolute;right:10px;bottom:8px;font-weight:500}
+.jr-row.on .jr-go{display:inline}
+.jr-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:640px}
+.jr-kpi b{display:block;font-size:22px;font-weight:650;color:var(--text,#e9ecf1)}
+.jr-kpi b.ok{color:var(--ok,#7fd19b)}
+.jr-kpi b.bad{color:var(--danger,#ef8a82)}
+.jr-kpi b.warn{color:var(--warn,#e0b25a)}
+.jr-kpi span{font-size:12px;color:var(--text-3,#626b77)}
+.jr-tt{font-weight:500}
+.jr-bad{color:var(--danger,#ef8a82)}
+.jr-conc{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jr-prop{display:inline-flex;align-items:center;gap:4px;color:var(--private-fg,#c4a2f5)}
+.jr-day{display:flex;flex-direction:column;gap:8px}
+.jr-date{display:flex;align-items:center;gap:9px}
+.jr-line{flex:1;height:1px;background:var(--border,#252b33)}
+.jr-entry{padding:10px 12px;border-radius:10px;background:var(--surface-2,#151a20)}
+.jr-who{display:flex;align-items:center;gap:7px;margin-bottom:6px;font-size:12.5px}
+.jr-who b{font-weight:600}
+.jr-who .jr-gap{flex:1}
+.jr-tag{font-size:10.5px;padding:1px 7px;border-radius:99px;background:var(--surface-3,#1b2128);color:var(--text-3,#626b77)}
+.jr-doc{padding:0;min-height:0;cursor:default;background:transparent}
+.jr-hollow{display:flex;align-items:center;gap:7px;width:100%;font:inherit;font-size:12px;color:var(--text-3,#626b77);cursor:pointer;border:1px dashed var(--border-2,#2e3540);border-radius:8px;padding:7px 10px;background:none;text-align:left}
+.jr-fold{display:none}
+.jr-fold.on{display:block;margin-top:8px}
+
+/* ---- J-11 物件索引 ---- */
+.oi-facets .ssot-fc.zero{opacity:.45}
+.oi-tbl2 .oi-obj{min-width:0}
+.oi-tbl2 .oi-nm{font-weight:500}
+.oi-tbl2 td:last-child{position:relative;white-space:nowrap}
+.oi-tbl2 .oi-acts{display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);gap:4px;padding:2px;border-radius:8px;background:var(--surface,#11151a);box-shadow:var(--shadow-sm,0 1px 3px rgba(0,0,0,.3))}
+.oi-tbl2 tr:hover .oi-acts,.oi-tbl2 tr.on .oi-acts,.oi-tbl2 tr:focus-within .oi-acts{display:inline-flex}
+.oi-tbl2 .oi-acts button{display:inline-flex;padding:4px;border:0;border-radius:6px;background:none;color:var(--pri,#6cb6ff);cursor:pointer}
+.oi-tbl2 .oi-acts button:hover{background:var(--pri-bg,#11212e)}
+.oi-tbl2 .oi-src{display:inline-flex;align-items:center;gap:5px;padding:2px 6px;border:0;border-radius:6px;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.oi-tbl2 .oi-src:hover{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+.oi-tbl2 .oi-src svg{color:var(--text-3,#626b77)}
+.oi-tbl2 .oi-grp .lmk{margin-left:10px;font-size:11.5px;color:var(--text-3,#626b77)}
+
+/* ---- J-12 團隊 ---- */
+.js-team-tbl td{white-space:nowrap}
+.js-n{font-variant-numeric:tabular-nums}
+.js-n.bad{color:var(--danger,#ef8a82);font-weight:600}
+.js-week-t{margin-top:10px;font-size:12.5px;color:var(--text-2,#99a2af)}
+.js-week{display:flex;flex-direction:column;gap:6px}
+.js-week-h,.js-week-r{display:grid;grid-template-columns:110px repeat(7,minmax(0,1fr));gap:6px;align-items:center}
+.js-week-h span{font-size:11.5px;color:var(--text-3,#626b77);text-align:center}
+.js-week-r>span{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.js-wc{height:34px;border:0;border-radius:8px;background:var(--surface-2,#151a20);color:var(--av-yz-tl,#6cb6ff);font:inherit;font-size:12px;cursor:pointer}
+.js-wc.has{background:var(--av-yz-lc-bg,#0f1a26)}
+.js-wc.av-lily{color:var(--av-lily-fg,#c4a2f5)}
+.js-wc.av-lily.has{background:var(--av-lily-lc-bg,#1a1220)}
+.js-wc.cur{box-shadow:inset 0 0 0 1.5px var(--pri-br,#2d5a7d)}
+.js-wc:hover{filter:brightness(1.1)}
+
+/* ---- J-15 私人日誌 ---- */
+.js-lockic{display:inline-flex;color:var(--private-fg,#c4a2f5)}
+.js-priv-note{display:flex;align-items:center;gap:8px;margin:18px 0 0;padding:12px 14px;border-radius:12px;background:var(--private-bg,#241b33);color:var(--private-fg,#c4a2f5);font-size:13px;line-height:1.5}
+.js-priv-cm{margin-top:14px;font-size:12.5px;color:var(--text-3,#626b77)}
+.js-priv-cm summary{cursor:pointer}
+.js-pai-thread{flex:1;min-height:120px;max-height:none;overflow-y:auto}
+.js-pai-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-3,#626b77)}
+.js-danger{color:var(--danger,#ef8a82)}
+.js-comp{border-top:0;padding:0}
+
+/* ---- J-16 成員：看不到的交易 ---- */
+.eb-obj.js-deny{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:14px;background:var(--surface-2,#151a20);color:var(--text-3,#626b77);font-size:12.5px;cursor:not-allowed}
+
+/* ---- J-14 收工 ---- */
+.js-close{display:flex;flex-direction:column;gap:10px}
+.js-cr{display:flex;flex-direction:column;gap:5px;padding:10px 0;border-bottom:1px solid var(--border,#252b33)}
+.js-cr-t{display:flex;align-items:baseline;gap:8px;font-size:13.5px}
+.js-cr-t b{font-weight:500;min-width:0}
+.js-cr-s{font-size:12px;color:var(--text-3,#626b77)}
+.js-cr-s.bad{color:var(--danger,#ef8a82)}
+.js-cr-a{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.js-ok{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ok,#7fd19b)}
+.js-defer{display:flex;gap:6px;width:100%}
+.js-defer input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--border-2,#2e3540);border-radius:8px;background:var(--surface,#11151a);color:var(--text,#e9ecf1);font:inherit;font-size:12.5px}
+.js-due{position:relative;overflow:hidden}
+.js-due input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.js-carry{display:flex;flex-direction:column;gap:6px}
+.js-carry div{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text,#e9ecf1)}
+.js-carry svg{color:var(--warn,#e0b25a);flex:none}
+.js-close-f{position:sticky;bottom:0;background:var(--surface,#11151a)}
+.js-bad{font-size:12.5px;color:var(--danger,#ef8a82)}
+.js-closed{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--surface-2,#151a20);font-size:12.5px;color:var(--text-2,#99a2af)}
+.js-closed .jd-link{margin-left:auto}
+
+/* ---- J-13 日誌 AI ---- */
+.js-pin{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:var(--surface-2,#151a20);color:var(--pri,#6cb6ff);font-size:12.5px}
+.js-ai-thread{flex:1;min-height:160px;overflow-y:auto;padding:0;max-height:none}
+.js-side .ja-comp{margin:0}
+.js-side .ja-model-slot{display:none}
+.js-ai-f{display:flex;justify-content:flex-end}
+.js-ai-start{padding:12px 0}
+.js-selbar{position:fixed;z-index:85;display:none;align-items:center;gap:2px;padding:4px 6px;border-radius:999px;background:var(--text,#e9ecf1);color:var(--surface,#11151a);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.4))}
+.js-selbar.on{display:flex}
+.js-selbar button{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.js-selbar button:hover{background:var(--hover-overlay,rgba(255,255,255,.035));filter:brightness(1.3)}
+.js-sel-n{font-style:normal;font-size:12px;opacity:.7;padding:0 8px}
+.js-sel-more{position:relative;display:inline-flex}
+.js-sel-menu{display:none;position:absolute;top:calc(100% + 6px);right:0;flex-direction:column;padding:4px;border-radius:10px;background:var(--text,#e9ecf1);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.4))}
+.js-sel-more.on .js-sel-menu{display:flex}
+
+/* ---- J-17 手機：一次一欄、底部四段、鍵盤上方觸發字列、日期抽屜 ---- */
+.js-mbar{display:none}
+.js-sheet-h,.js-wstrip,.js-recents{display:none}
+@media(max-width:760px){
+ .jc.js-shell,.jc.js-shell.jd-tree-on{grid-template-columns:1fr}
+ .jc.js-shell .jd-tree{display:none}
+ .jc.js-shell .js-side{border-top:1px solid var(--border,#252b33)}
+ .js-page{padding:14px 14px 24px}
+ .jr-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .js-week-h,.js-week-r{grid-template-columns:64px repeat(7,minmax(0,1fr));gap:3px}
+ .jc-head .js-hr{margin-left:0;width:100%;justify-content:space-between}
+ .jc-head .js-crumb{display:none}
+ /* 今天：一次一欄 */
+ .jc.jd[data-js-mob="me"] .jd-side{display:none}
+ .jc.jd[data-js-mob="peer"] .jd-canvas,.jc.jd[data-js-mob="today"] .jd-canvas,.jc.jd[data-js-mob="reply"] .jd-canvas{display:none}
+ .jc.jd[data-js-mob] .jd-stabs{display:none}
+ .jc.jd[data-js-mob] .jc-side{border-top:0}
+ .js-mbar{position:sticky;bottom:0;z-index:60;display:flex;flex-direction:column;gap:6px;padding:6px 10px 10px;background:var(--surface,#11151a);border-top:1px solid var(--border,#252b33)}
+ .js-mkeys{display:flex;justify-content:space-around}
+ .js-mbar:not([data-mob="me"]) .js-mkeys{display:none}
+ .js-mkeys button{min-width:40px;height:34px;border:0;border-radius:8px;background:none;color:var(--pri,#6cb6ff);font:inherit;font-size:15px;cursor:pointer}
+ .js-mnav{display:flex;gap:2px;padding:4px;border-radius:14px;background:var(--surface-2,#151a20)}
+ .js-mnav button{flex:1;height:40px;border:0;border-radius:10px;background:none;color:var(--text-2,#99a2af);font:inherit;font-size:14px;cursor:pointer}
+ .js-mnav button.on{background:var(--surface,#11151a);color:var(--pri,#6cb6ff);font-weight:600}
+ .js-mnav em{font-style:normal;font-size:11px;padding:0 5px;border-radius:8px;background:var(--surface-3,#1b2128)}
+ .js-mnav em.warn{background:var(--danger,#ef8a82);color:var(--on-danger,#1a0d0c)}
+ /* 日期：底部抽屜 */
+ /* 位置與高度由 jsPlacePicker() 依可視範圍算（fixed 在這裡是相對有 backdrop-filter 的容器，不是視窗） */
+ .jc-dp{position:fixed!important;left:8px!important;right:8px!important;bottom:auto!important;width:auto!important;overflow-y:auto;overscroll-behavior:contain;border-radius:18px!important;z-index:90}
+ .js-sheet-h{display:block;font-size:16px;font-weight:650;margin-bottom:8px}
+ .js-wstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:10px}
+ .js-wstrip button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border:0;border-radius:10px;background:none;color:var(--text,#e9ecf1);font:inherit;cursor:pointer}
+ .js-wstrip button span{font-size:11px;color:var(--text-3,#626b77)}
+ .js-wstrip button.on{background:var(--pri,#6cb6ff);color:var(--on-pri,#0b1520)}
+ .js-wstrip button.has b{text-decoration:underline;text-decoration-color:var(--pri,#6cb6ff);text-underline-offset:4px}
+ .js-recents{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+ .js-recent{display:flex;gap:10px;padding:8px 4px;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+ .js-recent span{color:var(--text-2,#99a2af);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .js-selbar{left:8px!important;right:8px;flex-wrap:wrap;border-radius:14px}
+}
+.jr-tbl[data-jr-tbl="dual"]{table-layout:fixed}
+.jr-pvl{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text,#e9ecf1)}
+.jr-pl{line-height:1.5;overflow:hidden;text-overflow:ellipsis}
+.jr-pl.h{font-weight:600}
+.jr-pl.done{color:var(--text-3,#626b77);text-decoration:line-through}
+.oi-tbl2 tr.oi-grp td{position:static;background:none;font-size:12px;color:var(--text-3,#626b77);padding-top:14px}
+.oi-tbl2 tr.oi-grp em{font-style:normal;margin-left:6px}
+@media(max-width:760px){
+ .jc-head .jd-seg:not(.js-seg),.jc-head .jd-tree-b{display:none}
+ .jc-head .tabs{order:7;width:100%}
+}
+.jr-box{display:inline-block;width:10px;height:10px;margin-right:6px;border:1.5px solid var(--border-3,#3a4350);border-radius:3px;vertical-align:-1px}
+.jr-dot{display:inline-block;width:4px;height:4px;margin:0 8px 2px 2px;border-radius:50%;background:var(--text-3,#626b77);vertical-align:middle}

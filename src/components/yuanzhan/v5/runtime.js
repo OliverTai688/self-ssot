@@ -10519,6 +10519,7 @@ function jcStats(objs) {
       if (b.done) done++;
     }
   });
+  let hidden = 0;
   objs.forEach(({
     o
   }) => {
@@ -10531,10 +10532,13 @@ function jcStats(objs) {
     }
     if (o.ty === 'txn') {
       const t = TX(o.rid);
-      if (t && canSeeTxn(t)) money += Math.abs(t.amt);
+      if (t && canSeeTxn(t)) money += Math.abs(t.amt);else if (!isOwner()) hidden++;
     }
   });
-  return `<div class="jc-stats"><div><b>${objs.length}</b><span>今日物件</span></div><div><b class="ok">${total ? done + '/' + total : '—'}</b><span>承諾完成</span></div><div><b class="gold">${jcKFmt(money)}</b><span>金流</span></div></div>`;
+  // 那天的統計（第 6 輪 carry）：不是今天就不叫「今日」。成員看不到的交易不算進金額，整格顯示「—（看不到）」（J-16）。
+  const label = S.jday === TODAY ? '今日物件' : '那天物件';
+  const cash = hidden && !money ? `<div><b class="gold">—</b><span>金流（看不到）</span></div>` : `<div><b class="gold">${jcKFmt(money)}</b><span>金流</span></div>`;
+  return `<div class="jc-stats"><div><b>${objs.length}</b><span>${label}</span></div><div><b class="ok">${total ? done + '/' + total : '—'}</b><span>承諾完成</span></div>${cash}</div>`;
 }
 // 名字從 e.w 印出來，不寫進 text：這樣同一條時間軸上看得出哪一筆是誰的。
 function jcTlRow(e, stamp) {
@@ -13134,7 +13138,9 @@ const OI = {
   jrnlOnly: false,
   sort: 'born',
   view: 'table',
-  page: 0
+  page: 0,
+  sel: '',
+  day: false
 };
 const OI_SORTS = [['born', '建立時間 ↓'], ['upd', '最後更新 ↓'], ['type', '型別 · 時間']];
 
@@ -13147,9 +13153,9 @@ const OI_LEDGERS = {
     day: x => x.created || ''
   },
   txn: {
-    nm: '金流',
+    nm: '交易',
     chip: 'c-w',
-    list: () => DB.txns || [],
+    list: () => (DB.txns || []).filter(t => typeof canSeeTxn !== 'function' || canSeeTxn(t)),
     day: x => x.d || ''
   },
   project: {
@@ -13192,6 +13198,13 @@ function oiDayMs(d) {
 }
 function oiMonth(d) {
   return (d || '').slice(0, 7);
+}
+/** 舊資料的日期有「20260912 週六」這種寫法：一律轉成 ISO，分組與「只看那天」才對得上。 */
+function oiIso(d) {
+  const x = String(d || '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(x)) return x.slice(0, 10);
+  const m = x.match(/^(\d{4})(\d{2})(\d{2})/);
+  return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
 }
 function oiFmtDay(d) {
   return d ? Number(d.slice(5, 7)) + '/' + d.slice(8, 10) : '—';
@@ -13270,7 +13283,7 @@ function oiRows() {
   (DB.docObjects || []).forEach(d => {
     const meta = metaOf(d),
       s = src[d.id] || null,
-      day = d.day || s && s.day || '';
+      day = oiIso(d.day) || oiIso(s && s.day) || '';
     rows.push({
       id: d.id,
       ty: 'doc_object',
@@ -13292,7 +13305,7 @@ function oiRows() {
     const L = OI_LEDGERS[ty];
     L.list().forEach(x => {
       const s = src[x.id] || null,
-        day = s && s.day || L.day(x) || '';
+        day = oiIso(s && s.day) || oiIso(L.day(x)) || '';
       rows.push({
         id: x.id,
         ty,
@@ -13326,6 +13339,8 @@ function oiCompute() {
   const q = OI.q.trim().toLowerCase();
   let base = oiRows();
   if (OI.jrnlOnly) base = base.filter(r => r.src);
+  // 日期列「只看那天」（第 8 輪 · J-11 ＋ 第 6 輪 carry）：那天誕生的物件
+  if (OI.day) base = base.filter(r => (r.src ? r.src.day : r.day) === S.jday);
   if (q) base = base.filter(r => {
     const inBody = (r.body || '').toLowerCase().includes(q);
     const ok = inBody || (r.name || '').toLowerCase().includes(q) || (r.code || '').toLowerCase().includes(q);
@@ -13394,6 +13409,7 @@ function oiReset() {
   OI.q = '';
   OI.types.clear();
   OI.jrnlOnly = false;
+  OI.day = false;
   OI.page = 0;
   render();
 }
@@ -13537,7 +13553,7 @@ function oiGroupRow(m, all) {
   return `<tr class="oi-grp"><td colspan="7">${esc(label)}<span class="n">${inM.length}</span>${marks.length ? `<span class="lmk">${esc(marks.join(' · '))}</span>` : ''}</td></tr>`;
 }
 function oiEmpty() {
-  if (OI.q || OI.types.size || OI.jrnlOnly) return `<div class="oi-empty"><b>沒有符合的物件</b>
+  if (OI.q || OI.types.size || OI.jrnlOnly || OI.day) return `<div class="oi-empty"><b>沒有符合的物件</b>
       <p>換個關鍵字，或把型別篩選清掉。</p>
       <button class="btn sm" ${bind("click", (event, element) => {
     oiReset();
@@ -13628,6 +13644,160 @@ function oiView() {
     page = rows.slice(from, from + OI_PER_PAGE);
   const body = oiCmdBar() + oiFacets(base) + (OI.view === 'timeline' ? oiTimeline(page) : oiTable(page, rows)) + (total ? oiPager(total, from + 1, from + page.length) : '');
   return guide('<b>物件索引。</b>所有從書寫裡誕生的物件都留在這裡，以物件本身為準 —— ' + '刪掉日誌那一行不會讓它消失。每一列給兩個目的地：開啟物件，或回到它誕生的那一行。', 'i') + panel('物件索引', `${total} 個物件`, `<span class="oi-mode" title="原型：資料只存在頁面記憶體，重整就重置">Prototype · 記憶體資料</span>` + body, '', true);
+}
+
+/* ==================================================================
+   新版介面第 8 輪 · docx J-11：物件索引是資源清單（RES-002）
+     ① 型別 facet：全部 N、各型別（0 筆淡化）。
+     ② 篩選列：僅日誌誕生、只看那天（日期列）、排序、搜尋（名稱、參考碼、內文）。
+     ③ 表格：型別、物件（名稱 · 參考碼）、狀態、建立、來源日誌（9/12 宇星 L10）、更新；
+        依月份分組（掛當天日誌標題）；hover 列尾兩顆：回到來源那一行、開物件。
+     ④ 點整列＝右側檢查器：選中物件的欄位，主按鈕「回到來源那一行」、「開物件／前往金流」。
+     ⑤ 視圖：表格｜時間軸（標題列右邊，journal-shell 畫）。
+   唯讀、無批次寫入（ARC-030 §8）。
+   ================================================================== */
+function oiPick(id) {
+  OI.sel = id;
+  render();
+}
+function oiFacetRow(base) {
+  const count = k => base.filter(r => r.tyKey === k).length;
+  const chip = (k, nm, n) => {
+    const on = OI.types.has(k);
+    return `<button type="button" class="ssot-fc oi-fchip${on ? ' on' : ''}${n ? '' : ' zero'}" aria-pressed="${on}" data-oi-type="${esc(k)}" ${bind('click', () => oiToggleType(k))}>${esc(nm)}<em>${n}</em></button>`;
+  };
+  const docs = Object.keys(DOC_METAS).map(k => chip(k, DOC_METAS[k].nm, count(k)));
+  const led = Object.keys(OI_LEDGERS).map(k => chip(k, OI_LEDGERS[k].nm, count(k)));
+  return `<div class="ssot-filters oi-facets" role="toolbar" aria-label="型別"><button type="button" class="ssot-fc${OI.types.size ? '' : ' on'}" aria-pressed="${!OI.types.size}" data-oi-type="" ${bind('click', () => oiClearTypes())}>全部<em>${base.length}</em></button>${docs.join('')}${led.join('')}</div>`;
+}
+function oiFilterRow() {
+  const sort = (OI_SORTS.find(s => s[0] === OI.sort) || OI_SORTS[0])[1];
+  return `<div class="ssot-filters oi-cmd" role="toolbar" aria-label="篩選">
+    <button type="button" class="ssot-fc${OI.jrnlOnly ? ' on' : ''}" aria-pressed="${OI.jrnlOnly}" data-oi-jrnl title="只看從日誌召喚出來的物件" ${bind('click', () => oiToggleJrnl())}>僅日誌誕生</button>
+    <button type="button" class="ssot-fc${OI.day ? ' on' : ''}" aria-pressed="${OI.day}" data-oi-day title="只看日期列那一天誕生的物件" ${bind('click', () => {
+    OI.day = !OI.day;
+    OI.page = 0;
+    render();
+  })}>只看 ${esc(jdMD(S.jday))}</button>
+    <span class="ssot-fsp"></span>
+    <button type="button" class="ssot-fd" data-oi-sort title="切換排序" ${bind('click', () => oiCycleSort())}>${svg('sort', 12)} ${esc(sort)}</button>
+    <label class="ssot-fs oi-search${OI.q ? ' on' : ''}">${svg('search', 13)}<input id="oiQ" class="oi-q" type="search" placeholder="名稱、參考碼與內文" aria-label="搜尋名稱、參考碼與內文" value="${esc(OI.q)}" ${bind('input', event => {
+    if (event.isComposing) return;
+    oiSetQ(event);
+  })} ${bind('compositionend', event => oiSetQ(event))}></label>
+  </div>`;
+}
+function oiSrcLabel(r) {
+  if (!r.src) return '';
+  return oiFmtDay(r.src.day) + ' ' + jcShort(r.src.who) + ' ' + (r.src.docId ? '內嵌' : 'L' + r.src.line);
+}
+function oiSrcCell2(r) {
+  if (!r.src) return `<span class="oi-dim">${r.ty === 'doc_object' ? '來源那一行已刪除' : '非日誌召喚'}</span>`;
+  return `<button type="button" class="oi-src" title="回到來源日誌那一行" ${bind('click', event => {
+    event.stopPropagation();
+    oiJump(r.id);
+  })}>${svg('journal', 12)}<span class="oi-src-d">${esc(oiSrcLabel(r))}</span></button>`;
+}
+function oiStatus2(r) {
+  const d = r.ty === 'doc_object' && typeof agFind === 'function' ? agFind(r.id) : null;
+  if (d) return agStatePill(d);
+  if (r.ty === 'issue') {
+    const i = ISS(r.id);
+    return i ? `<span class="ssot-st ${i.st === 'Done' ? 'ok' : i.st === 'Doing' ? 'pri' : ''}">${esc(i.st)}</span>` : '—';
+  }
+  if (r.ty === 'txn') {
+    const t = TX(r.id);
+    const v = t ? Array.isArray(t.v) ? t.v.length : Number(t.v) || 0 : 0;
+    return t ? `<span class="ssot-st ${v ? 'ok' : 'warn'}">${v ? '有憑證' : '缺憑證'}</span>` : '—';
+  }
+  if (r.ty === 'decision') {
+    const x = DB.decisions.find(y => y.id === r.id);
+    return x ? `<span class="ssot-st ${x.st === '現行' ? 'ok' : ''}">${esc(x.st)}</span>` : '—';
+  }
+  if (r.ty === 'project') {
+    const p = P(r.id);
+    return p ? `<span class="oi-dim">${esc(p.status || '—')}</span>` : '—';
+  }
+  return '<span class="oi-dim">—</span>';
+}
+function oiRow2(r) {
+  const on = r.id === OI.sel;
+  return `<tr class="ssot-r oi-r${on ? ' on' : ''}" data-oi-row="${esc(r.id)}" aria-selected="${on}" ${bind('click', () => oiPick(r.id))} ${bind('dblclick', () => oiOpen(r.ty, r.id))}>
+    <td><span class="chip ${r.chip}">${esc(r.tyNm)}</span></td>
+    <td class="oi-obj"><span class="oi-nm" ${r.ty === 'doc_object' || r.ty === 'asset' || r.ty === 'link' ? typeof objRenAttr === 'function' ? objRenAttr(r.ty, r.id) : '' : ''}>${esc(r.name)}</span> · ${oiCodeBadge(r.code)}${r.snip ? `<span class="oi-snip">${r.snip}</span>` : ''}</td>
+    <td>${oiStatus2(r)}</td>
+    <td class="oi-mono">${r.born ? esc(oiFmtTime(r.born).split(' ')[0]) : esc(oiFmtDay(r.day))}</td>
+    <td>${oiSrcCell2(r)}</td>
+    <td class="oi-mono oi-dim">${r.updated ? esc(oiFmtTime(r.updated).split(' ')[1]) : '—'}<span class="oi-acts">${r.src ? `<button type="button" title="回到來源那一行" aria-label="回到來源那一行" data-oi-act="src" ${bind('click', event => {
+    event.stopPropagation();
+    oiJump(r.id);
+  })}>${svg('journal', 12)}</button>` : ''}<button type="button" title="開物件" aria-label="開物件" data-oi-act="open" ${bind('click', event => {
+    event.stopPropagation();
+    oiOpen(r.ty, r.id);
+  })}>${svg('arrowin', 12)}</button></span></td></tr>`;
+}
+function oiTable2(page, all) {
+  let body = '',
+    month = '\u0000';
+  page.forEach(r => {
+    if (OI.sort === 'born') {
+      const m = oiMonth(r.day);
+      if (m !== month) {
+        month = m;
+        const inM = all.filter(x => oiMonth(x.day) === m),
+          marks = [];
+        inM.forEach(x => {
+          if (x.landmark && marks.indexOf(x.landmark) < 0 && marks.length < 2) marks.push(x.landmark);
+        });
+        body += `<tr class="ssot-g oi-grp"><td colspan="6"><span>${esc(m ? m.slice(0, 4) + ' 年 ' + Number(m.slice(5, 7)) + ' 月' : '無日期')}</span><em>${inM.length}</em>${marks.length ? `<span class="lmk">${esc(marks.join(' · '))}</span>` : ''}</td></tr>`;
+      }
+    }
+    body += oiRow2(r);
+  });
+  return `<div class="ssot-tbl-wrap"><table class="ssot-tbl oi-tbl2" aria-label="物件索引"><thead><tr><th>型別</th><th>物件</th><th>狀態</th><th>建立</th><th>來源日誌</th><th>更新</th></tr></thead><tbody>${body}</tbody></table>${body ? '' : oiEmpty()}</div>`;
+}
+function oiMainHtml() {
+  const {
+    base,
+    rows
+  } = oiCompute();
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / OI_PER_PAGE));
+  if (OI.page > pages - 1) OI.page = pages - 1;
+  const from = OI.page * OI_PER_PAGE,
+    page = rows.slice(from, from + OI_PER_PAGE);
+  if (!rows.some(r => r.id === OI.sel)) OI.sel = page[0] ? page[0].id : '';
+  const all = oiRows().length;
+  return `<div class="js-page" data-oi-page="${OI.view}"><div class="js-sub">${all} 個物件 · 物件帳本為準，日誌只是來源欄</div><h2 class="js-h">${space === 'personal' ? '私人日誌誕生的物件' : '日誌裡誕生與引用的物件'}</h2>` + oiFacetRow(base) + oiFilterRow() + (OI.view === 'timeline' ? oiTimeline(page) : oiTable2(page, rows)) + (total ? oiPager(total, from + 1, from + page.length) : '') + '</div>';
+}
+/** 右側檢查器：選中物件的欄位；主按鈕「回到來源那一行」，交易另有「前往金流」。 */
+function oiInspHtml() {
+  const r = oiRows().find(x => x.id === OI.sel);
+  if (!r) return '<div class="ssot-empty">點一列看細節</div>';
+  const head = [r.tyNm, r.code, r.src ? '來源 ' + oiSrcLabel(r) : ''].filter(Boolean).join(' · ');
+  const fld = (k, v) => `<div class="js-f"><span>${esc(k)}</span><div>${v}</div></div>`;
+  let body = '';
+  if (r.ty === 'doc_object') {
+    const d = (DB.docObjects || []).find(x => x.id === r.id);
+    const ag = typeof agFind === 'function' ? agFind(r.id) : null;
+    body = (ag ? fld('狀態', agStatePill(ag)) : '') + fld('作者', d ? rqAv(d.author) + ' ' + esc(person(d.author)) : '—') + fld('日期', esc(r.day || '—')) + fld('建立', r.born ? esc(oiFmtTime(r.born)) : '—') + fld('更新', r.updated ? esc(oiFmtTime(r.updated)) : '—');
+  } else if (r.ty === 'asset') {
+    body = fld('日期', esc(r.day || '—'));
+  } else {
+    const rows = typeof joHoverRows === 'function' ? joHoverRows(r.ty, r.id) : '';
+    body = rows.replace(/<div class="jd-pop-l"><span>([^<]*)<\/span><span>([\s\S]*?)<\/span><\/div>/g, (_m, k, v) => fld(k, v)) + (r.day ? fld('日期', esc(r.day)) : '');
+  }
+  const src = r.src ? `<button type="button" class="btn sm pri" data-oi-insp="src" ${bind('click', () => oiJump(r.id))}>${svg('goto', 11)} 回到來源那一行</button>` : '';
+  const open = `<button type="button" class="btn sm${r.src ? '' : ' pri'}" data-oi-insp="open" ${bind('click', () => oiOpen(r.ty, r.id))}>${r.ty === 'txn' ? '前往金流' : svg('arrowin', 12) + ' 開物件'}</button>`;
+  return `<div class="js-insp" data-oi-insp-id="${esc(r.id)}"><div class="js-src">${esc(head)}</div><h3 class="js-title">${esc(r.name)}</h3>${body}${r.snip ? `<div class="oi-snip">${r.snip}</div>` : ''}<div class="js-foot">${src}${open}</div></div>`;
+}
+function oiViewSeg() {
+  return [['table', '表格'], ['timeline', '時間軸']].map(([v, nm]) => ({
+    k: v,
+    label: nm,
+    on: OI.view === v,
+    run: () => oiSetView(v)
+  }));
 }
 
 /* 分頁改名：標籤流 → 物件索引（REF-003：標籤流是 UI-088 的分頁，不另立 UI ID） */
@@ -19751,37 +19921,39 @@ tcReg('filing', {
   save: (dr, k, v) => cfDraftSet(dr.id, k, v)
 });
 
-/* 回顧分頁 —— 同步狀態、作者身分、雙軌並列。
- *
- * 原本的回顧只有一段「連續敘事」，而且它讀的是 `DB.journal`：
- *
- *     get: () => journals[space][space === 'personal' ? DB.me : journalAuthor]
- *
- * 那是一個 getter，一次只回傳**一個人**的日誌。所以回顧在結構上不可能同時
- * 顯示兩個人 —— 這就是「不支援多人日誌的回顧」的成因，不是漏做篩選器而已。
- * 這裡改為直接讀 `journals[space]` 這本總帳，兩個席位一起取。
- *
- * 另外三個問題一併處理：
- *   · 沒有同步狀態 —— 使用者無從判斷看到的是不是最新的，只能猜。
- *   · 每一條看不出是誰寫的。
- *   · 面板標「唯讀」，每一塊右邊卻有「開啟編輯」，兩種語意並存。
- *
- * 三種檢視共用同一組資料、同步列與篩選：
- *   敘事流（每天往下讀）／雙軌（兩人對齊）／任務（週期結論，來自 agenda-object）。
- */
+/* ==================================================================
+   日誌 › 回顧（新版介面第 8 輪 · docx J-10）
 
-let jrView = 'flow'; // flow | dual | task
+   回顧的工作是「比較」與「找某天」：表格為主、右側預覽（DP2／DP3）。
+     ① 視圖：雙軌（預設）｜敘事流｜任務 —— 在標題列右邊（journal-shell 掛上去）。
+     ② 篩選：本週（近 7 天）、近 14 天、全部；成員；有物件；搜尋內文。
+     ③ 雙軌：一天一列、兩人各一格：第一個物件膠囊（＋N）與兩行摘要；沒寫顯示「沒有寫」。
+     ④ 選中那一列（＝日期列上的那一天，S.jday）有「到這一天」；雙擊一列也是。
+     ⑤ 右側「那天」：兩人那天的唯讀預覽，主按鈕「到這一天」（在那天的畫布可補記）。
+     -b 任務：統計（議題／任務、已結案、逾期任務、未排期）＋分組表；右側檢查器依角色給動作
+        （建立者：同意並結案、繼續討論 —— 沿用 agenda-object 的 agConcHtml）。
+   敘事流保留給想一路讀的人（每天完整唯讀內容，文件物件可收合）。
+
+   讀的是 journals[space] 這本總帳（兩個席位一起取），不是 DB.journal 那個一次只回一個人的 getter。
+   回顧唯讀：要改就「到這一天」，那天的畫布可以補記。
+   ================================================================== */
+
+let jrView = 'dual'; // dual | flow | task
 let jrWho = 'all'; // all | <席位 key>
 let jrSpan = 14; // 天；0 = 全部
-
-const JR_SPANS = [[7, '本週'], [14, '近 14 天'], [0, '全部']];
+let jrObj = false; // 只看有物件的日子
+let jrQ = ''; // 搜尋內文
+let jrTask = ''; // 任務視圖選中的那一筆
+let jrMemOpen = false;
+const JR_SPANS = [[7, '本週', '近 7 天'], [14, '近 14 天', ''], [0, '全部', '']];
 
 /* ---------- 資料 ---------- */
 
-/** 這個空間裡有日誌的席位。個人空間只有自己，圓展空間才有兩人。 */
+/** 這個空間裡有日誌的席位。個人空間只有自己，圓展空間是所有席位（沒寫的人也要看得到「沒有寫」）。 */
 function jrMembers() {
+  if (space === 'personal') return [DB.me];
   const book = journals[space] || {};
-  return space === 'personal' ? [DB.me] : Object.keys(book);
+  return [...new Set([...Object.keys(DB.people || {}), ...Object.keys(book)])];
 }
 function jrBook(who) {
   return (journals[space] || {})[who] || {};
@@ -19794,48 +19966,59 @@ function jrShown() {
 function jrHasBody(d) {
   return !!d && (d.blocks || []).some(b => b.t === 'obj' || b.t === 'divider' || (b.text || '').trim() || b.refs && b.refs.length);
 }
-/** 只有標題符號、沒有內容的那種（截圖裡那個只有 `#` 的 2026-09-25）。 */
+/** 只有標題符號、沒有內容的那種（只有 `#` 的一天）。 */
 function jrIsHollow(d) {
   if (!d) return false;
   const body = (d.blocks || []).filter(b => b.t === 'obj' || b.t === 'divider' || (b.text || '').trim() || b.refs && b.refs.length);
   return body.length > 0 && body.every(b => TEXTY(b.t) && /^#+$/.test((b.text || '').trim()));
 }
-
-/**
- * 兩個人的日期聯集，新的在前。期間篩選用日期比對，不是取前 N 筆。
- *
- * 只留「至少有一個人真的寫了東西」的日子：兩邊都空的那天在雙軌會變成
- * 左右各一個「未寫日誌」的空列，那是純噪音 —— 空槽要能表達「對方那天停住了」，
- * 前提是另一邊有東西可以對照。
- */
+function jrCut() {
+  return jrSpan ? dadd(TODAY, -(jrSpan - 1)) : '';
+}
+/** 一天裡某人寫的所有字（搜尋用）：日誌行＋嵌著的物件名稱。 */
+function jrDayText(w, day) {
+  const d = jrBook(w)[day];
+  if (!d) return '';
+  return (d.blocks || []).map(b => b.t === 'obj' && b.obj ? jcObjName(b.obj) : String(b.text || '')).join(' ');
+}
+/** 至少有一個人真的寫了東西的日子，新的在前（「全部」用）。 */
 function jrDays() {
-  const cut = jrSpan ? dadd(TODAY, -jrSpan) : '';
+  const cut = jrCut();
   const set = new Set();
   jrShown().forEach(w => Object.keys(jrBook(w)).forEach(day => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
     if (cut && day < cut) return;
     if (jrHasBody(jrBook(w)[day])) set.add(day);
   }));
   return [...set].sort().reverse();
 }
+/** 雙軌要列的日子：有期間時期間內每一天都列（空白的那天也要看得到「沒有寫」）；再套「有物件」與搜尋。 */
+function jrDayList() {
+  let days;
+  if (jrSpan) {
+    days = [];
+    for (let d = TODAY, n = 0; n < jrSpan; d = dadd(d, -1), n++) days.push(d);
+  } else days = jrDays();
+  if (jrObj) days = days.filter(d => jrShown().some(w => (jrBook(w)[d]?.blocks || []).some(b => b.t === 'obj' && b.obj)));
+  const q = jrQ.trim().toLowerCase();
+  if (q) days = days.filter(d => jrShown().some(w => jrDayText(w, d).toLowerCase().includes(q)));
+  return days;
+}
 function jrCount(who) {
   return Object.keys(jrBook(who)).filter(day => jrHasBody(jrBook(who)[day])).length;
 }
 
-/* ---------- 同步狀態 ---------- */
+/* ---------- 同步狀態（標題列「已保存」的位置）---------- */
 
 /**
  * 只講真的。`OP_LIVE` 為假時（prototype／showcase）根本沒有同步管道，
- * 這時顯示「已同步」是騙人的 —— 跟 opPaintStatus() 在非 database 模式直接
- * 不畫徽章是同一個判斷。
+ * 這時顯示「已同步」是騙人的 —— 跟 opPaintStatus() 在非 database 模式直接不畫徽章是同一個判斷。
  */
 function jrSyncBar() {
-  if (!OP_LIVE) {
-    return `<div class="jr-sync off">${svg('bolt', 12)}
-      <b>原型模式</b><span>沒有連資料庫，這一頁不會同步，也不會保存</span></div>`;
-  }
+  if (!OP_LIVE) return `<span class="jr-sync off" title="沒有連資料庫，這一頁不會同步，也不會保存">${svg('bolt', 12)}<b>原型模式</b></span>`;
   const label = {
-    idle: '已同步',
-    sending: '同步中…',
+    idle: '已保存',
+    sending: '保存中…',
     error: '未保存',
     conflict: '有衝突',
     stale: '有新變更'
@@ -19843,41 +20026,50 @@ function jrSyncBar() {
   const bad = OP_STATUS === 'error' || OP_STATUS === 'conflict';
   const warn = OP_STATUS === 'stale';
   const pending = OP_QUEUE.length;
-  return `<div class="jr-sync ${bad ? 'bad' : warn ? 'warn' : 'ok'}">
-    <span class="jr-dot"></span><b>${esc(label)}</b>
-    <span>${OP_STATUS_NOTE ? esc(OP_STATUS_NOTE) + ' · ' : ''}版本 ${OP_VERSION}</span>
-    ${pending ? `<span class="jr-pend">待送出 ${pending} 筆</span>` : ''}
-    <span class="jr-gap"></span>
-    <button class="btn sm" ${bind("click", (event, element) => {
-    opCheckRemoteVersion();
-  })}>${svg('refresh', 11)} 檢查更新</button></div>`;
+  return `<span class="jr-sync ${bad ? 'bad' : warn ? 'warn' : 'ok'}" title="${esc((OP_STATUS_NOTE ? OP_STATUS_NOTE + ' · ' : '') + '版本 ' + OP_VERSION)}">${svg(bad ? 'warn' : 'check', 12)}<b>${esc(label)}</b>${pending ? `<span class="jr-pend">待送出 ${pending} 筆</span>` : ''}<button type="button" class="jr-sync-r" aria-label="檢查更新" title="檢查更新" ${bind('click', () => opCheckRemoteVersion())}>${svg('refresh', 11)}</button></span>`;
 }
 
 /* ---------- 篩選列 ---------- */
 
+function jrSpanLabel() {
+  const s = JR_SPANS.find(x => x[0] === jrSpan) || JR_SPANS[1];
+  return s[2] || s[1];
+}
+function jrWhoLabel() {
+  return jrWho === 'all' ? jrMembers().length > 1 ? '兩人' : '只有你' : person(jrWho);
+}
 function jrFilters() {
   const members = jrMembers();
-  // 動作要傳函式：產生器把 onclick="${…}" 編成呼叫這個值，傳字串會變成「click is not a function」，三組切換全部失效。
-  const chip = (on, label, click) => `<button class="btn sm ${on ? 'pri' : ''}" ${bind("click", (event, element) => {
-    ((event, element) => click(event, element))(event, element);
-  })}>${label}</button>`;
-  const who = members.length > 1 ? `<span class="jr-fg"><span class="jr-k">成員</span>
-    ${chip(jrWho === 'all', '兩人', () => jrSet('who', 'all'))}
-    ${members.map(w => chip(jrWho === w, rqAv(w) + ' ' + esc(person(w)), () => jrSet('who', w))).join('')}</span>` : '';
-  return `<div class="jr-filters">
-    <span class="jr-fg"><span class="jr-k">期間</span>
-      ${JR_SPANS.map(([n, nm]) => chip(jrSpan === n, nm, () => jrSet('span', n))).join('')}</span>
-    ${who}
-    <span class="jr-gap"></span>
-    <span class="jr-fg">${['flow', 'dual', 'task'].filter(v => v !== 'dual' || members.length > 1).map(v => chip(jrView === v, {
-    flow: '敘事流',
-    dual: '雙軌',
-    task: '任務'
-  }[v], () => jrSet('view', v))).join('')}</span>
-  </div>`;
+  const chip = (on, label, fn, attr, title) => `<button type="button" class="ssot-fc${on ? ' on' : ''}" aria-pressed="${!!on}" ${attr || ''}${title ? ` title="${esc(title)}"` : ''} ${bind('click', fn)}>${label}</button>`;
+  const spans = JR_SPANS.map(([n, nm, tip]) => chip(jrSpan === n, esc(nm), () => jrSet('span', n), `data-jr-span="${n}"`, tip)).join('');
+  const menu = jrMemOpen ? `<div class="jd-menu" role="menu">${[['all', members.length > 1 ? '兩人' : '全部'], ...members.map(w => [w, person(w)])].map(([k, nm]) => `<button type="button" role="menuitemradio" aria-checked="${jrWho === k}" class="jd-mi${jrWho === k ? ' on' : ''}" data-jr-who="${esc(k)}" ${bind('click', () => {
+    jrMemOpen = false;
+    jrSet('who', k);
+  })}>${k === 'all' ? '' : rqAv(k)} ${esc(nm)}${jrWho === k ? svg('check', 12) : ''}</button>`).join('')}</div>` : '';
+  const who = members.length > 1 ? `<div class="jr-mem">${chip(jrWho !== 'all', svg('users', 12) + ' 成員' + (jrWho === 'all' ? '' : '：' + esc(jcShort(jrWho))), () => {
+    jrMemOpen = !jrMemOpen;
+    render();
+  }, 'data-jr-mem aria-haspopup="menu"')}${menu}</div>` : '';
+  const hasObj = jrEff() === 'task' ? '' : chip(jrObj, svg('layers', 12) + ' 有物件', () => jrSet('obj', !jrObj), 'data-jr-obj');
+  return `<div class="ssot-filters jr-filters" role="toolbar" aria-label="篩選">${spans}<span class="ssot-fsp"></span>${who}${hasObj}<label class="ssot-fs">${svg('search', 13)}<input type="search" data-jr-q value="${esc(jrQ)}" placeholder="${jrEff() === 'task' ? '搜尋標題與結論' : '搜尋內文'}" aria-label="搜尋內文" ${bind('input', (event, element) => {
+    if (event.isComposing) return;
+    jrSetQ(element);
+  })} ${bind('compositionend', (event, element) => jrSetQ(element))}></label></div>`;
+}
+function jrSetQ(element) {
+  jrQ = element.value;
+  const caret = element.selectionStart;
+  render();
+  const el = root.querySelector('[data-jr-q]');
+  if (el) {
+    el.focus();
+    try {
+      el.setSelectionRange(caret, caret);
+    } catch {/* type=search 不一定支援 */}
+  }
 }
 function jrSet(k, v) {
-  if (k === 'who') jrWho = v;else if (k === 'span') jrSpan = v;else if (k === 'view') jrView = v;
+  if (k === 'who') jrWho = v;else if (k === 'span') jrSpan = v;else if (k === 'view') jrView = v;else if (k === 'obj') jrObj = !!v;
   render();
 }
 
@@ -19895,90 +20087,219 @@ function jrBody(d) {
   return `<div class="doc jr-doc">${(d.blocks || []).map(jrBlockHtml).join('')}</div>`;
 }
 
-/** 回顧唯讀。要改就明確跳到那一天的編輯畫面，不在這裡就地編輯。 */
+/**
+ * 到這一天：停在「今天」分頁的那一天（在那天的畫布可以補記）。看的是同事那一格就並排那個人。
+ * 不把 journalAuthor 指到對方 —— 那樣 DB.journal 會變成對方那一本，自動保存就會拿錯本子比對
+ * （2026-10-06 事故，check-journal-space-switch 守著）。
+ */
 function jrGoto(day, who) {
   saveJournalDraft();
   S.jday = day;
-  if (space === 'team' && who) journalAuthor = who;
+  journalAuthor = DB.me;
+  if (space === 'team' && who && who !== DB.me && DB.people[who]) {
+    JD.peer = who;
+    JD.view = 'side';
+  }
+  JD.arrive = null;
   setTab(0);
 }
+function jrPick(day) {
+  if (S.jday === day) return;
+  saveJournalDraft();
+  S.jday = day;
+  render();
+}
 
-/* ---------- 檢視一：敘事流 ---------- */
+/* ---------- 雙軌：一天一列、兩人各一格 ---------- */
+
+function jrSpanOf(day) {
+  const shown = jrShown();
+  const starts = shown.map(w => jcStartAt(w, day)).filter(Boolean).sort();
+  const closes = shown.map(w => DB.dayClose?.[w]?.[day]).filter(Boolean).sort();
+  if (!starts.length) return '—';
+  return starts[0] + '–' + (closes.length ? closes[closes.length - 1] : '');
+}
+/** 一格：第一個物件膠囊（＋N）、兩行摘要。hover 膠囊看那天所有物件。 */
+function jrCell(w, day, extra) {
+  const d = jrBook(w)[day];
+  if (!jrHasBody(d)) return `<td class="jr-c" data-jr-who="${esc(w)}"><span class="jr-none">沒有寫</span>${extra || ''}</td>`;
+  const objs = (d.blocks || []).filter(b => b.t === 'obj' && b.obj);
+  const lines = (d.blocks || []).filter(b => TEXTY(b.t) && String(b.text || '').trim() && !/^#+$/.test(String(b.text).trim())).slice(0, 2).map(b => String(b.text).trim());
+  let chip = '';
+  if (objs.length) {
+    const [nm, cls] = jcObjChip(objs[0].obj);
+    const all = objs.map(b => jcObjChip(b.obj)[0] + '：' + jcObjName(b.obj)).join('\n');
+    chip = `<div class="jr-ob" title="${esc(all)}"><span class="chip ${cls}">${esc(nm)}</span><span class="jr-ob-t">${esc(jcObjName(objs[0].obj))}</span>${objs.length > 1 ? `<em>+${objs.length - 1}</em>` : ''}</div>`;
+  }
+  return `<td class="jr-c" data-jr-who="${esc(w)}"><div class="jr-card">${chip}${lines.map(l => `<div class="jr-l">${esc(l)}</div>`).join('')}${!chip && !lines.length ? '<div class="jr-l jr-dim">（只有分隔線或空白）</div>' : ''}</div>${extra || ''}</td>`;
+}
+function jrDual() {
+  const shown = jrShown(),
+    days = jrDayList();
+  if (!days.length) return `<div class="ssot-empty">這段期間沒有符合的日子。${jrQ || jrObj ? ` <button type="button" class="jd-link" ${bind('click', () => {
+    jrQ = '';
+    jrObj = false;
+    render();
+  })}>清除條件</button>` : ''}</div>`;
+  const head = `<thead><tr><th class="jr-dcol">日期</th>${shown.map(w => `<th>${rqAv(w)} ${esc(person(w))}</th>`).join('')}</tr></thead>`;
+  const rows = days.map(day => {
+    const on = day === S.jday;
+    const go = on ? `<button type="button" class="jd-link jr-go" data-jr-go ${bind('click', event => {
+      event.stopPropagation();
+      jrGoto(day, '');
+    })}>到這一天</button>` : '';
+    const cells = shown.map((w, i) => jrCell(w, day, i === shown.length - 1 ? go : '')).join('');
+    return `<tr class="jr-row ssot-r${on ? ' on' : ''}${day === TODAY ? ' today' : ''}" data-jr-day="${day}" aria-selected="${on}" ${bind('click', () => jrPick(day))} ${bind('dblclick', () => jrGoto(day, ''))}><td class="jr-dcol"><b>${jdMD(day)} ${jcWeek(day)}</b><span>${esc(jrSpanOf(day))}</span></td>${cells}</tr>`;
+  }).join('');
+  return `<div class="ssot-tbl-wrap"><table class="ssot-tbl jr-tbl" data-jr-tbl="dual" aria-label="雙軌：一天一列">${head}<tbody>${rows}</tbody></table></div>`;
+}
+
+/* ---------- 敘事流：每天完整唯讀內容 ---------- */
 
 function jrFlow() {
-  const days = jrDays();
-  if (!days.length) return `<div class="rq-empty">這段期間沒有日誌。換個期間，或到「今天」開始寫。</div>`;
+  const days = jrDayList().filter(day => jrShown().some(w => jrHasBody(jrBook(w)[day])));
+  if (!days.length) return `<div class="ssot-empty">這段期間沒有日誌。換個期間，或到「今天」開始寫。</div>`;
   return days.map(day => {
     const cards = jrShown().map(w => {
       const d = jrBook(w)[day];
       if (!jrHasBody(d)) return '';
       const hollow = jrIsHollow(d);
       return `<div class="jr-entry ${hollow ? 'hollow' : ''}">
-        <div class="jr-who">${rqAv(w)}<b>${esc(person(w))}</b>
-          ${w === DB.me ? '' : '<span class="jr-tag">對方</span>'}
-          <span class="jr-gap"></span>
-          <button class="btn sm" ${bind("click", (event, element) => {
-        jrGoto(day, w);
-      })}>${svg('goto', 11)} 到這一天</button></div>
-        ${hollow ? `<div class="jr-hollow" ${bind("click", (event, element) => {
-        element.nextElementSibling.classList.toggle('on');
-      })}>
-               ${svg('chevronRight', 11)} 這天只有標題符號、沒有內容（點開看）</div>
-             <div class="jr-fold">${jrBody(d)}</div>` : jrBody(d)}
+        <div class="jr-who">${rqAv(w)}<b>${esc(person(w))}</b>${w === DB.me ? '' : '<span class="jr-tag">同事</span>'}<span class="jr-gap"></span><button type="button" class="btn sm" ${bind('click', () => jrGoto(day, w))}>${svg('goto', 11)} 到這一天</button></div>
+        ${hollow ? `<button type="button" class="jr-hollow" ${bind('click', (event, element) => element.nextElementSibling.classList.toggle('on'))}>${svg('chevronRight', 11)} 這天只有標題符號、沒有內容（點開看）</button><div class="jr-fold">${jrBody(d)}</div>` : jrBody(d)}
       </div>`;
     }).filter(Boolean).join('');
-    if (!cards) return '';
-    return `<div class="jr-day"><div class="jr-date">
-        <span class="chip ${day === TODAY ? 'c-p' : 'c-n'}">${esc(day)}</span>
-        <span class="jr-w">${jcWeek(day)}</span><i class="jr-line"></i></div>${cards}</div>`;
-  }).join('') || `<div class="rq-empty">這段期間沒有內容。</div>`;
+    return `<div class="jr-day jr-row" data-jr-day="${day}"><div class="jr-date"><span class="chip ${day === TODAY ? 'c-p' : 'c-n'}">${jdMD(day)} ${jcWeek(day)}</span><i class="jr-line"></i></div>${cards}</div>`;
+  }).join('');
 }
 
-/* ---------- 檢視二：雙軌並列 ---------- */
+/* ---------- 任務：這段期間的議題與任務成一張表 ---------- */
 
-/**
- * 左右各一條軌道、中央共用日期刻度。同一列一定是同一天，
- * 所以「日期標頭和它底下的內容對不起來」在結構上不可能發生。
- * 對方那天沒寫就畫一個空槽 —— 兩人制最怕的不是寫太少，是不知道對方停在哪裡。
- */
-function jrDual() {
-  const members = jrMembers();
-  const [a, b] = [members[0], members[1]];
-  const days = jrDays();
-  if (!days.length) return `<div class="rq-empty">這段期間沒有日誌。</div>`;
-  const lane = (who, day, side) => {
-    const d = jrBook(who)[day];
-    if (!jrHasBody(d)) return `<div class="jr-lane ${side}"><div class="jr-gapslot">未寫日誌</div></div>`;
-    return `<div class="jr-lane ${side}"><div class="jr-card" ${bind("click", (event, element) => {
-      jrGoto(day, who);
-    })}>
-      ${jrBody(d)}</div></div>`;
+function jrTaskList() {
+  const cut = jrCut(),
+    q = jrQ.trim().toLowerCase();
+  return agAll().filter(d => {
+    const st = agState(d);
+    if (cut && (st.bornDay || d.day || '') < cut && st.doneAt) return false;
+    if (jrWho !== 'all' && agResponsible(d) !== jrWho && d.author !== jrWho) return false;
+    if (q && !(docObjectName(d) + ' ' + agConclusion(d) + ' ' + (st.proposal ? st.proposal.text : '')).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => (agState(a).due || '9999').localeCompare(agState(b).due || '9999'));
+}
+function jrSrcLabel(id) {
+  const s = typeof oiSourceIndex === 'function' ? oiSourceIndex()[id] : null;
+  return s && s.day ? jdMD(s.day) + ' L' + s.line : '—';
+}
+function jrConcCell(d) {
+  const st = agState(d);
+  if (st.proposal) return `<span class="jr-prop">${svg('sparkles', 11)} ${esc(jcShort(st.proposal.by))} 提出：${esc(st.proposal.text.split('\n')[0].slice(0, 18))}</span>`;
+  const c = agConclusion(d);
+  return c ? esc(c.split('\n')[0].slice(0, 24)) : '<span class="jr-dim">—</span>';
+}
+function jrTaskView() {
+  const list = jrTaskList();
+  const tasks = list.filter(agIsTask),
+    done = list.filter(d => agState(d).doneAt);
+  const over = tasks.filter(agOverdue),
+    nodue = list.filter(d => !agState(d).doneAt && !agState(d).due);
+  const stats = `<div class="jr-kpi"><div><b>${list.length}</b><span>議題 / 任務</span></div><div><b class="ok">${done.length}</b><span>已結案</span></div><div><b class="${over.length ? 'bad' : ''}">${over.length}</b><span>逾期任務</span></div><div><b class="${nodue.length ? 'warn' : ''}">${nodue.length}</b><span>未排期</span></div></div>`;
+  if (!list.length) return stats + `<div class="ssot-empty">這段期間沒有議題或任務。在日誌打 ! 標成議題或任務。</div>`;
+  if (!jrTask || !list.some(d => d.id === jrTask)) jrTask = (list.find(d => !agState(d).doneAt) || list[0]).id;
+  const row = d => {
+    const st = agState(d),
+      k = agTaskState(d),
+      on = d.id === jrTask,
+      owner = agIsTask(d) ? st.owner : '';
+    return `<tr class="ssot-r${on ? ' on' : ''}" data-jr-task="${esc(d.id)}" aria-selected="${on}" ${bind('click', () => {
+      jrTask = d.id;
+      render();
+    })} ${bind('dblclick', () => openDocPage(d.id))}>
+      <td class="jr-tt">${esc(docObjectName(d))}</td>
+      <td><span class="chip ${agIsTask(d) ? 'c-p' : 'c-w'}">${agIsTask(d) ? '任務' : '議題'}</span></td>
+      <td>${owner ? rqAv(owner) + ' ' + esc(jcShort(owner)) : '<span class="jr-dim">—</span>'}</td>
+      <td class="${k === 'over' ? 'jr-bad' : ''}">${st.due ? esc(jdMD(st.due)) : '<span class="jr-dim">未排期</span>'}</td>
+      <td>${agStatePill(d)}</td>
+      <td class="jr-conc">${jrConcCell(d)}</td>
+      <td class="jr-dim">${esc(jrSrcLabel(d.id))}</td></tr>`;
   };
-  return `<div class="jr-dual">
-    <div class="jr-lanehead">
-      <div>${rqAv(a)}<b>${esc(person(a))}</b><span class="jr-k">${jrCount(a)} 天有紀錄</span></div>
-      <div class="jr-mid"><span class="jr-k">${esc(String(jrSpan || '全部'))}${jrSpan ? ' 天' : ''}</span></div>
-      <div class="jr-rgt"><span class="jr-k">${jrCount(b)} 天有紀錄</span><b>${esc(person(b))}</b>${rqAv(b)}</div>
-    </div>
-    ${days.map(day => `<div class="jr-row ${day === TODAY ? 'today' : ''}">
-      ${lane(a, day, 'l')}
-      <div class="jr-mid"><span class="jr-dd">${esc(day.slice(5))}</span><span class="jr-ww">${jcWeek(day)}</span></div>
-      ${lane(b, day, 'r')}
-    </div>`).join('')}
-  </div>`;
+  const groups = [['open', '逾期與開放', list.filter(d => !agState(d).doneAt)], ['done', '已結案', done]].filter(g => g[2].length);
+  const body = groups.map(([k, nm, ds]) => `<tr class="ssot-g"><td colspan="7"><span>${nm}</span><em>${ds.length}</em></td></tr>` + ds.map(row).join('')).join('');
+  return stats + `<div class="ssot-tbl-wrap"><table class="ssot-tbl jr-tbl" data-jr-tbl="task" aria-label="議題與任務"><thead><tr><th>標題</th><th>型別</th><th>負責</th><th>到期</th><th>狀態</th><th>結論</th><th>來源</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+/** 任務視圖的右側檢查器：欄位、結論（提案），動作照角色（agConcHtml）。 */
+function jrTaskInsp() {
+  const d = agFind(jrTask);
+  if (!d) return '<div class="ssot-empty">選一筆議題或任務看細節</div>';
+  const st = agState(d),
+    src = typeof oiSourceIndex === 'function' ? oiSourceIndex()[d.id] : null;
+  const head = [agIsTask(d) ? '任務' : '議題', d.id, src && src.day ? '來源 ' + jcShort(src.who) + ' ' + jdMD(src.day) + ' L' + src.line : ''].filter(Boolean).join(' · ');
+  const fld = (k, v) => `<div class="js-f"><span>${k}</span><div>${v}</div></div>`;
+  const conc = st.proposal ? `<div class="js-sec-h">結論（提案）</div><div class="js-x">${esc(st.proposal.text)}</div>` : agConclusion(d) ? `<div class="js-sec-h">結論</div><div class="js-x">${esc(agConclusion(d))}</div>` : '';
+  return `<div class="js-insp" data-jr-insp="${esc(d.id)}"><div class="js-src">${esc(head)}</div><h3 class="js-title">${esc(docObjectName(d))}</h3>
+    ${fld('狀態', agStatePill(d))}${fld('負責', agIsTask(d) ? rqAv(st.owner) + ' ' + esc(person(st.owner)) : '<span class="jr-dim">—（議題）</span>')}${fld('到期', st.due ? esc(st.due) : '未排期')}${fld('建立者', rqAv(d.author) + ' ' + esc(person(d.author)))}
+    ${conc}${agConcHtml(d, 'jr')}
+    <div class="js-foot"><button type="button" class="btn sm" ${bind('click', () => openDocPage(d.id))}>${svg('arrowin', 12)} 開啟</button>${src && src.day && !src.docId ? `<button type="button" class="btn sm" ${bind('click', () => oiJump(d.id))}>${svg('goto', 11)} 回到來源那一行</button>` : ''}</div></div>`;
+}
+
+/* ---------- 右側「那天」：兩人那天的唯讀預覽 ---------- */
+
+/** 精簡預覽：物件只畫膠囊與名稱（hover 看型別），文字照縮排一行一行；要看全文用敘事流或「到這一天」。 */
+function jrPreviewHtml(d) {
+  return `<div class="jr-pvl">${(d.blocks || []).map(b => {
+    const pad = `padding-left:${Math.min(4, b.ind || 0) * 16}px`;
+    if (b.t === 'obj' && b.obj) {
+      const [nm, cls] = jcObjChip(b.obj);
+      return `<div class="jr-ob" style="${pad}" title="${esc(nm + '：' + jcObjName(b.obj))}"><span class="chip ${cls}">${esc(nm)}</span><span class="jr-ob-t">${esc(jcObjName(b.obj))}</span></div>`;
+    }
+    if (!TEXTY(b.t) || !String(b.text || '').trim()) return '';
+    const head = /^h[1-3]$/.test(b.t);
+    return `<div class="jr-pl${head ? ' h' : ''}${b.t === 'todo' && b.done ? ' done' : ''}" style="${pad}">${b.t === 'todo' ? b.done ? svg('check', 11) + ' ' : '<i class="jr-box"></i>' : (b.ind || b.t === 'bullet') && !head ? '<i class="jr-dot"></i>' : ''}${esc(String(b.text).trim())}</div>`;
+  }).join('')}</div>`;
+}
+function jrDaySide() {
+  const day = S.jday,
+    shown = jrShown();
+  const parts = shown.map(w => {
+    const d = jrBook(w)[day];
+    return `<div class="js-pv" data-jr-pv="${esc(w)}"><div class="js-pv-h">${rqAv(w)}<b>${esc(person(w))}</b></div>${jrHasBody(d) ? jrPreviewHtml(d) : '<div class="jr-none">沒有寫</div>'}</div>`;
+  }).join('');
+  return `<div class="js-src">${jdMD(day)} ${jcWeek(day)} · 唯讀預覽</div>${parts}<div class="js-foot"><button type="button" class="btn sm pri" data-jr-goto ${bind('click', () => jrGoto(day, ''))}>到這一天</button><span class="js-note">在那天的畫布可補記</span></div>`;
 }
 
 /* ---------- 組合 ---------- */
 
+/** 個人空間只有自己：沒有雙軌與任務，一律敘事流（不改使用者在圓展空間選的視圖）。 */
+function jrEff() {
+  return space === 'personal' ? 'flow' : jrView;
+}
+function jrPageHtml() {
+  const who = jrWhoLabel(),
+    view = jrEff();
+  if (view === 'task') {
+    return `<div class="js-page" data-jr-page="task"><div class="js-sub">${esc(jrSpanLabel())} · ${esc(who)} · 議題與任務（來自日誌的 ! 與 #議題）</div><h2 class="js-h">這段時間的結論</h2>${jrFilters()}${jrTaskView()}</div>`;
+  }
+  return `<div class="js-page" data-jr-page="${view}"><div class="js-sub">${esc(jrSpanLabel())} · ${esc(who)}${view === 'flow' ? ' · 敘事流' : ''}</div><h2 class="js-h">${space === 'personal' ? '私人日誌回顧' : '這段時間各自寫了什麼'}</h2>${jrFilters()}${view === 'flow' ? jrFlow() : jrDual()}</div>`;
+}
+function jrSidePane() {
+  return jrEff() === 'task' ? jrTaskInsp() : jrDaySide();
+}
+/** 標題列右邊的視圖切換（journal-shell 畫）。個人空間只有自己：沒有雙軌。 */
+function jrViewSeg() {
+  if (space === 'personal') return [];
+  const views = [['dual', '雙軌'], ['flow', '敘事流'], ['task', '任務']].filter(([v]) => !(v === 'dual' && space === 'personal') && !(v === 'task' && space === 'personal'));
+  return views.map(([v, nm]) => ({
+    k: v,
+    label: nm,
+    on: jrView === v,
+    run: () => jrSet('view', v)
+  }));
+}
+
+/* 沒有外殼時的退路（journal-shell 會接手回顧分頁）。 */
 const jrBaseJournal = VIEWS.journal;
 VIEWS.journal = function (tab) {
   if (tab !== 1) return jrBaseJournal(tab);
-  const body = jrView === 'task' ? agReviewHtml() : jrView === 'dual' ? jrDual() : jrFlow();
-  return guide('<b>回顧是唯讀的。</b>這裡看兩個人這段期間各自寫了什麼；要改請按「到這一天」。', 'i') + jrSyncBar() + jrFilters() + panel({
-    flow: '連續敘事',
-    dual: '雙軌並列',
-    task: '任務'
-  }[jrView], jrView === 'task' ? '' : '唯讀', body, '', jrView !== 'flow');
+  return jrPageHtml();
 };
 
 /* 檔案物件（ASSET-005）—— 上傳的檔案不是附件，是物件。
@@ -40505,24 +40826,36 @@ function jdSetView(v) {
   jdRender();
 }
 function jdSetSide(k) {
+  if (k === 'ai') jsAiPrepare();
   JD.side = k;
   jdPaintSide();
 }
 
-/* ---- 左樹（今天預設收起）：最近三天、團隊、回顧與物件索引 ---- */
+/* ---- 左樹（今天預設收起；回顧、物件索引、團隊一律開著）：日誌、團隊、最近三天、個人（第 8 輪）---- */
 function jdTreeHtml() {
   const item = (label, on, fn, extra, attr) => `<button type="button" class="om-ti${on ? ' on' : ''}" ${attr || ''} ${bind('click', fn)}><span>${label}</span>${extra ? `<em>${extra}</em>` : ''}</button>`;
   const recent = [1, 2, 3].map(n => dadd(TODAY, -n));
-  const peer = jcPeer();
+  const peer = jcPeer(),
+    tab = S.wb === 'journal' ? S.tab : -1;
+  const count = typeof oiRows === 'function' ? oiRows().length : 0;
+  // 同事：在今天就是並排；在別的頁先回到今天再並排
+  const pickPeer = w => tab === 0 ? jdSetPeer(w) : jsSideBySide(w);
   return `<nav class="om-tree jd-tree" aria-label="日誌">
     <div class="om-th">日誌</div>
-    ${item('今天', S.jday === TODAY, () => jcToday(), '', 'data-jd-tree="today"')}
-    ${item('回顧', false, () => setTab(1), '', 'data-jd-tree="review"')}
-    ${item('物件索引', false, () => setTab(2), '', 'data-jd-tree="index"')}
-    <div class="om-th">團隊</div>
-    ${Object.keys(DB.people).map(w => w === DB.me ? item(esc(person(w)) + '（你）', false, () => jdFocusDoc(), '', `data-jd-tree="p:${esc(w)}"`) : item(esc(person(w)), false, () => jdSetPeer(w), JD.view === 'side' && w === peer ? '並排' : '', `data-jd-tree="p:${esc(w)}"`)).join('')}
+    ${item('今天', tab === 0 && S.jday === TODAY, () => tab === 0 ? jcToday() : jdGoDay(TODAY), '', 'data-jd-tree="today"')}
+    ${item('回顧', tab === 1, () => setTab(1), '', 'data-jd-tree="review"')}
+    ${item('物件索引', tab === 2, () => setTab(2), count ? String(count) : '', 'data-jd-tree="index"')}
+    <button type="button" class="om-th jd-th-b${tab === 3 ? ' on' : ''}" data-jd-tree="team" title="今天大家的日誌" ${bind('click', () => setTab(3))}>團隊</button>
+    ${Object.keys(DB.people).map(w => w === DB.me ? item(esc(person(w)) + '（你）', false, () => tab === 0 ? jdFocusDoc() : jsSideBySide(w), '', `data-jd-tree="p:${esc(w)}"`) : item(esc(person(w)), tab === 3 && JSH.tmSel === w, () => pickPeer(w), JD.view === 'side' && w === peer ? '並排' : '', `data-jd-tree="p:${esc(w)}"`)).join('')}
     <div class="om-th">最近</div>
-    ${recent.map(d => item(jdMD(d) + ' ' + jcWeek(d), S.jday === d, () => jdGoDay(d), '', `data-jd-tree="d:${d}"`)).join('')}
+    ${recent.map(d => item(jdMD(d) + ' ' + jcWeek(d), tab === 0 && S.jday === d, () => jdGoDay(d), '', `data-jd-tree="d:${d}"`)).join('')}
+    <div class="om-th">個人</div>
+    ${item('私人日誌', false, () => switchSpace('personal'), svg('lock', 11), 'data-jd-tree="private" title="獨立的個人空間：只有你看得到"')}
+    ${item('個人 AI', false, () => {
+    switchSpace('personal');
+    JSH.side = 'pai';
+    render();
+  }, '', 'data-jd-tree="pai"')}
   </nav>`;
 }
 function jdToggleTree() {
@@ -41181,17 +41514,20 @@ function jdSideHtml() {
   if (tab === 'peer' && !(narrow && peer)) tab = 'today';
   const late = rqLate().length,
     pend = late + rqToMe().filter(r => rqState(r) !== 'late').length;
-  const tabs = [['today', past ? '那天' : '今天', ''], ['reply', '回覆', pend ? `<em class="${late ? 'warn' : ''}" title="${late} 件逾期">${pend}</em>` : ''], ['insp', '檢查器', '']];
+  const closing = jsCloseMode();
+  const tabs = [['today', closing ? '收工' : past ? '那天' : '今天', ''], ['reply', '回覆', pend ? `<em class="${late ? 'warn' : ''}" title="${late} 件逾期">${pend}</em>` : ''], ['insp', '檢查器', ''], ['ai', 'AI', '']];
   if (narrow && peer) tabs.push(['peer', jcShort(peer), '']);
   return `<aside class="jc-side jd-side" id="jdSide" data-jd-tab="${tab}">
     <div class="jd-stabs" role="tablist" aria-label="右側面板">${tabs.map(([k, l, b]) => `<button type="button" role="tab" class="jd-stab${k === tab ? ' on' : ''}" aria-selected="${k === tab}" data-jd-stab="${k}" ${jdKeep()} ${bind('click', () => jdSetSide(k))}>${esc(l)}${b}</button>`).join('')}</div>
-    <div class="jc-side-b" data-jd-pane="today"${tab === 'today' ? '' : ' hidden'}>${jdTodayPane()}</div>
+    <div class="jc-side-b" data-jd-pane="today"${tab === 'today' ? '' : ' hidden'}>${jdTodayPane(closing ? jsClosePane() : jsClosedLine())}</div>
     <div class="jc-side-b" data-jd-pane="reply"${tab === 'reply' ? '' : ' hidden'}>${past ? `<div class="jd-past">${svg('clock', 13)}<span>回覆追蹤與今日議題依今天計算</span></div>` : ''}${rqSideBody()}</div>
     <div class="jc-side-b jo-insp" data-jd-pane="insp"${tab === 'insp' ? '' : ' hidden'}>${joInspPane()}</div>
+    <div class="jc-side-b js-side-b" data-jd-pane="ai"${tab === 'ai' ? '' : ' hidden'}>${tab === 'ai' ? jsAiPane() : ''}</div>
     ${narrow && peer ? `<div class="jc-side-b jd-side-peer" data-jd-pane="peer"${tab === 'peer' ? '' : ' hidden'}>${jcPeerColumn(peer)}</div>` : ''}
   </aside>`;
 }
-function jdTodayPane() {
+/** close：收工分頁（J-14，收工前 30 分鐘起）或「已於 HH:MM 收工」那一行，接在小提示後面。 */
+function jdTodayPane(close = '') {
   const day = S.jday,
     today = day === TODAY,
     objs = jcObjects();
@@ -41208,7 +41544,7 @@ function jdTodayPane() {
     JD.ctx = !JD.ctx;
     jdPaintSide();
   })}>${JD.ctx ? '收合' : '展開'}</button></div>${JD.ctx ? jcTimeline() : ''}</section>`;
-  return note + jdTipHtml() + jdRhythmHtml() + ctx + jcStats(objs) + stkCockpitHtml() + `<section class="jc-sec"><div class="jd-sec-h"><span>${today ? '今天誕生的物件' : '那天誕生的物件'}</span><em>${objs.length || ''}</em></div>${objRows || '<div class="rq-empty">沒有</div>'}</section>`;
+  return note + jdTipHtml() + close + jdRhythmHtml() + ctx + jcStats(objs) + stkCockpitHtml() + `<section class="jc-sec"><div class="jd-sec-h"><span>${today ? '今天誕生的物件' : '那天誕生的物件'}</span><em>${objs.length || ''}</em></div>${objRows || '<div class="rq-empty">沒有</div>'}</section>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -41227,6 +41563,7 @@ function jdCapHtml() {
   }).join('\n');
   return `<button type="button" class="jd-cap${start ? ' on' : ''}" data-jd-cap title="${esc(summary)}" aria-label="${esc(a + (b ? ' · ' + b : '') + '：打開每天的節奏')}" ${jdKeep()} ${bind('click', () => {
     JD.side = 'today';
+    if (day === TODAY && jsCloseDue()) JSH.closeOpen = true;
     jdPaintSide();
     root.querySelector('#jdSide .jd-rh')?.scrollIntoView?.({
       block: 'nearest'
@@ -42055,7 +42392,6 @@ function joDocComments(d) {
   (d.secs || []).forEach(sec => (typeof ensureSecBlocks === 'function' ? ensureSecBlocks(sec) : sec.blocks || []).forEach(b => ids.add(b.id)));
   return DB.lineComments.filter(c => ids.has(c.blockId));
 }
-/** 標題可以改：作者；議題被指派的負責人也可以改標題（SSOT-16），內容仍只有作者。 */
 /** 標題照伺服器規則（JRN-12，operating-commands.service）：作者，或負責人席位（OWNER）。
     議題被指派的人可以參與討論、改負責與到期，但標題與內容仍是作者的。 */
 function joDocTitleEditable(d) {
@@ -42921,6 +43257,862 @@ switchUser = function () {
   JO.secUndo.clear();
   return joBaseSwitchUser.apply(this, arguments);
 };
+
+/* ==================================================================
+   日誌的外殼：回顧、物件索引、團隊、私人日誌、成員視角、手機（新版介面第 8 輪 · docx J-10～J-12、J-15～J-17）
+
+   今天（J-01）以外的日誌頁一律三段：左樹（日誌／團隊／最近／個人）｜主內容｜右側面板（主分頁＋AI）。
+   分頁列在這些頁面收起來（左樹就是導覽），標題列是「日誌 › 回顧」麵包屑、日期列、保存狀態與視圖切換。
+
+   J-12 團隊：左樹「團隊」→ 今天大家的日誌（一張表：開始、行數、物件、等我回、我在等、最後更新、收工），
+        這週格（點一格跳到那天那個人），右側預覽那個人那天（唯讀，可以點一行留言），主按鈕「並排看」。
+        人變多時表就多一列；版面不用改。
+   J-15 私人日誌：維持獨立的個人空間（Owner #15），日誌左樹只放入口。個人空間的左樹「個人空間 · 只有你看得到」：
+        私人日誌、回顧、物件索引、個人 AI、工作 /work、文件；最下方「圓展空間（團隊）」切回。
+        日期列旁紫色「私人 · 不分享」；畫布沒有同事欄與回覆追蹤；右側只有「這頁物件｜個人 AI」，沒有任何團隊或公司 AI 入口。
+        資料仍走 privateJournal（visibility=private，只有作者讀得到）—— 這裡只換畫面，不動保存路徑。
+   J-16 成員視角：看不到的交易不再顯示「已刪除」，改成鎖頭佔位「交易 · 你沒有權限看這筆（公司層級）」，不能點開；
+        金流統計顯示「—」（看不到）。伺服器端本來就不給（operating-store-scope），這裡只是把畫面說清楚。
+   J-17 手機（≤ 760）：一次一欄，底部切換「我｜同事｜今天｜回覆」；鍵盤上方一列 # @ ?@ ! / 附件；
+        點日期開底部抽屜（週條、跳到、最近幾天、回到今天）。
+   ================================================================== */
+
+const JSH = {
+  /** 右側面板（今天以外的頁）：main＝那天／檢查器／預覽；ai＝日誌助理；pai＝個人 AI（只在個人空間） */
+  side: 'main',
+  /** 團隊：今天｜本週、選中預覽的人 */
+  tmSpan: 'day',
+  tmSel: '',
+  /** 收工分頁被叫出來（⌘K「我收工了」、膠囊、再檢查一次） */
+  closeOpen: false
+};
+
+/* 團隊是日誌的第四個分頁（左樹「團隊」）。個人空間沒有團隊。 */
+const jsJournalWb = WB.find(x => x.id === 'journal');
+if (jsJournalWb && !jsJournalWb.tabs.includes('團隊')) jsJournalWb.tabs[3] = '團隊';
+function jsPhone() {
+  const w = doc.defaultView;
+  return !!(w && typeof w.matchMedia === 'function' && w.matchMedia('(max-width: 760px)').matches);
+}
+const JS_TAB_NM = ['今天', '回顧', '物件索引', '團隊'];
+
+/* ------------------------------------------------------------------ */
+/* 外殼：左樹＋主內容＋右側面板                                         */
+/* ------------------------------------------------------------------ */
+function jsShell(tab, main) {
+  return `<div class="jc jd js-shell jd-tree-on" data-js-tab="${tab}">${jdTreeHtml()}<div class="jd-canvas js-main">${main}</div>${jsSideHtml(tab)}</div>`;
+}
+function jsSideTabs(tab) {
+  if (space === 'personal') return [['main', tab === 0 ? '這頁物件' : tab === 1 ? '那天' : '檢查器'], ['pai', '個人 AI']];
+  const main = tab === 1 ? jrEff() === 'task' ? '檢查器' : '那天' : tab === 2 ? '檢查器' : '預覽';
+  return [['main', main], ['ai', 'AI']];
+}
+function jsSideHtml(tab) {
+  const tabs = jsSideTabs(tab);
+  let k = JSH.side;
+  if (!tabs.some(t => t[0] === k)) k = 'main';
+  const pane = k === 'ai' ? jsAiPane() : k === 'pai' ? jsPaiPane() : tab === 1 ? jrSidePane() : tab === 2 ? oiInspHtml() : tab === 3 ? jsTeamSide() : jsPrivObjs();
+  return `<aside class="jc-side jd-side js-side" id="jsSide" data-js-side="${k}">
+    <div class="jd-stabs" role="tablist" aria-label="右側面板">${tabs.map(([key, label]) => `<button type="button" role="tab" class="jd-stab${key === k ? ' on' : ''}" aria-selected="${key === k}" data-js-stab="${key}" ${jdKeep()} ${bind('click', () => jsSetSide(key))}>${esc(label)}</button>`).join('')}</div>
+    <div class="jc-side-b js-side-b" data-js-pane="${k}">${pane}</div></aside>`;
+}
+function jsSetSide(k) {
+  if (k === 'ai') jsAiPrepare();
+  JSH.side = k;
+  const el = root.querySelector('#jsSide');
+  if (el) el.outerHTML = jsSideHtml(S.tab);
+  if (k === 'pai') {
+    const t = root.querySelector('#paiThread');
+    if (t) t.scrollTop = t.scrollHeight;
+  }
+}
+function jsPaintSide() {
+  const el = root.querySelector('#jsSide');
+  if (el) el.outerHTML = jsSideHtml(S.tab);
+}
+
+/* ------------------------------------------------------------------ */
+/* J-12 團隊：今天大家的日誌                                            */
+/* ------------------------------------------------------------------ */
+function jsLines(w, day) {
+  return (journals.team[w]?.[day]?.blocks || []).filter(b => TEXTY(b.t) && String(b.text || '').trim()).length;
+}
+function jsObjs(w, day) {
+  return (journals.team[w]?.[day]?.blocks || []).filter(b => b.t === 'obj' && b.obj).length;
+}
+function jsWeek() {
+  const out = [];
+  for (let i = 6; i >= 0; i--) out.push(dadd(S.jday, -i));
+  return out;
+}
+function jsReqCell(list, kind) {
+  if (!list.length) return '<span class="jr-dim">0</span>';
+  const late = list.filter(r => rqState(r) === 'late').length;
+  const tip = list.map(r => (rqState(r) === 'late' ? '逾期 · ' : '') + rqText(r)).join('\n');
+  return `<span class="js-n${late ? ' bad' : ''}" title="${esc(tip)}" data-js-req="${kind}">${list.length}</span>`;
+}
+function jsTeamPeer() {
+  const others = Object.keys(DB.people).filter(w => w !== DB.me);
+  if (JSH.tmSel && DB.people[JSH.tmSel]) return JSH.tmSel;
+  return others.includes(JD.peer) ? JD.peer : others[0] || DB.me;
+}
+function jsSideBySide(w) {
+  saveJournalDraft();
+  journalAuthor = DB.me;
+  if (w !== DB.me && DB.people[w]) {
+    JD.peer = w;
+    JD.view = 'side';
+  }
+  jcLineOpen = '';
+  nav('journal', 0);
+}
+function jsTeamHtml() {
+  const day = S.jday,
+    week = JSH.tmSpan === 'week',
+    days = jsWeek(),
+    people = Object.keys(DB.people),
+    sel = jsTeamPeer();
+  const head = week ? '<tr><th>成員</th><th>寫了幾天</th><th>行數</th><th>物件</th><th>等我回</th><th>我在等</th><th>最後更新</th><th>收工</th><th></th></tr>' : '<tr><th>成員</th><th>開始</th><th>行數</th><th>物件</th><th>等我回</th><th>我在等</th><th>最後更新</th><th>收工</th><th></th></tr>';
+  const rows = people.map(w => {
+    const me = w === DB.me,
+      on = w === sel;
+    const toW = rqToMe(w),
+      fromW = rqFromMe(w);
+    const lines = week ? days.reduce((a, d) => a + jsLines(w, d), 0) : jsLines(w, day);
+    const objs = week ? days.reduce((a, d) => a + jsObjs(w, d), 0) : jsObjs(w, day);
+    const first = week ? days.filter(d => jsLines(w, d) || jsObjs(w, d)).length + ' 天' : jcStartAt(w, day) || '<span class="jr-dim">還沒開始</span>';
+    const close = week ? days.filter(d => DB.dayClose?.[w]?.[d]).length + ' 天' : DB.dayClose?.[w]?.[day] || '—';
+    const act = me ? '<span class="jr-dim">你</span>' : `<button type="button" class="jd-link" data-js-side-by="${esc(w)}" ${bind('click', event => {
+      event.stopPropagation();
+      jsSideBySide(w);
+    })}>並排看</button>`;
+    return `<tr class="ssot-r${on ? ' on' : ''}" data-js-member="${esc(w)}" aria-selected="${on}" ${bind('click', () => {
+      JSH.tmSel = w;
+      render();
+    })} ${bind('dblclick', () => jsSideBySide(w))}>
+      <td>${rqAv(w)} <b>${esc(person(w))}</b></td><td class="oi-mono">${first}</td><td class="oi-mono">${lines}</td><td class="oi-mono">${objs}</td>
+      <td>${jsReqCell(toW, 'to')}</td><td>${jsReqCell(fromW, 'from')}</td><td class="jr-dim">${esc(jcAgo(jcTouched(w, day)))}</td><td class="oi-mono">${close}</td><td>${act}</td></tr>`;
+  }).join('');
+  const grid = `<div class="js-week" role="grid" aria-label="這週誰寫了"><div class="js-week-h"><span></span>${days.map(d => `<span>${jdMD(d)} ${jcWeek(d).slice(1)}</span>`).join('')}</div>
+    ${people.map(w => `<div class="js-week-r"><span>${rqAv(w)} ${esc(jcShort(w))}</span>${days.map(d => {
+    const n = jsLines(w, d) + jsObjs(w, d);
+    return `<button type="button" class="js-wc ${DB.people[w]?.cls || ''}${n ? ' has' : ''}${d === day ? ' cur' : ''}" data-js-cell="${esc(w)}:${d}" aria-label="${esc(person(w) + ' ' + d + (n ? ' 寫了 ' + jsLines(w, d) + ' 行' : ' 沒有寫'))}" ${bind('click', () => w === DB.me ? jdGoDay(d) : jdGoLine(d, w, '', null))}>${n ? jsLines(w, d) + ' 行' : ''}</button>`;
+  }).join('')}</div>`).join('')}</div>`;
+  return `<div class="js-page" data-js-page="team"><div class="js-sub">${jdMD(day)} ${jcWeek(day)} · ${people.length} 人</div><h2 class="js-h">${week ? '這週大家的日誌' : day === TODAY ? '今天大家的日誌' : '那天大家的日誌'}</h2>
+    <div class="ssot-tbl-wrap"><table class="ssot-tbl js-team-tbl" aria-label="團隊">${'<thead>' + head + '</thead>'}<tbody>${rows}</tbody></table></div>
+    <div class="js-week-t">這週誰寫了（點一格跳到那一天、那個人）</div>${grid}</div>`;
+}
+function jsTeamSide() {
+  const w = jsTeamPeer(),
+    day = S.jday,
+    d = journals.team[w]?.[day];
+  const blocks = (d?.blocks || []).map(b => w === DB.me ? jrBlockHtml(b) : jcPeerBlock(w, b)).join('');
+  const others = w !== DB.me;
+  return `<div class="js-src">${rqAv(w)} ${esc(person(w))} · ${day === TODAY ? '今天' : jdMD(day)} · 唯讀</div>
+    <div class="doc jc-doc js-pv-doc" data-js-preview="${esc(w)}">${blocks || '<div class="jr-none">' + (day === TODAY ? '還沒開始寫' : '那天沒有寫') + '</div>'}</div>
+    ${others ? '<div class="js-note">點一行在下面留言</div>' : ''}
+    <div class="js-foot">${others ? `<button type="button" class="btn sm pri" data-js-sbs ${bind('click', () => jsSideBySide(w))}>並排看 ${esc(jcShort(w))}</button>` : `<button type="button" class="btn sm pri" ${bind('click', () => jsSideBySide(w))}>回到畫布</button>`}<button type="button" class="jd-link" data-js-review ${bind('click', () => {
+    jrWho = w;
+    setTab(1);
+  })}>只看${others ? '他' : '你'}的回顧</button></div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* J-15 私人日誌：獨立個人空間                                           */
+/* ------------------------------------------------------------------ */
+function jsPrivTreeHtml() {
+  const item = (label, on, fn, extra, attr) => `<button type="button" class="om-ti${on ? ' on' : ''}" ${attr || ''} ${bind('click', fn)}><span>${label}</span>${extra ? `<em>${extra}</em>` : ''}</button>`;
+  const n = typeof oiRows === 'function' ? jsPrivRows().length : 0;
+  return `<nav class="om-tree jd-tree js-priv-tree" aria-label="個人空間">
+    <div class="om-th js-lock">${svg('lock', 11)} 個人空間 · 只有你看得到</div>
+    ${item('私人日誌', S.wb === 'journal' && S.tab === 0, () => {
+    if (S.tab !== 0) setTab(0);
+  }, '', 'data-js-tree="journal"')}
+    ${item('回顧', S.tab === 1, () => setTab(1), '', 'data-js-tree="review"')}
+    ${item('物件索引', S.tab === 2, () => setTab(2), n ? String(n) : '', 'data-js-tree="index"')}
+    <div class="js-tree-gap"></div>
+    ${item('個人 AI', JSH.side === 'pai', () => {
+    JSH.side = 'pai';
+    render();
+  }, '', 'data-js-tree="pai"')}
+    <a class="om-ti" href="/work" data-js-tree="work"><span>工作 /work</span></a>
+    ${item('文件', false, () => openFiles(), '', 'data-js-tree="files"')}
+    <div class="om-th">切換</div>
+    ${item('圓展空間（團隊）', false, () => switchSpace('team'), '', 'data-js-tree="team-space"')}
+  </nav>`;
+}
+/** 私人日誌裡誕生的物件：來源在個人空間的那本、或建立在個人空間的文件物件。 */
+function jsPrivRows() {
+  const own = new Set();
+  const book = journals.personal?.[DB.me] || {};
+  for (const day of Object.keys(book)) for (const b of book[day]?.blocks || []) if (b.t === 'obj' && b.obj && b.obj.rid) own.add(b.obj.rid);
+  for (const d of DB.docObjects || []) if (d.space === 'personal' && d.author === DB.me) own.add(d.id);
+  return oiRows().filter(r => own.has(r.id));
+}
+function jsPrivCanvas() {
+  const d = jdoc();
+  const blocks = d.blocks.map(ebHtml).join('');
+  return `<section class="jc-col js-priv" id="jcMine" data-author="${DB.me}" data-js-private>
+    <div class="jc-col-h doc-bar">${rqAv(DB.me, 'md')}<b>${esc(jcShort(DB.me))} · 私人日誌</b><span class="js-lockic" title="只有你看得到" aria-label="只有你看得到">${svg('lock', 13)}</span><span class="sp"></span>
+      <button class="btn sm jd-ico" aria-label="召喚" title="# 召喚物件" ${bind("click", (event, element) => {
+    insertAt('#');
+  })}>${svg('plus', 14)}</button><button class="btn sm jd-ico" aria-label="附件" title="上傳圖片、文件、音訊或影片" ${bind("click", (event, element) => {
+    astOpenPicker('');
+  })}>${svg('upload', 14)}</button></div>
+    <div class="jc-col-b"><div class="doc" id="doc" ${bind("click", (event, element) => {
+    docClick(event);
+  })} ${bind("keydown", (event, element) => {
+    docKey(event);
+  })} ${bind("input", (event, element) => {
+    docInput(event);
+  })} ${bind("compositionstart", (event, element) => {
+    docComposeStart();
+  })} ${bind("compositionend", (event, element) => {
+    docComposeEnd(event);
+  })}>${blocks}</div>
+      <div class="js-priv-note" data-js-priv-note>${svg('lock', 13)}<span>這一本只有你讀得到；同事、負責人與公司 AI 都看不到。這裡沒有 ?@ 詢問與回覆追蹤。</span></div>
+      <details class="js-priv-cm"><summary>私人備註</summary>${journalCommentsHtml()}</details></div></section>`;
+}
+function jsPrivObjs() {
+  const objs = (jdoc()?.blocks || []).filter(b => b.t === 'obj' && b.obj);
+  if (!objs.length) return '<div class="js-src">這頁召喚出的物件</div><div class="ssot-empty">這頁還沒有物件。在私人日誌打 # 召喚。</div>';
+  return `<div class="js-src">這頁召喚出的物件 · ${objs.length} 個</div>` + objs.map(b => {
+    const [nm, cls] = jcObjChip(b.obj);
+    return `<button type="button" class="jc-obj" ${bind('click', () => objJump(b.obj.ty, b.obj.rid))}><span class="chip ${cls}">${esc(nm)}</span><span class="jc-obj-t">${esc(jcObjName(b.obj))}</span></button>`;
+  }).join('');
+}
+/** 個人 AI（只讀私人資料；對話只存在這個瀏覽器、最多 80 則）放在右側分頁。 */
+function jsPaiPane() {
+  if (!OP_LIVE) return `<div class="js-src">個人 AI · 只讀你的私人資料</div><div class="ssot-empty">${svg('lock', 12)} 這個環境是預覽模式，個人 AI 沒有接上。</div>`;
+  return `<div class="js-src">個人 AI · 只讀你的私人資料</div>
+    <div class="ja-thread js-pai-thread" id="paiThread" role="log" aria-label="和個人 AI 的對話">${paiThreadHtml()}</div>
+    <div class="js-pai-meta"><span>對話只存在這個瀏覽器 · 最多 ${PAI_KEEP} 則</span>${paiLoad().length ? `<button type="button" class="jd-link js-danger" id="paiClearBtn" ${bind('click', () => paiClear())}>清除對話</button>` : ''}</div>
+    <div class="ja-comp js-comp"><textarea id="paiInput" rows="1" aria-label="問你的個人 AI" placeholder="問個人 AI…" title="Enter 送出 · Shift+Enter 換行" ${bind("input", (event, element) => {
+    paiInput(element);
+  })} ${bind("keydown", (event, element) => {
+    paiInputKey(event);
+  })}>${esc(PAI.draft)}</textarea>
+      <div class="ja-comp-b"><span class="sp"></span><button type="button" class="btn sm pri" id="paiSendBtn" ${PAI.busy ? 'disabled' : ''} ${bind("click", (event, element) => {
+    paiSend();
+  })}>${svg('send', 12)} 送出</button></div></div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 組合：VIEWS.journal                                                  */
+/* ------------------------------------------------------------------ */
+const jsBaseJournal = VIEWS.journal;
+VIEWS.journal = function (tab) {
+  if (space === 'personal') {
+    if (tab > 2) {
+      S.tab = 0;
+      tab = 0;
+    }
+    if (journalAuthor !== DB.me) journalAuthor = DB.me;
+    const main = tab === 0 ? jsPrivCanvas() : tab === 1 ? jrPageHtml() : jsPrivIndexHtml();
+    return jsShell(tab, main);
+  }
+  if (tab === 0) {
+    const html = jsBaseJournal(0);
+    // 手機：底部四段＋鍵盤上方的觸發字列（桌面寬度不顯示）
+    return html.replace(/^<div class="jc jd /, `<div data-js-mob="${JD.mob || 'me'}" class="jc jd `) + jsMobileBar();
+  }
+  if (tab === 1) return jsShell(1, jrPageHtml());
+  if (tab === 2) return jsShell(2, oiMainHtml());
+  if (tab === 3) return jsShell(3, jsTeamHtml());
+  return jsBaseJournal(tab);
+};
+/** 個人空間的物件索引：只列私人日誌誕生的物件（同一張表、同一個檢查器）。 */
+function jsPrivIndexHtml() {
+  const base = oiRows;
+  const mine = new Set(jsPrivRows().map(r => r.id));
+  oiRows = () => base().filter(r => mine.has(r.id));
+  try {
+    return oiMainHtml();
+  } finally {
+    oiRows = base;
+  }
+}
+const jsBaseOiInsp = oiInspHtml;
+oiInspHtml = function () {
+  if (space !== 'personal') return jsBaseOiInsp();
+  const base = oiRows,
+    mine = new Set(jsPrivRows().map(r => r.id));
+  oiRows = () => base().filter(r => mine.has(r.id));
+  try {
+    return jsBaseOiInsp();
+  } finally {
+    oiRows = base;
+  }
+};
+
+/* ------------------------------------------------------------------ */
+/* 左樹：日誌（今天、回顧、物件索引）、團隊、最近、個人                    */
+/* ------------------------------------------------------------------ */
+const jsBaseTree = jdTreeHtml;
+jdTreeHtml = function () {
+  if (space === 'personal') return jsPrivTreeHtml();
+  return jsBaseTree();
+};
+
+/* ------------------------------------------------------------------ */
+/* 標題列：日誌 › 回顧、日期列、保存狀態、視圖切換                        */
+/* ------------------------------------------------------------------ */
+function jsDateHtml() {
+  return `<div class="jc-date js-head-x" id="jcDate"><button class="btn sm jc-ico" aria-label="前一天" ${bind('click', () => jcShift(-1))}>${svg('chevronLeft', 13)}</button><b>${space === 'personal' || S.tab === 0 ? S.jday + ' ' + jcWeek(S.jday) : jdMD(S.jday) + ' ' + jcWeek(S.jday)}</b><button class="btn sm jc-ico" aria-label="後一天" ${bind('click', () => jcShift(1))}>${svg('chevronRight', 13)}</button><button class="btn sm jc-ico jc-dp-btn${jcPickerOn ? ' on' : ''}" aria-label="選擇日期" aria-expanded="${jcPickerOn ? 'true' : 'false'}" title="選擇日期" ${bind('click', () => jcTogglePicker())}>${svg('calendar', 13)}</button>${S.jday !== TODAY ? `<button class="btn sm jc-today" aria-label="回到今天" ${bind('click', () => jcToday())}>${svg('rotate', 12)} 回到今天</button>` : ''}${jcPickerHtml()}</div>`;
+}
+function jsSegHtml(items) {
+  if (!items || !items.length) return '';
+  return `<div class="jd-seg js-seg" role="group" aria-label="視圖">${items.map(x => `<button type="button" class="${x.on ? 'on' : ''}" aria-pressed="${x.on}" data-js-view="${esc(x.k)}" ${bind('click', () => x.run())}>${esc(x.label)}</button>`).join('')}</div>`;
+}
+const jsBaseEnhance = enhanceView;
+enhanceView = function () {
+  jsBaseEnhance();
+  root.querySelectorAll('.js-head-x').forEach(e => e.remove());
+  const head = root.querySelector('.wbhead'),
+    tabs = root.querySelector('#tabs');
+  const shell = S.wb === 'journal' && (space === 'personal' || S.tab >= 1);
+  if (tabs) tabs.classList.toggle('js-hide', shell);
+  if (!head || S.wb !== 'journal') return;
+  head.classList.add('jc-head');
+  // 全站逾期橫幅在日誌裡不另佔一列（J-01、J-17）：合併進小提示與「回覆」的紅色計數。
+  if (shell) {
+    const alarm = root.querySelector('#rqAlarm');
+    if (alarm) alarm.innerHTML = '';
+  }
+  const name = root.querySelector('#wbName'),
+    rule = root.querySelector('#wbRule');
+  if (!shell) return;
+  if (name) name.textContent = space === 'personal' ? '日誌' : '日誌';
+  if (rule) {
+    rule.textContent = '';
+    rule.classList.remove('jc-started');
+  }
+  root.querySelector('#jcDate')?.remove();
+  const crumb = space === 'personal' ? S.tab === 0 ? '' : '› ' + JS_TAB_NM[S.tab] : '› ' + JS_TAB_NM[S.tab];
+  let mid = crumb ? `<span class="js-crumb js-head-x">${esc(crumb)}</span>` : '';
+  mid += jsDateHtml();
+  if (space === 'personal') mid += `<span class="js-private js-head-x" title="只有你看得到；同事、負責人與公司 AI 都看不到">${svg('lock', 11)} 私人 · 不分享</span>`;
+  name?.insertAdjacentHTML('afterend', mid);
+  const seg = S.tab === 1 ? jrViewSeg() : S.tab === 2 ? oiViewSeg() : S.tab === 3 ? [['day', '今天'], ['week', '本週']].map(([k, label]) => ({
+    k,
+    label,
+    on: JSH.tmSpan === k,
+    run: () => {
+      JSH.tmSpan = k;
+      render();
+    }
+  })) : [];
+  head.insertAdjacentHTML('beforeend', `<div class="js-hr js-head-x">${jrSyncBar()}${jsSegHtml(seg)}</div>`);
+};
+/* 日誌頁的日期抽屜（今天分頁的 #jcDate 是 journal-cockpit 畫的，這裡最後一個處理）在手機上要擺進可視範圍。 */
+const jsBaseEnhance2 = enhanceView;
+enhanceView = function () {
+  jsBaseEnhance2();
+  jsPlacePicker();
+};
+/**
+ * 手機的日期抽屜（J-17 ③）：整個抽屜都要在可視範圍裡、而且不被底部兩列（觸發字＋四段）蓋住，
+ * 太高就抽屜裡面捲動。position:fixed 在這裡相對的是有 backdrop-filter 的主容器、不是視窗，
+ * 所以先量出那個容器的上緣，再換算成要給的 top。
+ */
+function jsPlacePicker() {
+  const el = root.querySelector('#jcPicker');
+  if (!el) return;
+  if (!jsPhone()) {
+    ['top', 'max-height'].forEach(k => el.style.removeProperty(k));
+    return;
+  }
+  const vh = doc.defaultView?.innerHeight || 800;
+  el.style.setProperty('top', '0px', 'important');
+  const cbTop = el.getBoundingClientRect().top;
+  const bar = root.querySelector('.js-mbar');
+  const barTop = bar && bar.offsetParent !== null ? bar.getBoundingClientRect().top : vh;
+  const bottom = Math.min(vh, barTop > 0 ? barTop : vh) - 8;
+  const top = Math.min(56, Math.max(8, bottom - 360));
+  el.style.setProperty('top', Math.round(top - cbTop) + 'px', 'important');
+  el.style.setProperty('max-height', Math.max(200, Math.round(bottom - top)) + 'px', 'important');
+  el.dataset.jsPlaced = top + ',' + bottom;
+}
+if (doc.defaultView) doc.defaultView.addEventListener('resize', () => jsPlacePicker(), {
+  signal: controller.signal
+});
+/* 換空間、換人時收起右側的 AI 分頁與選中的同事 */
+const jsBaseSwitchUser = switchUser;
+switchUser = function () {
+  JSH.tmSel = '';
+  JSH.side = 'main';
+  JSH.closeOpen = false;
+  return jsBaseSwitchUser();
+};
+const jsBaseSwitchSpace = switchSpace;
+switchSpace = function (next) {
+  JSH.side = 'main';
+  return jsBaseSwitchSpace(next);
+};
+
+/* ------------------------------------------------------------------ */
+/* J-16 成員視角：看不到的交易顯示鎖頭佔位，不是「已刪除」                 */
+/* ------------------------------------------------------------------ */
+function jsTxnHidden(rid) {
+  if (isOwner()) return false;
+  const t = TX(rid);
+  return !t || typeof canSeeTxn === 'function' && !canSeeTxn(t);
+}
+const jsBaseObjHtml = objHtml;
+objHtml = function (b) {
+  const o = b && b.obj || {};
+  if (o.ty === 'txn' && jsTxnHidden(o.rid)) return `<div class="eb-obj js-deny" data-js-deny title="這筆屬於公司層級，請負責人提供">${svg('lock', 12)}<span>交易 · 你沒有權限看這筆（公司層級）</span></div>`;
+  return jsBaseObjHtml(b);
+};
+const jsBaseObjName = jcObjName;
+jcObjName = function (o) {
+  return o && o.ty === 'txn' && jsTxnHidden(o.rid) ? '你沒有權限看這筆' : jsBaseObjName(o);
+};
+
+/* ------------------------------------------------------------------ */
+/* J-17 手機：底部四段、鍵盤上方觸發字列、日期抽屜                       */
+/* ------------------------------------------------------------------ */
+JD.mob = 'me';
+function jsMobSet(k) {
+  if (jdComposing()) return;
+  JD.mob = k;
+  if (k === 'peer') JD.side = 'peer';else if (k === 'today' || k === 'reply') JD.side = k;
+  jdRender();
+  const side = root.querySelector('#jdSide .jc-side-b:not([hidden])');
+  if (side) side.scrollTop = 0;
+}
+function jsMobileBar() {
+  if (space !== 'team') return '';
+  const peer = jcPeer(),
+    late = rqLate().length,
+    pend = late + rqToMe().filter(r => rqState(r) !== 'late').length;
+  const seg = [['me', '我'], ...(peer ? [['peer', jcShort(peer)]] : []), ['today', '今天'], ['reply', '回覆']];
+  const keys = [['#', '#'], ['@', '@'], ['?@', '?@'], ['!', '!'], ['/', '/']];
+  // 主畫面捲動區有 backdrop-filter（fixed 會跟著它跑），所以底部兩列用 sticky 貼在可視範圍底部。
+  return `<div class="js-mbar" data-mob="${JD.mob || 'me'}"><div class="js-mkeys" data-js-mkeys role="toolbar" aria-label="插入觸發字">${keys.map(([k, l]) => `<button type="button" data-js-key="${esc(k)}" ${jdKeep()} ${bind('click', () => jsMobKey(k))}>${esc(l)}</button>`).join('')}<button type="button" data-js-key="file" ${jdKeep()} ${bind('click', () => astOpenPicker(''))}>附件</button></div>
+    <nav class="js-mnav" data-js-mnav aria-label="切換">${seg.map(([k, l]) => `<button type="button" class="${(JD.mob || 'me') === k ? 'on' : ''}" aria-pressed="${(JD.mob || 'me') === k}" data-js-mob="${k}" ${bind('click', () => jsMobSet(k))}>${esc(l)}${k === 'reply' && pend ? ` <em class="${late ? 'warn' : ''}">${pend}</em>` : ''}</button>`).join('')}</nav></div>`;
+}
+/** 觸發字插在游標所在那一行的游標位置；沒有游標就接在最後一行（insertAt）。 */
+function jsMobKey(k) {
+  const a = shadow.activeElement;
+  if (a && a.classList && a.classList.contains('eb-tx') && a.closest('#doc')) {
+    const sel = selection();
+    if (sel && sel.rangeCount) {
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(doc.createTextNode(k));
+      range.collapse(false);
+      a.dispatchEvent(new doc.defaultView.Event('input', {
+        bubbles: true
+      }));
+      return;
+    }
+  }
+  insertAt(k === '?@' ? '?' : k);
+}
+/* 手機的日期：日曆變成底部抽屜，多一條週條與最近幾天。 */
+const jsBasePicker = jcPickerHtml;
+jcPickerHtml = function () {
+  const html = jsBasePicker();
+  if (!html || !jsPhone()) return html;
+  const week = [];
+  for (let i = -3; i <= 3; i++) week.push(dadd(S.jday, i));
+  const strip = `<div class="js-wstrip">${week.map(d => `<button type="button" class="${d === S.jday ? 'on' : ''}${jdWrittenBy(d).length ? ' has' : ''}" data-js-wday="${d}" ${bind('click', () => jcPickDay(d))}><span>${jcWeek(d).slice(1)}</span><b>${+d.slice(8, 10)}</b></button>`).join('')}</div>`;
+  const recent = [1, 2, 3].map(n => dadd(TODAY, -n)).map(d => {
+    const s = jdDaySummary(d);
+    return `<button type="button" class="js-recent" ${bind('click', () => jcPickDay(d))}><b>${jdMD(d)} ${jcWeek(d)}</b><span>${esc(s.first ? s.first.slice(0, 24) : s.line)}</span></button>`;
+  }).join('');
+  return html.replace('<div class="jc-dp-h">', `<div class="js-sheet-h">跳到哪一天</div>${strip}<div class="js-recents">${recent}</div><div class="jc-dp-h">`);
+};
+
+/* ==================================================================
+   日誌的右側助手：日誌 AI、收工、選取浮動列（新版介面第 8 輪 · docx J-13、J-14）
+
+   J-13 日誌 AI：問 AI 不離開日誌。右側「AI」分頁（日誌助理）：頂端「讀得到什麼」與「釘了 3 行 · 宇星 9/12 L4–L6」，
+        答案帶引用膠囊（點了捲到那一行）、提案卡要人按「建立任務」才寫，另有「不要」；
+        「存進今天的日誌」存成標明是 AI 回答的引言行。走的是原本的 AI 路徑與權限
+        （/api/company/operating/ai，伺服器驗證引用、照席位過濾資料、金流對話一律不能分享）；
+        這裡不開新的模型呼叫，也不顯示分享。模型、附件以外的完整功能「在 AI 模組開啟」。
+        選取多行浮出一列：問 AI、留言、複製、轉成待辦、標議題、更多（剪下、刪除），標出選了幾行。
+        個人空間沒有公司 AI：問 AI 改成問個人 AI（J-15）。
+   J-14 收工：右側「今天」在收工前 30 分鐘（預設 17:30）起換成「收工」分頁；⌘K「我收工了」、膠囊也會叫出來。
+        資料與規則和訊號 › 收工檢查是同一份（rqBlockers、今日議題、議題物件、rqConfirmClose）：
+        逾期擋住收工（現在回覆、寫延後理由 —— 只能延一次；我問的逾期要先追蹤），今日議題沒動就延到明天，
+        逾期任務不自動延（可改到期），底下預覽會帶到明天的事；確認收工有逾期時停用並寫原因。
+        收工後分頁收成一行「已於 18:12 收工 · 再檢查一次」。不發任何對外訊息（LINE／Email 一律不發）。
+   ================================================================== */
+
+/* ------------------------------------------------------------------ */
+/* J-14 收工                                                            */
+/* ------------------------------------------------------------------ */
+function jsCloseAt() {
+  const s = jdRhythm().find(x => x.k === 'close' && x.on);
+  return s ? s.t : '18:00';
+}
+/** 收工前 30 分鐘：分頁自己換成「收工」。 */
+function jsCloseDue() {
+  const [h, m] = jsCloseAt().split(':').map(Number);
+  const at = Math.max(0, h * 60 + m - 30);
+  const now = jdNowHM().split(':').map(Number);
+  return now[0] * 60 + now[1] >= at;
+}
+function jsClosed() {
+  return DB.dayClose?.[DB.me]?.[TODAY] || '';
+}
+function jsCloseMode() {
+  if (space !== 'team' || S.jday !== TODAY) return false;
+  if (JSH.closeOpen) return true;
+  return jsCloseDue() && !jsClosed();
+}
+function jsCloseHM() {
+  const [h, m] = jsCloseAt().split(':').map(Number);
+  const t = Math.max(0, h * 60 + m - 30);
+  return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+/** 收工後：分頁收成一行。 */
+function jsClosedLine() {
+  const at = jsClosed();
+  if (!at || S.jday !== TODAY || space !== 'team') return '';
+  return `<div class="js-closed" data-js-closed>${svg('moon', 13)}<span>已於 ${esc(at)} 收工</span><button type="button" class="jd-link" ${jdKeep()} ${bind('click', () => {
+    JSH.closeOpen = true;
+    JD.side = 'today';
+    jdPaintSide();
+  })}>再檢查一次</button></div>`;
+}
+const jsDeferOpen = new Set();
+function jsCloseRows() {
+  const late = rqLate(),
+    today = rqTodayOpen(),
+    agendas = typeof agOpenToday === 'function' ? agOpenToday() : [];
+  const out = [];
+  for (const r of late) {
+    const mine = r.to === DB.me;
+    const sub = mine ? `擋住收工 · ${person(r.from)} 問你 · ${rqOver(r)}` : `你問 ${rqName(r.to)} · 逾期 ${rqOver(r)}`;
+    let acts;
+    if (mine) {
+      acts = r.deferReason ? `<span class="js-ok">${svg('check', 11)} 已延後：${esc(r.deferReason)}</span><button type="button" class="btn sm pri" ${bind('click', () => rqJump(r.id, true))}>現在回覆</button>` : `<button type="button" class="btn sm pri" data-js-close-reply="${esc(r.id)}" ${bind('click', () => rqJump(r.id, true))}>現在回覆</button><button type="button" class="btn sm" data-js-close-defer="${esc(r.id)}" ${bind('click', () => {
+        if (jsDeferOpen.has(r.id)) jsDeferOpen.delete(r.id);else jsDeferOpen.add(r.id);
+        jdPaintSide();
+        root.querySelector('[data-rq-defer="' + CSS.escape(r.id) + '"]')?.focus();
+      })}>寫延後理由</button>` + (jsDeferOpen.has(r.id) ? `<div class="js-defer"><input data-rq-defer="${esc(r.id)}" aria-label="延後理由" placeholder="延後理由（只能延一次）" value="${esc(rqDeferDrafts.get(r.id) || '')}" ${bind('input', (event, element) => rqDeferDrafts.set(r.id, element.value))} ${bind('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          rqDefer(r.id);
+        }
+      })}><button type="button" class="btn sm" ${bind('click', () => rqDefer(r.id))}>延後</button></div>` : '');
+    } else {
+      acts = rqNudgedAfterLate(r) ? `<span class="js-ok">${svg('check', 11)} 已追蹤</span>` : `<button type="button" class="btn sm pri" data-js-close-nudge="${esc(r.id)}" ${bind('click', () => {
+        rqNudge(r.id);
+        jdPaintSide();
+      })}>${svg('bell', 12)} 追蹤</button>`;
+    }
+    const block = mine ? !r.deferReason : !rqNudgedAfterLate(r);
+    out.push(`<div class="js-cr${block ? ' block' : ''}" data-js-close-row="late"><div class="js-cr-t"><span class="ssot-st danger">逾期</span><b>${esc(rqText(r))}</b></div><div class="js-cr-s${block ? ' bad' : ''}">${esc(sub)}</div><div class="js-cr-a">${acts}</div></div>`);
+  }
+  for (const t of today) {
+    out.push(`<div class="js-cr" data-js-close-row="today"><div class="js-cr-t"><span class="ssot-st warn">今日議題</span><b>${esc(rqTodayText(t))}</b></div><div class="js-cr-s">沒動的話 → 延到明天（第 ${(t.deferred || 0) + 1} 次）</div>
+      <div class="js-cr-a"><button type="button" class="btn sm pri" ${bind('click', () => {
+      rqCompleteToday(t.id);
+      jdPaintSide();
+    })}>${svg('check', 12)} 完成</button><button type="button" class="btn sm" ${bind('click', () => {
+      rqDeferToday(t.id);
+    })}>延到明天</button></div></div>`);
+  }
+  for (const d of agendas) {
+    const st = agState(d),
+      over = agOverdue(d),
+      task = agIsTask(d);
+    const sub = [d.author === DB.me ? '你建立' : person(d.author) + ' 建立', st.due ? jdMD(st.due) + ' 到期' : '未排期', over ? '逾期任務不自動延' : '沒動的話 → 延到明天'].join(' · ');
+    out.push(`<div class="js-cr" data-js-close-row="agenda"><div class="js-cr-t"><span class="ssot-st ${task ? 'pri' : 'warn'}">${task ? '任務' : '議題'}</span><b>${esc(docObjectName(d))}${task && st.owner !== DB.me ? '（' + esc(jcShort(st.owner)) + '）' : ''}</b></div><div class="js-cr-s${over ? ' bad' : ''}">${esc(sub)}</div>
+      <div class="js-cr-a"><button type="button" class="btn sm" ${bind('click', () => openDocPage(d.id))}>開啟</button>${agOwned(d) ? `<label class="btn sm js-due">改到期<input type="date" aria-label="改到期" value="${esc(st.due || '')}" ${bind('change', (event, element) => {
+      if (element.value) agSetDue(d.id, element.value);
+      jdPaintSide();
+    })}></label>` : ''}${over ? '' : `<button type="button" class="btn sm" ${bind('click', () => {
+      agComplete(d.id);
+      jdPaintSide();
+    })}>${svg('check', 12)} 完成</button>`}</div></div>`);
+  }
+  return {
+    html: out.join(''),
+    n: late.length + today.length + agendas.length,
+    late,
+    today,
+    agendas
+  };
+}
+function jsClosePane() {
+  const {
+    html,
+    n,
+    today,
+    agendas
+  } = jsCloseRows();
+  const blockers = rqBlockers(),
+    closed = jsClosed();
+  const carry = [...today.map(t => rqTodayText(t)), ...agendas.filter(d => !agOverdue(d)).map(d => docObjectName(d)), ...(typeof stkDoingLines === 'function' ? stkDoingLines().filter(x => x.who === DB.me).map(x => '正在做：' + String(x.b.text || '').trim()) : [])];
+  const reason = blockers.length ? `先處理 ${blockers.length} 件逾期` : '';
+  return `<div class="js-close" data-js-close>
+    <div class="js-src">${jsCloseHM()} 收工檢查${closed ? ' · 已於 ' + esc(closed) + ' 收工' : ''}</div>
+    <h3 class="js-title">${n ? `收工前，還有 ${n} 件事` : '可以收工了'}</h3>
+    <div class="js-note">逾期一定要先處理；今日議題沒動的會自動延到明天。</div>
+    ${html || '<div class="ssot-empty">都處理完了</div>'}
+    ${carry.length ? `<div class="js-sec-h">帶到明天的預覽</div><div class="js-carry">${carry.map(x => `<div>${svg('refresh', 12)}<span>${esc(x)}</span></div>`).join('')}</div>` : ''}
+    <div class="js-foot js-close-f"><button type="button" class="btn sm${blockers.length ? '' : ' pri'}" data-js-confirm-close ${blockers.length ? 'disabled' : ''} ${bind('click', () => jsConfirmClose())}>${svg('moon', 12)} 確認收工</button>${reason ? `<span class="js-bad" data-js-close-why>${esc(reason)}</span>` : ''}${closed || JSH.closeOpen ? `<button type="button" class="jd-link" ${jdKeep()} ${bind('click', () => {
+    JSH.closeOpen = false;
+    jdPaintSide();
+  })}>先不要</button>` : ''}</div>
+  </div>`;
+}
+/** 與訊號 › 收工檢查同一條路（rqConfirmClose）：今日議題延到明天、議題物件帶過去、收工時刻寫進脈絡（kind=close）。 */
+function jsConfirmClose() {
+  if (rqBlockers().length) return jdPaintSide();
+  JSH.closeOpen = false;
+  jsDeferOpen.clear();
+  rqConfirmClose();
+}
+/* ⌘K「我收工了」、延後理由送出後：在日誌「今天」就打開右側的收工分頁，不蓋住日誌；別的地方照舊是對話框。 */
+const jsBaseOpenClose = rqOpenClose;
+rqOpenClose = function () {
+  const here = S.wb === 'journal' && space === 'team' && !jsPhone() && (S.tab === 0 || S.tab === undefined);
+  if (!here) return jsBaseOpenClose();
+  if (typeof closeModal === 'function') closeModal();
+  JSH.closeOpen = true;
+  JD.side = 'today';
+  if (S.jday !== TODAY) {
+    saveJournalDraft();
+    S.jday = TODAY;
+    jcLineOpen = '';
+    render();
+  } else if (root.querySelector('#jdSide')) jdPaintSide();else render();
+};
+
+/* ------------------------------------------------------------------ */
+/* J-13 日誌 AI                                                         */
+/* ------------------------------------------------------------------ */
+/** 右側 AI 分頁開著的時候，答案串流與輪詢照樣只重畫對話串。 */
+function jsAiOpen() {
+  if (S.wb !== 'journal' || space !== 'team') return false;
+  return S.tab === 0 ? JD.side === 'ai' : JSH.side === 'ai';
+}
+const jsBaseJaOnPage = jaOnPage;
+jaOnPage = function () {
+  return jsBaseJaOnPage() || jsAiOpen();
+};
+/** 打開日誌的 AI 分頁：只接續日誌助理的對話；上次停在別的助理（例如金流）就開新的，不把那段帶進日誌。 */
+function jsAiPrepare() {
+  const s = JA.active ? jaSession(JA.active) : null;
+  if (JA.active && (!s || (s.agent || 'journal') !== 'journal')) {
+    JA.active = null;
+    JA.fresh = true;
+  }
+  // 沒有進行中的對話：開一個新的，不要讓清單載入時自動打開第一個（可能是金流助理的）
+  if (!JA.active) JA.fresh = true;
+  if (OP_LIVE && JA.sessions === null) jaLoadSessions();
+}
+function jsPinLabel(lines) {
+  if (!lines.length) return '';
+  const first = lines[0],
+    who = jcShort(first.author),
+    day = first.day;
+  const book = journals.team[first.author]?.[day]?.blocks || [];
+  const idx = lines.map(l => book.findIndex(b => b.id === l.bid) + 1).filter(n => n > 0).sort((a, b) => a - b);
+  const range = idx.length ? ' L' + idx[0] + (idx.length > 1 ? '–L' + idx[idx.length - 1] : '') : '';
+  return `釘了 ${lines.length} 行 · ${who} ${jdMD(day)}${range}`;
+}
+function jsAiPane() {
+  const head = `<div class="js-src">日誌助理 · 讀：日誌、物件、專案、決策</div>`;
+  const s = JA.active ? jaSession(JA.active) : null;
+  const usable = !s || (s.agent || 'journal') === 'journal';
+  if (!usable) {
+    JA.active = null;
+    JA.fresh = true;
+  }
+  const msgs = usable && JA.active ? JA.msgs[JA.active] || [] : [];
+  const lastUser = [...msgs].reverse().find(m => m.role === 'user');
+  const pinned = JA.lines.length ? JA.lines : lastUser ? (lastUser.pins || []).filter(p => p.ty === 'line').map(p => {
+    const l = jaLinePin(p);
+    return {
+      day: l.day,
+      author: l.author,
+      bid: l.bid
+    };
+  }) : [];
+  const pin = pinned.length ? `<div class="js-pin" data-js-pin>${svg('link', 12)}<span>${esc(jsPinLabel(pinned))}</span></div>` : '';
+  if (!OP_LIVE) return head + pin + `<div class="ssot-empty" data-js-ai-preview>預覽模式不能問 AI；正式站在這裡直接回答，答案旁邊就是原文。</div>`;
+  const live = usable && JA.live && JA.live.sessionId === JA.active ? JA.live : null;
+  const body = msgs.map(jaMsgHtml).join('') + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
+  const empty = !body ? `<div class="ja-start js-ai-start"><div class="ja-start-h">${svg('message', 16)} 選幾行，按「問 AI」</div><div class="ja-start-q">${jaStarters().slice(0, 3).map(q => `<button type="button" class="ja-q" ${bind('click', () => jaSend(q))}>${esc(q)}</button>`).join('')}</div></div>` : '';
+  return head + pin + `<div class="ja-thread js-ai-thread" id="jaThread">${JA.loadingMsgs && JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : body || empty}</div>
+    ${jaComposer()}
+    <div class="js-ai-f"><button type="button" class="jd-link" data-js-ai-full ${bind('click', () => {
+    saveJournalDraft();
+    nav('ai', JA_TAB);
+  })}>在 AI 模組開啟（模型、附件、看過的資料）</button></div>`;
+}
+/* 從日誌（選取多行、物件檢查器）問 AI：開在右側的 AI 分頁，不切到 AI 模組（JAI-S3 → J-13）。 */
+const jsBaseJaAsk = jaAsk;
+jaAsk = function (lines, objs) {
+  const here = S.wb === 'journal' && space === 'team' && !jsPhone();
+  if (!here) return jsBaseJaAsk(lines, objs);
+  saveJournalDraft();
+  JA.active = null;
+  JA.fresh = true;
+  JA.draft = '';
+  JA.files = [];
+  JA.lines = (lines || []).slice(0, 20);
+  JA.drawer = false;
+  orClear(JA_KEY);
+  if (objs && objs.length) orRefs.set(JA_KEY, objs.slice(0, 10).map(o => ({
+    ty: o.ty,
+    rid: o.rid
+  })));
+  JA_SEL.ids = [];
+  if (typeof msClear === 'function') msClear();
+  if (S.tab === 0) JD.side = 'ai';else JSH.side = 'ai';
+  if (OP_LIVE && JA.sessions === null) jaLoadSessions();
+  jaFocusSoon();
+  render();
+};
+
+/* ------------------------------------------------------------------ */
+/* J-13 選取多行的浮動列                                                */
+/* ------------------------------------------------------------------ */
+I.ellipsis ??= '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>';
+function jsSelBarEl() {
+  let el = root.querySelector('#jsSelBar');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'jsSelBar';
+  el.className = 'js-selbar';
+  el.setAttribute('role', 'toolbar');
+  el.setAttribute('aria-label', '選取的行');
+  const host = root.querySelector('#summon');
+  (host && host.parentNode ? host.parentNode : root).appendChild(el);
+  return el;
+}
+function jsSelBlocks() {
+  const arr = (typeof msBlocks === 'function' ? msBlocks(MSEL.ref) : null) || [];
+  const want = new Set(MSEL.ids);
+  return arr.filter(b => want.has(b.id));
+}
+jaPaintSelAsk = function () {
+  root.querySelector('#jaSelAsk')?.classList.remove('on');
+  const bar = jsSelBarEl();
+  const on = S.wb === 'journal' && MSEL.ids.length > 1 && MSEL.ref && MSEL.ref.k === 'doc' && canWriteJournal();
+  if (!on) {
+    bar.classList.remove('on');
+    bar.innerHTML = '';
+    JA_SEL.ids = [];
+    return;
+  }
+  const picked = jaSelCollect();
+  JA_SEL.ids = MSEL.ids.slice();
+  JA_SEL.lines = picked.lines;
+  JA_SEL.objs = picked.objs;
+  const team = space === 'team';
+  const btn = (k, ic, label, aria) => `<button type="button" data-js-sel="${k}"${aria ? ` aria-label="${aria}" title="${aria}"` : ''}>${ic ? svg(ic, 13) : ''}${label ? `<span>${label}</span>` : ''}</button>`;
+  bar.innerHTML = btn('ai', 'sparkles', team ? '問 AI' : '問個人 AI') + (team ? btn('comment', 'message', '留言') : '') + btn('copy', 'copy', '複製') + btn('todo', 'check', '轉成待辦') + (team ? btn('issue', 'flag', '標議題') : '') + `<span class="js-sel-more">${btn('more', 'ellipsis', '', '更多：剪下、刪除')}<span class="js-sel-menu">${btn('cut', '', '剪下')}${btn('del', 'trash', '刪除')}</span></span><em class="js-sel-n">${MSEL.ids.length} 行</em>`;
+  const first = root.querySelector('#doc .eb.msel');
+  if (!first) {
+    bar.classList.remove('on');
+    return;
+  }
+  const r = first.getBoundingClientRect();
+  bar.classList.add('on');
+  bar.style.top = Math.max(8, r.top - 46) + 'px';
+  bar.style.left = Math.max(8, Math.min((doc.defaultView?.innerWidth || 1200) - (bar.offsetWidth || 520) - 8, r.left)) + 'px';
+};
+function jsSelRun(k) {
+  const blocks = jsSelBlocks();
+  const texty = blocks.filter(b => TEXTY(b.t) && String(b.text || '').trim());
+  if (k === 'ai') {
+    if (space !== 'team') {
+      PAI.draft = texty.map(b => '「' + String(b.text).trim() + '」').join('\n') + '\n';
+      msClear();
+      JSH.side = 'pai';
+      render();
+      runtime._afterRender = () => root.querySelector('#paiInput')?.focus();
+      return;
+    }
+    return jaAsk(JA_SEL.lines, JA_SEL.objs);
+  }
+  if (k === 'copy') {
+    msCopy();
+    return;
+  }
+  if (k === 'cut') {
+    msCopy();
+    msDelete();
+    return;
+  }
+  if (k === 'del') {
+    msDelete();
+    return;
+  }
+  if (k === 'comment') {
+    const b = texty[0];
+    msClear();
+    if (b) jcOpenLine(DB.me, b.id);
+    return;
+  }
+  if (k === 'issue') {
+    const list = texty.filter(b => !(b.today && DB.todayIssues.some(t => t.id === b.today && !t.doneAt)));
+    msClear();
+    if (!list.length) return toast('選的這幾行都已經是今日議題');
+    syncAll();
+    list.forEach(b => rqFlagToday(b));
+    return toast(`${list.length} 行標成今日議題，收工前會提醒處理`);
+  }
+  if (k === 'todo') {
+    const list = blocks.filter(b => TEXTY(b.t) && b.t !== 'todo' && !/^h[1-3]$/.test(b.t) && String(b.text || '').trim());
+    if (!list.length) {
+      msClear();
+      return toast('選的這幾行已經是待辦');
+    }
+    syncAll();
+    snap();
+    list.forEach(b => {
+      b.t = 'todo';
+      b.done = false;
+    });
+    msClear();
+    render();
+    if (typeof opTouch === 'function') opTouch();
+    return toast(`${list.length} 行轉成待辦`);
+  }
+  if (k === 'more') {
+    root.querySelector('#jsSelBar .js-sel-more')?.classList.toggle('on');
+  }
+}
+/* 選取在 mousedown 就會被 block-select 清掉：按鈕要在 pointerdown 就接手。 */
+root.addEventListener('pointerdown', e => {
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  const btn = t && t.closest && t.closest('#jsSelBar [data-js-sel]');
+  if (!btn || !MSEL.ids.length) return;
+  e.preventDefault();
+  e.stopPropagation();
+  jsSelRun(btn.dataset.jsSel);
+}, {
+  capture: true,
+  signal: controller.signal
+});
+root.addEventListener('mousedown', e => {
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  if (t && t.closest && t.closest('#jsSelBar')) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, {
+  capture: true,
+  signal: controller.signal
+});
+root.addEventListener('scroll', () => {
+  if (MSEL.ids.length > 1) jaPaintSelAsk();
+}, {
+  capture: true,
+  passive: true,
+  signal: controller.signal
+});
 paintUser();
 renderRail();
 render();
