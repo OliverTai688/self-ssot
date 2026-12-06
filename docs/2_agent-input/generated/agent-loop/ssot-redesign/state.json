@@ -501,8 +501,14 @@
       "phase": "品質 可見性集中關卡",
       "lane": "S",
       "ids": [],
-      "status": "todo",
-      "scope": "Owner 2026-12-06「照建議做」第 1 項：所有送給成員的資料出伺服器前都經同一道過濾（presentForViewer 或等價，接在 store、ai/*、drive、通知、提醒、搜尋等讀取路由的回應邊界），沒經過的回應在開發模式直接報錯；失效即收緊、新集合預設不給；配合 scripts/probes/privacy-probe 全路由標記字串掃描為 0。不改畫面、不改產品行為（只收緊外洩）。"
+      "status": "done",
+      "scope": "Owner 2026-12-06「照建議做」第 1 項：所有送給成員的資料出伺服器前都經同一道過濾（presentForViewer 或等價，接在 store、ai/*、drive、通知、提醒、搜尋等讀取路由的回應邊界），沒經過的回應在開發模式直接報錯；失效即收緊、新集合預設不給；配合 scripts/probes/privacy-probe 全路由標記字串掃描為 0。不改畫面、不改產品行為（只收緊外洩）。",
+      "result": "check-viewer-gate 168、roundtrip 742、隱私探針 0 外洩（換回 main 40 筆）、守門 0 不一致；安全驗證第一次 FAIL 五項（capacity 開關未在伺服器生效、審核人被誤擋、專案下集合直通、AI 共享對話語料未過關卡、斷言未註記），第一次修正後剩三項（審核人可升權、sessions 與 docObjects 寫入未過關卡），第二次修正後 PASS；CI PASS",
+      "carry": [
+        "第 21 輪的 ai/note-command、ai/rhythm-agenda 要接關卡（排第 36 輪）",
+        "probe-env.mts prepareServerRoot 依 port 共用暫存目錄、連結只在不存在時建立，可能用到別線的 Prisma client——應每次重建",
+        "只有兩個席位，無法測與會者加入真實第三人"
+      ]
     },
     {
       "n": 20,
@@ -856,6 +862,11 @@
     {
       "round": 34,
       "at": "2026-12-06T22:59",
+      "verdict": "PASS"
+    },
+    {
+      "round": 39,
+      "at": "2026-12-06T23:06",
       "verdict": "PASS"
     }
   ]
