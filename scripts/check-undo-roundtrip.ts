@@ -252,6 +252,23 @@ async function main() {
     const uiss = await send("lily", [{ clientRef: rUIss, op: "create", ent: "任務", label: "復原：" + ISS2, undoOf: rIssDel, changes: [{ collection: "issues", id: ISS2, op: "create", after: issue2 }] }])
     check("U10 上層專案已刪，復原子任務：被拒、寫「請先還原上層」、任務沒有復活", rejected(uiss, rUIss)?.code === "undo_refused" && /請先還原上層/.test(rejected(uiss, rUIss)?.message || "") && !(await db.projectTask.findFirst({ where: { workbenchRef: ISS2 }, select: { id: true } })), uiss)
 
+    /* H1（安全線）：⌘Z 復原刪除＝同代號重建，走「還原」的同一條規則 ----------- */
+    const gH1 = goalId("H1"), rH1c = ref("h1-create"), rH1d = ref("h1-delete"), rUH1 = ref("h1-undo-delete")
+    const goalAfter = { id: gH1, t: "復原測試 " + gH1, period: "2026 Q4", pct: 10 }
+    await send("lily", [{ clientRef: rH1c, op: "create", ent: "目標", label: gH1, changes: [{ collection: "goals", id: gH1, op: "create", after: goalAfter }] }])
+    const dH1 = await send("lily", [{ clientRef: rH1d, op: "delete", ent: "目標", label: gH1, changes: [{ collection: "goals", id: gH1, op: "delete" }] }])
+    const uH1 = await send("lily", [{ clientRef: rUH1, op: "create", ent: "目標", label: "復原：" + gH1, undoOf: rH1d, changes: [{ collection: "goals", id: gH1, op: "create", after: goalAfter }] }])
+    check("H1 成員 10 分鐘內復原自己的刪除（同代號重建）：照常成功", dH1.applied.includes(rH1d) && uH1.applied.includes(rUH1) && !!(await goalRow(gH1)), [dH1.rejected, uH1.rejected])
+    // 同一列改成「負責人刪的」（不經命令管線、不留命令紀錄，所以復原的其他規則都會放行）：復原刪除仍被還原的規則擋下
+    const gH2 = goalId("H2"), rH2c = ref("h2-create"), rH2d = ref("h2-delete"), rUH2 = ref("h2-undo-delete")
+    const goal2 = { ...goalAfter, id: gH2, t: "復原測試 " + gH2 }
+    await send("lily", [{ clientRef: rH2c, op: "create", ent: "目標", label: gH2, changes: [{ collection: "goals", id: gH2, op: "create", after: goal2 }] }])
+    await send("lily", [{ clientRef: rH2d, op: "delete", ent: "目標", label: gH2, changes: [{ collection: "goals", id: gH2, op: "delete" }] }])
+    await db.operatingGoal.updateMany({ where: { id: resolveWorkbenchRowId("goals", gH2), deletedAt: { not: null } }, data: { deletedById: owner.id } })
+    const uH2 = await send("lily", [{ clientRef: rUH2, op: "create", ent: "目標", label: "復原：" + gH2, undoOf: rH2d, changes: [{ collection: "goals", id: gH2, op: "create", after: goal2 }] }])
+    const h2Row = await db.operatingGoal.findFirst({ where: { id: resolveWorkbenchRowId("goals", gH2), deletedAt: { not: null } }, select: { deletedById: true } })
+    check("H1 不能藉復原復活別人刪的列：被拒、那一列仍是刪除狀態", !uH2.applied.includes(rUH2) && rejected(uH2, rUH2)?.code === "forbidden" && /找不到可以還原/.test(rejected(uH2, rUH2)?.message ?? "") && h2Row?.deletedById === owner.id, [uH2.rejected, h2Row])
+
     /* P1 個人設定變更紀錄 ---------------------------------------------- */
     const before = (await settingsSvc.loadOperatingSettings(owner, ownerSeat)).personalChanges.length
     await settingsSvc.updateOperatingSetting(owner, ownerSeat, "profile.displayName", "R25 宇星")

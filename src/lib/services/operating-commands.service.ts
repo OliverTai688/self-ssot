@@ -12,7 +12,7 @@ import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/services/operating-spine.service"
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
-import { SOFT_DELETE_RESTORE_DAYS, delegateNameOf, primaryKeyOf, withSoftDeleteScope, type SoftDeleteScope } from "@/lib/soft-delete"
+import { SOFT_DELETE_RESTORE_DAYS, currentSoftDeleteScope, delegateNameOf, primaryKeyOf, withSoftDeleteScope, type SoftDeleteScope } from "@/lib/soft-delete"
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
@@ -2042,6 +2042,7 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
     ),
     deletedAt: null,
   }
+  await guardRevive("OperatingComment", existingComment, id, ctx)
 
   await q().operatingComment.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
@@ -3116,6 +3117,7 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     deletedAt: null,
   }
 
+  await guardRevive("ProjectFolder", before, id, ctx)
   if (!isOwnerActor(ctx)) {
     const sameAsBefore = unchanged(before, {
       projectId: data.projectId, parentId: data.parentId, kind: data.kind, visibility: data.visibility, name: data.name,
@@ -3235,6 +3237,8 @@ async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<vo
     if (unchanged(existing, data)) return
     throw new ForbiddenChangeError(CYCLE_FORBIDDEN)
   }
+  // 期是 soft-delete 的一般表：讀取已排除已刪的列，重建由 soft-delete 的 beforeRevive 守；這裡與其他處理器同一條寫法。
+  await guardRevive("ProjectPhaseCycle", existing, id, ctx)
 
   await q().projectPhaseCycle.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
@@ -3263,8 +3267,16 @@ function toChatOrigin(value: unknown): ChatOrigin {
  */
 async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("chatChannels", change.id)
+  const existing = await q().projectChatChannel.findUnique({ where: { id }, select: { workspaceId: true, kind: true, createdByProfileId: true, deletedAt: true } })
+  if (existing && existing.workspaceId !== ctx.workspaceId) throw new ForbiddenChangeError("這個頻道不屬於目前的工作區。")
 
   if (change.op === "delete") {
+    // 刪頻道（安全線 H1）：負責人，或建立這個頻道的人；主頻道只有負責人能刪（畫面本來就不給刪主頻道）。
+    if (existing && !isOwnerActor(ctx)) {
+      if (existing.kind === "MAIN" || !existing.createdByProfileId || existing.createdByProfileId !== actorProfileId(ctx)) {
+        throw new ForbiddenChangeError("只有負責人或建立這個頻道的人能刪除它。")
+      }
+    }
     await q().projectChatChannel.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
       // 第 40 輪（#57）：刪除只寫 deletedAt（讀取已排除），不再順手設 isArchived——30 天內還原時，
@@ -3296,6 +3308,7 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
     createdByProfileId: (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
     deletedAt: null,
   }
+  await guardRevive("ProjectChatChannel", existing, id, ctx)
 
   await q().projectChatChannel.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
@@ -3332,9 +3345,11 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
   const channelId = rowUuid("chatChannels", channelRef)
   const channel = await q().projectChatChannel.findUnique({
     where: { id: channelId },
-    select: { id: true, projectId: true, isReadOnly: true },
+    select: { id: true, projectId: true, isReadOnly: true, deletedAt: true },
   })
   if (!channel) throw new Error(`chat message ${change.id} references a channel that is not saved yet`)
+  // 已刪的頻道（30 天內可還原）不收成員的訊息：連同「原樣送回」也不收，否則可以往看不到的頻道裡寫（安全線 H1 B4）。
+  if (channel.deletedAt && !isOwnerActor(ctx)) throw new ForbiddenChangeError(RESTORE_NOT_FOUND)
   // 唯讀頻道（LINE 鏡射）只能由匯入／webhook 寫入，不能從站內送訊息進去。
   if (channel.isReadOnly && toChatOrigin(row.origin) === "APP") {
     throw new ForbiddenChangeError("這個頻道是唯讀的鏡射，站內不能往裡面發訊息。")
@@ -3367,6 +3382,7 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
     deletedAt: null,
   }
 
+  await guardRevive("ProjectChatMessage", existing, id, ctx)
   if (!isOwnerActor(ctx)) {
     if (!existing && data.authorKey && data.authorKey !== ctx.actorKey) {
       throw new ForbiddenChangeError("訊息只能用自己的名義送出。")
@@ -3956,6 +3972,18 @@ async function assertRevivePermitted(change: RowChange | null, model: string, ke
   await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${savepoint}`)
   ctx.auditNotes = notes
   if (!permitted) throw new ForbiddenChangeError(RESTORE_NOT_FOUND)
+}
+
+/**
+ * 自己處理軟刪的舊表（資料夾、頻道、訊息、留言：soft-delete 登記為 reads:false）不經 soft-delete 的重建分支，
+ * 處理器 upsert 時自己寫 deletedAt: null——同代號重建一列已刪的列，要過與重建分支同一個 beforeRevive（安全線 H1 B4）。
+ * 負責人照舊；不在命令管線裡（沒有掛鉤）的非負責人一律拒。
+ */
+async function guardRevive(model: string, existing: { deletedAt: Date | null } | null, key: string, ctx: ApplyContext): Promise<void> {
+  if (!existing?.deletedAt || isOwnerActor(ctx)) return
+  const hook = currentSoftDeleteScope()?.beforeRevive
+  if (!hook) throw new ForbiddenChangeError(RESTORE_NOT_FOUND)
+  await hook(model, key)
 }
 
 /** 私人內容：只有本人能還原，負責人也不行（Owner D3；私人日誌、脈絡）。逐列的私人判斷在 soft-delete.ts 的 PRIVATE_ROWS。 */

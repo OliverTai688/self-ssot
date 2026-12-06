@@ -222,7 +222,19 @@ function staticChecks() {
   // assert-change: 安全線 H1——命令管線的軟刪除範圍多了 beforeRevive（同代號重建要過還原的規則），還原的刪除守門抽成 runRestoreDelete 由還原與重建共用；斷言同時要求兩者都在（比原本更嚴）。
   check("command handlers run inside the soft-delete scope (deleter recorded)", /withSoftDeleteScope\(\{ actorProfileId: user\.id, revived, beforeRevive \}/.test(cmd) && /assertRevivePermitted\(current, model, key, ctx/.test(cmd))
   check("restore re-runs the delete guards in restore mode", /withSoftDeleteScope\(\{ actorProfileId: profileId, restore \}, \(\) => HANDLERS\[collection\]/.test(cmd) && /await runRestoreDelete\(collection, input\.id, ctx, restore, owner, user\.id\)/.test(cmd) && /PRIVATE_RESTORE_COLLECTIONS/.test(cmd))
-  check("re-creating a deleted row (revive) asks the soft-delete scope first", /await scope\(\)\?\.beforeRevive\?\.\(model, buried\[pk\]\)/.test(read("src/lib/soft-delete.ts")))
+  // assert-change: 安全線 H1 B4——重建分支改成「沒有軟刪除範圍就拒絕、有範圍先過 beforeRevive」，斷言改成同時要求兩者（比原本更嚴）。
+  check("re-creating a deleted row (revive) asks the soft-delete scope first", /const active = scope\(\)\s*\n\s*if \(!active\) throw new SoftDeleteReviveRefusedError\(model\)\s*\n\s*await active\.beforeRevive\?\.\(model, buried\[pk\]\)/.test(read("src/lib/soft-delete.ts")))
+  {
+    // 安全線 H1 B4：處理器自己把 deletedAt 寫回 null（reads:false 的舊表等）＝復活，同一個函式裡必須先過 guardRevive（＝beforeRevive）。
+    const handlers = cmd.split(/\n(?=async function )/).filter((chunk) => /^async function apply\w+/.test(chunk))
+    const writesRevive = handlers.filter((body) => body.split("\n").some((line) => /deletedAt: null/.test(line) && !/where/.test(line)))
+    check("handlers that write deletedAt: null exist (the rule below is not vacuous)", writesRevive.length >= 4, String(writesRevive.length))
+    for (const body of writesRevive) {
+      const name = /^async function (\w+)/.exec(body)?.[1] ?? "?"
+      check(`${name} writes deletedAt: null only after guardRevive`, /await guardRevive\("\w+", \w+, id, ctx\)/.test(body), name)
+    }
+    check("guardRevive goes through the soft-delete scope's beforeRevive and refuses without it", /const hook = currentSoftDeleteScope\(\)\?\.beforeRevive\s*\n\s*if \(!hook\) throw new ForbiddenChangeError/.test(cmd))
+  }
 
   const rawGuardedTables = Object.entries(SOFT_DELETE_MODELS)
     .filter(([, spec]) => spec.reads)

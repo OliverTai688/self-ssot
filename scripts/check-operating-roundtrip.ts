@@ -1319,6 +1319,85 @@ async function main() {
       await db.operatingEvidenceRepo.deleteMany({ where: { projectId: { in: [paId, plId] } } })
     }
 
+    // 安全線 H1 B4：資料夾、頻道、頻道訊息、留言（自己處理軟刪的舊表）用同代號重建＝復活，要過還原的規則。
+    // 此時 lily：PA＝edit（參與）。負責人刪掉的，成員重建一律拒、store 仍看不到；成員刪自己的再重建照常。
+    {
+      const B4 = `B4-${ts}`
+      const chRow = (id: string, author: string, kind = "TOPIC") => ({ id, projectId: PA, kind, name: `B4 頻道 ${id}`, topic: "", readOnly: false, archived: false, sortOrder: 7, author })
+      const msgRow = (id: string, channelId: string, w: string, text: string) => ({ id, channelId, w, origin: "APP", text, type: "text", at: 1764000000000, mentions: [], meta: {} })
+      const fldRow = (id: string, author: string) => ({ id, projectId: PA, parentId: "", kind: "GENERIC", visibility: "INTERNAL_ONLY", name: `B4 資料夾 ${id}`, sortOrder: 30, isSystem: false, space: "team", author, note: "" })
+      const CHO = `CH-${B4}-O`
+      const CHL = `CH-${B4}-L`
+      const seedO = await run("yz", `rt-h1-b4-seed-${ts}`, [
+        { collection: "chatChannels", id: CHO, op: "create", after: chRow(CHO, "yz") },
+        { collection: "chatMessages", id: `MSG-${B4}-Y`, op: "create", after: msgRow(`MSG-${B4}-Y`, CHO, "yz", "B4 負責人的機密訊息") },
+        { collection: "folders", id: `FLD-${B4}-O`, op: "create", after: fldRow(`FLD-${B4}-O`, "yz") },
+      ])
+      const lilyMsg = await run("lily", `rt-h1-b4-lmsg-${ts}`, [{ collection: "chatMessages", id: `MSG-${B4}-L`, op: "create", after: msgRow(`MSG-${B4}-L`, CHO, "lily", "B4 成員的訊息") }])
+      check("H1 B4 setup: the owner's channel, message and folder, plus a member message", seedO.applied && lilyMsg.applied, JSON.stringify([seedO.rejected, lilyMsg.rejected]))
+
+      // main 既有缺口：成員不能刪負責人建的頻道
+      const delOther = await run("lily", `rt-h1-b4-ch-del-other-${ts}`, [{ collection: "chatChannels", id: CHO, op: "delete" }])
+      check("H1 · a member cannot delete a channel the owner created", !delOther.applied && delOther.rejected?.code === "forbidden" && (await storeHas(lilyProfile.id, "chatChannels", CHO)), JSON.stringify(delOther.rejected ?? "applied"))
+
+      const ownerDel = await run("yz", `rt-h1-b4-owner-del-${ts}`, [
+        { collection: "chatMessages", id: `MSG-${B4}-L`, op: "delete" },
+        { collection: "chatChannels", id: CHO, op: "delete" },
+        { collection: "folders", id: `FLD-${B4}-O`, op: "delete" },
+      ])
+      const hidden = async () => [await storeHas(lilyProfile.id, "chatChannels", CHO), await storeHas(lilyProfile.id, "chatMessages", `MSG-${B4}-Y`), await storeHas(lilyProfile.id, "chatMessages", `MSG-${B4}-L`), await storeHas(lilyProfile.id, "folders", `FLD-${B4}-O`)]
+      check("H1 B4 setup: the owner deletes the channel, the folder and the member's message (all hidden from her)", ownerDel.applied && JSON.stringify(await hidden()) === JSON.stringify([false, false, false, false]), JSON.stringify([ownerDel.rejected, await hidden()]))
+      const b4Denied: Array<[string, Change[]]> = [
+        ["re-create (revive) the owner's deleted channel", [{ collection: "chatChannels", id: CHO, op: "create", after: chRow(CHO, "lily") }]],
+        ["re-create (revive) the owner's deleted folder", [{ collection: "folders", id: `FLD-${B4}-O`, op: "create", after: fldRow(`FLD-${B4}-O`, "lily") }]],
+        ["re-create (revive) her own message the owner deleted", [{ collection: "chatMessages", id: `MSG-${B4}-L`, op: "create", after: msgRow(`MSG-${B4}-L`, CHO, "lily", "B4 成員的訊息") }]],
+        ["re-send the owner's message under its code", [{ collection: "chatMessages", id: `MSG-${B4}-Y`, op: "update", after: msgRow(`MSG-${B4}-Y`, CHO, "yz", "B4 負責人的機密訊息") }]],
+      ]
+      for (const [i, [label, changes]] of b4Denied.entries()) {
+        const res = await run("lily", `rt-h1-b4-deny-${i}-${ts}`, changes)
+        check(`H1 B4 · a member cannot ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      check("H1 B4 · after the attempts the member's store still shows none of them", JSON.stringify(await hidden()) === JSON.stringify([false, false, false, false]), JSON.stringify(await hidden()))
+      const rows = async () => JSON.stringify([
+        await db.projectChatChannel.findFirst({ where: { workbenchRef: CHO }, select: { deletedAt: true, createdByProfileId: true, name: true } }),
+        await db.projectFolder.findFirst({ where: { workbenchRef: `FLD-${B4}-O` }, select: { deletedAt: true, createdByProfileId: true } }),
+        await db.projectChatMessage.findFirst({ where: { workbenchRef: `MSG-${B4}-L` }, select: { deletedAt: true, body: true } }),
+      ])
+      const rowsBefore = await rows()
+      check("H1 B4 · the deleted rows stay deleted (DB)", JSON.parse(rowsBefore).every((r: { deletedAt: string | null } | null) => !!r?.deletedAt), rowsBefore)
+
+      // 正當的：成員建自己的主題頻道、資料夾、訊息、備註，刪掉再用同代號重建照常；頻道建立者可以刪自己的頻道。
+      const own = await run("lily", `rt-h1-b4-own-${ts}`, [
+        { collection: "chatChannels", id: CHL, op: "create", after: chRow(CHL, "lily") },
+        { collection: "folders", id: `FLD-${B4}-L`, op: "create", after: fldRow(`FLD-${B4}-L`, "lily") },
+      ])
+      const ownMsg = await run("lily", `rt-h1-b4-own-msg-${ts}`, [{ collection: "chatMessages", id: `MSG-${B4}-M`, op: "create", after: msgRow(`MSG-${B4}-M`, CHL, "lily", "B4 自己頻道的訊息") }])
+      const noteId = `${PA}|lily|2026-12-07T09:00:00.000Z`
+      const ownNote = await run("lily", `rt-h1-b4-own-note-${ts}`, [{ collection: "objectComments", id: noteId, op: "create", after: { parent: PA, w: "lily", x: "B4 成員的備註", ts: "2026-12-07T09:00:00.000Z", day: "2026-12-07" } }])
+      const ownDel = await run("lily", `rt-h1-b4-own-del-${ts}`, [
+        { collection: "chatMessages", id: `MSG-${B4}-M`, op: "delete" },
+        { collection: "objectComments", id: noteId, op: "delete" },
+        { collection: "folders", id: `FLD-${B4}-L`, op: "delete" },
+        { collection: "chatChannels", id: CHL, op: "delete" },
+      ])
+      check("H1 B4 · a member creates and deletes her own channel, folder, message and note", own.applied && ownMsg.applied && ownNote.applied && ownDel.applied, JSON.stringify([own.rejected, ownMsg.rejected, ownNote.rejected, ownDel.rejected]))
+      const ownBack = await run("lily", `rt-h1-b4-own-back-${ts}`, [
+        { collection: "chatChannels", id: CHL, op: "create", after: chRow(CHL, "lily") },
+        { collection: "folders", id: `FLD-${B4}-L`, op: "create", after: fldRow(`FLD-${B4}-L`, "lily") },
+        { collection: "chatMessages", id: `MSG-${B4}-M`, op: "create", after: msgRow(`MSG-${B4}-M`, CHL, "lily", "B4 自己頻道的訊息") },
+        { collection: "objectComments", id: noteId, op: "create", after: { parent: PA, w: "lily", x: "B4 成員的備註（重建）", ts: "2026-12-07T09:00:00.000Z", day: "2026-12-07" } },
+      ])
+      check("H1 B4 · she can re-create what she deleted herself (same codes)", ownBack.applied && (await storeHas(lilyProfile.id, "chatChannels", CHL)) && (await storeHas(lilyProfile.id, "folders", `FLD-${B4}-L`)) && (await storeHas(lilyProfile.id, "chatMessages", `MSG-${B4}-M`)), JSON.stringify(ownBack.rejected ?? ""))
+      eq("H1 B4 · the owner's deleted rows did not move", await rows(), rowsBefore)
+      const ownerBack = await run("yz", `rt-h1-b4-owner-back-${ts}`, [{ collection: "chatChannels", id: CHO, op: "create", after: chRow(CHO, "yz") }])
+      check("H1 B4 · the owner can still re-create the channel she deleted", ownerBack.applied && (await storeHas(lilyProfile.id, "chatChannels", CHO)), JSON.stringify(ownerBack.rejected ?? ""))
+
+      await db.operatingComment.deleteMany({ where: { workbenchRef: noteId } })
+      await db.projectChatMessage.deleteMany({ where: { workbenchRef: { in: [`MSG-${B4}-Y`, `MSG-${B4}-L`, `MSG-${B4}-M`] } } })
+      await db.projectChatChannel.deleteMany({ where: { workbenchRef: { in: [CHO, CHL] } } })
+      await db.projectFolder.deleteMany({ where: { workbenchRef: { in: [`FLD-${B4}-O`, `FLD-${B4}-L`] } } })
+    }
+
     // 熱修（round-10b B3）：專案檔案只給參與者，機密檔只給帶領人。store、在物件上問 AI（GET 與 POST）同一條。
     // 此時 lily：PA＝edit（明確設定）、PL＝帶領人、PX＝沒參與。
     {

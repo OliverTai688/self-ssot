@@ -175,6 +175,14 @@ export const PRIVATE_ROWS: Record<string, { isPrivate: (row: Row) => boolean; is
 
 const scopeStore = new AsyncLocalStorage<SoftDeleteScope>()
 
+/** 命令管線以外用同一個主鍵重建已刪的列（安全線 H1：預設拒絕）。 */
+export class SoftDeleteReviveRefusedError extends Error {
+  constructor(model: string) {
+    super(`refusing to revive a soft-deleted ${model} row outside a soft-delete scope`)
+    this.name = "SoftDeleteReviveRefusedError"
+  }
+}
+
 export function withSoftDeleteScope<T>(scope: SoftDeleteScope, fn: () => Promise<T>): Promise<T> {
   return scopeStore.run(scope, fn)
 }
@@ -369,7 +377,11 @@ function wrapDelegate(delegate: Delegate, model: string): Delegate {
           if (!unique) return call(args)
           const buried = (await target.findUnique({ where: { ...(unique as Where), deletedAt: { not: null } }, select: { [pk]: true } })) as Record<string, unknown> | null
           if (!buried) return call(args)
-          await scope()?.beforeRevive?.(model, buried[pk])
+          // 預設拒絕（安全線 H1）：重建＝復活，只在設了軟刪除範圍的寫入路徑（命令管線）裡才做，並先過 beforeRevive；
+          // 管線外用自帶主鍵 create／upsert 打到已刪的列一律丟錯，日後新增的寫入路徑不會默默失去守門。
+          const active = scope()
+          if (!active) throw new SoftDeleteReviveRefusedError(model)
+          await active.beforeRevive?.(model, buried[pk])
           // 同一個業務代號重建（Owner D2）：以新內容復活。create 的純量欄位一起寫回，
           // 等價於「硬刪後重新建立」（作者等欄位以這次為準），子列也跟著回來。
           scope()?.revived?.push(model)
