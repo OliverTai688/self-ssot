@@ -344,14 +344,26 @@ function pmUploadPick(folderId, after) {
   input.click();
 }
 
-/** 歸檔＝只改 folderId／filedAt。R2 上的 bytes 不動，所以搬一萬個檔也只是資料列的更新。 */
-async function pmFileAsset(rid, folderId) {
+/** 客戶看得到的資料夾（伺服器同一條：資料夾本身是 CLIENT_VISIBLE）。 */
+const pmIsClientFolder = f => !!f && f.visibility === 'CLIENT_VISIBLE';
+
+/**
+ * 歸檔＝只改 folderId／filedAt。R2 上的 bytes 不動，所以搬一萬個檔也只是資料列的更新。
+ * 歸檔到客戶看得到的資料夾要先確認一次（PROJ-22，同雲端 409）：confirmed 由呼叫端整批問過一次就帶 true；
+ * 沒問過就在這裡問，伺服器沒帶 confirmShared 一樣回 409。
+ */
+async function pmFileAsset(rid, folderId, confirmed) {
   const a = astOf(rid), target = pmFolder(folderId);
   if (!a || !target) throw Error('找不到檔案或資料夾');
   if (a.folderId === target.id) return a;
+  if (pmIsClientFolder(target) && !confirmed) {
+    const ok = await pmcConfirm('客戶看得到這裡', `「${esc(pmPathLabel(target))}」對客戶共用，歸檔之後客戶看得到這個檔案。確定要繼續？`, '歸檔');
+    if (!ok) throw Error('已取消');
+    confirmed = true;
+  }
   if (OP_LIVE && a.assetId) {
     await pmSaved();
-    await pmApi('/api/company/operating/drive', { method: 'PATCH', body: { action: 'file', assetId: a.assetId, folderId: target.id } });
+    await pmApi('/api/company/operating/drive', { method: 'PATCH', body: { action: 'file', assetId: a.assetId, folderId: target.id, ...(confirmed ? { confirmShared: true } : {}) } });
   }
   a.folderId = target.id;
   a.projectId = target.projectId;
@@ -392,8 +404,12 @@ function formPmFileAll(fromId) {
     onSave: v => {
       (async () => {
         let ok = 0;
+        // 客戶看得到的資料夾：整批只問一次。
+        const dest = pmFolder(v.folderId);
+        const confirmed = pmIsClientFolder(dest) ? await pmcConfirm('客戶看得到這裡', `要把 ${list.length} 個檔案歸檔到對客戶共用的「${esc(pmPathLabel(dest))}」，客戶會看到這些檔案。確定要繼續？`, '歸檔') : false;
+        if (pmIsClientFolder(dest) && !confirmed) return;
         for (const a of list) {
-          try { await pmFileAsset(a.id, v.folderId); ok += 1; } catch (e) { toast(`<b>${esc(a.name)}</b>：${esc(e && e.message ? e.message : '整理失敗')}`); }
+          try { await pmFileAsset(a.id, v.folderId, confirmed); ok += 1; } catch (e) { toast(`<b>${esc(a.name)}</b>：${esc(e && e.message ? e.message : '整理失敗')}`); }
         }
         if (!active) return;
         render();

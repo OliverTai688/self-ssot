@@ -111,6 +111,7 @@ function handleError(scope: string, error: unknown) {
       "folder_deleted",
       "parent_deleted",
       "bad_state",
+      "needs_shared_confirmation",
     ]
     return errorResponse(conflictCodes.includes(error.code) ? 409 : 400, error.code, error.message)
   }
@@ -225,7 +226,7 @@ export async function PATCH(request: NextRequest) {
       if (!assetId || !folderId) {
         return errorResponse(400, "missing_ids", "缺少檔案或資料夾代號。")
       }
-      const result = await fileAssetIntoFolder(actor.profileId, assetId, folderId)
+      const result = await fileAssetIntoFolder(actor.profileId, assetId, folderId, { confirmClientVisible: body?.confirmShared === true })
       return NextResponse.json(result, { headers: noStoreHeaders })
     }
 

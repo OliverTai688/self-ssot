@@ -81,6 +81,8 @@ byText('#tabs .tab', '檔案')?.click()
 await tick(20)
 // RES-047：檔案分頁預設是雲端資料夾；系統上傳的資料夾樹與上傳在「系統上傳」。
 byText('.pmc-switch button', '系統上傳')?.click()
+// 第 10 輪（P-11／P-13）：切換鈕合進檔案左樹的「系統上傳」節點；步驟多點一下樹，斷言不變。
+;(root.querySelector('[data-pmf-sys="FLD-I"]') as HTMLElement | null)?.click()
 await tick(20)
 const uploadBtn = byText('.btn.pri', '上傳')
 check('專案檔案頁有上傳鈕', Boolean(uploadBtn))

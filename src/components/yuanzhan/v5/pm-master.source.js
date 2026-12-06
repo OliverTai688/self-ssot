@@ -35,7 +35,11 @@ var PMV = PMV || {};
   if (pmWb) pmWb.tabs = PM_TABS.map(t => t[1]);
 }
 
-S.pmMt = S.pmMt || { chip: 'open', who: '', st: '', open: {}, sort: { k: '', dir: 'desc' }, pick: {}, sel: '' };
+// 視圖列（照 after 放在麵包屑那一行右邊）：任務 表格｜看板｜日曆、備註 串｜表格（第 10 輪）。
+PM_SUBS.tasks = [['table', '表格'], ['board', '看板'], ['cal', '日曆']];
+PM_SUBS.notes = [['thread', '串'], ['table', '表格']];
+
+S.pmMt = S.pmMt || { chip: 'open', who: '', st: '', open: {}, sort: { k: '', dir: 'desc' }, pick: {}, sel: '', view: 'table' };
 S.pmTk = S.pmTk || { f: 'open', src: '', who: '', group: 'done', q: '', sel: '', side: 'link', find: '' };
 S.pmNt = S.pmNt || { f: 'all', q: '', about: '', pin: false, edit: '', side: 'write' };
 
@@ -601,7 +605,8 @@ function pmmCols() {
             })}>${ssotCell({ type: 'note', get: () => ssotNoteSummary(r.p.id) }, r, 'pmMt')}</button>`
           : '<span class="ssot-dim">—</span>'
     },
-    // 財務欄位：負責人全部，成員只有自己參與的專案（伺服器 operating-store-scope 本來就不給其他的）
+    // 財務欄位：負責人全部，成員只有自己參與的專案（伺服器 operating-store-scope 本來就不給其他的）。
+    // 第 10 輪多出評估：保留（第 3 輪已驗證的財務可見範圍；opt 欄，右側批次面板開著時收起）。
     ...(money ? [{ k: 'budget', label: '預算', type: 'money', w: '90px', opt: true, get: r => (pmIsMember(r.p) && r.p.budget ? r.p.budget : '') }] : [])
   ];
 }
@@ -684,7 +689,18 @@ PMV.index = function () {
     }
   });
   const side = picked.length ? pmmBatch(picked) : '';
-  return `<div class="pm-view pm-view-index pm-mt"><div class="ssot-split${side ? ' open' : ''}"><div class="ssot-main">
+  const view = mt.view === 'board' || mt.view === 'time' ? mt.view : 'table';
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表</span></nav><span class="pmd-sp"></span>${
+    typeof pmdSaved === 'function' ? pmdSaved() : ''
+  }<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[
+    ['table', '表格'],
+    ['board', '看板'],
+    ['time', '時間軸']
+  ]
+    .map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmm-view="${k}" ${bind('click', () => ((mt.view = k), (mt.pick = {}), render()))}>${nm}</button>`)
+    .join('')}</span></div>`;
+  const body = view === 'board' ? pmmBoard(rows) : view === 'time' ? pmmTimeline(rows) : table;
+  return `${top}<div class="pm-view pm-view-index pm-mt"><div class="ssot-split${side ? ' open' : ''}"><div class="ssot-main">
     <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(TODAY)}${(() => {
       // 原本數字列的「待處理」：進行與洽談中的專案合計（跨所有專案）
       const n = DB.projects.filter(p => !pmIsClosed(p)).reduce((sum, p) => sum + pmLinked(p.id).filter(x => !x.done).length, 0);
@@ -692,8 +708,8 @@ PMV.index = function () {
     })()}</div><h3 class="om-title">所有專案</h3></div><span class="pm-mt-acts">
       <button type="button" class="btn" ${bind('click', () => openFiles())}>${svg('file', 13)} 文件庫</button>
       <button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
-    ${filters}${table}
-    <div class="ssot-hint">勾選多個專案可以一次改狀態或重要度 · 表頭可排序 · J／K 上下一列、Enter 進專案</div>
+    ${filters}${body}
+    <div class="ssot-hint">${view === 'board' ? '拖到另一欄＝改狀態，會走同一個狀態視窗' : view === 'time' ? '每一條是一期；紅線是今天' : '勾選多個專案可以一次改狀態或重要度 · 表頭可排序 · J／K 上下一列、Enter 進專案'}</div>
   </div>${side}</div></div>`;
 };
 
@@ -907,10 +923,11 @@ const PM_TK_COLS = [
   { k: 'ck', label: '', type: 'html', w: '30px', get: x => pmmCheck(x) },
   { k: 'title', label: '任務', type: 'text', get: x => x.title, sub: x => x.note },
   { k: 'src', label: '來源', type: 'html', w: '118px', get: x => pmmSrc(x) },
-  { k: 'ms', label: '里程碑', type: 'html', w: '84px', opt: true, get: x => `<span class="${x.ms ? '' : 'ssot-dim'}" title="${esc(x.ms)}">${esc(x.ms ? pmCut(x.ms, 6) : '未掛')}</span>` },
+  // 里程碑只顯示代號（M03），全名在 hover；期限欄不被裁切（第 10 輪稽核）。
+  { k: 'ms', label: '里程碑', type: 'html', w: '64px', opt: true, get: x => `<span class="${x.ms ? '' : 'ssot-dim'}" title="${esc(x.ms)}">${esc(x.ms ? (String(x.ms).match(/^M\d+/) || [pmCut(x.ms, 4)])[0] : '未掛')}</span>` },
   { k: 'who', label: '負責', type: 'html', w: '96px', get: x => (x.issue ? pmOwnerBtn(x.issue) + ' ' + esc(x.issue.owner ? person(x.issue.owner) : '未指派') : ssotCell({ type: 'person', get: () => x.who }, x, 'pmTk')) },
   { k: 'st', label: '狀態', type: 'status', w: '120px', get: x => x.st, pop: x => x.pop },
-  { k: 'due', label: '期限', type: 'date', w: '64px', get: x => x.due, tone: x => (x.late ? 'danger' : '') }
+  { k: 'due', label: '期限', type: 'date', w: '60px', get: x => x.due, tone: x => (x.late ? 'danger' : '') }
 ];
 
 PMV.tasks = function (p) {
@@ -960,6 +977,7 @@ PMV.tasks = function (p) {
     }
   ];
   const sel = all.find(x => x.key === tk.sel) || null;
+  const view = pmSub('tasks');
   const table = ssotTable({
     id: 'pmTk',
     label: p.t + ' 的任務',
@@ -978,8 +996,10 @@ PMV.tasks = function (p) {
   const quick = `<div class="pm-quick pm-tk-quick">${svg('plus', 12)}<input type="text" data-pm-tk-quick aria-label="新增任務" placeholder="新增任務，Enter 建立（@ 指派、# 掛里程碑）" ${bind('keydown', (event, element) =>
     pmmQuickKey(event, element, p)
   )}></div>`;
-  return `<div class="ssot-split open pm-tk"><div class="ssot-main">
-    <div class="om-head"><div><div class="ssot-cap">計劃、營運、日誌、會議來的都在這裡</div><h3 class="om-title">任務</h3></div>
+  // 看板照 after 佔滿寬度（右側面板收起；點卡片切回表格的檢查器看）。
+  const board = view === 'board';
+  return `<div class="ssot-split${board ? '' : ' open'} pm-tk"><div class="ssot-main">
+    <div class="om-head"><div><h3 class="om-title">任務</h3><div class="ssot-cap">這個專案的所有任務：計劃、營運、日誌、會議、聊天來的都在這裡</div></div>
       <button type="button" class="btn pri" ${bind('click', () => {
         const el = root.querySelector('[data-pm-tk-quick]');
         if (el) el.focus();
@@ -997,8 +1017,8 @@ PMV.tasks = function (p) {
         }
       }
     })}
-    ${quick}${table}
-  </div>${pmmTaskSide(p, sel)}</div>`;
+    ${view === 'table' ? quick + table : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
+  </div>${board ? '' : pmmTaskSide(p, sel)}</div>`;
 };
 
 /** 快速新增：Enter 建立；@名字 指派、#里程碑 掛上（沒寫就是我、不掛）。 */
@@ -1041,10 +1061,11 @@ function pmmQuickKey(e, el, p) {
 /** 右側：關聯（從其他模組找任務掛上）｜檢查器。 */
 function pmmTaskSide(p, sel) {
   const tk = S.pmTk;
-  const tab = sel && tk.side === 'insp' ? 'insp' : 'link';
+  const tab = tk.side === 'ai' ? 'ai' : sel && tk.side === 'insp' ? 'insp' : 'link';
   const seg = `<span class="ssot-seg pm-side-seg">${[
     ['link', '關聯'],
-    ['insp', '檢查器']
+    ['insp', '檢查器'],
+    ['ai', 'AI']
   ]
     .map(
       ([k, nm]) => `<button type="button" class="${tab === k ? 'on' : ''}" aria-pressed="${tab === k}" ${bind('click', () => {
@@ -1053,7 +1074,8 @@ function pmmTaskSide(p, sel) {
       })}>${nm}</button>`
     )
     .join('')}</span>`;
-  return `<aside class="ssot-insp pm-tk-side" aria-label="${tab === 'insp' ? '檢查器' : '關聯'}">${seg}${tab === 'insp' && sel ? pmmTaskInsp(p, sel) : pmmLinkPanel(p)}</aside>`;
+  const body = tab === 'ai' ? `<div class="pmf-ai-off" data-pm-tk-ai><span class="ssot-chip muted">AI 未接上</span></div>` : tab === 'insp' && sel ? pmmTaskInsp(p, sel) : tab === 'insp' ? '<div class="ssot-dim pm-tk-none">先選一個任務</div>' : pmmLinkPanel(p);
+  return `<aside class="ssot-insp pm-tk-side" aria-label="${tab === 'insp' ? '檢查器' : tab === 'ai' ? 'AI' : '關聯'}">${seg}${body}</aside>`;
 }
 
 function pmmTaskInsp(p, x) {
@@ -1078,11 +1100,61 @@ function pmmTaskInsp(p, x) {
 /** 從其他模組找還沒掛到專案的任務：營運的活動、節奏、承諾；日誌的議題物件、今日議題。 */
 function pmmLinkCandidates() {
   const out = [];
-  (DB.occasions || []).filter(o => !o.projectId && !o.derivedFrom && PM_LINK.occasion.can(o)).forEach(o => out.push({ kind: 'occasion', id: o.id, title: o.title, src: '營運 · 活動 ' + pmmMd(o.onDate) }));
-  (DB.rhythms || []).filter(r => !r.projectId && r.active !== false && PM_LINK.rhythm.can(r)).forEach(r => out.push({ kind: 'rhythm', id: r.id, title: r.title, src: '營運 · 節奏' }));
-  (DB.commitments || []).filter(c => !c.projectId && PM_LINK.commitment.can(c)).forEach(c => out.push({ kind: 'commitment', id: c.id, title: c.t, src: '營運 · 承諾 ' + c.id }));
-  (DB.docObjects || []).filter(d => agIs(d) && !agState(d).projectId && !agState(d).doneAt && PM_LINK.agenda.can(d)).forEach(d => out.push({ kind: 'agenda', id: d.id, title: docObjectName(d), src: '日誌 ' + pmmMd(d.day) }));
-  DB.todayIssues.filter(t => !t.projectId && !t.doneAt && PM_LINK.today.can(t)).forEach(t => out.push({ kind: 'today', id: t.id, title: typeof rqTodayText === 'function' ? rqTodayText(t) : t.text, src: '日誌 ' + pmmMd(t.day) + ' · 今日議題' }));
+  const docText = d => (d.secs || []).map(sec => (sec.blocks || []).map(b => b.text || '').join(' ')).join(' ');
+  (DB.occasions || []).filter(o => !o.projectId && !o.derivedFrom && PM_LINK.occasion.can(o)).forEach(o => out.push({ kind: 'occasion', id: o.id, title: o.title, src: '營運 · 活動 ' + pmmMd(o.onDate), body: [o.guests, o.place, o.recap, o.client].join(' '), client: o.client || '', due: o.onDate }));
+  (DB.rhythms || []).filter(r => !r.projectId && r.active !== false && PM_LINK.rhythm.can(r)).forEach(r => out.push({ kind: 'rhythm', id: r.id, title: r.title, src: '營運 · 節奏', body: r.note || '' }));
+  (DB.commitments || []).filter(c => !c.projectId && PM_LINK.commitment.can(c)).forEach(c => {
+    const doc = (DB.docs || []).find(d => d.id === c.doc);
+    out.push({ kind: 'commitment', id: c.id, title: c.t, src: '營運 · 承諾 ' + c.id, body: (doc ? doc.t : '') + ' ' + (c.note || ''), due: c.due });
+  });
+  (DB.docObjects || []).filter(d => agIs(d) && !agState(d).projectId && !agState(d).doneAt && PM_LINK.agenda.can(d)).forEach(d => out.push({ kind: 'agenda', id: d.id, title: docObjectName(d), src: '日誌 ' + pmmMd(d.day), body: docText(d) }));
+  DB.todayIssues.filter(t => !t.projectId && !t.doneAt && PM_LINK.today.can(t)).forEach(t => out.push({ kind: 'today', id: t.id, title: typeof rqTodayText === 'function' ? rqTodayText(t) : t.text, src: '日誌 ' + pmmMd(t.day) + ' · 今日議題', body: '' }));
+  return out;
+}
+
+/**
+ * 「還沒掛到專案、可能屬於這裡」（P-07，第 10 輪）：規則比對專案名、客戶與目前階段／里程碑的關鍵字，
+ * 每一筆附理由；按「掛上」才寫（PM_LINK 同一條權限）。AI 版由伺服器補（c.ai＝{ reason }），這裡不呼叫模型。
+ * 這個專案自己頻道裡、還沒轉成任務的待辦訊息也列進來（按了走「轉任務」）。
+ */
+function pmmLinkTokens(p) {
+  const short = String(p.t || '').split('·')[0].trim();
+  const client = String(p.client || '').trim();
+  const names = [...new Set([short, client].filter(t => t.length >= 2))];
+  const words = new Set();
+  const stage = typeof pmCurrentStage === 'function' ? pmCurrentStage(p.id) : null;
+  if (stage && stage.stage && stage.stage.label) words.add(String(stage.stage.label).replace(/期$/, ''));
+  pmMilestones(p.id)
+    .filter(m => m.state !== 'done')
+    .forEach(m => String(m.title || '').split(/\s+/).forEach(w => w.length >= 2 && !/^M\d+$/.test(w) && words.add(w.replace(/^內部/, ''))));
+  return { names, words: [...words].filter(w => w.length >= 2) };
+}
+function pmmLinkMatch(p, tokens, c) {
+  const text = c.title + ' ' + (c.body || '');
+  // 客戶全名對不上時，用中文名的末兩字（印刷業柏翰 → 柏翰）；英文名不截（「…SSOT」截成「OT」會亂中）。
+  const han = t => /^[\u4e00-\u9fff]{3,}$/.test(t);
+  const named = tokens.names.filter(t => text.includes(t) || (han(t) && text.includes(t.slice(-2))));
+  const sameClient = !!c.client && !!p.client && c.client === p.client;
+  if (!named.length && !sameClient) return null;
+  const hits = [...new Set([...named.map(t => (text.includes(t) ? t : t.slice(-2))), ...tokens.words.filter(w => text.includes(w))])];
+  return { score: named.length * 3 + hits.length + (sameClient ? 3 : 0), reason: sameClient ? '客戶相同' : '提到「' + hits.slice(0, 3).join('」「') + '」' };
+}
+function pmmLinkSuggest(p) {
+  const tokens = pmmLinkTokens(p);
+  const out = pmmLinkCandidates()
+    .map(c => ({ c, m: c.ai ? { score: 99, reason: c.ai.reason } : pmmLinkMatch(p, tokens, c) }))
+    .filter(x => x.m)
+    .sort((a, b) => b.m.score - a.m.score)
+    .map(x => ({ ...x.c, reason: x.m.reason, ai: !!x.c.ai }));
+  const chans = (DB.chatChannels || []).filter(ch => ch.projectId === p.id);
+  (DB.chatMessages || [])
+    .filter(m => chans.some(ch => ch.id === m.channelId) && !(m.meta && m.meta.taskId) && m.type !== 'status' && /再催|記得|要|請|補|寄|安排|確認|週[一二三四五]/.test(m.text || ''))
+    .sort((a, b) => (b.at || 0) - (a.at || 0))
+    .slice(0, 3)
+    .forEach(m => {
+      const ch = chans.find(c => c.id === m.channelId);
+      out.push({ kind: 'chat', id: m.id, title: person(m.w) + '：' + pmCut(m.text, 24), src: '聊天 · ' + (ch && ch.kind === 'MAIN' ? '主頻道' : (ch && ch.name) || '') + ' ' + pmmMd(pmDay(m.at)), reason: '可轉任務' });
+    });
   return out;
 }
 
@@ -1090,22 +1162,178 @@ function pmmLinkPanel(p) {
   const tk = S.pmTk;
   if (!pmCanLinkTo(p)) return `<div class="ssot-dim pm-tk-none">你沒有整理這個專案的權限，不能把任務掛進來。</div>`;
   const q = (tk.find || '').trim().toLowerCase();
-  const list = pmmLinkCandidates().filter(c => !q || (c.title + ' ' + c.src).toLowerCase().includes(q));
-  const rows = list
-    .slice(0, 12)
-    .map(
-      c => `<div class="pm-cand" data-pm-cand="${esc(c.kind + ':' + c.id)}"><div class="pm-cand-b"><b>${esc(c.title)}</b><span>${esc(c.src)}</span></div><button type="button" class="btn sm pri" ${bind('click', () =>
-        pmLinkSet(c.kind, c.id, p.id)
-      )}>掛上</button></div>`
-    )
-    .join('');
-  return `<div class="pm-link-h"><b>從其他模組找任務</b></div>
+  const card = c => `<div class="pm-cand${c.reason ? ' sug' : ''}" data-pm-cand="${esc(c.kind + ':' + c.id)}">${c.reason ? `<span class="pm-cand-ic${c.ai ? ' ai' : ''}">${svg(c.ai ? 'sparkles' : 'arrowin', 13)}</span>` : ''}<div class="pm-cand-b"><b>${esc(c.title)}</b><span>${esc(
+    c.reason ? c.src + ' · ' + c.reason : c.src
+  )}</span></div><button type="button" class="btn sm pri" ${bind('click', () => (c.kind === 'chat' ? pmChatPromote(c.id) : pmLinkSet(c.kind, c.id, p.id)))}>${c.kind === 'chat' ? '轉任務' : '掛上'}</button></div>`;
+  const sug = pmmLinkSuggest(p);
+  const sugRows = sug.slice(0, 6).map(card).join('');
+  const list = q ? pmmLinkCandidates().filter(c => (c.title + ' ' + c.src + ' ' + (c.body || '')).toLowerCase().includes(q)) : [];
+  const rows = list.slice(0, 12).map(card).join('');
+  return `<div class="pm-link-h"><b>還沒掛到專案、可能屬於這裡</b></div>
+    <div class="ssot-dim pm-link-sub">依名稱、客戶與日誌內容比對；按「掛上」才會改</div>
+    <div class="pm-cands" data-pm-sugs>${sugRows || '<div class="ssot-dim pm-tk-none">沒有比對到可能屬於這裡的任務</div>'}</div>
+    <div class="pm-link-h"><b>從其他模組找任務</b></div>
     <label class="ssot-fs pm-cand-q">${svg('search', 13)}<input type="search" data-ssot-search="pmTkFind" value="${esc(tk.find || '')}" placeholder="搜尋營運、日誌的任務" aria-label="搜尋營運、日誌的任務" ${bind('input', (event, element) => {
       if (event.isComposing) return;
       ssotSearchInput('pmTkFind', element, { onInput: v => ((tk.find = v), render()) });
     })}></label>
-    <div class="pm-cands">${rows || `<div class="ssot-dim pm-tk-none">${q ? '找不到符合的任務' : '沒有還沒掛到專案的任務'}</div>`}${list.length > 12 ? `<div class="ssot-dim pm-tk-none">還有 ${list.length - 12} 筆，打字縮小範圍</div>` : ''}</div>
-    <div class="pm-link-note">掛上之後，任務留在原本的模組，同一筆資料多一個「專案」欄；在營運或日誌改狀態，這裡同時變。</div>`;
+    ${q ? `<div class="pm-cands">${rows || '<div class="ssot-dim pm-tk-none">找不到符合的任務</div>'}${list.length > 12 ? `<div class="ssot-dim pm-tk-none">還有 ${list.length - 12} 筆，打字縮小範圍</div>` : ''}</div>` : ''}
+    <div class="pm-link-h"><b>掛上之後</b></div>
+    <div class="pm-link-note">任務留在原本的模組，同一筆資料多一個「專案」欄；在營運或日誌改狀態，這裡同時變。</div>`;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* 第 10 輪：P-01 看板／時間軸、P-07 任務看板／日曆                      */
+/* ------------------------------------------------------------------ */
+/** 拖曳：記住拖的是哪一筆；放下時走同一個狀態視窗（理由、連動），不直接改。 */
+const PMM_DRAG = { key: '', from: '' };
+const pmmDragAttrs = (key, from) =>
+  `draggable="true" ${bind('dragstart', event => {
+    PMM_DRAG.key = key;
+    PMM_DRAG.from = from;
+    if (event.dataTransfer) event.dataTransfer.setData('text/plain', key);
+  })}`;
+const pmmDropAttrs = onDrop =>
+  `${bind('dragover', (event, element) => {
+    event.preventDefault();
+    element.classList.add('drop');
+  })} ${bind('dragleave', (event, element) => element.classList.remove('drop'))} ${bind('drop', (event, element) => {
+    event.preventDefault();
+    element.classList.remove('drop');
+    if (PMM_DRAG.key) onDrop(PMM_DRAG.key, PMM_DRAG.from, element);
+    PMM_DRAG.key = '';
+  })}`;
+
+/** 專案看板：依狀態分欄（PM_IX_GROUPS 順序）；拖到另一欄開專案的狀態小視窗、預選那一欄。 */
+function pmmBoard(rows) {
+  const groups = PM_IX_GROUPS.filter(g => rows.some(r => (r.p.status || '商機') === g.st) || g.st !== '已結案');
+  const drop = st => (key, from, el) => {
+    const p = P(key);
+    if (!p || (p.status || '商機') === st) return;
+    if (!pmCanEditProject(p)) return deny();
+    pmStatusOpen(el, 'project', p.id);
+    if (PM.pop && PM.pop.id === p.id) {
+      PM.pop.to = st;
+      pmPopPaint();
+    }
+  };
+  return `<div class="pmm-board" data-pmm-board>${groups
+    .map(g => {
+      const list = rows.filter(r => (r.p.status || '商機') === g.st);
+      return `<section class="pmm-col" data-pmm-col="${esc(g.st)}" ${pmmDropAttrs(drop(g.st))}><header><span class="ssot-st ${PM_ST_TONE[g.st] || 'muted'}">${esc(g.st)}</span><em>${list.length}</em></header>${list
+        .map(r => {
+          const n = pmIsClosed(r.p) ? 0 : pmLinked(r.p.id).filter(x => !x.done).length;
+          return `<button type="button" class="pmm-card" data-pmm-card="${esc(r.p.id)}" ${pmIsClosed(r.p) || !pmCanEditProject(r.p) ? '' : pmmDragAttrs(r.p.id, g.st)} ${bind('click', () => pmOpen(r.p.id))}><b>${esc(r.p.t)}</b><span class="ssot-dim">${esc(r.p.client || '未填客戶')}</span>${
+            r.p.next ? `<span class="pmm-card-n">${esc(pmCut(r.p.next, 28))}</span>` : ''
+          }<span class="pmm-card-f">${n ? `<span class="ssot-chip warn">${n} 件</span>` : ''}<span class="pmd-sp"></span>${r.p.owner ? av(r.p.owner) : ''}</span></button>`;
+        })
+        .join('') || '<div class="ssot-dim pm-tk-none">—</div>'}</section>`;
+    })
+    .join('')}</div>`;
+}
+
+/** 專案時間軸：每個專案一列，每一期一條（起訖），今天一條紅線。 */
+function pmmTimeline(rows) {
+  const spans = rows.map(r => ({ r, cycles: pmCycles(r.p.id).filter(c => c.startOn && c.endOn) }));
+  const days = spans.flatMap(x => x.cycles.flatMap(c => [c.startOn, c.endOn])).concat([TODAY]).sort();
+  const t0 = Date.parse(days[0]) - 7 * 864e5;
+  const t1 = Date.parse(days[days.length - 1]) + 14 * 864e5;
+  const pct = d => (((Date.parse(d) - t0) / (t1 - t0)) * 100).toFixed(2) + '%';
+  const months = [];
+  for (let d = new Date(t0); d.getTime() < t1; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const first = new Date(d.getFullYear(), d.getMonth(), 1);
+    if (first.getTime() >= t0) months.push(`<span style="left:${pct(pmDay(first.getTime()))}">${first.getMonth() + 1} 月</span>`);
+  }
+  const lines = spans
+    .map(
+      ({ r, cycles }) => `<div class="pmm-tl-r" data-pmm-tl="${esc(r.p.id)}"><button type="button" class="pmm-tl-n" ${bind('click', () => pmOpen(r.p.id))}><b>${esc(r.p.t)}</b><span class="ssot-dim">${esc(r.p.status || '商機')}</span></button><div class="pmm-tl-lane">${
+        cycles.length
+          ? cycles
+              .map(c => `<span class="pmm-tl-bar ${PM_ST_TONE[r.p.status] || 'muted'}" style="left:${pct(c.startOn)};width:calc(${pct(c.endOn)} - ${pct(c.startOn)})" title="${esc(pmCycleName(c) + ' ' + c.startOn + ' → ' + c.endOn)}">${esc(pmCycleName(c))}</span>`)
+              .join('')
+          : '<span class="ssot-dim pmm-tl-none">未分期</span>'
+      }<i class="pmm-tl-now" style="left:${pct(TODAY)}" aria-hidden="true"></i></div></div>`
+    )
+    .join('');
+  return `<div class="pmm-tl" data-pmm-time><div class="pmm-tl-r head"><span></span><div class="pmm-tl-lane pmm-tl-m">${months.join('')}</div></div>${lines}</div>`;
+}
+
+/** 任務看板欄：未開始／進行中／審核中／已完成。 */
+const PM_KB = [
+  ['todo', '未開始', 'muted'],
+  ['doing', '進行中', 'pri'],
+  ['review', '審核中', 'warn'],
+  ['done', '已完成', 'ok']
+];
+function pmmKbCol(x) {
+  if (x.done) return 'done';
+  if (x.kind === 'review' || /審核|退回/.test(x.st.label)) return 'review';
+  if (/進行中|履行中|今天/.test(x.st.label) || x.st.tone === 'pri') return 'doing';
+  return 'todo';
+}
+function pmmKbSub(x) {
+  if (x.kind === 'review' && x.issue) {
+    if (x.issue.reviewResult === 'CHANGES_REQUESTED') return { text: '已退回 · 重新送審', tone: '' };
+    if (x.issue.reviewResult === 'IN_REVIEW') return { text: '等 ' + person(x.issue.reviewer || '') + (x.due ? ' · ' + pmmMd(x.due) : ''), tone: '' };
+  }
+  const late = x.late || (!x.done && /^\d{4}-\d{2}-\d{2}$/.test(x.due || '') && x.due < TODAY);
+  if (late) return { text: String(x.src.label).split(' · ')[0] + ' · 逾期 ' + pmmLateDays(x.due) + ' 天', tone: 'danger' };
+  const day = x.due || (x.done && x.issue && x.issue.done) || '';
+  return { text: [x.done ? '' : x.src.label, day ? pmmMd(day) : ''].filter(Boolean).join(' · ') || x.src.label, tone: '' };
+}
+/** 放下：完成欄＝勾完成（有完成勾的才行）；其他欄開那一筆原本的狀態視窗。審核欄只有審核人能拖出去。 */
+function pmmKbDrop(p, key, from, to, el) {
+  const x = pmLinked(p.id).find(y => y.key === key);
+  if (!x || from === to) return;
+  if (from === 'review' && x.issue && x.issue.reviewer && x.issue.reviewer !== DB.me && !isOwner()) return toast('審核中的任務只有審核人能拖出去');
+  if (to === 'done' && x.check && !x.done) {
+    if (!x.check.can) return deny();
+    return x.check.toggle(el);
+  }
+  if (x.pop && typeof x.pop.open === 'function') return x.pop.open(el);
+  if (x.pop && x.pop.options) return ssotStatusPop(el, x.pop);
+  toast('這一筆到原本的地方改狀態');
+}
+function pmmTaskBoard(p, rows) {
+  const tk = S.pmTk;
+  return `<div class="pmm-board pm-kb" data-pm-kb>${PM_KB.map(([k, label, tone]) => {
+    const list = rows.filter(x => pmmKbCol(x) === k);
+    return `<section class="pmm-col" data-pm-kb-col="${k}" ${pmmDropAttrs((key, from, el) => pmmKbDrop(p, key, from, k, el))}><header><span class="ssot-st ${tone}">${label}</span><em>${list.length}</em></header>${list
+      .map(x => {
+        const sub = pmmKbSub(x);
+        return `<button type="button" class="pmm-card${tk.sel === x.key ? ' on' : ''}" data-pm-kb-card="${esc(x.key)}" ${pmmDragAttrs(x.key, k)} ${bind('click', () => {
+          tk.sel = x.key;
+          tk.side = 'insp';
+          pmGo('tasks', 'table');
+        })}><b>${esc(x.title)}</b><span class="pmm-card-s ${sub.tone ? 'ssot-danger-t' : 'ssot-dim'}">${esc(sub.text)}</span><span class="pmm-card-f"><span class="pmd-sp"></span>${x.who[0] ? av(x.who[0]) : ''}</span></button>`;
+      })
+      .join('') || '<div class="ssot-dim pm-tk-none">—</div>'}</section>`;
+  }).join('')}</div>`;
+}
+/** 任務日曆：這個月，依期限放進格子；點一筆開檢查器。 */
+function pmmTaskCal(p, rows) {
+  const tk = S.pmTk;
+  const base = new Date(TODAY + 'T00:00:00');
+  const first = new Date(base.getFullYear(), base.getMonth(), 1);
+  const startPad = first.getDay();
+  const daysIn = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < startPad; i++) cells.push('<div class="pm-cal-d off"></div>');
+  for (let d = 1; d <= daysIn; d++) {
+    const ds = pmDay(new Date(base.getFullYear(), base.getMonth(), d).getTime());
+    const list = rows.filter(x => x.due === ds);
+    cells.push(
+      `<div class="pm-cal-d${ds === TODAY ? ' today' : ''}" data-pm-cal="${ds}"><span class="pm-cal-n">${d}</span>${list
+        .map(x => `<button type="button" class="pm-cal-t ${x.done ? 'done' : x.late ? 'late' : ''}" ${bind('click', () => ((tk.sel = x.key), (tk.side = 'insp'), render()))} title="${esc(x.title)}">${esc(pmCut(x.title, 10))}</button>`)
+        .join('')}</div>`
+    );
+  }
+  const none = rows.filter(x => !x.due || x.due.slice(0, 7) !== TODAY.slice(0, 7)).length;
+  return `<div class="pm-cal" data-pm-cal-view><div class="pm-cal-h">${base.getFullYear()} 年 ${base.getMonth() + 1} 月</div><div class="pm-cal-g">${'日一二三四五六'
+    .split('')
+    .map(w => `<span class="pm-cal-w">${w}</span>`)
+    .join('')}${cells.join('')}</div>${none ? `<div class="ssot-dim pm-tk-none">另有 ${none} 件沒有這個月的期限</div>` : ''}</div>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1141,7 +1369,78 @@ function pmmNoteAbout(n) {
   const ref = (n.refs || [])[0];
   if (!ref) return '專案';
   if (ref.ty === 'issue') return '任務 · ' + ((ISS(ref.rid) || {}).t || ref.rid);
+  if (ref.ty === 'asset') {
+    const f = pmmProjectFiles(P(n.parent) || { id: n.parent }).find(x => x.ref === ref.rid);
+    return '檔案 · ' + (f ? f.name : ref.rid);
+  }
   return ref.rid;
+}
+
+/** 這個專案的檔案（雲端已讀到的＋系統上傳），給備註的「# 關聯檔案」與「關於」用。 */
+function pmmProjectFiles(p) {
+  const out = [];
+  const cloud = typeof PMC !== 'undefined' && PMC[p.id] && PMC[p.id].data ? PMC[p.id].data.files : [];
+  (cloud || []).forEach(f => f.ref && out.push({ ref: f.ref, name: f.name }));
+  (typeof pmAssets === 'function' ? pmAssets(p.id) : []).forEach(a => out.push({ ref: a.id, name: a.displayName || a.name }));
+  return out;
+}
+
+/* 寫備註：# 關聯任務／檔案、/ 叫 AI（AI 未接上時選單只顯示「AI 未接上」，不送出）。 */
+const PM_NT_SLASH = [
+  ['/摘要', '摘要這個專案最近的進度'],
+  ['/找來源', '找出這件事在日誌或對話的出處'],
+  ['/下一步', '建議下一步']
+];
+function pmmNoteMenu(p, el) {
+  const box = getById('pmNtMenu');
+  if (!box) return;
+  const before = String(el.value || '').slice(0, el.selectionStart == null ? el.value.length : el.selectionStart);
+  const hash = before.match(/(?:^|\s)#([^\s#]*)$/);
+  const slash = before.match(/(?:^|\s)\/([^\s/]*)$/);
+  if (hash) {
+    const q = hash[1].toLowerCase();
+    const items = [
+      ...pmTasks(p.id)
+        .filter(t => t.st !== 'Done')
+        .map(t => ({ ty: 'issue', rid: t.id, label: '任務 · ' + t.t })),
+      ...pmmProjectFiles(p).map(f => ({ ty: 'asset', rid: f.ref, label: '檔案 · ' + f.name }))
+    ]
+      .filter(x => !q || x.label.toLowerCase().includes(q))
+      .slice(0, 8);
+    box.hidden = !items.length;
+    box.innerHTML = items
+      .map((x, i) => `<button type="button" class="ssot-mi${i === 0 ? ' on' : ''}" role="option" data-pm-nt-ref="${esc(x.ty + ':' + x.rid)}" ${bind('mousedown', event => {
+        event.preventDefault();
+        pmmNotePickRef(el, x, hash[0].length - (hash[0].startsWith('#') ? 0 : 1));
+      })}>${esc(pmCut(x.label, 34))}</button>`)
+      .join('');
+    S.pmNt.menu = items.length ? { kind: 'hash', first: items[0], len: hash[0].length - (hash[0].startsWith('#') ? 0 : 1) } : null;
+    return;
+  }
+  if (slash) {
+    box.hidden = false;
+    box.innerHTML = `<div class="pm-nt-ai-off"><span class="ssot-chip muted">AI 未接上</span></div>${PM_NT_SLASH.map(([k, d]) => `<div class="ssot-mi off" aria-disabled="true"><b>${esc(k)}</b> <span class="ssot-dim">${esc(d)}</span></div>`).join('')}`;
+    S.pmNt.menu = { kind: 'slash' };
+    return;
+  }
+  box.hidden = true;
+  box.innerHTML = '';
+  S.pmNt.menu = null;
+}
+function pmmNotePickRef(el, x, len) {
+  const at = el.selectionStart == null ? el.value.length : el.selectionStart;
+  const name = x.label.replace(/^(任務|檔案) · /, '');
+  el.value = el.value.slice(0, at - len) + '#' + name + ' ' + el.value.slice(at);
+  S.pmNt.about = x.ty === 'asset' ? 'asset:' + x.rid : x.rid;
+  const sel = getById('pmNtAbout');
+  if (sel) {
+    if (![...sel.options].some(o => o.value === S.pmNt.about)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(S.pmNt.about)}">${esc(pmCut(x.label, 24))}</option>`);
+    sel.value = S.pmNt.about;
+  }
+  const box = getById('pmNtMenu');
+  if (box) (box.hidden = true), (box.innerHTML = '');
+  S.pmNt.menu = null;
+  el.focus();
 }
 
 function pmmNoteItem(p, x, canWrite) {
@@ -1234,18 +1533,36 @@ PMV.notes = function (p) {
     .join('')}</span>`;
   const draftKey = 'pmnt:' + DB.me + ':' + p.id;
   const linked = pmTasks(p.id).filter(t => t.st !== 'Done');
-  const writer = `<div class="ssot-nc pm-nt-w"><textarea id="ssotNoteIn" rows="4" maxlength="2000" aria-label="寫一則備註" placeholder="寫一則備註…　@ 提及" ${bind('input', (event, element) => {
+  const writer = `<div class="ssot-nc pm-nt-w"><textarea id="ssotNoteIn" rows="4" maxlength="2000" aria-label="寫一則備註" placeholder="寫一則備註…" ${bind('input', (event, element) => {
     textDrafts.set(draftKey, element.value);
     ssotMention(element);
+    if (!event.isComposing) pmmNoteMenu(p, element);
   })} ${bind('keydown', (event, element) => {
     const box = getById('ssotMention');
     if (box && !box.hidden) return ssotNoteKey(event, element, { parent: p.id }, render, draftKey);
+    const menu = S.pmNt.menu;
+    if (menu && !event.isComposing && event.keyCode !== 229) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        pmmNoteMenu(p, { value: '', selectionStart: 0 });
+        return;
+      }
+      if (event.key === 'Enter' && menu.kind === 'hash') {
+        event.preventDefault();
+        return pmmNotePickRef(element, menu.first, menu.len);
+      }
+      if (event.key === 'Enter' && menu.kind === 'slash') {
+        event.preventDefault();
+        return toast('AI 未接上');
+      }
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     pmmNoteSend(p, draftKey);
-  })}>${esc(textDrafts.get(draftKey) || '')}</textarea><div class="ssot-mention" id="ssotMention" role="listbox" hidden></div></div>
+  })}>${esc(textDrafts.get(draftKey) || '')}</textarea><div class="ssot-mention" id="ssotMention" role="listbox" hidden></div><div class="ssot-mention pm-nt-menu" id="pmNtMenu" role="listbox" hidden></div>
+    <div class="ssot-dim pm-nt-hint">@ 提及 · # 關聯任務／檔案 · / 叫 AI</div></div>
     <dl class="ssot-kv pm-nt-meta">
-      <dt>關於</dt><dd><select class="om-in" id="pmNtAbout" aria-label="關於">${[['', '整個專案'], ...linked.map(t => [t.id, '任務 · ' + pmCut(t.t, 20)])]
+      <dt>關於</dt><dd><select class="om-in" id="pmNtAbout" aria-label="關於">${[['', '整個專案'], ...linked.map(t => [t.id, '任務 · ' + pmCut(t.t, 20)]), ...(nt.about && nt.about.startsWith('asset:') ? [[nt.about, '檔案 · ' + pmCut((pmmProjectFiles(p).find(f => 'asset:' + f.ref === nt.about) || { name: nt.about.slice(6) }).name, 20)]] : [])]
         .map(([v, l]) => `<option value="${esc(v)}" ${nt.about === v ? 'selected' : ''}>${esc(l)}</option>`)
         .join('')}</select></dd>
       <dt>誰看得到</dt><dd>參與這個專案的人</dd>
@@ -1254,7 +1571,7 @@ PMV.notes = function (p) {
     <button type="button" class="btn pri pm-nt-send" ${bind('click', () => pmmNoteSend(p, draftKey))}>送出</button>`;
   const aiList = pending.length ? pending.map(x => pmmNoteItem(p, x, member)).join('') : '<div class="ssot-dim pm-tk-none">沒有待確認的 AI 備註</div>';
   return `<div class="ssot-split open pm-nt"><div class="ssot-main">
-    <div class="om-head"><div><div class="ssot-cap">人寫的、AI 寫的分開標示；狀態變更也在這裡</div><h3 class="om-title">備註</h3></div></div>
+    <div class="om-head"><div><h3 class="om-title">備註</h3><div class="ssot-cap">這個專案的備註：人寫的、AI 寫的分開標示；也收狀態變更紀錄</div></div></div>
     ${ssotFilters({
       id: 'pmNt',
       chips,
@@ -1267,9 +1584,42 @@ PMV.notes = function (p) {
         }
       }
     })}
-    <div class="pm-nt-list">${list.map(x => pmmNoteItem(p, x, member)).join('') || `<div class="ssot-empty">${all.length ? '沒有符合篩選的備註' : '還沒有備註'}</div>`}</div>
+    ${pmSub('notes') === 'table' ? pmmNoteTable(p, list) : `<div class="pm-nt-list">${list.map(x => pmmNoteItem(p, x, member)).join('') || `<div class="ssot-empty">${all.length ? '沒有符合篩選的備註' : '還沒有備註'}</div>`}</div>`}
   </div><aside class="ssot-insp pm-nt-side" aria-label="${side === 'ai' ? 'AI 待確認' : '寫備註'}">${seg}${side === 'ai' ? `<div class="pm-nt-list">${aiList}</div>` : writer}</aside></div>`;
 };
+
+/** 備註「表格」視圖：同一批備註（照篩選），一列一則；點列回到串並捲到那裡。 */
+function pmmNoteTable(p, list) {
+  const kind = x => (x.type === 'ai' ? { label: 'AI', tone: 'info' } : x.type === 'status' ? { label: '狀態紀錄', tone: 'muted' } : { label: '人', tone: 'muted' });
+  const rows = list.map((x, i) => {
+    const n = x.n || {};
+    const m = x.m ? x.m.meta || {} : null;
+    return {
+      key: 'nt' + i,
+      x,
+      at: x.at ? pmmMd(pmDay(x.at)) + ' ' + pmClock(x.at) : '',
+      who: x.type === 'ai' ? 'AI' : person((x.n || x.m || {}).w),
+      text: m ? (m.kind || '') + '狀態 ' + (m.from || '') + ' → ' + (m.to || '') + (m.reason ? ' · ' + m.reason : '') : x.edited || n.x || '',
+      about: x.type === 'human' ? pmmNoteAbout(n) : x.type === 'ai' ? ssotSourceLabel(n.source) || '專案' : '專案',
+      verdict: x.type === 'ai' ? (x.verdict === 'applied' ? { label: '已採用', tone: 'ok' } : x.verdict === 'dismissed' ? { label: '已隱藏', tone: 'muted' } : { label: '待確認', tone: 'warn' }) : x.pin ? { label: '釘選', tone: 'info' } : null
+    };
+  });
+  return ssotTable({
+    id: 'pmNtTbl',
+    label: '備註表格',
+    cols: [
+      { k: 'at', label: '時間', type: 'html', w: '96px', get: r => `<span class="mono">${esc(r.at)}</span>` },
+      { k: 'who', label: '誰', type: 'html', w: '72px', get: r => esc(r.who) },
+      { k: 'kind', label: '類型', type: 'status', w: '84px', get: r => kind(r.x) },
+      { k: 'text', label: '內容', type: 'text', get: r => r.text },
+      { k: 'about', label: '關於', type: 'html', w: '140px', get: r => `<span class="ssot-dim">${esc(pmCut(r.about, 16))}</span>` },
+      { k: 'v', label: '狀態', type: 'html', w: '72px', get: r => (r.verdict ? `<span class="ssot-chip ${r.verdict.tone}">${esc(r.verdict.label)}</span>` : '') }
+    ],
+    rows,
+    empty: '還沒有備註',
+    onRow: () => pmGo('notes', 'thread')
+  });
+}
 
 function pmmNoteSend(p, draftKey) {
   const el = getById('ssotNoteIn');
@@ -1281,7 +1631,8 @@ function pmmNoteSend(p, draftKey) {
   S.pmNt.about = '';
   S.pmNt.pin = false;
   textDrafts.delete(draftKey);
-  ssotAddNote(p.id, text, { ...(pin ? { pin: true } : {}), ...(about && ISS(about) ? { refs: [{ ty: 'issue', rid: about }] } : {}) });
+  const refs = about.startsWith('asset:') ? [{ ty: 'asset', rid: about.slice(6) }] : about && ISS(about) ? [{ ty: 'issue', rid: about }] : [];
+  ssotAddNote(p.id, text, { ...(pin ? { pin: true } : {}), ...(refs.length ? { refs } : {}) });
   render();
   setTimeout(() => {
     const again = getById('ssotNoteIn');

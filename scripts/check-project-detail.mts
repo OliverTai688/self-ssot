@@ -110,9 +110,10 @@ const toasts = () => text(one('#toasts'))
   check('0 八個分頁都走得到（總覽、任務、計劃、檔案、會議、對話、財務、備註）', ['overview', 'tasks', 'plan', 'drive', 'meeting', 'chat', 'finance', 'notes'].every((k) => faces.some((f) => f.startsWith(k))), faces)
   check('0 議題串的「附檔」只在 對話 › 議題串 套用', attachOn.length === 1 && attachOn[0] === 'chat/議題串', attachOn)
   await tab('drive')
-  await sub('Evidence Repo')
+  // 第 10 輪：Evidence Repo 與雲端資料夾改成檔案左樹的節點（P-11），步驟改點樹，斷言不變。
+  await click(one('[data-pmf-node="evidence"]'), 50)
   const evidence = all('.tree .f').length
-  await sub('專案硬碟')
+  await click(one('[data-pmf-node="cloud"]'), 50)
   check('0 Evidence Repo 的檔案樹只在 檔案 › Evidence Repo（專案硬碟那一面不套）', evidence > 0 && all('.tree .f').length === 0, evidence)
 }
 

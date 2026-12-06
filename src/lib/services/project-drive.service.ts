@@ -1290,10 +1290,15 @@ export type FileAssetResult = {
 export async function fileAssetIntoFolder(
   profileId: string,
   assetId: string,
-  folderId: string
+  folderId: string,
+  options?: { confirmClientVisible?: boolean }
 ): Promise<FileAssetResult> {
   const folder = await requireFolder(folderId)
   await assertProjectCapability(profileId, folder.projectId, "drive:write")
+  // PROJ-22（新版介面第 10 輪）：歸檔到客戶看得到的資料夾＝對外公開這個檔，要先確認一次（同雲端 409）。
+  if (folder.visibility === "CLIENT_VISIBLE" && options?.confirmClientVisible !== true) {
+    throw new ProjectDriveRuleError("needs_shared_confirmation", "這個資料夾客戶看得到。確認後再歸檔。")
+  }
 
   const asset = await db.operatingAsset.findFirst({
     where: { id: assetId, deletedAt: null },

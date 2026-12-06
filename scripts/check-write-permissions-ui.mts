@@ -137,12 +137,19 @@ async function projectAsMember(leads: boolean) {
   check('B · 不參與這個專案：「＋階段」不打開表單', !r.root.querySelector('[id="f_label"]'), toasts(r.root))
   await tab(r.root, '檔案')
   // 檔案分頁預設是雲端資料夾（只在正式資料顯示）；專案硬碟在「系統上傳」。
-  await click(all(r.root, '.pmc-switch button').find((b) => text(b).startsWith('系統上傳')))
+  // 第 10 輪（P-11／P-13）：切換鈕合進檔案左樹；不參與的專案整頁不顯示檔案（伺服器 drive:read 同一條）。
+  const sysNode = r.root.querySelector('[data-pmf-node="system"]') as HTMLElement | null
+  if (sysNode) await click(sysNode)
   const addFolder = all(r.root, 'button').find((b) => text(b) === '資料夾' || text(b).endsWith(' 資料夾') || /啟用並建立預設資料夾/.test(text(b)))
   if (addFolder) {
     await click(addFolder)
     check('B · 不參與這個專案：整理專案硬碟直接說明', /只有參與這個專案的人可以整理專案硬碟|請專案負責人建立/.test(toasts(r.root)) && !r.root.querySelector('[id="f_name"]'), toasts(r.root))
-  } else check('B · 檔案頁有整理資料夾的入口', false, text(r.root.querySelector('#inner')).slice(0, 200))
+  } else
+    check(
+      'B · 不參與這個專案：檔案頁只說明「只給參與的人」，沒有整理入口、也沒有檔案資料（第 10 輪）',
+      /只給參與這個專案的人/.test(text(r.root.querySelector('.pm-view-drive'))) && !r.root.querySelector('[data-ssot-tbl="pmfCloud"],[data-ssot-tbl="pmfInbox"],[data-pmf-drop]'),
+      text(r.root.querySelector('#inner')).slice(0, 200),
+    )
   check('B · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }

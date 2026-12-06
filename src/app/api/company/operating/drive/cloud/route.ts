@@ -7,13 +7,18 @@ import {
   createCloudFolder,
   finishCloudUpload,
   getCloudFileHistory,
+  getCloudFilePreview,
   getProjectCloudView,
   moveCloudItem,
   renameCloudItem,
+  setCloudSensitivity,
   startCloudUpload,
+  unarchiveCloudItem,
 } from "@/lib/services/drive-cloud.service"
+import { createDownloadUrl } from "@/lib/storage/presigned-url"
+import { getObjectBytes } from "@/lib/storage/object-get"
 import { driveErrorResponse, noStoreHeaders, projectDriveAccess, resolveDriveMember } from "@/lib/services/drive-route-actor"
-import { canEditProjectFiles, canSeeConfidential, canViewProject } from "@/lib/services/project-member-access"
+import { canEditProjectFiles, canSeeAsset, canSeeConfidential, canViewProject } from "@/lib/services/project-member-access"
 import { driveOrganizerForConnection } from "@/lib/services/drive-reorg.service"
 import { resolveWorkbenchRowId } from "@/lib/services/operating-commands.service"
 import { createR2VaultStore } from "@/lib/storage/r2-vault-store"
@@ -28,7 +33,12 @@ export const maxDuration = 300
  *
  *   GET  ?projectId=                 這個專案的雲端資料夾樹與檔案
  *   GET  ?projectId=&fileId=         一個檔案的備份與處理紀錄
- *   POST { action, projectId, … }    create_folder｜rename｜move｜archive｜upload_start｜upload_finish
+ *   GET  ?projectId=&fileId=&preview=1     在系統內預覽（R2 備份：短效簽名網址或抽出的內文；沒備份回 cloud_only）
+ *   GET  ?projectId=&fileId=&download=1    R2 備份的附件下載網址
+ *   POST { action, projectId, … }    create_folder｜rename｜move｜archive｜unarchive｜set_sensitivity｜upload_start｜upload_finish
+ *
+ * 第 10 輪（P-11／P-12）：unarchive＝從 _封存 搬回原本的資料夾；set_sensitivity 只給看得到機密檔的人
+ * （負責人、帶領人）；預覽與讀取同一條範圍與機密規則，網址 5 分鐘失效、每次看才簽。
  *
  * projectId 可以是工作台編號（PRJ-…），伺服器換成主鍵。範圍一律伺服器算；不在範圍裡的 id 回 404。
  * 參與（PROJ-03）：沒參與這個專案回 403；「檢視」只能看、不能整理；機密檔只給負責人與帶領人。
@@ -58,8 +68,25 @@ export async function GET(request: NextRequest) {
   try {
     const level = await projectDriveAccess(actor, projectId)
     if (!canViewProject(level)) return driveErrorResponse(403, "not_participant", "你沒有參與這個專案，看不到它的雲端資料夾。")
-    const includeConfidential = canSeeConfidential(level)
+    // 檔案可見性只有一套（project-member-access.ts 的 canSeeAsset，熱修 round-10b）：雲端檔都掛在這個專案上、
+    // 沒有上傳者欄（isAuthor=false）；看不看得到機密檔＝canSeeAsset 對一個機密檔的判斷。列表、紀錄、預覽、下載同一條。
+    const includeConfidential = canSeeAsset({ full: level === "owner", projectBound: true, level, confidential: true, isAuthor: false })
     const fileId = request.nextUrl.searchParams.get("fileId")
+    const preview = request.nextUrl.searchParams.get("preview") === "1"
+    const download = request.nextUrl.searchParams.get("download") === "1"
+    if (fileId && (preview || download)) {
+      const out = await getCloudFilePreview({
+        workspaceId: actor.workspaceId,
+        projectId,
+        fileId,
+        includeConfidential,
+        download,
+        // 讀取一律帶上限（object-get.ts）；R2 只在真的要讀或簽網址時才建立連線。
+        read: (bucket, key, maxBytes) => getObjectBytes(bucket, key, maxBytes),
+        sign: (bucket, key, downloadName) => createDownloadUrl(bucket, key, downloadName ? { downloadName } : undefined),
+      })
+      return NextResponse.json(out, { headers: noStoreHeaders })
+    }
     const body = fileId
       ? { events: await getCloudFileHistory({ workspaceId: actor.workspaceId, projectId, fileId, includeConfidential }) }
       : { ...(await getProjectCloudView({ workspaceId: actor.workspaceId, projectId, includeConfidential })), access: level }
@@ -95,6 +122,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(await moveCloudItem({ ...ctx, id: str("id"), targetId: str("targetId") }), { headers: noStoreHeaders })
       case "archive":
         return NextResponse.json(await archiveCloudItem({ ...ctx, id: str("id") }), { headers: noStoreHeaders })
+      case "unarchive":
+        return NextResponse.json(await unarchiveCloudItem({ ...ctx, id: str("id") }), { headers: noStoreHeaders })
+      case "set_sensitivity":
+        // 等級只給看得到機密檔的人改（負責人、帶領人）；可以整理的參與者也不行。
+        if (!canSeeConfidential(level)) return driveErrorResponse(403, "not_allowed", "只有負責人或這個專案的帶領人可以改等級。")
+        return NextResponse.json(await setCloudSensitivity({ ...ctx, id: str("id"), level: str("level") }), { headers: noStoreHeaders })
       case "upload_start": {
         const origin = request.headers.get("origin") ?? request.nextUrl.origin
         const size = typeof body.size === "number" ? body.size : Number(body.size)

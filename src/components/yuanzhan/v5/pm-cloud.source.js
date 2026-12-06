@@ -349,7 +349,15 @@ function pmcUploadPick(pid, folderId) {
   input.onchange = async () => {
     const files = [...(input.files || [])];
     input.remove();
-    if (!files.length) return;
+    await pmcUploadFiles(pid, folderId, files);
+  };
+  input.click();
+}
+
+/** 一批檔案上傳到一個雲端資料夾（選檔與拖放共用）：共用資料夾整批只問一次。 */
+async function pmcUploadFiles(pid, folderId, files) {
+    if (!OP_LIVE) return toast('預覽模式不能上傳到公司雲端');
+    if (!files || !files.length) return;
     const c = pmcState(pid);
     const folder = pmcFolder(c, folderId);
     let ok = 0;
@@ -380,8 +388,6 @@ function pmcUploadPick(pid, folderId) {
     pmcUpPaint();
     if (ok) toast(`已上傳 <b>${ok}</b> 個檔案到「${esc(folder ? folder.name : '')}」` + (unbacked ? `　<span style="color:var(--text-3)">· ${unbacked} 個稍後由同步備份到 R2</span>` : '　<span style="color:var(--text-3)">· 已備份到 R2</span>'));
     await pmcLoad(pid);
-  };
-  input.click();
 }
 
 /* ---------- 分頁 ---------- */

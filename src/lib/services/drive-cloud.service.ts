@@ -5,6 +5,7 @@ import { DriveApiError, FOLDER_MIME, type DriveApi, type DriveFileMeta, type Dri
 import { SHARED_FOLDER_PATTERN, sanitizeName } from "@/lib/drive/drive-naming"
 import { DEFAULT_DRIVE_ACCOUNT_EMAIL, captureOneDriveFile } from "@/lib/services/drive-vault.service"
 import type { VaultStore } from "@/lib/drive/vault-store"
+import { previewKind, readPreviewBody, type FilePreviewBody, type PreviewKind } from "@/lib/drive/file-preview"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 
 /**
@@ -160,7 +161,7 @@ export async function getProjectCloudView(input: { workspaceId: string; projectI
           driveWebViewLink: true,
           sensitivity: true,
           nameSource: true,
-          versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, capturedAt: true, seq: true } },
+          versions: { orderBy: { seq: "desc" }, take: 1, select: { status: true, capturedAt: true, seq: true, sha256: true, sizeBytes: true } },
         },
         orderBy: { displayName: "asc" },
       })
@@ -194,7 +195,11 @@ export async function getProjectCloudView(input: { workspaceId: string; projectI
       modifiedAt: a.driveModifiedAt,
       owner: ownerLabel(a.driveOwnerEmail),
       link: a.driveWebViewLink,
-      backup: a.versions[0] ? { status: a.versions[0].status, version: a.versions[0].seq, at: a.versions[0].capturedAt } : null,
+      mime: a.driveMimeType,
+      // R2 備份（P-11 第 10 輪）：sha 只給前 12 碼，夠核對、不必整串。
+      backup: a.versions[0]
+        ? { status: a.versions[0].status, version: a.versions[0].seq, at: a.versions[0].capturedAt, sha: a.versions[0].sha256 ? a.versions[0].sha256.slice(0, 12) : null, size: a.versions[0].sizeBytes ?? null }
+        : null,
     })),
   }
 }
@@ -225,7 +230,9 @@ export async function getCloudFileHistory(input: { workspaceId: string; projectI
             ? `改名為「${a.newName}」`
             : a.kind === "move_file"
               ? `搬到 ${a.toPath.split("/").slice(-1)[0]}`
-              : "變更",
+              : a.kind === "set_sensitivity"
+                ? `等級改為「${SENSITIVITY_LABEL[a.newName ?? ""] ?? a.newName}」`
+                : "變更",
     })),
   ].filter((e) => e.at)
   events.sort((a, b) => (b.at as Date).getTime() - (a.at as Date).getTime())
@@ -373,6 +380,94 @@ export async function archiveCloudItem(ctx: WriteContext & { id: string }) {
   }
   if (ctx.id === archiveId) throw new CloudScopeError("not_allowed", "封存資料夾本身不能封存。")
   return moveInScope(ctx, scope, ctx.id, archiveId)
+}
+
+/**
+ * 從 `_封存` 搬回（P-11 第 10 輪）：回到封存前所在的資料夾（drive_actions 記得從哪裡搬來）；
+ * 那個資料夾已經不在範圍裡就回專案資料夾本身。只收「現在就在 _封存 正下方」的項目。
+ */
+export async function unarchiveCloudItem(ctx: WriteContext & { id: string }) {
+  const scope = await loadCloudScope(ctx)
+  const parent = scope.folders.has(ctx.id) ? scope.folders.get(ctx.id)?.driveParentId : (await findAssetInScope(ctx, scope, ctx.id)).driveParentId
+  if (!inScope(scope, parent)) throw new CloudScopeError("not_found", "找不到這個項目。")
+  if (scope.folders.get(parent)?.name !== ARCHIVE_FOLDER_NAME) throw new CloudScopeError("invalid", "這個項目不在 _封存 裡。")
+  const last = await db.driveAction.findFirst({
+    where: { workspaceId: ctx.workspaceId, targetId: ctx.id, status: "done", toParentId: parent, kind: { in: ["move_file", "move_folder"] } },
+    orderBy: { doneAt: "desc" },
+    select: { fromParentId: true },
+  })
+  const from = last?.fromParentId
+  const targetId = from && from !== parent && inScope(scope, from) ? from : rootOf(scope, parent)
+  const out = await moveInScope(ctx, scope, ctx.id, targetId)
+  return { ...out, targetId, path: pathOf(scope, targetId) }
+}
+
+export const SENSITIVITY_LABEL: Record<string, string> = { general: "一般", internal: "內部", confidential: "機密" }
+
+/** 改等級（P-11 第 10 輪）：只有看得到機密檔的人（負責人、帶領人）能改，路由那一層先擋。 */
+export async function setCloudSensitivity(ctx: WriteContext & { id: string; level: string }) {
+  if (!(ctx.level in SENSITIVITY_LABEL)) throw new CloudScopeError("invalid", "不認得這個等級。")
+  const scope = await loadCloudScope(ctx)
+  const asset = await findAssetInScope(ctx, scope, ctx.id)
+  const current = await db.operatingAsset.findUnique({ where: { id: asset.id }, select: { sensitivity: true } })
+  const from = current?.sensitivity ?? "general"
+  if (from === ctx.level) return { id: ctx.id, level: ctx.level }
+  await db.operatingAsset.update({
+    where: { id: asset.id },
+    data: { sensitivity: ctx.level, sensitivitySource: "human", sensitivityReason: `${ctx.seat === "yz" ? "Owner" : "Lily"} 在專案頁改為${SENSITIVITY_LABEL[ctx.level]}` },
+  })
+  await audit(ctx, { kind: "set_sensitivity", targetId: ctx.id, toPath: pathOf(scope, asset.driveParentId as string), fromParentId: asset.driveParentId, toParentId: asset.driveParentId, oldName: from, newName: ctx.level })
+  return { id: ctx.id, level: ctx.level }
+}
+
+/* ---------- 預覽：R2 備份在系統內看（P-12 第 10 輪） ---------- */
+
+export type CloudPreview =
+  | { source: "cloud_only"; kind: PreviewKind; name: string; link: string | null }
+  | ({ source: "r2"; kind: PreviewKind; name: string; link: string | null; version: number; sha: string | null; size: number | null; at: Date; url: string | null } & { body: FilePreviewBody | null })
+
+/**
+ * 一個雲端檔的預覽。範圍、機密照讀取同一條；沒有 R2 備份（或只有失敗的版本）就回 cloud_only，
+ * 畫面只給「在雲端開啟」。圖片／PDF／錄音回短效簽名網址；文件與表格在伺服器抽內容。
+ * `download: true` 時只簽附件下載網址（檔名取資產列上的，不收前端送來的）。
+ */
+export async function getCloudFilePreview(input: {
+  workspaceId: string
+  projectId: string
+  fileId: string
+  includeConfidential?: boolean
+  download?: boolean
+  /** 帶上限的讀取（getObjectBytes）。整個物件不會無上限地讀進記憶體。 */
+  read: (bucket: string, key: string, maxBytes: number) => Promise<Buffer>
+  sign: (bucket: string, key: string, downloadName?: string) => Promise<string>
+}): Promise<CloudPreview> {
+  const scope = await loadCloudScope(input)
+  const asset = await db.operatingAsset.findFirst({
+    where: { workspaceId: input.workspaceId, driveFileId: input.fileId, origin: "drive", deletedAt: null, driveRemovedAt: null },
+    select: {
+      driveParentId: true,
+      sensitivity: true,
+      displayName: true,
+      driveMimeType: true,
+      driveWebViewLink: true,
+      versions: { where: { status: "ok" }, orderBy: { seq: "desc" }, take: 1, select: { seq: true, bucket: true, objectKey: true, contentType: true, sha256: true, sizeBytes: true, capturedAt: true } },
+    },
+  })
+  if (!asset || !inScope(scope, asset.driveParentId)) throw new CloudScopeError("not_found", "找不到這個檔案。")
+  if (input.includeConfidential === false && asset.sensitivity === "confidential") throw new CloudScopeError("not_found", "找不到這個檔案。")
+  const name = asset.displayName
+  const link = asset.driveWebViewLink ?? null
+  const v = asset.versions[0]
+  if (!v || !v.bucket || !v.objectKey) return { source: "cloud_only", kind: previewKind(asset.driveMimeType, name), name, link }
+  const kind = previewKind(v.contentType, name)
+  const base = { source: "r2" as const, kind, name, link, version: v.seq, sha: v.sha256 ? v.sha256.slice(0, 12) : null, size: v.sizeBytes ?? null, at: v.capturedAt }
+  if (input.download) return { ...base, url: await input.sign(v.bucket, v.objectKey, name), body: null }
+  if (kind === "image" || kind === "pdf" || kind === "audio" || kind === "video") return { ...base, url: await input.sign(v.bucket, v.objectKey), body: null }
+  if (kind === "text" || kind === "office" || kind === "table") {
+    // 先看版本列的大小、再帶上限讀（PREVIEW_MAX_BYTES）；太大的回 too_large，不讀。
+    return { ...base, url: null, body: await readPreviewBody({ bucket: v.bucket, objectKey: v.objectKey, sizeBytes: v.sizeBytes, contentType: v.contentType, name, read: input.read }) }
+  }
+  return { ...base, url: null, body: { kind: "unsupported" } }
 }
 
 /* ---------- 上傳：先傳 Google，再備份到 R2（RES-047 D4） ---------- */

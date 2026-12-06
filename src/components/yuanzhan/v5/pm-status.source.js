@@ -35,7 +35,8 @@ const PM_ST = {
     name: '專案', get: id => P(id), label: p => p.t, pid: p => p.id,
     opts: () => [['商機', '商機', ''], ['進行中', '進行中', 'pri'], ['驗收中', '驗收中', 'warn'], ['已結案', '已結案', 'off']],
     cur: p => p.status || '商機',
-    mustTo: ['已結案'],
+    // Owner #36（2026-12-06）：改成「已結案」時理由可以略過（照 after）；往回走仍要寫理由。
+    mustTo: [],
     guard: p => (editable(p) || isOwner() ? true : (deny(), false)),
     set: (p, to) => { p.status = to; return effProject(p.id); }
   },

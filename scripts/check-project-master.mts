@@ -191,6 +191,15 @@ if (quick) quick.value = '寄驗收單正本 @Lily #M03'
 await key(quick, 'Enter')
 const made = db().issues.find((i) => i.t === '寄驗收單正本')
 check('D 快速新增：Enter 建立，@ 指派、# 掛里程碑', made?.owner === 'lily' && made?.msId === 'MS-A-3' && made?.p === A, made)
+// 第 10 輪：關聯面板預設只列「可能屬於這裡」的比對結果；其他還沒掛的任務在下面搜尋找（步驟調整，斷言不變）。
+{
+  const find = one('[data-ssot-search="pmTkFind"]') as HTMLInputElement | null
+  if (find) {
+    find.value = '還沒掛'
+    find.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await tick(40)
+  }
+}
 check('D 關聯面板：從其他模組找還沒掛的任務', all('.pm-cand').length > 0 && all('.pm-cand').some((c) => /還沒掛專案的議題/.test(text(c))), all('.pm-cand').map(text))
 await click(all('.pm-cand').find((c) => /還沒掛專案的議題/.test(text(c)))?.querySelector('.btn'))
 const ag = db().docObjects.find((d) => d.id === 'AG-FREE') as Row
