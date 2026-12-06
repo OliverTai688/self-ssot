@@ -83,3 +83,8 @@
 ## pnpm 自動安裝（2026-12-06 第 21 輪驗證發現）
 - pnpm 的 verifyDepsBeforeRun 會在跑 `pnpm <script>` 前自動安裝依賴，曾在 worktree 觸發安裝。所有 agent 跑 pnpm 腳本前先 `export npm_config_verify_deps_before_run=false`；tsc 用 `./node_modules/.bin/tsc`，探針可用 `npx tsx scripts/probes/...` 直跑。
 - 探針 `ops:probes:layout --url` 一定要帶 `/company/operating`（根路徑 404 會等到逾時）。
+
+## 共用拋棄式 Postgres（5546）——不可停（2026-12-06 曾被驗證 agent 誤停）
+- 所有線的 ssot_fix*／ssot_probe 都在同一個 5546 上。**任何 agent 都不得停止、kill 或 pg_ctl stop 5546**；需要自己的 DB 就在 5546 上 `createdb` 複製庫（`createdb -T ssot_fix_x 新名`），用完 `dropdb`。
+- 若發現 5546 沒在跑，回報主 agent；重啟指令：`LC_ALL=en_US.UTF-8 pg_ctl -D /private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/452391cb-e605-407b-a606-c8931fcf0fa2/scratchpad/pg -l /private/tmp/claude-501/pg-shared-5546.log -o "-p 5546 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp/pgs-ss" start`
+- 停自己起的 dev server 只用 `dbmode.sh ... stop` 或 kill 自己記下的 PID，不要用「殺掉占用某 port 的程序」去碰別人的。
