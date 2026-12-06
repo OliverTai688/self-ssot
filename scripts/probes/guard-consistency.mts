@@ -67,6 +67,7 @@ type Scenario = {
 const project = (id: string, owner: string, t: string) => ({ id, t, client: "探針客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
 const issue = (id: string, p: string, owner: string, st = "Todo") => ({ id, t: `探針工作 ${id}`, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
 const milestone = (id: string, projectId: string, title: string, state = "open") => ({ id, projectId, title, dueOn: "2026-12-20", accept: "", state })
+const repo = (frozen: boolean, version = frozen ? "v1.0" : "v0.1", readme = "探針證據庫") => ({ version, frozen, readme, versions: [], tree: [] })
 const cycle = (id: string, projectId: string, budget: number, ordinal: number) => ({ id, projectId, ordinal, title: `第 ${ordinal} 期`, budget, startOn: "2026-11-01", endOn: "2026-12-31", status: "ACTIVE", note: "" })
 
 const rhythm = (id: string, projectId: string, ownerIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `探針節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=MONTHLY;BYDAY=+3FR", dtstart: "2026-11-01", projectId, ...extra })
@@ -96,11 +97,15 @@ const SCENARIOS: Scenario[] = [
   { id: "om.cm-log", label: "在負責人的承諾補一筆紀錄（O-11）", needs: (i) => `!!CMT(${q(i.cm)})`, fe: (i) => `omCanCommit(CMT(${q(i.cm)})) && !omCmHidden(CMT(${q(i.cm)}))`, change: (i) => [{ collection: "commitments", id: i.cm, op: "update", after: commitment(i.cm, i.pid, i.doc, [{ d: "2026-11-20", t: "探針補紀錄", ok: true }]) }] },
   { id: "om.cm-delete", label: "刪負責人的承諾", needs: (i) => `!!CMT(${q(i.cm)})`, fe: (i) => `omCanCommit(CMT(${q(i.cm)})) && !omCmHidden(CMT(${q(i.cm)}))`, change: (i) => [{ collection: "commitments", id: i.cm, op: "delete" }] },
   { id: "doc.edit", label: "改承諾的來源文件（條文）", fe: () => `isOwner()`, change: (i) => [{ collection: "docs", id: i.doc, op: "update", after: sourceDoc(i.doc, `文件改名 ${i.n}`) }] },
+  // 安全線 H1：Evidence Repo 凍結（P-14 的「標記 v1.0 · 凍結」按鈕：pmrCanEdit 且還沒凍結）與解凍。
+  // 解凍：新版 P-14 對已凍結的版本不給任何人入口（「建立新版本」只留在舊版專案頁）；伺服器只收負責人，前端判定以負責人為準。
+  { id: "repo.freeze", label: "凍結 Evidence Repo", needs: (i) => `!!DB.repos[${q(i.pid)}]`, fe: (i) => `pmrCanEdit(P(${q(i.pid)})) && !DB.repos[${q(i.pid)}].frozen`, change: (i) => [{ collection: "repos", id: i.pid, op: "update", after: repo(true, "v1.0") }] },
+  { id: "repo.unfreeze", label: "解凍已凍結的 Evidence Repo", needs: (i) => `!!DB.repos[${q(i.pid)}]`, fe: () => `isOwner()`, change: (i) => [{ collection: "repos", id: i.pid, op: "update", after: repo(false, "v1.1", `解凍後改的 README ${i.n}`) }] },
   { id: "period.edit", label: "月結（建立／改月結檢查）", fe: () => `isOwner()`, change: (i) => [{ collection: "periods", id: i.period, op: "update", after: { st: "open", by: i.me, at: Date.now(), checklist: [{ t: TAG }], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] } }] },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos"])
 
 function q(s: string) {
   return JSON.stringify(s)
@@ -172,6 +177,8 @@ async function main() {
         { collection: "rhythms", id: ids.rh, op: "create", after: rhythm(ids.rh, pid, ["yz"]) },
         { collection: "docs", id: ids.doc, op: "create", after: sourceDoc(ids.doc, `探針文件 ${k}`) },
         { collection: "commitments", id: ids.cm, op: "create", after: commitment(ids.cm, pid, ids.doc) },
+        // 解凍情境的 repo 一開始就是凍結的
+        { collection: "repos", id: pid, op: "create", after: repo(s.id === "repo.unfreeze") },
       ])
     }
   }

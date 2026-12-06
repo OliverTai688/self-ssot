@@ -1227,6 +1227,67 @@ async function main() {
     const editStage = await run("lily", `rt-p03-stage-edit-${ts}`, [{ collection: "phases", id: `PH-${D}-E`, op: "create", after: { id: `PH-${D}-E`, projectId: PA, phase: "execution", label: "編輯者加的", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 3, stageKind: "" } }])
     check("PROJ-03 · an edit member can add a stage", editStage.applied, JSON.stringify(editStage.rejected ?? ""))
 
+    // 安全線 H1：Evidence Repo 的寫入只收負責人或該專案帶領人；已凍結的只有負責人能解凍或改內容；檢視等級一律拒。
+    // 此時 lily：PA＝edit（明確設定，參與但不是帶領人）、PL＝帶領人。
+    {
+      const paId = resolveWorkbenchRowId("projects", PA)
+      const plId = resolveWorkbenchRowId("projects", PL)
+      const repo = (extra: Record<string, unknown> = {}) => ({ version: "v0.1", frozen: false, readme: "H1 證據庫", versions: [], tree: [], ...extra })
+      const repoOf = async (projectId: string) =>
+        JSON.stringify(await db.operatingEvidenceRepo.findUnique({ where: { projectId }, select: { version: true, frozen: true, readme: true, versions: true, tree: true, deletedAt: true } }))
+      const seedRepo = await run("yz", `rt-h1-repo-seed-${ts}`, [{ collection: "repos", id: PA, op: "create", after: repo() }])
+      check("H1 setup: the owner creates an evidence repo for a project lily takes part in", seedRepo.applied, JSON.stringify(seedRepo.rejected ?? ""))
+      const paBefore = await repoOf(paId)
+      const editDenied: Array<[string, Change[]]> = [
+        ["a participant (not the lead) cannot freeze the repo", [{ collection: "repos", id: PA, op: "update", after: repo({ frozen: true, version: "v1.0" }) }]],
+        ["a participant (not the lead) cannot rewrite the README", [{ collection: "repos", id: PA, op: "update", after: repo({ readme: "參與者改掉的 README" }) }]],
+        ["a participant (not the lead) cannot delete the repo", [{ collection: "repos", id: PA, op: "delete" }]],
+      ]
+      for (const [i, [label, changes]] of editDenied.entries()) {
+        const res = await run("lily", `rt-h1-repo-edit-${i}-${ts}`, changes)
+        check(`H1 · ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      const ride = await run("lily", `rt-h1-repo-ride-${ts}`, [{ collection: "repos", id: PA, op: "update", after: repo() }])
+      check("H1 · an unchanged repo row riding along does not block a participant", ride.applied, JSON.stringify(ride.rejected ?? ""))
+      eq("H1 · the participant's attempts left the repo as it was", await repoOf(paId), paBefore)
+
+      // 檢視等級：先由負責人凍結，再把 lily 設成「檢視」——解凍與改內容都拒。
+      const ownerFreeze = await run("yz", `rt-h1-repo-owner-freeze-${ts}`, [{ collection: "repos", id: PA, op: "update", after: repo({ frozen: true, version: "v1.0" }) }])
+      const toView = await run("yz", `rt-h1-view-${ts}`, [{ collection: "projects", id: PA, op: "update", after: { ...project(PA, "yz", "D19 專案 A"), members: { lily: "view" } } }])
+      check("H1 setup: the owner freezes the repo and sets lily to view", ownerFreeze.applied && toView.applied, JSON.stringify([ownerFreeze.rejected, toView.rejected]))
+      const frozenPa = await repoOf(paId)
+      const viewUnfreeze = await run("lily", `rt-h1-repo-view-unfreeze-${ts}`, [{ collection: "repos", id: PA, op: "update", after: repo({ frozen: false, version: "v1.0", readme: "檢視者改掉的 README" }) }])
+      check("H1 · a view-only member cannot unfreeze the repo and rewrite the README", !viewUnfreeze.applied && viewUnfreeze.rejected?.code === "forbidden", JSON.stringify(viewUnfreeze.rejected ?? "applied"))
+      const viewEdit = await run("lily", `rt-h1-repo-view-readme-${ts}`, [{ collection: "repos", id: PA, op: "update", after: repo({ frozen: true, version: "v1.0", readme: "檢視者改掉的 README" }) }])
+      check("H1 · a view-only member cannot change a frozen repo's content", !viewEdit.applied && viewEdit.rejected?.code === "forbidden", JSON.stringify(viewEdit.rejected ?? "applied"))
+      eq("H1 · the frozen repo did not move", await repoOf(paId), frozenPa)
+      const backToEdit = await run("yz", `rt-h1-edit-${ts}`, [{ collection: "projects", id: PA, op: "update", after: { ...project(PA, "yz", "D19 專案 A"), members: { lily: "edit" } } }])
+      check("H1 setup: the owner raises lily back to edit", backToEdit.applied && (await memberAccessOf(PA)) === JSON.stringify({ lily: "edit" }), JSON.stringify(backToEdit.rejected ?? ""))
+      const ownerUnfreeze = await run("yz", `rt-h1-repo-owner-unfreeze-${ts}`, [{ collection: "repos", id: PA, op: "update", after: repo({ frozen: false, version: "v1.1", readme: "負責人開始新版本" }) }])
+      const paNow = JSON.parse(await repoOf(paId)) as { frozen?: boolean; readme?: string } | null
+      check("H1 · the owner can unfreeze and edit a frozen repo", ownerUnfreeze.applied && paNow?.frozen === false && paNow?.readme === "負責人開始新版本", JSON.stringify([ownerUnfreeze.rejected, paNow]))
+
+      // 帶領人：自己專案的 repo 可以建、改、凍結；凍結後不能解凍、不能改、不能刪。
+      const leadCreate = await run("lily", `rt-h1-repo-lead-create-${ts}`, [{ collection: "repos", id: PL, op: "create", after: repo({ readme: "帶領人寫的 README" }) }])
+      const leadEdit = await run("lily", `rt-h1-repo-lead-edit-${ts}`, [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "帶領人改的 README" }) }])
+      const leadFreeze = await run("lily", `rt-h1-repo-lead-freeze-${ts}`, [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "帶領人改的 README", frozen: true, version: "v1.0" }) }])
+      const frozenPl = await repoOf(plId)
+      check("H1 · the project lead can create, edit and freeze their project's repo", leadCreate.applied && leadEdit.applied && leadFreeze.applied && (JSON.parse(frozenPl) as { frozen?: boolean } | null)?.frozen === true, JSON.stringify([leadCreate.rejected, leadEdit.rejected, leadFreeze.rejected]))
+      const leadDenied: Array<[string, Change[]]> = [
+        ["the lead cannot unfreeze a frozen repo", [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "帶領人改的 README", frozen: false, version: "v1.1" }) }]],
+        ["the lead cannot change a frozen repo's content", [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "凍結後偷改", frozen: true, version: "v1.0" }) }]],
+        ["the lead cannot delete a frozen repo", [{ collection: "repos", id: PL, op: "delete" }]],
+      ]
+      for (const [i, [label, changes]] of leadDenied.entries()) {
+        const res = await run("lily", `rt-h1-repo-lead-deny-${i}-${ts}`, changes)
+        check(`H1 · ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      eq("H1 · the lead's frozen repo did not move", await repoOf(plId), frozenPl)
+      const ownerPl = await run("yz", `rt-h1-repo-owner-pl-${ts}`, [{ collection: "repos", id: PL, op: "update", after: repo({ readme: "負責人解凍", frozen: false, version: "v1.1" }) }])
+      check("H1 · the owner can unfreeze the lead's repo", ownerPl.applied && (JSON.parse(await repoOf(plId)) as { frozen?: boolean } | null)?.frozen === false, JSON.stringify(ownerPl.rejected ?? ""))
+      await db.operatingEvidenceRepo.deleteMany({ where: { projectId: { in: [paId, plId] } } })
+    }
+
     // 熱修（round-10b B3）：專案檔案只給參與者，機密檔只給帶領人。store、在物件上問 AI（GET 與 POST）同一條。
     // 此時 lily：PA＝edit（明確設定）、PL＝帶領人、PX＝沒參與。
     {
@@ -1983,6 +2044,67 @@ async function main() {
     const assigned = await run("yz", `rt-p07-assign-${ts}`, [{ collection: "docObjects", id: `DOC-${K}`, op: "update", after: agendaDoc(`DOC-${K}`, "yz", { projectId: PA, owner: "lily" }) }])
     const assigneeMoves = await run("lily", `rt-p07-assignee-${ts}`, [{ collection: "docObjects", id: `DOC-${K}`, op: "update", after: agendaDoc(`DOC-${K}`, "yz", { projectId: PL, owner: "lily" }) }])
     check("P-07 · the assignee of an agenda object can move it to a project they lead", assigned.applied && assigneeMoves.applied && agendaOf(await linkStore("yz"), `DOC-${K}`).projectId === PL, JSON.stringify(assigneeMoves.rejected ?? ""))
+
+    // 安全線 H1：沒有參與者（ownerIds 空）的舊節奏只有負責人能改或刪（與畫面 omCanRhythmOwner 同一條）。
+    // RH-K 掛在 PA（lily 可以整理）、RH-K-N 沒掛專案（不經專案守門，原本任何人都能改）。
+    {
+      const rhRow = async (ref: string) =>
+        JSON.stringify(await db.rhythm.findFirst({ where: { workspaceId, workbenchRef: ref }, select: { title: true, ownerIds: true, rrule: true, projectId: true, active: true, deletedAt: true } }))
+      const seedN = await run("yz", `rt-h1-rh-seed-${ts}`, [{ collection: "rhythms", id: `RH-${K}-N`, op: "create", after: rhythm(`RH-${K}-N`, []) }])
+      check("H1 setup: the owner creates an ownerless rhythm with no project", seedN.applied, JSON.stringify(seedN.rejected ?? ""))
+      const beforeA = await rhRow(`RH-${K}`)
+      const beforeN = await rhRow(`RH-${K}-N`)
+      const rhDenied: Array<[string, Change[]]> = [
+        ["a member cannot rename an ownerless rhythm in a project she takes part in", [{ collection: "rhythms", id: `RH-${K}`, op: "update", after: rhythm(`RH-${K}`, [], { title: "成員改掉的節奏", projectId: PA }) }]],
+        ["a member cannot make herself the owner of an ownerless rhythm", [{ collection: "rhythms", id: `RH-${K}-N`, op: "update", after: rhythm(`RH-${K}-N`, ["lily"]) }]],
+        ["a member cannot change the rule of an ownerless rhythm with no project", [{ collection: "rhythms", id: `RH-${K}-N`, op: "update", after: rhythm(`RH-${K}-N`, [], { rrule: "FREQ=DAILY" }) }]],
+        ["a member cannot pause an ownerless rhythm", [{ collection: "rhythms", id: `RH-${K}-N`, op: "update", after: rhythm(`RH-${K}-N`, [], { active: false }) }]],
+        ["a member cannot delete an ownerless rhythm in a project she takes part in", [{ collection: "rhythms", id: `RH-${K}`, op: "delete" }]],
+        ["a member cannot delete an ownerless rhythm with no project", [{ collection: "rhythms", id: `RH-${K}-N`, op: "delete" }]],
+      ]
+      for (const [i, [label, changes]] of rhDenied.entries()) {
+        const res = await run("lily", `rt-h1-rh-deny-${i}-${ts}`, changes)
+        check(`H1 · ${label}`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      eq("H1 · the ownerless rhythms did not move", [await rhRow(`RH-${K}`), await rhRow(`RH-${K}-N`)], [beforeA, beforeN])
+      const rhRide = await run("lily", `rt-h1-rh-ride-${ts}`, [{ collection: "rhythms", id: `RH-${K}-N`, op: "update", after: rhythm(`RH-${K}-N`, []) }])
+      check("H1 · an unchanged ownerless rhythm riding along does not block a member", rhRide.applied && (await rhRow(`RH-${K}-N`)) === beforeN, JSON.stringify(rhRide.rejected ?? ""))
+      const lilyOwn = await run("lily", `rt-h1-rh-own-${ts}`, [{ collection: "rhythms", id: `RH-${K}-M`, op: "create", after: rhythm(`RH-${K}-M`, ["lily"]) }])
+      const lilyOwnEdit = await run("lily", `rt-h1-rh-own-edit-${ts}`, [{ collection: "rhythms", id: `RH-${K}-M`, op: "update", after: rhythm(`RH-${K}-M`, ["lily"], { title: "成員自己的節奏（改名）" }) }])
+      check("H1 · a member still creates and edits a rhythm she owns", lilyOwn.applied && lilyOwnEdit.applied, JSON.stringify([lilyOwn.rejected, lilyOwnEdit.rejected]))
+      const ownerEdit = await run("yz", `rt-h1-rh-owner-edit-${ts}`, [{ collection: "rhythms", id: `RH-${K}-N`, op: "update", after: rhythm(`RH-${K}-N`, [], { title: "負責人改的節奏" }) }])
+      const ownerDel = await run("yz", `rt-h1-rh-owner-del-${ts}`, [{ collection: "rhythms", id: `RH-${K}-N`, op: "delete" }])
+      check("H1 · the owner can still edit and delete an ownerless rhythm", ownerEdit.applied && ownerDel.applied && softDeleted(await db.rhythm.findFirst({ where: { workspaceId, workbenchRef: `RH-${K}-N` } })), JSON.stringify([ownerEdit.rejected, ownerDel.rejected]))
+      await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RH-${K}-N`, `RH-${K}-M`] } } })
+    }
+
+    // 安全線 H1：ai.statusInterview（與第 25 輪的 ai.dailyNotes 同一條）只給負責人——成員讀設定時值與目錄都不含它，
+    // 「組織設定最後更新」也不算它；成員改不動它。
+    {
+      const settingsSvc = await import("../src/lib/services/operating-settings.service")
+      const OWNER_ONLY = ["ai.statusInterview", "ai.dailyNotes"]
+      const orgKeyOf = (key: string) => ({ orgKey_key: { orgKey: settingsSvc.DEFAULT_ORG_KEY, key } })
+      const savedRows = await db.organizationSetting.findMany({ where: { orgKey: settingsSvc.DEFAULT_ORG_KEY, key: { in: OWNER_ONLY } } })
+      try {
+        const ownerSnap = await settingsSvc.updateOperatingSetting(user, seat, "ai.statusInterview", false)
+        check("H1 · the owner turns off ai.statusInterview and reads it back", ownerSnap.orgEditable && ownerSnap.org["ai.statusInterview"] === false, JSON.stringify(ownerSnap.org))
+        const memberSnap = await settingsSvc.loadOperatingSettings(lilyUser, lilySeat)
+        check("H1 · a member's settings do not carry ai.statusInterview or ai.dailyNotes", !memberSnap.orgEditable && OWNER_ONLY.every((k) => !(k in memberSnap.org)), JSON.stringify(Object.keys(memberSnap.org)))
+        check("H1 · a member's orgUpdatedAt does not count the owner-only switch", memberSnap.orgUpdatedAt !== ownerSnap.orgUpdatedAt && (memberSnap.orgUpdatedAt === null || memberSnap.orgUpdatedAt < (ownerSnap.orgUpdatedAt ?? "")), JSON.stringify([memberSnap.orgUpdatedAt, ownerSnap.orgUpdatedAt]))
+        const memberCatalog = settingsSvc.operatingSettingsCatalog(memberSnap.orgEditable)
+        const ownerCatalog = settingsSvc.operatingSettingsCatalog(ownerSnap.orgEditable)
+        check("H1 · the member's settings catalog omits the owner-only switches", OWNER_ONLY.every((k) => !memberCatalog.org.some((f) => f.key === k) && !memberCatalog.all.some((f) => f.key === k)), JSON.stringify(memberCatalog.org.map((f) => f.key)))
+        check("H1 · the owner's catalog still lists them", OWNER_ONLY.every((k) => ownerCatalog.org.some((f) => f.key === k) && ownerCatalog.all.some((f) => f.key === k)))
+        let memberWriteBlocked = false
+        try { await settingsSvc.updateOperatingSetting(lilyUser, lilySeat, "ai.statusInterview", true) } catch (error) { memberWriteBlocked = error instanceof settingsSvc.SettingsAuthorizationError }
+        const stored = await db.organizationSetting.findUnique({ where: orgKeyOf("ai.statusInterview"), select: { value: true } })
+        check("H1 · a member cannot turn ai.statusInterview back on (value unchanged)", memberWriteBlocked && stored?.value === false, JSON.stringify(stored))
+      } finally {
+        // 設定值還原；「誰改過」的紀錄是只能新增的稽核表，留著（與席位 roundtrip 相同）。
+        await db.organizationSetting.deleteMany({ where: { orgKey: settingsSvc.DEFAULT_ORG_KEY, key: { in: OWNER_ONLY } } })
+        for (const row of savedRows) await db.organizationSetting.create({ data: row as never })
+      }
+    }
     const unlink = await run("yz", `rt-p07-unlink-${ts}`, [{ collection: "commitments", id: `C-${K}`, op: "update", after: commitRow(`C-${K}`, "yz", { projectId: "" }) }])
     check("P-07 · unlinking stores NULL", unlink.applied && (await db.operatingCommitment.findFirst({ where: { workspaceId, workbenchRef: `C-${K}` }, select: { projectId: true } }))?.projectId === null, JSON.stringify(unlink.rejected ?? ""))
 

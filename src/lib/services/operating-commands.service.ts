@@ -646,6 +646,8 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
   await syncOccasion(q(), id)
 }
 
+const RHYTHM_OWNERLESS_OWNER_ONLY = "這個節奏還沒有參與者，只有負責人能修改或刪除。"
+
 async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("rhythms", change.id)
   const existing = await q().rhythm.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
@@ -654,8 +656,11 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
   if (existing && !isOwnerActor(ctx) && existing.ownerIds.length && !existing.ownerIds.includes(actorProfileId(ctx))) {
     throw new ForbiddenChangeError("只有這個節奏的參與者能改它的規則。")
   }
+  // 沒有參與者的舊節奏（ownerIds 空）：只有負責人能改或刪（安全線 H1）。
+  const ownerlessLocked = !!existing && existing.ownerIds.length === 0 && !isOwnerActor(ctx)
 
   if (change.op === "delete") {
+    if (ownerlessLocked) throw new ForbiddenChangeError(RHYTHM_OWNERLESS_OWNER_ONLY)
     guardDerived(existing, null, null, ctx)
     await q().rhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
@@ -691,6 +696,11 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
     { title: data.title, kind: data.kind, scope: data.scope, rrule: data.rrule, dtstart: data.dtstart, until: "until" in data ? data.until : (existing?.until ?? null), derivedFrom: data.derivedFrom },
     ctx,
   )
+  if (ownerlessLocked) {
+    // 畫面順手帶上、內容沒變的列當作沒動；真的有改值才拒絕。
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError(RHYTHM_OWNERLESS_OWNER_ONLY)
+  }
 
   await q().rhythm.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
@@ -1318,10 +1328,38 @@ async function applyThread(change: RowChange, ctx: ApplyContext): Promise<void> 
   await q().operatingThread.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
+const REPO_LEAD_ONLY = "Evidence Repo 只有負責人或這個專案的帶領人能修改。"
+const REPO_FROZEN_OWNER_ONLY = "已凍結的 Evidence Repo 只有負責人能解凍或修改。"
+
+/**
+ * Evidence Repo 的寫入權限（安全線 H1）：guardProjectMembership 只要求看得到專案（含「檢視」等級），
+ * repos 另外要求是負責人或這個專案的帶領人；已凍結的版本只有負責人能解凍或改內容。
+ * 送來的列跟資料庫現值一樣（畫面順手帶上的列）就當作沒動，不寫也不擋。
+ */
+async function guardEvidenceRepoWrite(
+  projectId: string,
+  existing: { frozen: boolean } | null,
+  next: Record<string, unknown> | null,
+  ctx: ApplyContext,
+): Promise<"skip" | "write"> {
+  if (isOwnerActor(ctx)) return "write"
+  if (next && unchanged(existing, next)) return "skip"
+  const access = await projectAccess(ctx, projectId)
+  if (!access.inWorkspace || !access.lead) throw new ForbiddenChangeError(REPO_LEAD_ONLY)
+  if (existing?.frozen) throw new ForbiddenChangeError(REPO_FROZEN_OWNER_ONLY)
+  return "write"
+}
+
 /** repos 以 projectId 為鍵，change.id 就是工作台的專案 id。 */
 async function applyEvidenceRepo(change: RowChange, ctx: ApplyContext): Promise<void> {
   const projectId = rowUuid("projects", change.id)
+  const existing = await q().operatingEvidenceRepo.findUnique({
+    where: { projectId },
+    select: { workspaceId: true, version: true, frozen: true, readme: true, versions: true, tree: true },
+  })
   if (change.op === "delete") {
+    if (!existing) return
+    await guardEvidenceRepoWrite(projectId, existing, null, ctx)
     await q().operatingEvidenceRepo.deleteMany({ where: { projectId } })
     return
   }
@@ -1334,6 +1372,7 @@ async function applyEvidenceRepo(change: RowChange, ctx: ApplyContext): Promise<
     versions: toJson(row.versions, []),
     tree: toJson(row.tree, []),
   }
+  if ((await guardEvidenceRepoWrite(projectId, existing, data, ctx)) === "skip") return
   await q().operatingEvidenceRepo.upsert({
     where: { projectId },
     create: { projectId, ...data, workbenchRef: change.id },

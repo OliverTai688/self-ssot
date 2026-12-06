@@ -52,8 +52,11 @@ export type PersonalChange = {
   after: unknown
 }
 
-/** 只對負責人席位回傳的組織設定（第 25 輪：AI 每日備註的開關只有負責人看得到、改得到）。 */
-const OWNER_ONLY_ORG_KEYS = new Set(["ai.dailyNotes"])
+/**
+ * 只對負責人席位回傳的組織設定（第 25 輪 ai.dailyNotes；安全線 H1 加上實況訪談 AI 的開關）：
+ * 成員讀設定時連值與目錄都不給，「組織設定最後更新」也不算它們（不洩漏負責人何時改過）。
+ */
+const OWNER_ONLY_ORG_KEYS = new Set(["ai.dailyNotes", "ai.statusInterview"])
 
 export class SettingsAuthorizationError extends Error {
   constructor(message: string) {
@@ -305,7 +308,7 @@ export async function updateOperatingSetting(
 
 /** 給介面用的目錄（不含任何值），讓工作台不必自己硬寫一份選項。 */
 export function operatingSettingsCatalog(viewerIsOwner = true) {
-  // 負責人限定的開關（AI 每日備註）連目錄都不給成員（第 25 輪）。
+  // 負責人限定的開關（AI 每日備註、實況訪談 AI）連目錄都不給成員。
   const keep = (field: { key: string }) => viewerIsOwner || !OWNER_ONLY_ORG_KEYS.has(field.key)
   return {
     basic: sectionFields("basic"),
