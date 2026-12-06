@@ -1,0 +1,1716 @@
+[
+  {
+    "capability": "AI 讀 401 PDF 數字（紫色待確認、和帳並排、差異標紅＋可能原因、hover 原文位置）",
+    "interfaces": [
+      "F-02",
+      "F-18"
+    ],
+    "status": "部分",
+    "evidence": "src/lib/finance/close-assistant.ts:41,50 已有 vat 動作（5 個數字）與 vat401 上傳；finance-close-ai.service.ts:28 月結助理會附 401 PDF 給 Claude（只負責人）。F-02 節奏檢查器仍手打 5 格（fidelity OPSF F-02 blocking）",
+    "needs": [
+      "新 API：節奏項目上傳 401 後呼叫 AI 讀取（沿用 finance-close-ai 的附檔與工具強制回傳）",
+      "讀取結果存 OperatingFinanceRhythmRun.file 的 aiRead 或新增可空欄（只新增）"
+    ],
+    "external": [
+      "Claude",
+      "R2"
+    ],
+    "risk": "金流（高風險）：AI 只提案、人按確認才寫入；位置框 Claude 只回頁碼＋引句，紫框可能做不準",
+    "needs_owner": false,
+    "assigned_round": 18,
+    "coverage": "scope",
+    "scope_quote": "接上 F-02（上傳 401 後 AI 讀數字，紫色待確認、差異標紅＋原因）",
+    "note": "F-18（第 14 輪）共用同一條讀取 API；第 14 輪若先跑，F-18 先標「AI 未接上」"
+  },
+  {
+    "capability": "持續討論的 AI「目前結論＋下一步」草稿",
+    "interfaces": [
+      "S-02"
+    ],
+    "status": "部分",
+    "evidence": "signal-requests.source.js:701-702 只有「AI 摘要 · 未接上」chip；結案寫入路徑（發起人確認）第 4 輪已做（Owner #2）",
+    "needs": [
+      "AI 摘要 API（讀該串訊息、回結論＋下一步＋依據訊息 id）",
+      "工具庫加一支 requests.summarize"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低：只寫草稿，人按「確認結論並結案」才進決策紀錄",
+    "needs_owner": false,
+    "assigned_round": 18,
+    "coverage": "scope",
+    "scope_quote": "S-02-b（持續討論的 AI 目前結論＋下一步）"
+  },
+  {
+    "capability": "AI 比對「還沒掛到專案、可能屬於這裡」的任務（附理由，按掛上）",
+    "interfaces": [
+      "P-07"
+    ],
+    "status": "部分",
+    "evidence": "pm-master.source.js:1079-1100 pmmLinkCandidates 列出全部未掛項目、無比對無理由（fidelity OPSF P-07 blocking）；任務↔專案 projectId 第 3 輪已加",
+    "needs": [
+      "先做規則打分（專案名、客戶、成員、日誌提及），理由字串；AI 版可後補"
+    ],
+    "external": [],
+    "risk": "低：按「掛上」才寫",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "fidelity",
+    "scope_quote": "已上線 P-01、P-07、P-18 的對照稽核清單…逐條 blocking 與 extras 都要處理"
+  },
+  {
+    "capability": "AI 備註產生管線（每天一次讀圓展空間日誌→寫 AI 備註「待確認」附來源；私人日誌永不進）",
+    "interfaces": [
+      "P-18",
+      "O-01",
+      "O-02",
+      "O-07",
+      "O-10",
+      "O-11",
+      "P-04",
+      "S-05",
+      "F-22",
+      "P-01"
+    ],
+    "status": "沒有",
+    "evidence": "儲存端已有：operating-store.service.ts:397-400 meta.aiNote／suggest／source（註解「只有伺服器的 AI 流程寫得進來」）；但全 repo grep aiNote 沒有任何產生端，vercel.json crons 只有 drive-sync／drive-sweep／interview-redact",
+    "needs": [
+      "新 cron 路由（例 /api/cron/ai-notes，CRON_SECRET 守門）",
+      "AI 服務：工具庫 journal.search＋專案／營運物件讀取，輸出 {target, body, source, suggest}",
+      "只新增：每日執行紀錄（可沿用 OperatingAiSession 記用量）",
+      "可見性：跟來源同等級（Owner #19）"
+    ],
+    "external": [
+      "Claude",
+      "Vercel Cron"
+    ],
+    "risk": "中：自動寫入只限 AI 備註（待確認），不改任何狀態；預算消耗；私人日誌隔離是硬邊界",
+    "needs_owner": true,
+    "owner_question": "AI 每日備註的頻率與預算上限？",
+    "assigned_round": null,
+    "suggested_lane": "B",
+    "suggested_after_round": 18,
+    "note": "第 3 輪（P-18）只做了儲存；第 10 輪 scope 只寫「AI 什麼時候寫備註放使用手冊」，沒有任何一輪建產生端"
+  },
+  {
+    "capability": "備註串「/ 叫 AI」（/摘要、/找來源、/下一步，結果以 AI 備註寫回並附來源）",
+    "interfaces": [
+      "O-02",
+      "P-18"
+    ],
+    "status": "部分",
+    "evidence": "ssot-ui.source.js:532 composer 只有 @ 提及；pm-master.source.js:1237 同（fidelity OPSF O-02、P-18 blocking）。AI runner／工具庫已有（src/lib/ai/tool-library/registry.ts）",
+    "needs": [
+      "新 API：對單一物件跑一次 AI 指令→寫 AI 備註（共用 AI 備註管線的寫入端）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低：只寫 AI 備註",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "fidelity",
+    "scope_quote": "已上線 O-01、O-02 的對照稽核清單…逐條 blocking",
+    "depends": [
+      "AI 備註產生管線"
+    ],
+    "note": "P-18 那一半由第 10 輪處理（同樣靠 fidelity）"
+  },
+  {
+    "capability": "AI 建議卡＋「套用」（衝期改日期、里程碑衝期建議，附規則來源）",
+    "interfaces": [
+      "O-02",
+      "O-04",
+      "O-05",
+      "O-07"
+    ],
+    "status": "部分",
+    "evidence": "operating-store.service.ts:400 已讀回 meta.suggest {field,value,label}，O-02 UI 有套用；但沒有任何流程產生 suggest",
+    "needs": [
+      "衝期規則（同日兩個★、相依）可先純規則產生，AI 版走備註管線"
+    ],
+    "external": [
+      "Claude（選用）"
+    ],
+    "risk": "低：人按套用才改",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "AI 從當天日誌帶入節奏紀錄草稿（附來源）",
+    "interfaces": [
+      "O-09"
+    ],
+    "status": "沒有",
+    "evidence": "grep 無；節奏紀錄 RhythmSession 已有",
+    "needs": [
+      "AI 草稿 API（讀當天日誌、回草稿＋引用）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低：人改過再存",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "AI 建議帶到會議的議題（節奏檢查器）",
+    "interfaces": [
+      "O-06"
+    ],
+    "status": "沒有",
+    "evidence": "grep 無",
+    "needs": [
+      "同上 AI 草稿 API"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "一句話快速新增＋AI 解析欄位、提醒相關項目",
+    "interfaces": [
+      "O-12"
+    ],
+    "status": "沒有",
+    "evidence": "grep 無；新增命令已有（operating-commands.service.ts）",
+    "needs": [
+      "解析 API（回類型、日期、負責、專案草稿）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低：草稿要人按建立",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "ids",
+    "scope_quote": "快速新增",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "出勤：AI 依日誌建議專案分配（附來源）",
+    "interfaces": [
+      "O-15"
+    ],
+    "status": "沒有",
+    "evidence": "grep「建議分配」無；OperatingTimesheet 已有",
+    "needs": [
+      "AI 建議 API"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "中：出勤連動薪資；人改後才存",
+    "needs_owner": false,
+    "assigned_round": 22,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "會議「從摘要起草結論」（AI 草稿，確認才寫）",
+    "interfaces": [
+      "P-15"
+    ],
+    "status": "沒有",
+    "evidence": "grep「起草結論」無",
+    "needs": [
+      "AI 草稿 API（讀四件套摘要／會議紀錄）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 11,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "議題串收尾五欄 AI 草稿（問題、決定、理由、檔案、下一步；hover 引用原話）",
+    "interfaces": [
+      "P-17"
+    ],
+    "status": "沒有",
+    "evidence": "grep 無",
+    "needs": [
+      "AI 草稿 API"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 11,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "新專案 AI 起頭建議（依日誌原文，採用鈕）",
+    "interfaces": [
+      "P-21"
+    ],
+    "status": "沒有",
+    "evidence": "src/lib/ai/project-init.ts 是 Phase 1 mock（parseProjectDocuments 模擬延遲），沒接 Claude",
+    "needs": [
+      "AI 建議 API（讀日誌提及該專案的行）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 11,
+    "coverage": "ids",
+    "depends": [
+      "AI 備註產生管線"
+    ]
+  },
+  {
+    "capability": "系統上傳收件匣「建議放到」資料夾（AI 建議、hover 理由）",
+    "interfaces": [
+      "P-13"
+    ],
+    "status": "部分",
+    "evidence": "src/lib/drive/drive-project-match.ts、drive-naming.service.ts 已有 AI 檔名與專案比對",
+    "needs": [
+      "把比對結果延伸到資料夾層級、回理由"
+    ],
+    "external": [
+      "Claude（選用）"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "scope",
+    "scope_quote": "系統上傳合併計算（四件套、交付夾、待整理）"
+  },
+  {
+    "capability": "檔案預覽右側「備註與 AI」分頁（對文件留言、AI 摘要）",
+    "interfaces": [
+      "P-12"
+    ],
+    "status": "部分",
+    "evidence": "journal-ai 工具 files.read（src/lib/ai/journal-ai/tools.ts:150）可讀資產；OperatingComment 可掛 object",
+    "needs": [
+      "文件摘要 API（一次性、結果存 AI 備註）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "ids"
+  },
+  {
+    "capability": "收據 AI 讀取（金額、日期、店家；背景佇列、進度「AI 讀取 10/12」、照片框出位置、hover 原文）",
+    "interfaces": [
+      "F-03",
+      "F-04",
+      "F-05",
+      "F-06"
+    ],
+    "status": "沒有",
+    "evidence": "OperatingIntakeItem（schema.prisma:2164）無任何 AI 欄位；grep ocr／aiRead／讀收據 無；附件送 Claude 的機制已有（journal-ai/attachments.ts 圖片→image block）",
+    "needs": [
+      "intake 新增可空欄 aiRead Json（只新增 migration）",
+      "讀取 API＋背景處理（上傳完成後逐張讀，失敗可重試）",
+      "工具：Claude vision 強制回傳 {amount,date,vendor,quote,box?}"
+    ],
+    "external": [
+      "Claude",
+      "R2"
+    ],
+    "risk": "金流（高風險）：AI 值一律紫色待確認、人按確認才送出；成員的收據影像送外部模型",
+    "needs_owner": true,
+    "owner_question": "成員上傳的收據照片可以送 Claude 讀取嗎？",
+    "assigned_round": null,
+    "suggested_lane": "B",
+    "suggested_after_round": 12,
+    "note": "第 12 輪 ids 含 F-03～F-05，但 scope 明寫只做「先修只收第一個檔…批次處理表、連拍相機頁」，不會建 AI 讀取；整個 F 模組 after 的『1 步確認』都靠它"
+  },
+  {
+    "capability": "連拍每張自動裁切",
+    "interfaces": [
+      "F-03"
+    ],
+    "status": "沒有",
+    "evidence": "grep crop／裁切 只在 mock（src/lib/mock/ai-input/mock-media-assets.ts）",
+    "needs": [
+      "前端邊緣偵測（canvas）或交給收據 AI 回框後裁切"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 12,
+    "coverage": "ids",
+    "scope_quote": "連拍相機頁（getUserMedia，退路 input capture）"
+  },
+  {
+    "capability": "待歸帳類別建議（上月同店家，紫色）",
+    "interfaces": [
+      "F-12"
+    ],
+    "status": "沒有",
+    "evidence": "grep 無",
+    "needs": [
+      "規則：同店家上月類別；AI 版選用"
+    ],
+    "external": [],
+    "risk": "金流：只建議",
+    "needs_owner": false,
+    "assigned_round": 13,
+    "coverage": "ids"
+  },
+  {
+    "capability": "發票「用途」AI 建議＋匯出用途 CSV",
+    "interfaces": [
+      "F-15"
+    ],
+    "status": "部分",
+    "evidence": "finance-invoices.source.js 已有 CSV 匯出；用途建議無",
+    "needs": [
+      "AI 建議 API（依類別＋專案）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "金流：只建議",
+    "needs_owner": false,
+    "assigned_round": 14,
+    "coverage": "ids"
+  },
+  {
+    "capability": "確認文件 AI 抽取欄位（獎金單、預算單；附原文頁碼）＋逐欄確認、可自核",
+    "interfaces": [
+      "F-25",
+      "P-19",
+      "A-04"
+    ],
+    "status": "沒有",
+    "evidence": "schema 無 Artifact／ArtifactExtraction／ConfirmedFact",
+    "needs": [
+      "RES-048 ART-1～4 四張新表（只新增）",
+      "抽取 API",
+      "讀取改走確認層"
+    ],
+    "external": [
+      "Claude",
+      "R2",
+      "Google Drive（Q1 雲端匯出 PDF）"
+    ],
+    "risk": "金流（高風險）；Owner #9 #31、RES-048 Q2 已決定",
+    "needs_owner": false,
+    "assigned_round": 15,
+    "coverage": "scope",
+    "scope_quote": "Artifact／ArtifactTemplate／ArtifactExtraction／ConfirmedFact（只新增）…逐欄確認（可自核）"
+  },
+  {
+    "capability": "獎金單／預算單範本產生（docxtemplater）",
+    "interfaces": [
+      "F-21",
+      "F-25"
+    ],
+    "status": "沒有",
+    "evidence": "package.json 沒有 docxtemplater／pizzip",
+    "needs": [
+      "新套件 docxtemplater",
+      "系統預設範本"
+    ],
+    "external": [],
+    "risk": "金流",
+    "needs_owner": false,
+    "assigned_round": 15,
+    "coverage": "scope",
+    "scope_quote": "系統預設範本（docxtemplater 核心）"
+  },
+  {
+    "capability": "AI 工作模式：連結專案雲端資料夾（列檔、讀檔、存回雲端、客戶共用寫入沿用 409 確認）",
+    "interfaces": [
+      "A-03"
+    ],
+    "status": "部分",
+    "evidence": "drive cloud BFF 已有（api/company/operating/drive/cloud、drive-cloud.service.ts:137 getProjectCloudView、409 needs_shared_confirmation）；工具庫沒有 drive.list／drive.read／drive.save 工具",
+    "needs": [
+      "工具庫新增雲端工具組",
+      "存回雲端走既有 startCloudUpload／finishCloudUpload"
+    ],
+    "external": [
+      "Claude",
+      "Google Drive",
+      "R2"
+    ],
+    "risk": "中：寫入客戶共用資料夾＝對外可見，沿用確認",
+    "needs_owner": false,
+    "assigned_round": 18,
+    "coverage": "scope",
+    "scope_quote": "連結專案雲端資料夾"
+  },
+  {
+    "capability": "AI 生成文件（範本）→ 文件草稿 → 送去確認",
+    "interfaces": [
+      "A-03",
+      "A-04"
+    ],
+    "status": "沒有",
+    "evidence": "工具庫無文件生成工具；確認層表未建",
+    "needs": [
+      "文件生成工具（docxtemplater）",
+      "草稿接確認層"
+    ],
+    "external": [
+      "Claude",
+      "Google Drive"
+    ],
+    "risk": "金流／對外：只成草稿",
+    "needs_owner": false,
+    "assigned_round": 18,
+    "coverage": "scope",
+    "scope_quote": "文件草稿送去確認（接確認層）",
+    "depends": [
+      "第 15 輪確認層"
+    ]
+  },
+  {
+    "capability": "AI 待確認彙總（提案＋文件草稿、左樹計數、批次建立、已處理 7 天）",
+    "interfaces": [
+      "A-05",
+      "G-02"
+    ],
+    "status": "部分",
+    "evidence": "operating-ai.service.ts:795 settleProposal、api/.../sessions/[id]/proposals 已有逐串提案；沒有跨對話彙總 BFF（AI-10）",
+    "needs": [
+      "新 BFF：列出本人所有待確認提案＋計數"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 18,
+    "coverage": "scope",
+    "scope_quote": "待確認",
+    "note": "G-02 徽章（第 24 輪）要用這個計數；第 24 輪先跑時 AI 待確認數字先不顯示"
+  },
+  {
+    "capability": "聊天／工作兩種模式",
+    "interfaces": [
+      "A-02"
+    ],
+    "status": "沒有",
+    "evidence": "OperatingAiSession 只有 agent 欄；mode 只在 PersonalAiRun（個人 AI）",
+    "needs": [
+      "session 加可空 mode 欄（只新增）或存 meta"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 18,
+    "coverage": "scope",
+    "scope_quote": "聊天／工作兩種模式"
+  },
+  {
+    "capability": "長期記憶（新表；人按「記住」才生效、範圍、來源、停用、刪除；答案下「記住這件事」）",
+    "interfaces": [
+      "A-06",
+      "A-01",
+      "A-15",
+      "A-14"
+    ],
+    "status": "沒有",
+    "evidence": "schema 無 AI 記憶表（ProjectMemoryCandidate 屬舊 Work 模組，不同用途）",
+    "needs": [
+      "新表 AiMemory（只新增）",
+      "注入系統提示的讀取規則（研究訪談、別人私人資料、金流進公司範圍一律擋）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "中：私人／金流範圍外洩風險",
+    "needs_owner": false,
+    "assigned_round": 19,
+    "coverage": "scope",
+    "scope_quote": "右側長期記憶（新表，要人確認才生效、可改停用刪除、標範圍與來源）"
+  },
+  {
+    "capability": "技能：每個對話的工具組開關＋負責人逐組開關",
+    "interfaces": [
+      "A-07",
+      "A-02"
+    ],
+    "status": "部分",
+    "evidence": "src/lib/ai/tool-library/registry.ts AI_PRESETS 固定工具組；沒有逐對話或組織開關",
+    "needs": [
+      "session 存 toolset 覆寫",
+      "OrganizationSetting 存逐組開關"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 19,
+    "coverage": "scope",
+    "scope_quote": "技能（工具庫）"
+  },
+  {
+    "capability": "對話習慣（個人＋公司預設；AI 觀察偏好主動提議）",
+    "interfaces": [
+      "A-08"
+    ],
+    "status": "沒有",
+    "evidence": "operating-settings.catalog.ts 無此 key",
+    "needs": [
+      "UserSetting／OrganizationSetting 新 key"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 19,
+    "coverage": "scope",
+    "scope_quote": "對話習慣"
+  },
+  {
+    "capability": "分享前確認：金流資料列為一類、金流對話不能分享、遮蔽金流數字",
+    "interfaces": [
+      "A-09"
+    ],
+    "status": "部分",
+    "evidence": "operating-ai.service.ts:147 UNSHAREABLE_AGENTS = cashflow；:685 sharePreview 回 privateItems；其他對話內的金流數字遮蔽未做",
+    "needs": [
+      "sharePreview 加金流數字偵測"
+    ],
+    "external": [],
+    "risk": "金流：Owner #26 已決定",
+    "needs_owner": false,
+    "assigned_round": 20,
+    "coverage": "scope",
+    "scope_quote": "分享前確認"
+  },
+  {
+    "capability": "用量與預算就地調整（上限、負責人保留由環境變數改組織設定）",
+    "interfaces": [
+      "A-10",
+      "A-16"
+    ],
+    "status": "部分",
+    "evidence": "operating-ai.service.ts:266 讀 JOURNAL_AI_MONTHLY_CAP_USD／JOURNAL_AI_OWNER_RESERVE_USD；:341 usageSummary 已有",
+    "needs": [
+      "OrganizationSetting key＋負責人守門 API",
+      "訪談 AI 另計一列"
+    ],
+    "external": [],
+    "risk": "權限：只有負責人",
+    "needs_owner": false,
+    "assigned_round": 20,
+    "coverage": "scope",
+    "scope_quote": "用量"
+  },
+  {
+    "capability": "新對話預設模型由負責人設定（環境變數→組織設定）",
+    "interfaces": [
+      "A-11"
+    ],
+    "status": "部分",
+    "evidence": "src/lib/ai/journal-ai/runner.ts:65 讀 JOURNAL_AI_MODEL",
+    "needs": [
+      "OrganizationSetting key"
+    ],
+    "external": [],
+    "risk": "權限：只有負責人",
+    "needs_owner": false,
+    "assigned_round": 20,
+    "coverage": "scope",
+    "scope_quote": "模型"
+  },
+  {
+    "capability": "所有對話表批次操作",
+    "interfaces": [
+      "A-12"
+    ],
+    "status": "部分",
+    "evidence": "sessions PATCH／DELETE 逐筆（operating-ai.service.ts:212,238）",
+    "needs": [
+      "批次 API 或前端逐筆"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 20,
+    "coverage": "scope",
+    "scope_quote": "所有對話表"
+  },
+  {
+    "capability": "模組右側 AI 分段：接續同一串、對話釘到物件（AI-07 schema）、結果兩邊同步",
+    "interfaces": [
+      "A-14",
+      "G-01",
+      "G-16",
+      "O-01",
+      "O-02",
+      "P-07",
+      "F-02"
+    ],
+    "status": "部分",
+    "evidence": "OperatingAiSession 只有 pinnedAt（釘選對話），沒有物件參照；fidelity：O-01／O-02／P-07／F-02 都缺「檢查器｜AI」分段",
+    "needs": [
+      "session 新增可空 objectRef／module 欄（只新增）",
+      "BFF：依物件找本人可接續的串"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "中：同事分享的串不能自動接續；成員釘物件要伺服器查權限",
+    "needs_owner": true,
+    "owner_question": "成員在沒有 AI 分段的地方按「問 AI」開新對話並釘上那一筆，可以嗎？（A-14 寫明待 Owner 決定）",
+    "assigned_round": 20,
+    "coverage": "scope",
+    "scope_quote": "模組右側 AI 分段",
+    "note": "時序衝突：第 10、13、21、24 輪的檢查器都要 AI 分頁，但伺服器在第 20 輪才做。建議把伺服器半邊提前成新輪（B 線第 18 輪後）"
+  },
+  {
+    "capability": "個人 AI 對話改存伺服器（新表）、多對話、引用",
+    "interfaces": [
+      "A-15",
+      "J-15"
+    ],
+    "status": "部分",
+    "evidence": "PersonalAiRun（schema.prisma:3363）只記用量與字數不存內容；對話在瀏覽器",
+    "needs": [
+      "新表（只新增）：個人對話與訊息，只本人可讀"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "中：私人資料，公司 AI 讀不到",
+    "needs_owner": false,
+    "assigned_round": 20,
+    "coverage": "scope",
+    "scope_quote": "個人 AI 改存伺服器（新表）"
+  },
+  {
+    "capability": "AI 回答「繼續」（停下後續跑）",
+    "interfaces": [
+      "A-17"
+    ],
+    "status": "沒有",
+    "evidence": "operating-ai.service.ts:646 stopTurn 只停止",
+    "needs": [
+      "續跑 API（帶已產生內容續寫）或退回「再問一次」"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 20,
+    "coverage": "ids",
+    "note": "設計本身允許退回成「再問一次」"
+  },
+  {
+    "capability": "提醒表（新表）＋排程推 LINE 私訊（只推本人、每日上限、可一鍵關、預設關）＋送不到改站內通知",
+    "interfaces": [
+      "S-04"
+    ],
+    "status": "沒有",
+    "evidence": "schema 無 Reminder 表；src/lib/line/line-api.ts 已有 pushText，但只用在綁定成功與測試推播（line-identity.service.ts:415,447）；vercel.json 無提醒排程",
+    "needs": [
+      "新表 OperatingReminder（只新增）",
+      "cron 路由（每 5～10 分）＋CRON_SECRET",
+      "推送前查 LineIdentity.pushEnabled 與每日上限"
+    ],
+    "external": [
+      "LINE Messaging API",
+      "Vercel Cron"
+    ],
+    "risk": "對外發送（高風險）：預設關閉、Owner 開；Owner #1 已核准條件",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "scope",
+    "scope_quote": "提醒表（新表；LINE 私訊推送做好但預設關閉；只推本人、每日上限）"
+  },
+  {
+    "capability": "提醒：AI 從自然語言推測時間（待確認＋依據）、日誌叫 AI 設提醒",
+    "interfaces": [
+      "S-04"
+    ],
+    "status": "沒有",
+    "evidence": "工具庫無 reminder 工具",
+    "needs": [
+      "工具庫加 reminders.propose（只提案）"
+    ],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低：確認前不送出",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "ids",
+    "depends": [
+      "提醒表"
+    ]
+  },
+  {
+    "capability": "LINE 私訊按鈕回寫（完成了／1 小時後再提醒／打開網站）",
+    "interfaces": [
+      "S-04"
+    ],
+    "status": "沒有",
+    "evidence": "line-identity.service.ts:212-230 handleEvent 只處理 follow／unfollow／綁定代碼，沒有 postback",
+    "needs": [
+      "webhook 處理 postback→回寫提醒列（只改提醒，不自動完成任務）"
+    ],
+    "external": [
+      "LINE Messaging API"
+    ],
+    "risk": "對外：只回寫本人的提醒",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "ids",
+    "depends": [
+      "提醒表"
+    ]
+  },
+  {
+    "capability": "通知匣持久化（逐人已讀、七種類、往下捲載入）＋鈴鐺浮層就地回覆／決定",
+    "interfaces": [
+      "S-06",
+      "G-05"
+    ],
+    "status": "部分",
+    "evidence": "notifications.source.js:1-12：請求有 seenAt；留言「沒有逐人已讀狀態，列出來但不計數」",
+    "needs": [
+      "新表：通知已讀標記（只新增）",
+      "分頁載入 API"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "scope",
+    "scope_quote": "通知",
+    "note": "G-05 在第 24 輪（ids），第 24 輪先跑時鈴鐺沿用現行資料"
+  },
+  {
+    "capability": "處理紀錄（可放回、撤回）",
+    "interfaces": [
+      "S-08"
+    ],
+    "status": "部分",
+    "evidence": "signal.done 設定（operating-settings.catalog.ts:116）＋OperatingCommandLog",
+    "needs": [
+      "列表 BFF 合併兩者"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "scope",
+    "scope_quote": "處理紀錄"
+  },
+  {
+    "capability": "系統發現：成員只列自己負責或參與的（伺服器）",
+    "interfaces": [
+      "S-05",
+      "S-12"
+    ],
+    "status": "部分",
+    "evidence": "前端判斷；Owner #3 已決定",
+    "needs": [
+      "伺服器端過濾"
+    ],
+    "external": [],
+    "risk": "權限",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "scope",
+    "scope_quote": "系統發現"
+  },
+  {
+    "capability": "LINE 判讀待確認持久化；納入後原話改摘要（Owner #4）",
+    "interfaces": [
+      "S-03",
+      "S-01"
+    ],
+    "status": "部分",
+    "evidence": "conversation-signals.ts 規則判讀；SG.cands「只在這個分頁的記憶體」（signal-requests.source.js:8）；第 4 輪 carry【必修】建成任務會把原話全文寫進留言",
+    "needs": [
+      "摘要（規則截斷或 AI）",
+      "待確認列落庫（只新增）"
+    ],
+    "external": [
+      "Claude（選用）"
+    ],
+    "risk": "權限／個資：原話只給當事人與負責人",
+    "needs_owner": false,
+    "assigned_round": 16,
+    "coverage": "fidelity",
+    "scope_quote": "已上線 S-01、S-02、S-03 的對照稽核清單"
+  },
+  {
+    "capability": "我的 LINE：依種類開關私訊、每日摘要時間、週末不送；每日摘要／收工摘要／@我 推送排程",
+    "interfaces": [
+      "S-09"
+    ],
+    "status": "部分",
+    "evidence": "LineIdentity.pushEnabled 單一開關（schema.prisma:2843）；測試推播已有",
+    "needs": [
+      "UserSetting 新 key",
+      "cron：每日摘要、收工摘要"
+    ],
+    "external": [
+      "LINE Messaging API",
+      "Vercel Cron"
+    ],
+    "risk": "對外發送（高風險）：預設關閉",
+    "needs_owner": true,
+    "owner_question": "每日摘要、收工摘要、有人@我 這幾種私訊，是否比照 #1 的提醒條件？",
+    "assigned_round": 17,
+    "coverage": "scope",
+    "scope_quote": "我的 LINE",
+    "depends": [
+      "提醒表"
+    ]
+  },
+  {
+    "capability": "LINE 群綁定、群對話串、從 LINE 群叫 AI 設提醒、成員連結狀態與逐人用量 API",
+    "interfaces": [
+      "S-02",
+      "S-10",
+      "S-04"
+    ],
+    "status": "沒有",
+    "evidence": "line-identity.service.ts:216 被拉進群就離開（S1 不碰群組）",
+    "needs": [
+      "第二階段"
+    ],
+    "external": [
+      "LINE Messaging API"
+    ],
+    "risk": "對外",
+    "needs_owner": false,
+    "assigned_round": 17,
+    "coverage": "deferred",
+    "scope_quote": "官方帳號與群組",
+    "note": "Owner #5：等提醒上線穩定後再做；本表不再列為待決"
+  },
+  {
+    "capability": "匯入 LINE 對話去識別化",
+    "interfaces": [
+      "S-11"
+    ],
+    "status": "已有",
+    "evidence": "src/lib/ui-data/yuanzhan/conversation-deid.ts；signal-inbox.source.js",
+    "needs": [],
+    "external": [],
+    "risk": "送出 AI 分析仍未開放",
+    "needs_owner": false,
+    "assigned_round": 17,
+    "coverage": "scope",
+    "scope_quote": "匯入對話"
+  },
+  {
+    "capability": "節奏規則「每月第 N 個星期幾」",
+    "interfaces": [
+      "O-08"
+    ],
+    "status": "沒有",
+    "evidence": "grep nth／第 N 無；現行只支援每月幾號",
+    "needs": [
+      "規則欄位（Rhythm 的規則 Json 或新增可空欄）"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "scope",
+    "scope_quote": "節奏規則（加每月第 N 個星期幾）"
+  },
+  {
+    "capability": "節奏規則停用（active／until）、存檔只送改動欄位、接下來三次預覽",
+    "interfaces": [
+      "O-08"
+    ],
+    "status": "部分",
+    "evidence": "Rhythm 有規則；停用被存檔改回（OP-15）",
+    "needs": [
+      "修命令只送 diff"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "ids"
+  },
+  {
+    "capability": "節奏規則「提醒 N 天前」接進訊號／提醒",
+    "interfaces": [
+      "F-01",
+      "O-08"
+    ],
+    "status": "沒有",
+    "evidence": "第 5 輪 carry「節奏規則『提醒 N 天前』接進訊號（第 16 輪）」；第 16 輪 scope 沒寫",
+    "needs": [
+      "由提醒表產生提醒列"
+    ],
+    "external": [
+      "LINE（經提醒表）"
+    ],
+    "risk": "對外發送：預設關閉",
+    "needs_owner": false,
+    "assigned_round": null,
+    "coverage": "carry",
+    "suggested_lane": "C",
+    "suggested_after_round": 16,
+    "depends": [
+      "提醒表"
+    ],
+    "note": "建議直接寫進第 16 輪 scope"
+  },
+  {
+    "capability": "里程碑獎金參考（讀確認層、hover 確認單是否已確認）",
+    "interfaces": [
+      "O-07",
+      "P-10"
+    ],
+    "status": "沒有",
+    "evidence": "確認層表未建",
+    "needs": [
+      "讀 ConfirmedFact"
+    ],
+    "external": [],
+    "risk": "金流：不入帳、成員只看自己（Owner #9）",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "scope",
+    "scope_quote": "里程碑（誰都能按、獎金參考）",
+    "depends": [
+      "第 15 輪確認層"
+    ]
+  },
+  {
+    "capability": "日曆／甘特拖曳改日期、甘特拖橫條（含邊緣）改起訖，寫進備註串",
+    "interfaces": [
+      "O-04",
+      "O-05",
+      "P-09"
+    ],
+    "status": "部分",
+    "evidence": "改日期走既有 commands（operating-commands.service.ts）；v5 grep draggable 只有 journal-stickers.source.js",
+    "needs": [
+      "前端拖曳＋既有命令；推導項目（條文）鎖住"
+    ],
+    "external": [],
+    "risk": "低：可復原",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "scope",
+    "scope_quote": "今天／日曆／甘特／節奏為總表的看法",
+    "note": "P-09 甘特在第 9 輪（scope「計劃（期／階段／里程碑）」）"
+  },
+  {
+    "capability": "實況訪談（四張表、週五開 48 小時、追問上限 2、本人確認、交叉比對、原文保留 90 天封存）",
+    "interfaces": [
+      "O-03",
+      "O-16",
+      "O-13"
+    ],
+    "status": "沒有",
+    "evidence": "schema 無訪談表；api/cron/interview-redact 屬外部訪談 AI 清除，不同用途",
+    "needs": [
+      "四張新表（只新增）",
+      "排程開關訪談",
+      "AI 交叉比對"
+    ],
+    "external": [
+      "Claude",
+      "Vercel Cron"
+    ],
+    "risk": "中：個人敘述；未確認只給本人",
+    "needs_owner": false,
+    "assigned_round": 23,
+    "coverage": "scope",
+    "scope_quote": "訪談四張表（只新增）、每週 check-in"
+  },
+  {
+    "capability": "配置「帶到月營運會議」（成議題，不改承諾狀態）",
+    "interfaces": [
+      "O-13"
+    ],
+    "status": "沒有",
+    "evidence": "grep 無",
+    "needs": [
+      "建議程項目命令"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 22,
+    "coverage": "ids"
+  },
+  {
+    "capability": "承諾列與履行紀錄進營運總表",
+    "interfaces": [
+      "O-01",
+      "O-11"
+    ],
+    "status": "已有",
+    "evidence": "OperatingCommitment 表已有；Owner #18",
+    "needs": [
+      "接畫面"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 21,
+    "coverage": "scope",
+    "scope_quote": "承諾"
+  },
+  {
+    "capability": "出勤鎖定與更正紀錄在右側可查",
+    "interfaces": [
+      "O-14"
+    ],
+    "status": "已有",
+    "evidence": "OperatingTimesheet（資料原本就有）",
+    "needs": [
+      "接畫面"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 22,
+    "coverage": "scope",
+    "scope_quote": "出勤"
+  },
+  {
+    "capability": "雲端資料夾樹管理（改名、搬移、封存、從封存搬回）＋R2 備份欄",
+    "interfaces": [
+      "P-11"
+    ],
+    "status": "部分",
+    "evidence": "drive-cloud.service.ts:287-357 createCloudFolder／renameCloudItem／moveCloudItem／archiveCloudItem；沒有從封存搬回",
+    "needs": [
+      "unarchive 動作"
+    ],
+    "external": [
+      "Google Drive",
+      "R2"
+    ],
+    "risk": "中：客戶共用夾寫入要確認",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "scope",
+    "scope_quote": "雲端資料夾樹（左樹）"
+  },
+  {
+    "capability": "R2 備份檔在系統內預覽（PDF、圖片、Word／MD 抽文字、Excel／CSV 前 200 列、Google 原生檔只在雲端）",
+    "interfaces": [
+      "P-12",
+      "P-05",
+      "F-08"
+    ],
+    "status": "部分",
+    "evidence": "api/company/operating/uploads/route.ts:283-290 簽 R2 下載網址；journal-ai/office-text.ts 抽 docx／xlsx／pptx 文字；雲端檔沒有預覽 BFF",
+    "needs": [
+      "預覽 BFF（依權限簽短效網址、回抽出文字）"
+    ],
+    "external": [
+      "R2"
+    ],
+    "risk": "權限：等級與可見性要伺服器查",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "scope",
+    "scope_quote": "R2 備份檔在系統內預覽"
+  },
+  {
+    "capability": "錄音播放＋逐字稿",
+    "interfaces": [
+      "P-12"
+    ],
+    "status": "沒有",
+    "evidence": "grep transcri／逐字稿 只在 mock 與訪談工具",
+    "needs": [
+      "語音轉文字服務"
+    ],
+    "external": [
+      "外部語音轉文字（Claude 不轉錄音訊）"
+    ],
+    "risk": "中：錄音常含客戶個資",
+    "needs_owner": true,
+    "owner_question": "錄音逐字稿要不要做、用哪個服務？",
+    "assigned_round": null,
+    "suggested_lane": "A",
+    "suggested_after_round": 11,
+    "note": "第 10 輪 ids 含 P-12，但外部服務未定；建議第 10 輪只做播放"
+  },
+  {
+    "capability": "雲端與系統上傳合併計算（四件套、交付夾、待整理）",
+    "interfaces": [
+      "P-11",
+      "P-15"
+    ],
+    "status": "部分",
+    "evidence": "Owner #12；兩套資料（DriveFolder 與 ProjectFolder）分開",
+    "needs": [
+      "合併查詢"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "scope",
+    "scope_quote": "系統上傳合併計算"
+  },
+  {
+    "capability": "系統上傳歸檔到客戶可見資料夾先確認（同雲端 409）",
+    "interfaces": [
+      "P-13"
+    ],
+    "status": "部分",
+    "evidence": "雲端已有 409 needs_shared_confirmation；系統上傳 fileAssetIntoFolder 無（project-drive.service.ts:1283）",
+    "needs": [
+      "fileAssetIntoFolder 加確認旗標"
+    ],
+    "external": [],
+    "risk": "公開輸出（客戶可見）",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "ids"
+  },
+  {
+    "capability": "文件庫跨專案全文搜尋（檔名、內容、AI 名稱）",
+    "interfaces": [
+      "P-05"
+    ],
+    "status": "部分",
+    "evidence": "project-drive.service.ts:1333 writeAssetExtractedText 已存抽出文字",
+    "needs": [
+      "搜尋 API（權限過濾）"
+    ],
+    "external": [],
+    "risk": "權限",
+    "needs_owner": false,
+    "assigned_round": 11,
+    "coverage": "scope",
+    "scope_quote": "文件庫"
+  },
+  {
+    "capability": "確認層（三種來源、差額、確認後有變動）；讀取改走確認層",
+    "interfaces": [
+      "P-19",
+      "F-19",
+      "F-20",
+      "F-21",
+      "F-26"
+    ],
+    "status": "沒有",
+    "evidence": "同確認文件",
+    "needs": [
+      "同上"
+    ],
+    "external": [],
+    "risk": "金流（高風險）",
+    "needs_owner": false,
+    "assigned_round": 15,
+    "coverage": "scope",
+    "scope_quote": "讀取改走確認層；成員只看自己那一列"
+  },
+  {
+    "capability": "里程碑檢查器「提醒」欄",
+    "interfaces": [
+      "P-10"
+    ],
+    "status": "沒有",
+    "evidence": "無提醒表",
+    "needs": [
+      "由提醒表產生"
+    ],
+    "external": [
+      "LINE（經提醒表）"
+    ],
+    "risk": "對外：預設關閉",
+    "needs_owner": false,
+    "assigned_round": 9,
+    "coverage": "ids",
+    "depends": [
+      "提醒表"
+    ],
+    "note": "第 9 輪早於第 16 輪：先只存欄位、標「提醒第 16 輪上線」"
+  },
+  {
+    "capability": "拍照、相簿、拖放都收多檔",
+    "interfaces": [
+      "F-03",
+      "F-05"
+    ],
+    "status": "部分",
+    "evidence": "現行只收第一個檔（Owner #23）",
+    "needs": [
+      "修前端；上傳 API 已支援逐檔"
+    ],
+    "external": [
+      "R2"
+    ],
+    "risk": "金流",
+    "needs_owner": false,
+    "assigned_round": 12,
+    "coverage": "scope",
+    "scope_quote": "先修只收第一個檔"
+  },
+  {
+    "capability": "連拍相機頁（getUserMedia，iOS 實測）",
+    "interfaces": [
+      "F-03"
+    ],
+    "status": "沒有",
+    "evidence": "grep getUserMedia 無",
+    "needs": [
+      "前端相機頁"
+    ],
+    "external": [],
+    "risk": "低；iOS 實測後才上（Owner #23）",
+    "needs_owner": false,
+    "assigned_round": 12,
+    "coverage": "scope",
+    "scope_quote": "連拍相機頁"
+  },
+  {
+    "capability": "銀行明細欄位對應記憶",
+    "interfaces": [
+      "F-14"
+    ],
+    "status": "沒有",
+    "evidence": "grep 欄位對應 無",
+    "needs": [
+      "OrganizationSetting key"
+    ],
+    "external": [],
+    "risk": "金流",
+    "needs_owner": false,
+    "assigned_round": 14,
+    "coverage": "ids"
+  },
+  {
+    "capability": "鎖帳月份在預覽列標「被擋」",
+    "interfaces": [
+      "F-11",
+      "F-14"
+    ],
+    "status": "已有",
+    "evidence": "OperatingPeriod（status=closed 唯讀）",
+    "needs": [
+      "預覽時先查"
+    ],
+    "external": [],
+    "risk": "金流",
+    "needs_owner": false,
+    "assigned_round": 13,
+    "coverage": "ids"
+  },
+  {
+    "capability": "解除勾稽（負責人、要確認）",
+    "interfaces": [
+      "F-10"
+    ],
+    "status": "部分",
+    "evidence": "table-cells.source.js 有「解除勾稽」",
+    "needs": [
+      "伺服器守門確認"
+    ],
+    "external": [],
+    "risk": "金流",
+    "needs_owner": false,
+    "assigned_round": 13,
+    "coverage": "ids"
+  },
+  {
+    "capability": "對外報告「核准並匯出 PDF」",
+    "interfaces": [
+      "F-24",
+      "F-01"
+    ],
+    "status": "部分",
+    "evidence": "finance-insight.source.js 有匯出／列印",
+    "needs": [
+      "核准紀錄＋PDF（RES-048 Q1 雲端匯出）"
+    ],
+    "external": [
+      "Google Drive"
+    ],
+    "risk": "公開輸出（給銀行／政府）：負責人核准",
+    "needs_owner": false,
+    "assigned_round": 15,
+    "coverage": "scope",
+    "scope_quote": "洞察各頁"
+  },
+  {
+    "capability": "成員在日誌 # 召喚交易→待確認，負責人在金流核准才入帳（伺服器守門）",
+    "interfaces": [
+      "J-05",
+      "J-06",
+      "J-16"
+    ],
+    "status": "沒有",
+    "evidence": "Owner #39；現行預覽寫「帳本只有負責人記帳」",
+    "needs": [
+      "交易新增待確認狀態與守門"
+    ],
+    "external": [],
+    "risk": "金流（高風險）",
+    "needs_owner": false,
+    "assigned_round": 27,
+    "coverage": "scope",
+    "scope_quote": "Owner 決定 #39～#43"
+  },
+  {
+    "capability": "收工前 30 分提醒（個人節奏）",
+    "interfaces": [
+      "J-02"
+    ],
+    "status": "沒有",
+    "evidence": "journal.rhythm 設定已有（operating-settings.catalog.ts:126）；無提醒送出",
+    "needs": [
+      "存設定＋由提醒表送"
+    ],
+    "external": [
+      "LINE（經提醒表）"
+    ],
+    "risk": "對外：預設關閉",
+    "needs_owner": false,
+    "assigned_round": 27,
+    "coverage": "scope",
+    "scope_quote": "調整節奏應為 popover＋收工前 30 分提醒",
+    "depends": [
+      "提醒表"
+    ],
+    "note": "第 27 輪在第 16 輪前：先只存設定與站內提示"
+  },
+  {
+    "capability": "私人日誌「複製到圓展日誌」（逐行、本人手動、預覽落在哪天、之後不連動）",
+    "interfaces": [
+      "J-15",
+      "J-17"
+    ],
+    "status": "沒有",
+    "evidence": "Owner #42",
+    "needs": [
+      "複製命令（私人→公司）"
+    ],
+    "external": [],
+    "risk": "權限：私人→公司邊界",
+    "needs_owner": false,
+    "assigned_round": 27,
+    "coverage": "scope",
+    "scope_quote": "Owner 決定 #39～#43"
+  },
+  {
+    "capability": "日誌 AI（選取多行問 AI、引用、存進日誌）",
+    "interfaces": [
+      "J-13"
+    ],
+    "status": "已有",
+    "evidence": "src/lib/ai/journal-ai/*、operating-ai.service.ts",
+    "needs": [],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 8,
+    "coverage": "scope",
+    "scope_quote": "日誌 AI"
+  },
+  {
+    "capability": "月結助理（讓 AI 帶我結）",
+    "interfaces": [
+      "F-16",
+      "F-17",
+      "A-13"
+    ],
+    "status": "已有",
+    "evidence": "finance-close-ai.service.ts",
+    "needs": [],
+    "external": [
+      "Claude"
+    ],
+    "risk": "金流：只提案",
+    "needs_owner": false,
+    "assigned_round": 14,
+    "coverage": "scope",
+    "scope_quote": "月結助理"
+  },
+  {
+    "capability": "雲端檔 AI 檔名／原始檔名",
+    "interfaces": [
+      "P-05",
+      "P-11",
+      "A-03"
+    ],
+    "status": "已有",
+    "evidence": "drive-naming.service.ts（RES-043）",
+    "needs": [],
+    "external": [
+      "Claude"
+    ],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 10,
+    "coverage": "scope",
+    "scope_quote": "雲端資料夾樹"
+  },
+  {
+    "capability": "⌘K 舊名稱→新位置轉址群組＋結果依角色過濾（與伺服器同範圍 GLB-01）",
+    "interfaces": [
+      "G-04"
+    ],
+    "status": "部分",
+    "evidence": "⌘K 面板已有（runtime 內 palette）；無舊名稱對照",
+    "needs": [
+      "前端對照表；結果用伺服器已過濾的 store"
+    ],
+    "external": [],
+    "risk": "權限",
+    "needs_owner": false,
+    "assigned_round": 24,
+    "coverage": "scope",
+    "scope_quote": "搜尋 ⌘K"
+  },
+  {
+    "capability": "點模組回到上次位置（個人設定、跨裝置同步）",
+    "interfaces": [
+      "G-02"
+    ],
+    "status": "沒有",
+    "evidence": "operating-settings.catalog.ts 無此 key",
+    "needs": [
+      "UserSetting 新 key（nav.lastLocation）"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 24,
+    "coverage": "ids",
+    "note": "Owner #29 已決定；第 24 輪 scope 未寫，建議補進"
+  },
+  {
+    "capability": "存檔狀態膠囊（八種狀態、逐筆衝突選擇、關頁前提醒）",
+    "interfaces": [
+      "G-13",
+      "G-17",
+      "G-12"
+    ],
+    "status": "部分",
+    "evidence": "operating-persistence.source.js:536 已保存／保存中、:142 被攔；無逐筆衝突選擇",
+    "needs": [
+      "命令回應帶衝突明細"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 24,
+    "coverage": "scope",
+    "scope_quote": "存檔狀態膠囊"
+  },
+  {
+    "capability": "圓展／個人空間切換（⌘⇧S、草稿先存、個人空間⌘K 只列個人）",
+    "interfaces": [
+      "G-12"
+    ],
+    "status": "部分",
+    "evidence": "私人日誌獨立空間已有（Owner #15）",
+    "needs": [
+      "前端"
+    ],
+    "external": [],
+    "risk": "權限：個人空間不出現公司資料",
+    "needs_owner": false,
+    "assigned_round": 24,
+    "coverage": "scope",
+    "scope_quote": "空間切換"
+  },
+  {
+    "capability": "頂端警示列一次一則＋就地寫延後理由",
+    "interfaces": [
+      "G-14",
+      "S-13"
+    ],
+    "status": "部分",
+    "evidence": "現行全站逾期橫幅",
+    "needs": [
+      "前端；延後走既有命令"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 24,
+    "coverage": "scope",
+    "scope_quote": "頂端警示列一次一則"
+  },
+  {
+    "capability": "右側檢查器「紀錄」分頁（這一筆的稽核）",
+    "interfaces": [
+      "G-16",
+      "G-01"
+    ],
+    "status": "部分",
+    "evidence": "OperatingCommandLog（schema.prisma:2796）只有 entity 名稱與 label，沒有物件 id",
+    "needs": [
+      "新增可空 entityRef 欄（只新增）＋依物件查詢 API"
+    ],
+    "external": [],
+    "risk": "權限：成員只看自己物件",
+    "needs_owner": false,
+    "assigned_round": 24,
+    "coverage": "scope",
+    "scope_quote": "右側檢查器三分頁容器"
+  },
+  {
+    "capability": "稽核紀錄：人／AI、被拒的寫入、完整前後值、資料流",
+    "interfaces": [
+      "G-18"
+    ],
+    "status": "部分",
+    "evidence": "api/company/operating/audit 只有負責人 GET；operating-commands.service.ts:2848 rejected 只回前端不落庫；OperatingAuditEvent（schema.prisma:769）有 actorType／result 但工作台沒寫",
+    "needs": [
+      "OperatingCommandLog 新增可空 before／after／actorKind／rejected 欄（只新增）"
+    ],
+    "external": [],
+    "risk": "權限：不能刪改",
+    "needs_owner": false,
+    "assigned_round": 25,
+    "coverage": "scope",
+    "scope_quote": "稽核紀錄"
+  },
+  {
+    "capability": "⌘Z 復原最近 5 筆（只自己的、未被別人改過，伺服器檢查）",
+    "interfaces": [
+      "G-15"
+    ],
+    "status": "部分",
+    "evidence": "前端 changelog 復原（runtime.js、yuanzhan-ui-context.tsx:52）；伺服器不查是否被別人改過",
+    "needs": [
+      "復原命令帶基準版本"
+    ],
+    "external": [],
+    "risk": "低（Owner #28）",
+    "needs_owner": false,
+    "assigned_round": 25,
+    "coverage": "scope",
+    "scope_quote": "Toast 與復原"
+  },
+  {
+    "capability": "刪除後 30 天內可從紀錄還原",
+    "interfaces": [
+      "G-17",
+      "G-20"
+    ],
+    "status": "部分",
+    "evidence": "deletedAt 只在 OperatingComment、OperatingAiSession、OperatingAsset 等少數表；營運項目多為硬刪",
+    "needs": [
+      "軟刪除＋還原命令"
+    ],
+    "external": [],
+    "risk": "中：資料保留",
+    "needs_owner": false,
+    "assigned_round": 25,
+    "coverage": "ids"
+  },
+  {
+    "capability": "個人／組織設定變更紀錄",
+    "interfaces": [
+      "G-08",
+      "G-09"
+    ],
+    "status": "沒有",
+    "evidence": "UserSetting／OrganizationSetting 只有 updatedAt／updatedById",
+    "needs": [
+      "寫 OperatingAuditEvent 或新表（只新增）"
+    ],
+    "external": [],
+    "risk": "權限",
+    "needs_owner": false,
+    "assigned_round": 25,
+    "coverage": "ids"
+  },
+  {
+    "capability": "席位改成畫面編輯（新增成員）",
+    "interfaces": [
+      "G-09",
+      "G-11",
+      "A-10"
+    ],
+    "status": "沒有",
+    "evidence": "src/lib/auth/yuanzhan-actor.ts:26 DEFAULT_SEATS 寫死＋YUANZHAN_SEATS 環境變數；YuanzhanActorId 只有 'yz'|'lily'，LineIdentity.actorKey、DB.me 都依此",
+    "needs": [
+      "新表或 OrganizationSetting 存席位（只新增）",
+      "actor 由兩個固定值改成可擴充（前端 DB.me、伺服器守門全面檢查）",
+      "負責人守門 API"
+    ],
+    "external": [],
+    "risk": "權限（高風險）",
+    "needs_owner": true,
+    "owner_question": "新增成員第一版的角色、人數與通知方式？",
+    "assigned_round": null,
+    "suggested_lane": "D",
+    "suggested_after_round": 24,
+    "note": "Owner #30「現在就做」；但 G-09 設計寫「席位改成可編輯前先連到說明」，第 25 輪 scope 也沒寫"
+  },
+  {
+    "capability": "身分與可見性「申請開放」用請人回覆送出",
+    "interfaces": [
+      "G-11"
+    ],
+    "status": "已有",
+    "evidence": "replies／OperatingRequest 已有",
+    "needs": [
+      "接畫面"
+    ],
+    "external": [],
+    "risk": "低",
+    "needs_owner": false,
+    "assigned_round": 25,
+    "coverage": "scope",
+    "scope_quote": "身分與可見性"
+  },
+  {
+    "capability": "錯誤頁：搬家了（舊連結→新位置）、已刪除可還原、沒權限遮蔽；流量指標與預測頁舊連結轉總表",
+    "interfaces": [
+      "G-20",
+      "O-01"
+    ],
+    "status": "部分",
+    "evidence": "Owner #21",
+    "needs": [
+      "前端對照表"
+    ],
+    "external": [],
+    "risk": "權限：沒權限不露標題金額",
+    "needs_owner": false,
+    "assigned_round": 25,
+    "coverage": "scope",
+    "scope_quote": "錯誤與權限遮蔽",
+    "note": "O-01 舊連結那一半在第 21 輪（「舊連結轉總表」）"
+  }
+]

@@ -1,15 +1,19 @@
 # 雙線並行與省 token 規則（2026-12-06 Owner：「全部套用」）
 
-## 兩條線
+## 四條線（2026-12-06 Owner：開 C 線；再開 D 線專做外殼與介面對齊）
 
 | 線 | worktree | 分支 | 示範站 | DB 模式 dev | 拋棄式 DB | 輪次 |
 |---|---|---|---|---|---|---|
-| A | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions` | `claude/owner-decisions` | `node scripts/start-yuanzhan-ui-preview.mjs showcase 3013 --sync` → 3013 | 3014 | `ssot_fix` | 8 → 9、10、11（專案）→ 21、22（營運）→ 24、25（全域） |
-| B | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-b` | `claude/owner-decisions-b` | `TMPDIR=/private/tmp/claude-501/yzb node scripts/start-yuanzhan-ui-preview.mjs showcase 3015`（同步加 `--sync`）→ 3015 | 3016 | `ssot_fix_b` | 12、13、14、15（金流）→ 16、17（訊號）→ 18、19、20（AI） |
+| A | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions` | `claude/owner-decisions` | `node scripts/start-yuanzhan-ui-preview.mjs showcase 3013 --sync` → 3013 | 3014 | `ssot_fix` | 8 → 9 → 10、11（專案） |
+| B | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-b` | `claude/owner-decisions-b` | `TMPDIR=/private/tmp/claude-501/yzb node scripts/start-yuanzhan-ui-preview.mjs showcase 3015`（同步加 `--sync`）→ 3015 | 3016 | `ssot_fix_b` | 12、13、14、15（金流）→ 18、19、20（AI） |
+| C | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-c` | `claude/owner-decisions-c` | `TMPDIR=/private/tmp/claude-501/yzcc node scripts/start-yuanzhan-ui-preview.mjs showcase 3019`（同步加 `--sync`）→ 3019 | 3020 | `ssot_fix_c` | 16、17（訊號）→ 21、22（營運，等第 24 輪全域外殼推上 main 後才開始） |
+| D | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-d` | `claude/owner-decisions-d` | `TMPDIR=/private/tmp/claude-501/yzd node scripts/start-yuanzhan-ui-preview.mjs showcase 3021`（同步加 `--sync`）→ 3021 | 3022 | `ssot_fix_d` | 24（全域外殼）→ 27（日誌對照修正）→ 25（設定與其他全域） |
 
-- 第 23 輪（實況訪談）等兩條線都做完營運與 AI 再排；第 26 輪全站驗收最後跑，兩條線都完成才開始。
-- P-19 只在第 15 輪做（第 11 輪跳過）；第 15 輪要等 A 線第 11 輪推上 main 後才開始，否則 B 線先做 16。
-- 每條線每次只有一輪在跑；兩條線各自「實作 → 驗證」。
+- 第 23 輪（實況訪談）等營運（C）與 AI（B）都做完再排；第 26 輪全站驗收最後跑，三條線都完成才開始。
+- P-19 只在第 15 輪做（第 11 輪跳過）；第 15 輪要等 A 線第 11 輪推上 main 後才開始，否則 B 線先做 18（AI）。
+- 每條線每次只有一輪在跑；各線各自「實作 → 驗證」。同時跑的實作或驗證 agent 以四條線各一個為上限；build 錯開。
+- 檔案歸屬：A 線改 pm-*；D 線改全域外殼（source-patches.mjs、css-token-patches.mjs、additions.css、extensions.source.js 的全域部分、ssot-ui.*）與 journal-*；B 線改 finance-*／cashflow-*、AI 相關；C 線改 signal-*、replies.*、operating-master.*。需要動別線檔案時只追加、並在回報寫出來。
+- `pnpm build` 很吃資源：三線同時 build 明顯變慢時，主 agent 錯開派工。
 - **只有主 agent commit／push，一次推一條**：先 `git pull --rebase origin main`；衝突在 `runtime.js`／`styles.ts` 一律取任一邊後 `node scripts/generate-yuanzhan-v5.mjs` 重產；`package.json` 的 `ops:check`、generator 載入清單、`company-theme.ts` 兩邊都保留；rebase 後重跑 `mech.sh`，MECH: PASS 才推。
 - 實作與驗證 agent **不得改** `state.json`、`PLN-060`、`PLN-061`、`RPT-007`、這份 loop 文件；共用檔（generator 載入清單、`package.json`、`company-theme.ts`、`ssot-ui.*`）只能「追加」，不改既有內容。
 
@@ -18,3 +22,12 @@
 1. 每輪開始前主 agent 跑 `python3 loopkit/slice.py <worktree> <輪次> loopkit/slices/round-<N>.json`，兩個 agent 只讀這個片段與裡面列的新版圖，不讀整份模組 JSON。
 2. 機械檢查一支腳本：`loopkit/mech.sh <worktree> <標籤> [DB]`，只印摘要與 `MECH: PASS|FAIL`；完整記錄在 `scratchpad/mech/<標籤>/`，需要時再看尾段。實作 agent 交件前跑一次（標籤 `r<N>-impl`），驗證 agent 自己再跑一次（標籤 `r<N>-verify`）。
 3. 實作 agent 交件前必須做完「自我檢查清單」（IMPL 附錄），把過去被驗證打回的錯誤類型在實作階段就抓掉。
+
+## 與 after 圖一致（2026-12-06 Owner：「做好的和還沒做好的都要加上跟新版的介面比對」）
+
+- 規則：`loopkit/FIDELITY.md`。實作 agent 交件前自己並排對照；驗證 agent 的判定檔必有 `fidelity` 欄位，「結構」「元素」差異是 blocking。
+- 已上線的第 1～8 輪：在停在 main 的稽核示範站（worktree `self-stucture-v1-audit`，3017，`TMPDIR=/private/tmp/claude-501/yzc`）全部重新對照，清單在 `scratchpad/fidelity/`。日誌的差異由第 27 輪（A 線，排在第 9 輪後）修；O／P／S／F 的差異併進各模組下一輪（第 10、13、16、21 輪）。
+
+- 第 24 輪（全域外殼）推上 main 之前，各輪 after 對照的「共用外殼」差異（頂列、模組大標題、分頁列、麵包屑）先記 non_blocking；推上之後就算 blocking。
+
+- 新功能盤點：`scratchpad/fidelity/new-capabilities.json`／`.md` 列出 after 提到、專案原本沒有的能力，對應到輪次；沒對應到的由主 agent 新增輪次。

@@ -1,0 +1,877 @@
+[
+ {
+  "id": "O-01",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/O-01.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/O-01-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/O-01.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/O-01-b.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-O-01.png",
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "結構",
+    "after": "視圖切換在右上：表格｜日曆｜甘特｜節奏（分段按鈕），左樹獨立一欄",
+    "actual": "視圖是頁首 #tabs：總表｜今天｜日曆｜熱力｜甘特｜配置｜出勤；沒有「節奏」視圖；樹在 #tabs 下方的內容卡片裡",
+    "fix_hint": "operating-master.source.js:925-936 改成總表一個分頁、在 omMasterView 標題列（:661-664）放 ssot-seg「表格｜日曆｜甘特｜節奏」；#tabs 只有一個時已由 ssot-polish.css:46 自動隱藏"
+   },
+   {
+    "type": "元素缺少",
+    "after": "右側面板頂端有「檢查器｜AI」分段",
+    "actual": "檢查器只有麵包屑＋關閉鈕，沒有 AI 分頁",
+    "fix_hint": "operating-master.source.js:806 omInspector 的 ssot-insp-crumb 前加 ssot-seg［檢查器｜AI］，AI 分頁接個人 AI／公司 AI 面板"
+   },
+   {
+    "type": "結構",
+    "after": "檢查器開著時 O-01 仍保留「類型」「最新備註」欄（O-02 收成重點欄時仍留備註數欄）",
+    "actual": "compact 時「類型」「最新備註」兩欄都收掉，連備註數都看不到",
+    "fix_hint": "operating-master.source.js:566-571 OM_COLS：note 欄拿掉 opt:true，或 compact 時改成只顯示 ssot-note-n 數字"
+   },
+   {
+    "type": "元素缺少",
+    "after": "O-01-b：hover AI 備註出浮層：AI 備註·日期、試算線索、內容、「原文」引句、來源連結、「開來源」「設為 9/16 追蹤」",
+    "actual": "最新備註格只有原生 title 提示，沒有浮層、原文、開來源與動作",
+    "fix_hint": "ssot-ui.source.js:92-97 ssotCell note：改成 hover／focus 開 ssot 浮層（沿用 ssotStatusPop 的定位），內容取 ssotNoteSummary＋note.source＋quote，按鈕呼叫 ssotOpenSource／omApplySuggestion"
+   },
+   {
+    "type": "結構",
+    "after": "勾選多列時表格欄位不變，右側換成批次面板",
+    "actual": "勾選後表格也進 compact，類型、最新備註欄消失",
+    "fix_hint": "operating-master.source.js:657 compact: open || picked.length>0 → 批次時不收欄"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "視覺",
+    "after": "負責人是圓形實心頭像",
+    "actual": "頭像縮成一條細框字母（.ssot-avs .av 沒有寬高圓角）",
+    "fix_hint": "ssot-ui.css:43-44 補 .ssot-avs .av{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:700}"
+   },
+   {
+    "type": "視覺",
+    "after": "狀態浮層從狀態格正下方展開、不蓋右側面板",
+    "actual": "浮層蓋到檢查器左緣",
+    "fix_hint": "ssot-ui.source.js:249 ssotStatusPop 定位時夾在 .ssot-main 寬度內"
+   },
+   {
+    "type": "視覺",
+    "after": "檢查器欄位是純文字（就地點改）",
+    "actual": "負責／到期／卡點是帶框輸入框，像表單",
+    "fix_hint": "operating-master.css 給 .om-insp .om-in 無框、hover 才出底色"
+   },
+   {
+    "type": "視覺",
+    "after": "搜尋在篩選膠囊同一行右側",
+    "actual": "檢查器開著時搜尋被擠到第二行",
+    "fix_hint": "ssot-ui.css .ssot-filters 讓搜尋 min-width 縮到 160px"
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "最新備註欄有 AI／人的備註、條文推導列有「契約 §13.2 推導，日…」",
+    "actual": "示範資料沒有任何物件備註，欄位全是「＋備註」；列順序依類型而非日期",
+    "fix_hint": "資料情境，不擋；示範種子可補 2～3 則人／AI 備註以便驗收"
+   },
+   {
+    "type": "元素",
+    "after": "大小顯示「M · 同尺寸 P85 3.4 天」",
+    "actual": "只有「M · 優先 2」",
+    "fix_hint": "omInspector :743 大小欄補 P85 天數（DB 有就顯示）"
+   }
+  ],
+  "extras": [
+   {
+    "element": "檢查器右上「關閉」X 按鈕",
+    "keep": true,
+    "reason": "無障礙：鍵盤／滑鼠使用者要能收起檢查器回到完整欄位",
+    "design": "保留在麵包屑列最右、16px 圖示鈕，不加框"
+   },
+   {
+    "element": "檢查器「專案」「預期成果」「證據」欄",
+    "keep": true,
+    "reason": "functions_kept：工作抽屜的專案、預期成果、證據要在檢查器上半摘要",
+    "design": "維持一行一欄的 dl，沒有值就不顯示（現已如此）"
+   },
+   {
+    "element": "左樹「人與時間 › 配置／出勤」＋ #tabs 的「配置」「出勤」",
+    "keep": false,
+    "reason": "同一目的地兩個入口（重複入口）",
+    "design": "只留左樹；#tabs 不再列配置、出勤"
+   },
+   {
+    "element": "#tabs 的「今天」與「熱力」",
+    "keep": false,
+    "reason": "「今天」是左樹存好的篩選，重複；「熱力」after 沒有",
+    "design": "今天只留左樹；熱力若 Owner 要保留，放進右上視圖切換第五個，或併入日曆的「疊加」篩選"
+   },
+   {
+    "element": "全域紅色逾期橫幅（replies.source.js:511 rqAlarmHtml）",
+    "keep": false,
+    "reason": "和訊號表「需要現在處理」分組、側欄訊號徽章重複；after 每一張圖都沒有。",
+    "design": "拿掉頁內橫幅；逾期只留側欄「訊號」紅色徽章＋訊號表第一組。若 Owner 要保留提醒，改成 ⌘K 列右側一個紅點按鈕（點開＝訊號 › 逾期篩選），不佔整列。"
+   }
+  ]
+ },
+ {
+  "id": "O-02",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/O-02.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/O-02.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-O-02.png",
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "輸入框打「/」出指令選單：/摘要、/找來源、/下一步、@Lily，各附一行說明",
+    "actual": "打「/」沒有任何選單；placeholder 只寫「加備註… @ 提及」",
+    "fix_hint": "ssot-ui.source.js:532 composer 的 input 事件加 slash 偵測（仿 ssotMention :560），列 /摘要 /找來源 /下一步；結果以 AI 備註寫回串（details 要求附來源）"
+   },
+   {
+    "type": "元素缺少",
+    "after": "實況訪談來的 AI 備註標綠色「本人已確認」",
+    "actual": "ssotNoteItem 沒有已確認標示（也沒有「未確認只有本人看得到」的處理）",
+    "fix_hint": "ssot-ui.source.js:477-497 AI 分支依 n.confirmed 加 ssot-chip ok「本人已確認」；未確認且非本人時不列（RES-048 §6.3）"
+   },
+   {
+    "type": "元素缺少",
+    "after": "右側面板「檢查器｜AI」分段",
+    "actual": "沒有 AI 分頁",
+    "fix_hint": "同 O-01，operating-master.source.js:806"
+   },
+   {
+    "type": "元素缺少",
+    "after": "麵包屑「營運 › 總表 › 驗收報告送審」",
+    "actual": "沒有麵包屑（頁首是模組大標題＋分頁）",
+    "fix_hint": "omMasterView :661 的 ssot-cap 改成麵包屑，或殼層統一"
+   },
+   {
+    "type": "結構",
+    "after": "檢查器收成重點欄時保留「備註」數欄",
+    "actual": "compact 收掉最新備註欄，備註數不見",
+    "fix_hint": "同 O-01，OM_COLS :571"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "文案",
+    "after": "AI 建議卡按鈕「套用：到期改 9/23」「忽略」",
+    "actual": "「套用：…」「不要」",
+    "fix_hint": "ssot-ui.source.js:488-491 「不要」改「忽略」"
+   },
+   {
+    "type": "視覺",
+    "after": "AI 建議卡淡紫底、狀態變更是一行灰字含 ⇄ 圖示",
+    "actual": "需實際有 AI 建議資料才看得到（示範資料 0 則）",
+    "fix_hint": "資料情境；示範種子補一則帶 suggest 的 AI 備註以驗收"
+   },
+   {
+    "type": "視覺",
+    "after": "輸入框固定在面板底部",
+    "actual": "輸入框跟在串後面，串短時在中間",
+    "fix_hint": "ssot-ui.css .ssot-notes 讓 .ssot-nc position:sticky;bottom:0"
+   }
+  ],
+  "extras": [
+   {
+    "element": "檢查器卡點欄是可編輯輸入框",
+    "keep": true,
+    "reason": "functions_kept：卡點文字欄要能寫（ITV-4 之前的過渡）",
+    "design": "維持就地改，但無框純文字，hover 才出底色；有來源時改顯示紫色星號＋來源（after 樣式）"
+   },
+   {
+    "element": "全域紅色逾期橫幅（replies.source.js:511 rqAlarmHtml）",
+    "keep": false,
+    "reason": "和訊號表「需要現在處理」分組、側欄訊號徽章重複；after 每一張圖都沒有。",
+    "design": "拿掉頁內橫幅；逾期只留側欄「訊號」紅色徽章＋訊號表第一組。若 Owner 要保留提醒，改成 ⌘K 列右側一個紅點按鈕（點開＝訊號 › 逾期篩選），不佔整列。"
+   }
+  ]
+ },
+ {
+  "id": "P-01",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/P-01.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/P-01-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/P-01.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/P-01-b.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-P-01.png",
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "右上視圖切換「表格｜看板｜時間軸」（chosen：看板保留為視圖列第二個視圖）",
+    "actual": "沒有視圖切換，專案總表沒有看板／時間軸",
+    "fix_hint": "pm-master.source.js 總表標題列（pmmCols 上方 header，約 :640-660）加 ssot-seg，看板用 PM_IX_GROUPS 分欄"
+   },
+   {
+    "type": "結構",
+    "after": "頁首沒有分頁列；承諾只在左樹",
+    "actual": "頁首多一排 #tabs「所有專案｜內部承諾｜外部承諾」",
+    "fix_hint": "pm-shell.source.js:52／pm-master.source.js:35 把 commit 分頁從專案 #tabs 拿掉（左樹已有「承諾」:819）"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "視覺",
+    "after": "狀態浮層選項是彩色狀態膠囊；浮層在狀態格下方",
+    "actual": "選項是圓點 radio 清單；浮層往上開、蓋到頁首與篩選列",
+    "fix_hint": "pm-status.source.js 浮層選項改用 ssot-st 膠囊；定位改 anchor 下方"
+   },
+   {
+    "type": "文案",
+    "after": "浮層標題「改專案狀態」；理由「（可略過）」",
+    "actual": "「變更專案狀態＋專案名」；改成已結案時理由「必填」",
+    "fix_hint": "結案要理由是 PROJ 規則，需 Owner 確認要不要放寬",
+    "needs_owner": true
+   },
+   {
+    "type": "視覺",
+    "after": "「待處理」hover 出白底一行摘要",
+    "actual": "用原生 title 提示",
+    "fix_hint": "pm-master.source.js:515 pmmTodoCell 改用 ssot 浮層"
+   },
+   {
+    "type": "視覺",
+    "after": "重要度是實心五格、下一步是底線文字",
+    "actual": "示範資料重要度未分級（五格全灰）、下一步全空，輸入框有底色",
+    "fix_hint": "資料情境＋視覺；.pm-mt-in 去底色只留底線"
+   },
+   {
+    "type": "視覺",
+    "after": "頭像圓形",
+    "actual": "頭像縮成細框字母",
+    "fix_hint": "ssot-ui.css:43-44（同 O-01）"
+   }
+  ],
+  "extras": [
+   {
+    "element": "篩選「沒寫下一步 4」",
+    "keep": true,
+    "reason": "functions_kept：原 6 個數字列的「沒寫下一步」合併進篩選計數",
+    "design": "維持膠囊，放在「有逾期」之後（現況即是）"
+   },
+   {
+    "element": "「預算」欄（pm-master.source.js:605）",
+    "keep": false,
+    "reason": "after 沒有；預算屬財務資料，總表給 Owner／成員同一張表時不該預設出現",
+    "design": "預設不顯示；若 Owner 要，做成「欄位」選單可勾的選用欄，僅負責人可見"
+   },
+   {
+    "element": "列內展開表的退回原因第二行",
+    "keep": true,
+    "reason": "functions_kept（P-07）：已退回原因一行要在列下第二行",
+    "design": "維持灰色小字一行，截斷＋hover 全文"
+   },
+   {
+    "element": "全域紅色逾期橫幅（replies.source.js:511 rqAlarmHtml）",
+    "keep": false,
+    "reason": "和訊號表「需要現在處理」分組、側欄訊號徽章重複；after 每一張圖都沒有。",
+    "design": "拿掉頁內橫幅；逾期只留側欄「訊號」紅色徽章＋訊號表第一組。若 Owner 要保留提醒，改成 ⌘K 列右側一個紅點按鈕（點開＝訊號 › 逾期篩選），不佔整列。"
+   }
+  ]
+ },
+ {
+  "id": "P-07",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/P-07.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/P-07-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/P-07.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/P-07-b.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-P-07.png",
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "右側「關聯」：AI 依名稱、客戶、日誌比對出「還沒掛到專案、可能屬於這裡」的任務，每筆附理由（日誌 9/12 · 提到「柏翰」「驗收」）＋掛上",
+    "actual": "列出所有未掛的營運節奏、承諾、日誌議題（月營運會議、發薪日、勞健保…），沒有比對、沒有理由，和這個專案無關",
+    "fix_hint": "pm-master.source.js:1079-1100 pmmLinkCandidates／pmmLinkPanel：依專案名、客戶名、成員比對打分，只列命中者並帶理由字串；全部候選改由下方搜尋"
+   },
+   {
+    "type": "結構",
+    "after": "看板是「任務」頁的視圖（右上 表格｜看板｜日曆），欄＝未開始／進行中／審核中／已完成，含營運、日誌來的任務",
+    "actual": "任務頁沒有視圖切換；看板只在 計劃 › 看板·表格·日曆 › 看板（舊工作台），欄名 Todo/Doing/Review/Done、只含計劃工作",
+    "fix_hint": "pm-master.source.js:963-1000 任務頁加 ssot-seg 視圖，看板用 pmmTaskRows 依 pmmTaskSt 分欄；拖曳走 pmStatusOpen"
+   },
+   {
+    "type": "元素缺少",
+    "after": "右側面板「關聯｜檢查器｜AI」三段",
+    "actual": "只有「關聯｜檢查器」",
+    "fix_hint": "pm-master.source.js:1045-1048 加 ai 分段"
+   },
+   {
+    "type": "版面缺陷",
+    "after": "期限欄完整顯示 09-18",
+    "actual": "期限被裁切成「9/1(」「9/2(」，里程碑換兩行「M03 內部…」",
+    "fix_hint": "任務表欄寬：里程碑欄只顯示代號（M03），期限欄 min-width 56px；或右側面板開著時收「來源」以外的 opt 欄"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "未完成 5（含「追客戶簽回驗收單 · 營運」）、已完成 3 列在下方",
+    "actual": "示範資料未完成 4；選「未完成」時不列已完成組",
+    "fix_hint": "資料情境；after 在「未完成」篩選下仍畫已完成組，與篩選語意衝突"
+   },
+   {
+    "type": "文案",
+    "after": "副標「這個專案的所有任務：計劃、營運、日誌、會議、聊天來的都在這裡」",
+    "actual": "「計劃、營運、日誌、會議來的都在這裡」放在標題上方",
+    "fix_hint": "小差"
+   }
+  ],
+  "extras": [
+   {
+    "element": "頁首 #tabs「總覽｜任務｜計劃｜檔案｜會議｜對話｜財務｜備註」",
+    "keep": false,
+    "reason": "和左樹專案子項完全重複（重複入口）",
+    "design": "拿掉 #tabs，只留左樹子項（after）"
+   },
+   {
+    "element": "專案頁首資訊區（所有專案返回、客戶／負責／類型／開始、切換專案下拉、成員、編輯）",
+    "keep": false,
+    "reason": "after 只有「專案名＋狀態膠囊＋一行副標」；「切換專案」下拉已明定由左樹取代（P-01 design ⑤）",
+    "design": "標題列保留專案名＋狀態膠囊；成員、編輯收進標題右側「⋯」選單；客戶／負責等移到總覽；拿掉切換專案（pm-index.source.js:174）"
+   },
+   {
+    "element": "篩選「分組」下拉",
+    "keep": true,
+    "reason": "functions_kept：分組（負責人／狀態／里程碑）保留為篩選＋分組選單",
+    "design": "維持一顆膠囊下拉，放在負責人之後"
+   },
+   {
+    "element": "「找任務」獨立一行搜尋",
+    "keep": false,
+    "reason": "after 搜尋在篩選列右側同一行；獨立一行是排版溢出",
+    "design": "ssot-filters 讓搜尋縮到 160px 留在同一行"
+   },
+   {
+    "element": "全域紅色逾期橫幅（replies.source.js:511 rqAlarmHtml）",
+    "keep": false,
+    "reason": "和訊號表「需要現在處理」分組、側欄訊號徽章重複；after 每一張圖都沒有。",
+    "design": "拿掉頁內橫幅；逾期只留側欄「訊號」紅色徽章＋訊號表第一組。若 Owner 要保留提醒，改成 ⌘K 列右側一個紅點按鈕（點開＝訊號 › 逾期篩選），不佔整列。"
+   }
+  ]
+ },
+ {
+  "id": "P-18",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/P-18.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/P-18.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-P-18.png",
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "右上視圖切換「串｜表格」",
+    "actual": "沒有視圖切換",
+    "fix_hint": "pm-master.source.js:1117 pmmNotes 標題列加 ssot-seg；表格視圖用 ssotTable 列出同一批備註"
+   },
+   {
+    "type": "元素缺少",
+    "after": "寫備註提示「@ 提及 · # 關聯任務／檔案 · / 叫 AI」，三種都能用",
+    "actual": "只有「@ 提及」；# 與 / 沒有作用（「關於」改用下拉選）",
+    "fix_hint": "pm-master.source.js:1237 writer：加 # 物件選單（沿用 orRefs）與 / 指令（同 O-02）"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "串裡有人寫、AI 已採用、AI 待確認（採用／修改／隱藏）、狀態紀錄",
+    "actual": "示範資料 0 則；程式有採用／修改／隱藏與釘選（pm-master.source.js:1160-1200）",
+    "fix_hint": "資料情境；示範種子補備註才能驗收"
+   },
+   {
+    "type": "元素",
+    "after": "「關於」是藍色文字連結「整個專案」",
+    "actual": "「關於」是下拉選單",
+    "fix_hint": "視覺小差"
+   },
+   {
+    "type": "元素",
+    "after": "右側下方「AI 什麼時候寫備註」一段說明",
+    "actual": "沒有",
+    "fix_hint": "AGENTS 規則：頁面不放規則說明，建議放使用手冊或「AI 待確認」分頁空狀態一行；需 Owner 決定",
+    "needs_owner": true
+   }
+  ],
+  "extras": [
+   {
+    "element": "頁首 #tabs 與專案資訊區",
+    "keep": false,
+    "reason": "同 P-07：重複入口、切換專案下拉已被左樹取代",
+    "design": "同 P-07"
+   },
+   {
+    "element": "全域紅色逾期橫幅（replies.source.js:511 rqAlarmHtml）",
+    "keep": false,
+    "reason": "和訊號表「需要現在處理」分組、側欄訊號徽章重複；after 每一張圖都沒有。",
+    "design": "拿掉頁內橫幅；逾期只留側欄「訊號」紅色徽章＋訊號表第一組。若 Owner 要保留提醒，改成 ⌘K 列右側一個紅點按鈕（點開＝訊號 › 逾期篩選），不佔整列。"
+   }
+  ]
+ },
+ {
+  "id": "S-01",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/S-01.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/S-01.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-S-01.png",
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "版面缺陷",
+    "after": "「問了什麼／提了什麼」是最寬的一欄，一列一行",
+    "actual": "這欄被擠到約 160px，每列折 2～5 行；誰→向誰 190、來源 200、回覆 140 都是固定寬",
+    "fix_hint": "signal-requests.source.js:279-299 欄寬：誰→向誰 150、來源 170、回覆 opt 且 120；問了什麼欄 min-width:280px 並 ellipsis＋hover 全文"
+   },
+   {
+    "type": "元素缺少",
+    "after": "「AI 從 LINE 找到 · 待確認 3（顯示 1 則，點標題展開）」預設只露 1 則",
+    "actual": "三則全部攤開",
+    "fix_hint": "signal-requests.source.js 分組 cand 預設折疊為 1 列，組標題可點展開（篩選「待確認」時全展開）"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "元素",
+    "after": "右上視圖「表格｜依對象｜時間軸」",
+    "actual": "只有「表格｜依對象」",
+    "fix_hint": "design 只要求「依對象」；時間軸是 after 多畫，請 Owner 確認要不要",
+    "needs_owner": true
+   },
+   {
+    "type": "視覺",
+    "after": "「發出詢問」是實心主按鈕在右上角；視圖切換在頁頂",
+    "actual": "發出詢問是淡色、與視圖切換擠在摘要列右側",
+    "fix_hint": "signal-requests.source.js:491-492 版位；.btn.pri 色在 ssot-polish 被淡化"
+   },
+   {
+    "type": "視覺",
+    "after": "頭像圓形",
+    "actual": "頭像縮成細框字母",
+    "fix_hint": "ssot-ui.css:43-44"
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "LINE · 圓展內部群、持續討論 2 列、今天已回覆",
+    "actual": "示範資料沒有這些",
+    "fix_hint": "資料情境"
+   },
+   {
+    "type": "資料／時間",
+    "after": "列與展開區時間一致（12/04 21:52 送出）",
+    "actual": "頁面日期是 9/12，但展開區寫「12/5 08:25 送出」「12/6 逾期」，列上來源是 9/12 · L4",
+    "fix_hint": "示範時鐘（TODAY=9/12）與真實時鐘混用：signal-requests.source.js 送出時間取 Date.now()，示範模式要用 TODAY"
+   }
+  ],
+  "extras": [
+   {
+    "element": "頁內紅色逾期橫幅「1 件請求已逾期：1 件要你回覆｜全部處理」",
+    "keep": false,
+    "reason": "與表格第一組「需要現在處理」完全重複",
+    "design": "訊號頁不顯示；其他頁依共用殼層決定"
+   },
+   {
+    "element": "頁首大標題「訊號」",
+    "keep": false,
+    "reason": "after 只有麵包屑「訊號 › 詢問與回覆」，大標題與 h3「詢問與回覆」重複",
+    "design": "殼層統一改麵包屑"
+   }
+  ]
+ },
+ {
+  "id": "S-02",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/S-02.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/S-02-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/S-02.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/S-02-b.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-S-02.png",
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "S-02-b 右側「目前結論 · AI 摘要 · 未確認」：AI 已寫好一句結論＋下一步（Lily 整理測試資料 · 12/06；戴宇星 問缺的欄位 · 12/06）",
+    "actual": "「AI 摘要 · 未接上」＋一段說明「AI 會在這裡整理…這一輪還沒接上 AI」，下方要人自己寫結論與下一步",
+    "fix_hint": "signal-requests.source.js:701-702 接 AI 摘要（公司 AI 工具庫 RES-042）；未接上前只留 chip，不放說明段落",
+    "needs_owner": true
+   },
+   {
+    "type": "元素缺少",
+    "after": "S-02-b 下一步是逐人逐日的清單",
+    "actual": "只有一個「下一步（選填）」文字框",
+    "fix_hint": "signal-requests.source.js:703 起 next 改成多列（人＋事＋日期），「下一步建成任務」逐列建"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "視覺",
+    "after": "回覆框是一個白底大框，提示在框內左下、送出在框內右下",
+    "actual": "框中再套一個灰底輸入框，提示在框外下方，多一顆「@ 引用」",
+    "fix_hint": "signal-requests.source.js:544 版位調整"
+   },
+   {
+    "type": "資料／時間",
+    "after": "經過列 12/04 21:52 送出 → 12/05 13:52 16 小時提醒（LINE 私訊）",
+    "actual": "12/5 08:25 送出（頁面今天是 9/12）；16 小時提醒標「推算」而非「LINE 私訊」",
+    "fix_hint": "示範時鐘混用（同 S-01）；LINE 私訊要等連結帳號"
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "S-02-b 是 LINE 群的四則對話＋「在 LINE 開啟」",
+    "actual": "示範只能從日誌發起討論，所以只有一則、顯示「跳到那一行」",
+    "fix_hint": "資料情境（第二階段群組綁定後才有）"
+   }
+  ],
+  "extras": [
+   {
+    "element": "回覆框旁「@ 引用」按鈕",
+    "keep": true,
+    "reason": "functions_kept：rqReply 含 @ 引用物件（orRefs），按鈕給不知道打 @ 的人",
+    "design": "縮成框內右下送出鈕左邊的 @ 圖示鈕（無文字、無框），提示文字保留"
+   },
+   {
+    "element": "S-02-b「寫下結論」輸入框",
+    "keep": true,
+    "reason": "AI 未接上時人要能手寫結論才能結案（持續討論的終點）",
+    "design": "AI 接上後預設帶入 AI 草稿；輸入框無框，點了才可編"
+   },
+   {
+    "element": "S-02-b AI 說明段落「AI 會在這裡整理…還沒接上 AI」",
+    "keep": false,
+    "reason": "純說明文字、巢狀卡片",
+    "design": "拿掉，只留「AI 摘要 · 未接上」chip"
+   }
+  ]
+ },
+ {
+  "id": "S-03",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/S-03.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/S-03.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-S-03.png",
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "版面缺陷",
+    "after": "原話一行",
+    "actual": "「問了什麼」欄折 5 行（同 S-01 欄寬問題）",
+    "fix_hint": "signal-requests.source.js:279-299"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "元素",
+    "after": "「歸到專案」是下拉選單",
+    "actual": "顯示成純文字專案名（看不出可改）",
+    "fix_hint": "signal-requests.source.js S-03 欄位改成 select 樣式"
+   },
+   {
+    "type": "視覺",
+    "after": "主按鈕「納入追蹤」實心藍",
+    "actual": "淡色外框",
+    "fix_hint": ".btn.pri 視覺"
+   },
+   {
+    "type": "資料",
+    "after": "示範原話不含敏感資料",
+    "actual": "示範列直接露出帳號 012-345-678901、手機、email",
+    "fix_hint": "示範資料；若是刻意測遮蔽，D11 摘要欄才有意義",
+    "needs_owner": true
+   }
+  ],
+  "extras": [
+   {
+    "element": "「摘要（其他人看到的）」輸入框",
+    "keep": true,
+    "reason": "Owner 待決 D11：原話是否遮蔽；摘要讓非當事人只看摘要（真實資料含帳號、電話）",
+    "design": "維持一行輸入，放在「歸到專案」下；D11 決定後若不需遮蔽就拿掉"
+   },
+   {
+    "element": "「建成任務」按鈕",
+    "keep": true,
+    "reason": "functions_kept：採納 → 建任務（sgAdoptDo）",
+    "design": "放在「納入追蹤」之後的次要按鈕（現況即是）"
+   },
+   {
+    "element": "原話區右上「柏翰客戶群」群名",
+    "keep": true,
+    "reason": "真實資料：多群時要知道是哪個群",
+    "design": "維持灰色小字"
+   }
+  ]
+ },
+ {
+  "id": "F-01",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/F-01.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/F-01-base.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/F-01.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-F-01.png",
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "結構",
+    "after": "左樹：節奏（財務節奏）／收單（收件匣、報帳進度、憑證庫）／帳務（帳本、對帳、月結）／洞察（公司、專案、人事、合約與期款、現金與燈號、報告、確認文件），各帶計數",
+    "actual": "沒有左樹；頁首是三面膠囊「節奏 5｜收單｜帳務 3｜洞察」＋第二列分頁「財務節奏」",
+    "fix_hint": "finance-rhythm.source.js:836-860 與 cashflow-faces.source.js:147：改成和營運／專案一樣的 om-tree 左樹，face 變樹的分組標題"
+   },
+   {
+    "type": "結構",
+    "after": "「編輯規則」是貼著該列的 popover：頻率、期限、怎麼完成、負責、提醒＋取消／儲存",
+    "actual": "「編輯規則」開右側面板列出全部 10 條規則，點一條再換成規則編輯面板（frRuleList :819 → frRuleEditor :801）",
+    "fix_hint": "規則編輯改成 ssot 浮層（定位在列上），右側面板只給檢查器；全部規則清單收進「⋯ › 所有規則」"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "文案",
+    "after": "規則名稱不帶期間",
+    "actual": "規則清單顯示「上傳 401 表（）」「上傳 銀行對帳單」「發放 薪資」「鎖定 帳」（{期} 換空字串留下空括號與雙空格）",
+    "fix_hint": "finance-rhythm.source.js:825／:803 用 replace(/\\s*[（(]?\\{期\\}[）)]?\\s*/, ' ').trim()"
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "逾期 1、本週到期 3、本月 3、已完成 6",
+    "actual": "示範資料：逾期 5、本月 4、本季 2、已完成 4；本週組是空的（程式有 :447）",
+    "fix_hint": "資料情境"
+   },
+   {
+    "type": "視覺",
+    "after": "頭像圓形",
+    "actual": "頭像縮成細框字母",
+    "fix_hint": "ssot-ui.css:43-44"
+   }
+  ],
+  "extras": [
+   {
+    "element": "第二列分頁「財務節奏」",
+    "keep": false,
+    "reason": "只有一個分頁，和三面膠囊「節奏」重複",
+    "design": "隨左樹改版拿掉"
+   },
+   {
+    "element": "證據欄的「→ 報告」「→ 信用檔案室」連結",
+    "keep": true,
+    "reason": "design ③：系統判斷類點了跳到要處理的畫面",
+    "design": "維持行內藍字連結"
+   },
+   {
+    "element": "全域紅色逾期橫幅（replies.source.js:511 rqAlarmHtml）",
+    "keep": false,
+    "reason": "和訊號表「需要現在處理」分組、側欄訊號徽章重複；after 每一張圖都沒有。",
+    "design": "拿掉頁內橫幅；逾期只留側欄「訊號」紅色徽章＋訊號表第一組。若 Owner 要保留提醒，改成 ⌘K 列右側一個紅點按鈕（點開＝訊號 › 逾期篩選），不佔整列。"
+   }
+  ]
+ },
+ {
+  "id": "F-02",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/F-02.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/F-02-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/F-02.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/shots/F-02-b.png"
+  ],
+  "composite": "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/OPSF/fid-F-02.png",
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "② 上傳 401 PDF 後「AI 讀到的數字 · AI 讀取 · 待確認」，紫色數字和我們的帳並排、差異標紅、黃底一句可能原因＋「開 401 勾稽說明」",
+    "actual": "沒有 AI 讀檔；區塊標「401 表的數字 · 照檔案填，可手改」，要人手打 5 格",
+    "fix_hint": "finance-rhythm.source.js:751-778：上傳後呼叫 AI 讀 401（公司 AI 工具庫），值帶 aiRead 標記顯示紫色；差異列下加原因句與跳 F-18 連結",
+    "needs_owner": true
+   },
+   {
+    "type": "元素缺少",
+    "after": "面板頂端「檢查器｜AI」分段",
+    "actual": "沒有",
+    "fix_hint": "finance-rhythm.source.js:708 frInspector 加 ssot-seg"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "結構（共用殼層）",
+    "after": "左欄只有圓展字樣＋建立＋模組；樹是獨立一欄；頂端是「模組 › 頁」麵包屑＋右上視圖切換＋「已保存」",
+    "actual": "頂端多一條品牌＋⌘K 搜尋＋使用者列；每頁多一行模組大標題＋#tabs 分頁列；樹被放進主內容卡片裡",
+    "fix_hint": "殼層在凍結原型 runtime.js／styles.ts，改要走 source-patches.mjs／css-token-patches.mjs；建議先由 Owner 決定是否保留 ⌘K 頂列（AGENTS 規則：殼層不在單頁任務內大改）",
+    "needs_owner": true
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "F-02 有已上傳的 401_2026-07-08.pdf 與「上次 5–6 月 · 7/14 完成（準時）」",
+    "actual": "示範沒上傳過、沒有上一期紀錄（程式有 :715「上次」）",
+    "fix_hint": "資料情境"
+   },
+   {
+    "type": "after 示意與現況衝突",
+    "after": "F-02-b 展開「寄 8 月紙本憑證」勾 3 張＋寄出日期＋寄件備註＋「標記已寄出（3 張）」",
+    "actual": "示範的 8 月已寄完，只剩 9 月「月底後看要寄哪些」，看不到勾選清單（程式有 :516）",
+    "fix_hint": "資料情境；示範種子保留一期未寄以便驗收"
+   },
+   {
+    "type": "文案",
+    "after": "主按鈕下方只有「晚點再說」",
+    "actual": "多一個「這一期不用做？」可展開跳過",
+    "fix_hint": "見 extras"
+   }
+  ],
+  "extras": [
+   {
+    "element": "檢查器「說明」列（Simpany 申報後，從…下載）",
+    "keep": true,
+    "reason": "真實資料情境：告訴負責人檔案去哪裡拿，是操作資訊不是規則說明",
+    "design": "縮成「上傳的檔」標題右側一行灰字提示，或 hover「上傳」圖示看"
+   },
+   {
+    "element": "「這一期不用做？」跳過",
+    "keep": true,
+    "reason": "真實情境：某期不需要（例如無營業）要能跳過並留原因，否則永遠逾期",
+    "design": "維持 details 折疊、灰字，放在主按鈕列右側"
+   },
+   {
+    "element": "「改規則」連結",
+    "keep": true,
+    "reason": "規則只有負責人設；從檢查器直接改是捷徑",
+    "design": "改為開同一個規則 popover（F-01）"
+   }
+  ]
+ },
+ {
+  "id": "共用元件（第 1 輪）",
+  "after_images": [],
+  "screenshot": [],
+  "composite": "",
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素缺少",
+    "after": "備註串輸入框支援 / 叫 AI（/摘要、/找來源、/下一步）",
+    "actual": "ssotNotes 只有 @ 提及",
+    "fix_hint": "ssot-ui.source.js:532 ＋ pm-master.source.js:1237"
+   },
+   {
+    "type": "元素缺少",
+    "after": "最新備註格 hover 出浮層（原文、來源、開來源、套用）",
+    "actual": "只有原生 title",
+    "fix_hint": "ssot-ui.source.js:92-97"
+   },
+   {
+    "type": "元素缺少",
+    "after": "AI 備註標「本人已確認」",
+    "actual": "沒有",
+    "fix_hint": "ssot-ui.source.js:477-497"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "視覺",
+    "after": "型別化表格的人員格是圓形頭像",
+    "actual": ".ssot-avs .av 沒有尺寸，所有頁的頭像都變成細框字母",
+    "fix_hint": "ssot-ui.css:43-44"
+   },
+   {
+    "type": "視覺",
+    "after": "就地狀態浮層定位在格子下方、不越出主欄",
+    "actual": "專案狀態浮層往上蓋住篩選列；營運浮層蓋到檢查器",
+    "fix_hint": "ssot-ui.source.js:249 ssotStatusPop／pm-status.source.js"
+   },
+   {
+    "type": "視覺",
+    "after": "篩選列搜尋與膠囊同一行",
+    "actual": "右側面板開著時搜尋被擠到第二行",
+    "fix_hint": "ssot-ui.css .ssot-filters"
+   }
+  ],
+  "extras": []
+ }
+]

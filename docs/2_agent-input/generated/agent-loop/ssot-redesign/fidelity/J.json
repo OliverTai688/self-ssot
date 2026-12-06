@@ -1,0 +1,1297 @@
+[
+ {
+  "id": "J-01",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-01.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J-01.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J-01c.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J-01b.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-01.png"
+  ],
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "日期列右側有「✓ 已保存」保存狀態（J-01～J-16 每張都有）",
+    "actual": "日期列沒有任何保存狀態；只有並排｜專注切換",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:577 jdHeadExtras()：在視圖切換左邊加保存狀態（沿用 operating-persistence 的保存狀態來源）"
+   },
+   {
+    "type": "結構",
+    "after": "沒有全站頂列；「圓展」字樣在左軌頂端，日誌的日期列就是畫面第一列",
+    "actual": "多一整列全站頂列（圓展 Operating System＋⌘K 搜尋框＋使用者），日期列被往下推約 100px",
+    "fix_hint": "全站殼層（desktop.tsx／runtime 頂列），影響所有模組，需 Owner 決定是否整站拿掉頂列、把 ⌘K 與使用者移到左軌",
+    "needs_owner": true
+   },
+   {
+    "type": "結構",
+    "after": "我的畫布第一行是一行文件物件膠囊「Standup　Standup：介面收斂草稿完成　4 段 · 展開」",
+    "actual": "Standup 文件物件預設整塊展開成帶外框的大卡（含 20260912 週六 · 戴宇星 · 71 字、收合、↗ 與四段全文），佔掉半個畫布",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/template-objects.source.js:392 isCollapsed 預設 false → 改成預設收合（doc.collapsed == null 視為收合），收合樣式改成一行膠囊而不是外框卡"
+   },
+   {
+    "type": "結構",
+    "after": "Lily 欄的 Standup 也是一行膠囊「Standup：整理柏翰成效報告　4 段」",
+    "actual": "Lily 欄把 Standup 全文攤開（Standup／Today 大標＋內文）",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/template-objects.source.js:354 起（對方段落沿用 jcPeerBlock 展開）→ 同事欄的文件物件一律一行膠囊，點了才在檢查器看"
+   },
+   {
+    "type": "元素",
+    "after": "物件膠囊＝型別字＋名稱＋參考碼與狀態：「工作 develop interface… LAND-012 · Doing」「專案 會計 SSOT PRJ-2026-011」「交易 cowork 咖啡 −260 · 公司層級」",
+    "actual": "型別字是英文「issue」；工作缺 LAND-012 · Doing；專案只標「商機」缺參考碼；交易缺金額與歸屬；每個物件都包成整列寬的外框長條",
+    "fix_hint": "畫布物件列（runtime 原型的 eb-obj，修正放 self-stucture-v1-audit/src/components/yuanzhan/v5/source-patches.mjs＋additions.css）：型別字用 journal-objects.source.js:273 JO_TY 的中文名，行尾補參考碼與狀態/金額，拿掉整列外框"
+   },
+   {
+    "type": "元素",
+    "after": "同事欄請求行只有行尾膠囊（? 請 宇星 回覆、逾期 2h；決策卡、剩 18h），點一行才展開回覆框（J-04）",
+    "actual": "同事欄兩個請求預設就展開回覆框（輸入＋回覆並結案／只回覆／@ 引用／收到，晚點處理）與 A/B＋「收到，晚點處理（停止計時）」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/template-objects.source.js／replies.source.js 的同事行：回覆框只在選中那一行時展開，預設收成膠囊"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "after 示意與決定衝突",
+    "after": "節奏有 17:30 收工檢查一格",
+    "actual": "節奏是 Owner 決定的預設五段（09:00／09:30／11:00／15:00／18:00）",
+    "note": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:163 註明「Owner 決定的預設五段（PLN-077 §5）」"
+   },
+   {
+    "type": "資料",
+    "after": "行尾有進行中／完成貼紙；「正在做 · 完成的小事」列出 3 筆；Lily 10:20 的行內留言掛在「燈具預算上限」那行下方",
+    "actual": "示範資料沒有貼紙，兩節都顯示「沒有」；那行下方沒有留言串",
+    "note": "建議補示範資料，否則 J-09 也看不出效果"
+   },
+   {
+    "type": "文案",
+    "after": "戴宇星 · 你 · 編輯中；今天誕生的物件型別字「交易」",
+    "actual": "宇星 · 你 · 編輯中；型別字寫「金流」",
+    "note": ""
+   },
+   {
+    "type": "視覺",
+    "after": "小提示只有主按鈕「回覆」",
+    "actual": "主按鈕叫「回覆 Lily」",
+    "note": ""
+   },
+   {
+    "type": "說明",
+    "after": "",
+    "actual": "",
+    "note": "頂端「預覽模式」黃條與左下 Next.js「N」按鈕只出現在本機示範，不列差異。"
+   }
+  ],
+  "extras": [
+   {
+    "element": "日期列右側分頁「今天｜回顧｜物件索引｜團隊」（#tabs）",
+    "keep": false,
+    "reason": "after 的導覽在左樹（J-03／J-10～J-12 左樹有 今天／回顧／物件索引／團隊）；今天以外頁面打開左樹時兩組入口同時出現，是重複入口",
+    "design": "拿掉日誌的 #tabs；今天頁左樹預設收起，日期列最左的左樹開關（已存在 .jd-tree-b）就是去回顧／物件索引／團隊的路"
+   },
+   {
+    "element": "左下角逾期 toast「已逾期 2h：Lily 問…」",
+    "keep": false,
+    "reason": "slice J-01 functions_kept：逾期橫幅合併進 ④ 小提示＋回覆分頁紅色計數，「日誌裡不再另佔一列」",
+    "design": "日誌頁不出 toast；逾期只出現在小提示第一則與「回覆」分頁紅點"
+   },
+   {
+    "element": "日期列最左「打開左樹」按鈕",
+    "keep": true,
+    "reason": "after J-01 寫明「左樹在今天自動收起」，需要一個打開的入口（取代上面那組分頁）",
+    "design": "維持現在的小 icon，放在「日誌」字樣左邊，不加文字"
+   },
+   {
+    "element": "請求行與今日議題行整列粉紅／橘紅底色＋左側色條（我的畫布與同事欄）",
+    "keep": false,
+    "reason": "after 只用行尾膠囊表達狀態，整列上色是裝飾",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/replies.css:33-37（.eb.rq-line 的 background 與 ::before 色條）拿掉，只留膠囊顏色"
+   },
+   {
+    "element": "我畫布裡「燈具預算上限…」下方的動作列「輕推／已讀／標記已解決」",
+    "keep": false,
+    "reason": "after 這行下方是 Lily 的留言串；輕推、已讀、結案在「回覆」分頁（J-04）已有入口，屬重複入口",
+    "design": "畫布只留膠囊「? 請 Lily 回覆」「剩 3h」，動作只放回覆分頁"
+   },
+   {
+    "element": "小提示的第二顆按鈕「跳到那一行」",
+    "keep": false,
+    "reason": "after 是一個主按鈕＋「稍後提醒」；跳到那一行與主按鈕「回覆」做的是同一件事（回覆框就在那一行）",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:528 拿掉 data-jd-tip-jump 按鈕；主按鈕本身先捲到那一行再展開回覆框"
+   },
+   {
+    "element": "「今天誕生的物件」每一列包成有框的卡片",
+    "keep": false,
+    "reason": "after 是平列；框是巢狀卡片",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:559 那一節的列改成無框平列（型別膠囊＋名稱＋右側 宇星 L#）"
+   }
+  ],
+  "verdict_by_image": {
+   "J-01": "未完成"
+  }
+ },
+ {
+  "id": "J-02",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-02.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-02-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J02.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J02b.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-02.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-02-b.png"
+  ],
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "節奏完成的格子右側標實際時間（09:30 寫 Standup → 09:20）",
+    "actual": "寫 Standup 那格標「已寫」不是時間",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:260 jdSlotView：standup 完成時顯示寫下第一段的時間"
+   },
+   {
+    "type": "元素",
+    "after": "（同 J-01）文件物件一行膠囊、物件膠囊帶參考碼",
+    "actual": "Standup 大卡展開、issue 長條",
+    "fix_hint": "見 J-01"
+   },
+   {
+    "type": "結構",
+    "after": "[-b] 「調整」打開一個浮在右側面板左邊的 popover「調整我的節奏 · 只影響你自己」：每列＝時間框＋項目＋勾選，底下「收工前 30 分提醒」，主按鈕「儲存」",
+    "actual": "「調整」把右側面板的節奏區就地換成編輯清單（勾選＋名稱＋time 輸入＋時鐘圖示），底部「回到預設／存起來」，節奏本體被往下推",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:288-301 jdAdjustHtml 改用 jdPopShow（:318）浮在面板左邊，版型照 after（時間在左、勾選在右）"
+   },
+   {
+    "type": "元素",
+    "after": "[-b] 「收工前 30 分提醒」開關",
+    "actual": "沒有",
+    "fix_hint": "jdAdjustHtml 加一列，存進 journal.rhythm（slice functions_kept：個人節奏設定含收工前提醒）"
+   },
+   {
+    "type": "結構",
+    "after": "[-b] 還沒開始時：畫布「今天還沒寫」標題＋一行說明＋三列模板（Standup／1:1 檢核／會議紀錄，各帶說明與 #代碼），上方兩條「從昨天帶來」",
+    "actual": "依程式碼（示範站今天已開始，無法重現）：jdStartHtml 只有一句「今天還沒開始。打第一個字就記為開始一天，或從模板開始：」＋三顆小按鈕",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:456-462 jdStartHtml 改成標題＋三列模板列（與 # 選單的模板項同樣式）"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "資料",
+    "after": "畫布頂端橘色「從昨天帶來 · 回覆廠商報價（點一下標記完成）」",
+    "actual": "示範資料沒有帶過來的議題所以沒出現",
+    "note": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-cockpit.source.js:159 已有 rq-carrybar"
+   },
+   {
+    "type": "資料",
+    "after": "今日脈絡有 13:48 標記今日議題、末行「事後補記 1 筆 · 9/13 08:40 寫回這一天」",
+    "actual": "只有 4 筆、沒有事後補記行",
+    "note": "示範資料"
+   },
+   {
+    "type": "視覺",
+    "after": "今日脈絡每筆用人的頭像",
+    "actual": "用彩色圓點＋名字",
+    "note": ""
+   },
+   {
+    "type": "文案",
+    "after": "11:00 回覆請求（16h 提醒 · 24h 逾期）；15:00 專案時段 · 會計 SSOT",
+    "actual": "11:00 回覆請求；15:00 專案時段（沒有專案名）",
+    "note": "規則在 hover 明細裡有寫"
+   },
+   {
+    "type": "after 示意與決定衝突",
+    "after": "16:00 第二次回覆檢查、17:30 收工檢查兩格",
+    "actual": "Owner 決定的五段",
+    "note": "journal-desk.source.js:163"
+   },
+   {
+    "type": "文案",
+    "after": "[-b] 只影響你自己",
+    "actual": "沒有這行說明",
+    "note": ""
+   },
+   {
+    "type": "after 示意與決定衝突",
+    "after": "[-b] 七格（含 16:00、17:30）",
+    "actual": "五格",
+    "note": "Owner 決定"
+   },
+   {
+    "type": "未驗證",
+    "after": "[-b] 日期列膠囊「尚未開始 · 09:00 開始」、小提示「先寫 Standup…」＋寫 Standup",
+    "actual": "示範站今天已開始，無法截到",
+    "note": "jdCapHtml :565、jdTips :484 有對應邏輯"
+   }
+  ],
+  "extras": [
+   {
+    "element": "專注模式下，我畫布底部多兩張「Lily 問：…」收到的請求卡（回覆／收到，晚點處理；A/B）",
+    "keep": false,
+    "reason": "slice J-04 functions_kept：「對方問我的請求卡（rqIncomingHtml，在我畫布底部）→ 不再在我畫布底部重複」；回覆分頁已有",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/replies.source.js:494-498 VIEWS.journal 不再把 rqIncomingHtml 插進 #doc"
+   },
+   {
+    "element": "小提示「跳到那一行」",
+    "keep": false,
+    "reason": "同 J-01",
+    "design": "同 J-01"
+   },
+   {
+    "element": "[-b] 編輯清單每列右邊的時鐘圖示",
+    "keep": false,
+    "reason": "瀏覽器 time input 自帶，after 沒有",
+    "design": "改成 after 的純文字時間框"
+   },
+   {
+    "element": "[-b] 「回到預設」按鈕",
+    "keep": true,
+    "reason": "保住 Owner 決定的預設五段可以一鍵回復",
+    "design": "放在 popover 左下角的文字鈕，主按鈕「儲存」在右"
+   }
+  ],
+  "verdict_by_image": {
+   "J-02": "小差",
+   "J-02-b": "未完成"
+  }
+ },
+ {
+  "id": "J-03",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-03.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-03-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J03.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J03b.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-03.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-03-b.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "日曆每天下面有藍（宇星）／紫（Lily）點，一眼看出誰寫過；今天 12 是藍底圓",
+    "actual": "點只有 4px 且用淡色 token，實際上看不到（只有 hover 中的 10 日隱約一點）；圖例的點也幾乎看不見",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.css:118-124 .jd-dot 加大到 5–6px，改用 --av-yz／--av-lily 實色 token（淺色主題要有對比）"
+   },
+   {
+    "type": "元素",
+    "after": "[-b] 過去那天的畫布每行左邊有行號 L1～L5（來源條寫「來源行 L4」就是對這個）",
+    "actual": "沒有行號欄",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:694-760（jdArriveHtml／jdGoLine／jdPaintArrive）過去日或從別處跳來時顯示行號 gutter"
+   },
+   {
+    "type": "元素",
+    "after": "[-b] （同 J-01）文件物件一行膠囊",
+    "actual": "9/11 的 Standup 展開成大卡",
+    "fix_hint": "見 J-01"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "after 示意與決定衝突",
+    "after": "快捷鍵列「Cmd G 跳到日期」",
+    "actual": "「⌘K 打日期」",
+    "note": "Owner #17：跳到某天用 ⌘K（journal-desk.source.js:17）"
+   },
+   {
+    "type": "文案",
+    "after": "2026 年 9 月",
+    "actual": "2026 年 09 月",
+    "note": ""
+   },
+   {
+    "type": "資料",
+    "after": "hover 9/10：宇星 6 行 · Lily 3 行 · 物件 2",
+    "actual": "宇星 4 行 · 物件 1",
+    "note": "示範資料"
+   },
+   {
+    "type": "文案",
+    "after": "[-b] 畫布末行提示「補記會標「9/12 補記」，不混進那天的時間序」",
+    "actual": "沒有",
+    "note": "屬說明文字，可放使用手冊"
+   },
+   {
+    "type": "資料",
+    "after": "[-b] 膠囊 09:05 開始 · 18:20 收工；那天節奏全綠、脈絡 3 筆、事後補記 1 筆",
+    "actual": "「沒有開始紀錄」、節奏多為「沒有紀錄」",
+    "note": "示範資料 9/11 沒有開工收工紀錄"
+   }
+  ],
+  "extras": [
+   {
+    "element": "日期列右側分頁「今天｜回顧｜物件索引｜團隊」（#tabs）",
+    "keep": false,
+    "reason": "after 的導覽在左樹（J-03／J-10～J-12 左樹有 今天／回顧／物件索引／團隊）；今天以外頁面打開左樹時兩組入口同時出現，是重複入口",
+    "design": "拿掉日誌的 #tabs；今天頁左樹預設收起，日期列最左的左樹開關（已存在 .jd-tree-b）就是去回顧／物件索引／團隊的路"
+   },
+   {
+    "element": "日曆底部「今天」按鈕",
+    "keep": false,
+    "reason": "T 鍵與日期列「回到今天」已有，同一處重複入口",
+    "design": "拿掉，快捷鍵列保留「T 今天」"
+   },
+   {
+    "element": "日曆底部「關閉」按鈕",
+    "keep": true,
+    "reason": "觸控與螢幕閱讀器需要明確的關閉點",
+    "design": "改成月份列右上角的 X 圖示，不佔底部一列"
+   },
+   {
+    "element": "左樹「私人日誌」旁的鎖頭",
+    "keep": true,
+    "reason": "私人空間只有自己看得到，鎖頭是權限提示（J-15 也用鎖頭）",
+    "design": "維持淡色小鎖頭"
+   },
+   {
+    "element": "[-b] 「那天」分頁的統計三格（那天物件／承諾完成／金流）",
+    "keep": false,
+    "reason": "after「那天」只放節奏實際、脈絡、事後補記；金流與承諾是今天的駕駛艙數字",
+    "design": "過去日不畫這三格"
+   },
+   {
+    "element": "[-b] 「那天」分頁的「正在做的事／完成的小事」與貼紙說明段落",
+    "keep": false,
+    "reason": "正在做是今天才有意義的彙總；說明段落是規則文字",
+    "design": "過去日不畫"
+   },
+   {
+    "element": "[-b] 「那天」分頁的「那天誕生的物件」",
+    "keep": true,
+    "reason": "保住 functions_kept「今天誕生的物件（含來源行）」，回看過去日時一樣要能從物件找回行",
+    "design": "放在事後補記下方，無框平列：型別膠囊＋名稱＋右側 宇星 L#"
+   },
+   {
+    "element": "[-b] 來源條右端 ×",
+    "keep": true,
+    "reason": "使用者看完可收起來源條，不影響「返回物件索引」",
+    "design": "維持小 X，淡色"
+   }
+  ],
+  "verdict_by_image": {
+   "J-03": "小差",
+   "J-03-b": "小差"
+  }
+ },
+ {
+  "id": "J-04",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-04.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J04.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-04.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "回覆框：白底、輸入＋實心主按鈕「回覆並結案」＋「只回覆」＋文字鈕「收到，晚點處理」",
+    "actual": "粉紅底區塊、三顆都是外框按鈕，另多「@ 引用」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/replies.css:40-42 .rq-thread 底色與 replies.source.js 回覆框按鈕層級"
+   },
+   {
+    "type": "元素",
+    "after": "決策卡：淡紫膠囊「決策卡」＋「剩 18h」，A/B 是淡藍膠囊",
+    "actual": "深色實心「◇ 決策」膠囊；A/B 是外框大按鈕；下面多一顆外框「收到，晚點處理（停止計時）」",
+    "fix_hint": "同上；收到晚點處理改文字鈕"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "文案",
+    "after": "回覆 3（分頁）；「行內留言 · 未讀 1」；「升格成議題」",
+    "actual": "回覆 ②（紅底數字）；「今天在你的行下留言」；「升格」",
+    "note": "紅點是 design 允許的逾期提示"
+   },
+   {
+    "type": "資料",
+    "after": "Lily 欄第一行下有 宇星 11:02／Lily 11:10 的對話串",
+    "actual": "示範資料沒有",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "回覆分頁每筆包成有框卡片，逾期那筆整張紅底",
+    "keep": false,
+    "reason": "after 是平列＋分隔線；卡片是巢狀卡片",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-objects.source.js:770-826 回覆清單列改成平列，逾期只用紅色膠囊"
+   },
+   {
+    "element": "逾期列多一顆「回覆」、待我回覆列「回覆／跳到那一行」兩顆",
+    "keep": false,
+    "reason": "design「一到兩個動作」；after 逾期列是 跳到那一行＋延後，待我回覆列沒有按鈕（點標題就跳到那行，回覆框在那行）",
+    "design": "逾期：跳到那一行／延後（寫理由）；待我回覆：只靠點列"
+   },
+   {
+    "element": "今日議題列「L1 輕量」做成按鈕、多「掛到專案 ⌄」",
+    "keep": false,
+    "reason": "after 是一行灰字「L1 輕量 · 收工前檢查」＋完成／升格成議題；掛到專案屬檢查器的欄位",
+    "design": "L1 改成說明灰字；掛到專案移到議題檢查器"
+   },
+   {
+    "element": "清單底部「完整清單在訊號頁 ↗」",
+    "keep": true,
+    "reason": "回覆追蹤的完整歷史在訊號（真實資料量大時日誌只放今天）",
+    "design": "清單最底一行淡色文字連結「在訊號看全部」，不加圖示框"
+   },
+   {
+    "element": "回覆框的「@ 引用」",
+    "keep": true,
+    "reason": "functions_kept：行內留言可 @ 引用物件",
+    "design": "做成輸入框右側的 @ 圖示，不佔按鈕列"
+   },
+   {
+    "element": "決策卡的「收到，晚點處理（停止計時）」",
+    "keep": true,
+    "reason": "functions_kept：收到晚點處理（停止計時）",
+    "design": "文字鈕，和一般請求同一位置"
+   }
+  ],
+  "verdict_by_image": {
+   "J-04": "小差"
+  }
+ },
+ {
+  "id": "J-05",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-05.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-05-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05hash.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05at.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05q.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05ex.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05sl.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J05b-grid.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-05.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-05-b.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "# 選單右欄預覽「交易」：…成員只看得到參與的專案",
+    "actual": "預覽寫「帳本只有負責人記帳；成員的單據從金流的收件匣送出」——意思不同（after 認為成員可以召喚交易、只是專案受限）",
+    "fix_hint": "需 Owner 決定成員能不能在日誌召喚交易（slice J-06：「成員只列參與專案…伺服器規則另由 Owner 決定」）",
+    "needs_owner": true
+   },
+   {
+    "type": "元素",
+    "after": "右側面板第一次用時列出「行內觸發字」五項（# @ ?@ ! /）",
+    "actual": "只出現在空白的「檢查器」分頁，而且前面多一段說明「點畫布裡的物件，這裡就是它的檢查器…」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-objects.source.js:202-210 joInspPane；AGENTS 規定產品頁不放規則說明，需 Owner 決定是否保留這張說明",
+    "needs_owner": true
+   },
+   {
+    "type": "元素",
+    "after": "[-b] @ 選單最後一項「人　Lily（只通知，不計時）」",
+    "actual": "@ 選單只有物件（日誌物件／檔案／專案／工作項目／決策／交易／時間線事件），沒有人；通知改放在 ?@ 選單的「通知 LILY」",
+    "fix_hint": "slice functions_kept「@ 引用既有物件或通知對方 → -b ①」：@ 選單加人（只通知）"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "after 示意與決定衝突",
+    "after": "打「#交」仍顯示完整分組、選中交易",
+    "actual": "打字即過濾，只剩「交易」一項",
+    "note": "打字過濾是 functions_kept 保留功能；打「#」時完整分組與 after 一致（物件／文件模板／格式三組都在）"
+   },
+   {
+    "type": "視覺",
+    "after": "物件組第一項是交易",
+    "actual": "工作項目排第一、每項多一行說明與 #代碼",
+    "note": ""
+   },
+   {
+    "type": "文案",
+    "after": "↑↓ 選擇 Enter 建立 Esc 取消（# 留在原文）",
+    "actual": "↑↓ 選擇 ↵ 插入 esc 取消",
+    "note": ""
+   },
+   {
+    "type": "after 示意",
+    "after": "[-b] 說明頁「同一行打不同的字，叫出不同的小選單」與右欄「選了之後去哪」",
+    "actual": "是規格示意，不是畫面",
+    "note": "實際對照了四個選單：! 與 / 與 after 一致"
+   }
+  ],
+  "extras": [
+   {
+    "element": "專注模式下我畫布底部的收到請求卡",
+    "keep": false,
+    "reason": "同 J-02",
+    "design": "同 J-02"
+   },
+   {
+    "element": "[-b] ?@ 選單的「持續討論（不計時）」與「向公司（全員）請回覆（誰回都可以）」",
+    "keep": true,
+    "reason": "既有功能（after 只畫了一般／決策卡／只通知三項）",
+    "design": "保留但放在分組最後，文字照 after 的「標籤膠囊＋一句＋右側 24h／不計時」",
+    "needs_owner": true
+   },
+   {
+    "element": "[-b] ?@ 選單底部說明「請回覆與決策卡都會在 24 小時內提醒」",
+    "keep": false,
+    "reason": "說明文字；每項右側已標 24h",
+    "design": "拿掉"
+   }
+  ],
+  "verdict_by_image": {
+   "J-05": "小差",
+   "J-05-b": "小差"
+  }
+ },
+ {
+  "id": "J-06",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-06.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J06.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-06.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "檢查器頂端來源行「新建 · 從 9/12 L12 召喚」",
+    "actual": "沒有來源行，改成一句說明「在日誌裡記一筆錢，家在帳本」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-objects.source.js（新建表單 header，約 :470-490）加「新建 · 從 {日} L{n} 召喚」"
+   },
+   {
+    "type": "元素",
+    "after": "「憑證」欄：拍照或拖進來（之後在金流補也可以）",
+    "actual": "沒有上傳區，只在日期下面一行說明「憑證：建立後在右側檢查器「加憑證」，或之後在金流補」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-objects.source.js:481 附近 fields 加選填的憑證上傳欄（沿用 asset-object 的上傳）"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "視覺",
+    "after": "欄位順序 摘要 → 金額／類別 → 歸屬專案 → 日期 → 代收代付 → 憑證；按鈕列左側主按鈕＋Cmd Enter，右側 Esc 取消",
+    "actual": "日期排在歸屬專案前；按鈕在右下「取消｜建立交易」，鍵盤提示另起一行",
+    "note": ""
+   },
+   {
+    "type": "文案",
+    "after": "歸屬專案下「成員只列出參與的專案（公司層級不出現）」",
+    "actual": "沒有這行",
+    "note": ""
+   },
+   {
+    "type": "視覺",
+    "after": "畫布那行：行首型別膠囊「交易」＋燈具訂金＋「建立中 · 右側填表」",
+    "actual": "型別與狀態放在行尾",
+    "note": ""
+   },
+   {
+    "type": "after 示意",
+    "after": "J-06-b 是型別×必填×建立後這一行的規格表",
+    "actual": "不是畫面，未逐列驗證",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "表單右上 ×",
+    "keep": true,
+    "reason": "鍵盤 Esc 之外要有可點的關閉",
+    "design": "維持淡色 X"
+   },
+   {
+    "element": "說明句「在日誌裡記一筆錢，家在帳本」",
+    "keep": false,
+    "reason": "after 用「家在帳本」膠囊表達，句子重複",
+    "design": "拿掉，換成來源行"
+   }
+  ],
+  "verdict_by_image": {
+   "J-06": "小差"
+  }
+ },
+ {
+  "id": "J-07",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-07.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-07-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J07.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J07x.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J07b-insp.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-07.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-07-b.png"
+  ],
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "主按鈕列「推進到 Review」＋「前往專案」",
+    "actual": "「推進到 Review」＋「編輯」＋紅色刪除圖示，沒有「前往專案」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-objects.source.js 工作檢查器 footer：加「前往專案」，編輯／刪除收進「⋯ 更多」"
+   },
+   {
+    "type": "結構",
+    "after": "[-b] 檔案物件點開＝右側「檢查器」：預覽、狀態、大小、上傳者、日期、文件庫、被引用的行；動作 存進文件庫／下載／改名；連結物件同格式",
+    "actual": "檔案仍走彈窗（asset-object 的 modal，只有「下載」），右側沒有檔案檢查器；連結也沒有",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/asset-object.source.js:640-650（modal foot）與 link-object.source.js → 在 journal-objects 檢查器加 asset／link 版型"
+   },
+   {
+    "type": "元素",
+    "after": "[-b] 物件索引選中檔案時右側也是同一個檔案檢查器",
+    "actual": "只顯示「日期」一欄＋「開物件」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/object-index.source.js:464-465 r.ty === 'asset' 只給日期"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "文案",
+    "after": "中文欄名（狀態、專案、負責、Size、優先、Blocker、預期）與「活動」",
+    "actual": "SIZE／AGE／BLOCKER／EVIDENCE 大寫英文、「關聯 RELATIONSHIPS」「反向連結 BACKLINKS」「留言協作」",
+    "note": "journal-objects.source.js:276 註解自己寫「中文欄名」"
+   },
+   {
+    "type": "資料",
+    "after": "活動區 AI 備註（紫色）＋ Lily 留言",
+    "actual": "示範資料沒有活動，無法驗 AI 與人分開標示",
+    "note": ""
+   },
+   {
+    "type": "視覺",
+    "after": "hover 摘要卡浮在膠囊旁",
+    "actual": "內容一致（金額／類別／歸屬／憑證＋Space 開檢查器），但位置貼在視窗右下",
+    "note": ""
+   },
+   {
+    "type": "資料",
+    "after": "[-b] 畫布有 檔案已上傳／圖片上傳中 62% 進度條／音訊上傳失敗 · 重試／連結",
+    "actual": "示範資料 9/12 沒有檔案行，無法截；程式有上傳中與失敗重試（asset-object.source.js:326-327）",
+    "note": "截圖改用物件索引的檔案檢查器"
+   }
+  ],
+  "extras": [
+   {
+    "element": "檢查器最上方多一行「LAND-012 ×」與標題下「LAND-012 · Issue」",
+    "keep": false,
+    "reason": "after 只有一行「工作 · LAND-012 · 來源 宇星 9/12 L2」，參考碼重複三次",
+    "design": "保留一行來源列；X 改成返回箭頭（functions_kept：抽屜堆疊返回）"
+   },
+   {
+    "element": "全部欄位（開始、完成、AGE、EVIDENCE、交付形式、客戶可見、＋欄位）",
+    "keep": true,
+    "reason": "functions_kept 明列這些欄位保留",
+    "design": "維持，但欄名改中文、狀態排第一列"
+   },
+   {
+    "element": "關聯、反向連結區",
+    "keep": true,
+    "reason": "functions_kept：子任務、關聯（新增／刪除）",
+    "design": "放在子任務之後，標題用中文"
+   },
+   {
+    "element": "「編輯」與刪除按鈕",
+    "keep": true,
+    "reason": "functions_kept：推進到 Review、編輯、刪除 → 主按鈕＋更多選單",
+    "design": "收進「⋯」"
+   }
+  ],
+  "verdict_by_image": {
+   "J-07": "小差",
+   "J-07-b": "未完成"
+  }
+ },
+ {
+  "id": "J-08",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-08.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J08.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-08.png"
+  ],
+  "verdict": "小差",
+  "blocking": [],
+  "non_blocking": [
+   {
+    "type": "文案",
+    "after": "段落最後提示「這裡的 # @ ?@ ! / 跟日誌完全一樣」",
+    "actual": "沒有",
+    "note": "說明文字"
+   },
+   {
+    "type": "視覺",
+    "after": "完成並回到日誌／複製全文／刪除物件 在面板底部",
+    "actual": "緊接在段落留言下方",
+    "note": ""
+   },
+   {
+    "type": "資料",
+    "after": "完成章 1 個、段落留言 1、Blocker 行有「連到 LAND-012」、Need Decision 有「? 請 Lily 回覆」",
+    "actual": "0 個／0／沒有",
+    "note": "示範資料"
+   }
+  ],
+  "extras": [
+   {
+    "element": "畫布標題下一行 meta「Standup 20260912 週六 由 戴宇星 撰寫 10:32 更新」與「● 與日誌即時雙向連動」",
+    "keep": false,
+    "reason": "右側檢查器已有作者、日期、更新、同步，畫布重複",
+    "design": "拿掉，畫布只留麵包屑＋標題＋段落"
+   },
+   {
+    "element": "畫布右上 ×",
+    "keep": false,
+    "reason": "「回到日誌 L1」已是返回，重複入口",
+    "design": "拿掉"
+   }
+  ],
+  "verdict_by_image": {
+   "J-08": "小差"
+  }
+ },
+ {
+  "id": "J-09",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-09.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J09.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-09.png"
+  ],
+  "verdict": "小差",
+  "blocking": [],
+  "non_blocking": [
+   {
+    "type": "資料",
+    "after": "行尾完成章／進行中章；正在做 · 3（含頭像、「從 9/10 帶來 · 第 3 天」橘字）；完成的小事 · 2（時間）",
+    "actual": "示範資料沒有任何貼紙，兩節都是「沒有」",
+    "note": "建議在示範資料加 2～3 個貼紙（含前幾天帶來的），才能驗 J-09"
+   },
+   {
+    "type": "視覺",
+    "after": "/ 選單貼在游標下方",
+    "actual": "選單浮在行的上方偏右",
+    "note": ""
+   },
+   {
+    "type": "未驗證",
+    "after": "hover 貼紙「完成 · 宇星 10:42 · 點一下撕掉」",
+    "actual": "沒有貼紙可 hover",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "今天誕生的物件每列有框",
+    "keep": false,
+    "reason": "同 J-01",
+    "design": "同 J-01"
+   }
+  ],
+  "verdict_by_image": {
+   "J-09": "小差"
+  }
+ },
+ {
+  "id": "J-10",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-10.png",
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-10-b.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J10.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J10b.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-10.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-10-b.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "每人一格＝第一個物件膠囊（＋N）＋兩行摘要；文件物件也是膠囊「Standup 整理柏翰成效報告」",
+    "actual": "Lily 9/12、宇星 9/11 的格子把 Standup 的段落標題「Standup／Today」當摘要文字顯示，沒有膠囊",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-review.source.js（雙軌格摘要，jrHasBody 附近的摘要取法）跳過文件物件的段落標題，改用物件膠囊"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "資料",
+    "after": "近 14 天只列到 9/08（5 列），每天有開始–收工",
+    "actual": "列出 14 天，9/9 以前全部「沒有寫」，9/11、9/10 開始–收工是「—」",
+    "note": "示範資料"
+   },
+   {
+    "type": "視覺",
+    "after": "右側「那天」是截短的摘要（膠囊＋一行）",
+    "actual": "把兩人那天全文攤開（含物件與每一行）",
+    "note": ""
+   },
+   {
+    "type": "狀態",
+    "after": "✓ 已保存",
+    "actual": "示範站顯示「原型模式」",
+    "note": "依 design「同步狀態列 → 頂端已保存位置」，位置正確"
+   },
+   {
+    "type": "資料",
+    "after": "[-b] 任務視圖統計 7／5／1／1，分組表（逾期與開放／已結案）與右側檢查器「同意並結案／繼續討論」",
+    "actual": "示範資料這段期間沒有議題物件：統計全 0，只有空狀態「這段期間沒有議題或任務。在日誌打 ! 標成議題或任務。」",
+    "note": "表格與檢查器無法驗；需補示範議題資料後重驗"
+   },
+   {
+    "type": "after 示意",
+    "after": "[-b] 選到任務時視圖列順序變成「任務｜雙軌｜敘事流」",
+    "actual": "固定「雙軌｜敘事流｜任務」",
+    "note": "J-10 after 也是固定順序"
+   }
+  ],
+  "extras": [
+   {
+    "element": "回顧／物件索引／團隊標題列的日期切換「‹ 9/12 週六 › 📅」",
+    "keep": false,
+    "reason": "after 這三頁標題列只有麵包屑「日誌 › 回顧」＋保存狀態＋視圖切換；選日子靠點列（回顧）或來源欄，日期列是重複入口",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:229 jsDateHtml 只在今天與個人空間畫"
+   },
+   {
+    "element": "日期列右側分頁「今天｜回顧｜物件索引｜團隊」（#tabs）",
+    "keep": false,
+    "reason": "after 的導覽在左樹（J-03／J-10～J-12 左樹有 今天／回顧／物件索引／團隊）；今天以外頁面打開左樹時兩組入口同時出現，是重複入口",
+    "design": "拿掉日誌的 #tabs；今天頁左樹預設收起，日期列最左的左樹開關（已存在 .jd-tree-b）就是去回顧／物件索引／團隊的路"
+   },
+   {
+    "element": "[-b] 回顧／物件索引／團隊標題列的日期切換「‹ 9/12 週六 › 📅」",
+    "keep": false,
+    "reason": "after 這三頁標題列只有麵包屑「日誌 › 回顧」＋保存狀態＋視圖切換；選日子靠點列（回顧）或來源欄，日期列是重複入口",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:229 jsDateHtml 只在今天與個人空間畫"
+   }
+  ],
+  "verdict_by_image": {
+   "J-10": "小差",
+   "J-10-b": "小差"
+  }
+ },
+ {
+  "id": "J-11",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-11.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J11.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-11.png"
+  ],
+  "verdict": "小差",
+  "blocking": [],
+  "non_blocking": [
+   {
+    "type": "視覺",
+    "after": "依週分組「2026 年 9 月 · 第 2 週」「更早」",
+    "actual": "依月分組，分組列文字黏在一起「2026 年 9 月2820260912 週六 · 20260911 週五」（筆數與兩天日誌標題沒有間隔）",
+    "note": "self-stucture-v1-audit/src/components/yuanzhan/v5/object-index.source.js 分組列（月份列掛當天日誌標題）補間隔與「· N 筆」"
+   },
+   {
+    "type": "視覺",
+    "after": "參考碼接在名稱後「cowork 咖啡 · T5」",
+    "actual": "參考碼是灰色外框小方塊",
+    "note": ""
+   },
+   {
+    "type": "視覺",
+    "after": "檢查器主按鈕在面板底部；欄位有「來源 人工 · 宇星」",
+    "actual": "按鈕緊接欄位下方；沒有來源欄",
+    "note": ""
+   },
+   {
+    "type": "資料",
+    "after": "建立時間 ↓ 最上面是 9/12 的 Standup",
+    "actual": "10 月的事件排在最上面（示範資料有未來日期）",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "回顧／物件索引／團隊標題列的日期切換「‹ 9/12 週六 › 📅」",
+    "keep": false,
+    "reason": "after 這三頁標題列只有麵包屑「日誌 › 回顧」＋保存狀態＋視圖切換；選日子靠點列（回顧）或來源欄，日期列是重複入口",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:229 jsDateHtml 只在今天與個人空間畫"
+   },
+   {
+    "element": "型別 facet 多了 1:1 檢核／會議紀錄／回顧／研究筆記（0 筆），分兩列",
+    "keep": true,
+    "reason": "functions_kept「型別 facet（DOC_METAS＋OI_LEDGERS）保留」",
+    "design": "0 筆的照 after 淡化；放不下時文件模板收成一個「文件 ⌄」facet，維持一列"
+   },
+   {
+    "element": "篩選列「只看 9/12」",
+    "keep": true,
+    "reason": "真實資料物件多時要能只看某天誕生的（object-index.source.js:139 第 6 輪 carry）",
+    "design": "維持在「僅日誌誕生」旁的 chip"
+   }
+  ],
+  "verdict_by_image": {
+   "J-11": "小差"
+  }
+ },
+ {
+  "id": "J-12",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-12.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J12.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-12.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "右側預覽 Lily 今天：唯讀行＋行尾膠囊（? 請 宇星 回覆、逾期 2h）",
+    "actual": "預覽裡把回覆框（回覆並結案／只回覆／引用／收到）與決策 A/B 全部展開，粉紅底",
+    "fix_hint": "同 J-01：預覽裡的同事行一律收成膠囊"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "資料",
+    "after": "週格每天都有行數",
+    "actual": "只有 9/10～9/12 有數字",
+    "note": "示範資料"
+   },
+   {
+    "type": "文案",
+    "after": "只看她的回顧",
+    "actual": "只看他的回顧",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "回顧／物件索引／團隊標題列的日期切換「‹ 9/12 週六 › 📅」",
+    "keep": false,
+    "reason": "after 這三頁標題列只有麵包屑「日誌 › 回顧」＋保存狀態＋視圖切換；選日子靠點列（回顧）或來源欄，日期列是重複入口",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:229 jsDateHtml 只在今天與個人空間畫"
+   },
+   {
+    "element": "預覽底部說明「點一行在下面留言」",
+    "keep": false,
+    "reason": "說明文字；after 的預覽沒有",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:125 拿掉"
+   }
+  ],
+  "verdict_by_image": {
+   "J-12": "小差"
+  }
+ },
+ {
+  "id": "J-13",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-13.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J13-bar.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J13.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-13.png"
+  ],
+  "verdict": "小差",
+  "blocking": [],
+  "non_blocking": [
+   {
+    "type": "未驗證",
+    "after": "AI 回答、引用膠囊、提案卡（建立任務／不要）、存進今天的日誌、底部「繼續問…」",
+    "actual": "示範站是預覽模式：AI 分頁只顯示「預覽模式不能問 AI；正式站在這裡直接回答…」",
+    "note": "程式有：journal-ai.source.js:728-766 提案卡「不要」、:987 存進今天的日誌、journal-assist.source.js:140-157 composer。需在正式站或接上 AI 的環境重驗"
+   },
+   {
+    "type": "一致",
+    "after": "整行選取三行、浮動列 問 AI／留言／複製／轉成待辦／標議題／⋯／3 行；右側 AI「日誌助理 · 讀：日誌、物件、專案、決策」「釘了 3 行 · 宇星 9/12 L4–L6」",
+    "actual": "相同",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "AI 分頁底部「在 AI 模組開啟（模型、附件、看過的資料）」",
+    "keep": true,
+    "reason": "functions_kept：模型選擇、附件、存進文件庫、共享對話、本月用量 → 「在 AI 模組開啟」",
+    "design": "維持一行淡色文字連結"
+   },
+   {
+    "element": "專注模式下我畫布底部的收到請求卡",
+    "keep": false,
+    "reason": "同 J-02",
+    "design": "同 J-02"
+   }
+  ],
+  "verdict_by_image": {
+   "J-13": "小差"
+  }
+ },
+ {
+  "id": "J-14",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-14.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J14.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-14.png"
+  ],
+  "verdict": "小差",
+  "blocking": [],
+  "non_blocking": [
+   {
+    "type": "資料",
+    "after": "3 件事（含任務「燈具廠商報價（Lily）· 9/11 到期 · 逾期任務不自動延」開啟／改到期）；帶到明天有「正在做：整理 RLS 測試案例」",
+    "actual": "2 件事，沒有任務列、沒有正在做",
+    "note": "示範資料沒有逾期任務與貼紙"
+   },
+   {
+    "type": "視覺",
+    "after": "確認收工＋「先處理 1 件逾期」在面板底部",
+    "actual": "緊接在帶到明天的預覽下方",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "「收工」分頁裡還接著畫整個今天分頁（小提示、每天的節奏、今日脈絡、統計、正在做、完成的小事、貼紙說明、今天誕生的物件）",
+    "keep": false,
+    "reason": "after 的收工分頁只有收工清單；小提示與逾期列重複",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:545／553 jdTodayPane(close)：closing 時只畫 jsClosePane()"
+   },
+   {
+    "element": "確認收工旁的「先不要」",
+    "keep": true,
+    "reason": "17:30 前從 ⌘K 或膠囊叫出收工分頁時，需要回到「今天」的路",
+    "design": "淡色文字鈕，放在確認收工右側"
+   }
+  ],
+  "verdict_by_image": {
+   "J-14": "小差"
+  }
+ },
+ {
+  "id": "J-15",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-15.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J15.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-15.png"
+  ],
+  "verdict": "小差",
+  "blocking": [],
+  "non_blocking": [
+   {
+    "type": "after 示意與決定衝突",
+    "after": "左軌照舊（日誌／營運／專案／金流／訊號／AI），品牌「圓展」",
+    "actual": "進個人空間後左軌換成 私人日誌／工作／個人 AI，品牌變「個人 Operating System」",
+    "note": "journal-shell.source.js:9 註明「維持獨立的個人空間（Owner #15）」"
+   },
+   {
+    "type": "needs_owner",
+    "after": "畫布底部紫色說明「…要分享某一行，用「複製到圓展日誌」」",
+    "actual": "說明改成「…這裡沒有 ?@ 詢問與回覆追蹤」，沒有「複製到圓展日誌」動作",
+    "note": "slice：複製到圓展日誌「需 Owner 同意」",
+    "needs_owner": true
+   },
+   {
+    "type": "未驗證",
+    "after": "個人 AI 對話、「對話只存在這個瀏覽器 · 最多 80 則 · 清除對話」、「問個人 AI…」輸入",
+    "actual": "預覽模式只顯示「這個環境是預覽模式，個人 AI 沒有接上」",
+    "note": "程式有：journal-shell.source.js:171-177"
+   },
+   {
+    "type": "資料",
+    "after": "私人日誌有內容、物件索引 3",
+    "actual": "示範資料是空的",
+    "note": ""
+   },
+   {
+    "type": "文案",
+    "after": "空行提示「… / 貼紙（沒有 ?@ 與回覆追蹤）」",
+    "actual": "「寫點什麼… # 物件 @ 提及 ! 議題 / 貼紙」",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "畫布下方「▶ 私人備註」（整頁留言）",
+    "keep": false,
+    "reason": "個人空間只有自己，整頁留言沒有對象；after 沒有",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:164 拿掉 js-priv-cm"
+   }
+  ],
+  "verdict_by_image": {
+   "J-15": "小差"
+  }
+ },
+ {
+  "id": "J-16",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-16.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J16.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-16.png"
+  ],
+  "verdict": "小差",
+  "blocking": [
+   {
+    "type": "元素",
+    "after": "Lily 自己畫布的請求行帶膠囊「? 請 宇星 回覆」「逾期 2h · 你在等」",
+    "actual": "Lily 的請求行被包在她的 Standup 卡「Today」段落裡，沒有任何請求膠囊；Standup 卡標題空白、作者寫兩次「Lily · Lily」",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/template-objects.source.js 文件卡段落行（自己的 doc 段落）沒套 rq 膠囊；卡片 meta 重複作者"
+   },
+   {
+    "type": "結構",
+    "after": "（同 J-01）同事欄文件物件一行膠囊",
+    "actual": "宇星的 Standup 在同事欄攤開成大卡",
+    "fix_hint": "見 J-01"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "after 示意與決定衝突",
+    "after": "宇星問 Lily 的請求以紫色卡出現在 Lily 畫布底部（回覆／收到，晚點處理）",
+    "actual": "回覆框長在宇星欄那一行下方（依 J-04 slice：「回覆框直接長在對方那一行下方，不再在我畫布底部重複」）",
+    "note": "J-04 與 J-16 兩張圖互相衝突，需 Owner 選一種",
+    "needs_owner": true
+   },
+   {
+    "type": "一致",
+    "after": "鎖頭佔位「交易 · 你沒有權限看這筆（公司層級）」、小提示「追蹤回覆」、金流「—（看不到）」",
+    "actual": "相同",
+    "note": ""
+   },
+   {
+    "type": "資料",
+    "after": "Lily 的節奏 09:30 開始、15:00 拍攝 · 展覽燈具",
+    "actual": "Lily 用預設五段",
+    "note": "個人節奏設定未在示範資料"
+   }
+  ],
+  "extras": [
+   {
+    "element": "小提示「跳到那一行」",
+    "keep": false,
+    "reason": "同 J-01",
+    "design": "同 J-01"
+   }
+  ],
+  "verdict_by_image": {
+   "J-16": "小差"
+  }
+ },
+ {
+  "id": "J-17",
+  "after_images": [
+   "/Users/pzps0964713/Documents/github/self-stucture-v1/Claude outputs/新版介面設計_20261206/new/J-17.png"
+  ],
+  "screenshot": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J17-me.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J17-peer.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J17-date.png",
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/shots/J17-tile.png"
+  ],
+  "composite": [
+   "/private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/50610380-7763-4877-b7af-6a73f202bca0/scratchpad/fidelity/J/fid-J-17.png"
+  ],
+  "verdict": "未完成",
+  "blocking": [
+   {
+    "type": "結構",
+    "after": "手機頂端只有一列「‹ 9/12 週六 › 📅」＋膠囊「09:12 開始 · 小提示 1」，其下就是畫布",
+    "actual": "頂端疊了四層：預覽條（本機）、全站頂列（品牌＋搜尋＋使用者）、模組圖示列、「日誌 ‹ 2026-09-12 週六 › 📅」、再一列 今天／回顧／物件索引／團隊；畫布從螢幕約 40% 處才開始",
+    "fix_hint": "手機（≤760）時日誌隱藏全站頂列、模組列與 #tabs（journal-shell.source.js jsPhone 分支＋additions.css 的 @media）；需 Owner 確認全站頂列在手機日誌可隱藏",
+    "needs_owner": true
+   },
+   {
+    "type": "元素",
+    "after": "日期下方的開始膠囊含小提示數「09:12 開始 · 小提示 1」",
+    "actual": "手機版日期列沒有開始膠囊",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-desk.source.js:565 jdCapHtml 在手機也畫，並加小提示數"
+   },
+   {
+    "type": "結構",
+    "after": "點日期＝底部抽屜：把手、「跳到哪一天」、週條（左右滑換週 · 往上拉看整月）、跳到輸入、最近兩天、主按鈕「回到今天」",
+    "actual": "日曆從上方展開成整頁下拉：週條＋最近三天＋整個月曆一起攤開＋桌面版那列快捷鍵（← → T ⌘K 關閉）；沒有把手、沒有「回到今天」主按鈕",
+    "fix_hint": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-shell.source.js:340-352 手機 jcPickerHtml：改成 bottom sheet，月曆預設收起、上拉才展開，底部主按鈕回到今天，拿掉鍵盤快捷鍵列"
+   },
+   {
+    "type": "元素",
+    "after": "（同 J-01）文件物件一行膠囊「Standup Standup…」",
+    "actual": "Standup 大卡展開，手機上一張卡就佔滿畫面",
+    "fix_hint": "見 J-01"
+   }
+  ],
+  "non_blocking": [
+   {
+    "type": "一致",
+    "after": "鍵盤上方 # @ ?@ ! / 附件；底部 我｜Lily｜今天｜回覆 3",
+    "actual": "相同（回覆是紅底數字 2）",
+    "note": ""
+   },
+   {
+    "type": "寬度",
+    "after": "390 寬示意",
+    "actual": "以 375 截圖",
+    "note": ""
+   }
+  ],
+  "extras": [
+   {
+    "element": "Lily 分頁點一行後同時出現兩個輸入（行內留言「回覆對話 · @引用 · 送出 · 取消」＋請求回覆框「回覆並結案／只回覆／引用／收到」）",
+    "keep": false,
+    "reason": "after 只有一個「回覆此行… 送出」；兩個輸入是重複入口",
+    "design": "被問的請求行只出回覆框；一般行只出留言框"
+   },
+   {
+    "element": "手機上出現 hover 提示「點一下在這行下方留言」",
+    "keep": false,
+    "reason": "手機沒有 hover，提示蓋住內容",
+    "design": "self-stucture-v1-audit/src/components/yuanzhan/v5/journal-cockpit.source.js:140 title 提示在 jsPhone() 時不出"
+   }
+  ],
+  "verdict_by_image": {
+   "J-17": "未完成"
+  }
+ }
+]
