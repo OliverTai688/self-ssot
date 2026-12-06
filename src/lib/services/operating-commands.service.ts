@@ -201,6 +201,11 @@ const OCCASION_CATEGORY_BY_LABEL: Record<string, OccasionCategory> = {
   生日: "BIRTHDAY",
   拜訪: "VISIT",
   行政: "ADMIN",
+  // 畫面上的類別名稱（OP_CATS；第 36 輪 O-10 類別就地改）：以前存進來會變成「公司活動」
+  旅遊: "TRAVEL",
+  慶生: "BIRTHDAY",
+  企業參訪: "VISIT",
+  行政事務: "ADMIN",
 }
 
 function toOccasionCategory(value: unknown): OccasionCategory {
@@ -631,6 +636,10 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
     ...("at" in row ? { timeText: str(row.at)?.slice(0, 40) ?? null } : {}),
   }
   guardDerived(existing, data, { title: data.title, category: data.category, onDate: data.onDate, endOn: data.endOn, derivedFrom: data.derivedFrom }, ctx)
+  // 有會議資料夾的活動不能換專案（第 36 輪 · O-10，修 OP-14）：資料夾在原專案，換了資料夾就留在那邊、會議跟資料夾對不起來。
+  if (existing?.folderId && "projectId" in data && (data.projectId ?? null) !== (existing.projectId ?? null)) {
+    throw new ForbiddenChangeError("這個活動有會議資料夾，資料夾在原本的專案，不能換專案。")
+  }
 
   await q().occasion.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
   await syncOccasion(q(), id)
@@ -639,6 +648,11 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
 async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("rhythms", change.id)
   const existing = await q().rhythm.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
+  // 節奏的規則、設定與刪除只有負責人或這個節奏的參與者能做（與畫面 omCanRhythmOwner／omCanRhEdit 同一條，第 36 輪 · O-08）；
+  // 標記每一次走 sessions。沒有參與者的舊節奏照舊。刪除也在這一條之後（第 36 輪安全驗證：刪除曾在守門之前 return）。
+  if (existing && !isOwnerActor(ctx) && existing.ownerIds.length && !existing.ownerIds.includes(actorProfileId(ctx))) {
+    throw new ForbiddenChangeError("只有這個節奏的參與者能改它的規則。")
+  }
 
   if (change.op === "delete") {
     guardDerived(existing, null, null, ctx)
@@ -659,20 +673,21 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
     ownerIds: toProfileIds(row.ownerIds, ctx.actors),
     rrule: String(row.rrule),
     dtstart,
-    until: toDateOnly(row.until),
+    // 停用／結束日（第 36 輪 · O-08，修 OP-15）：沒帶這個鍵就不動——舊用戶端的存檔不會把停用改回啟用、也不會清掉結束日。
+    ...("until" in row || !existing ? { until: toDateOnly(row.until) } : {}),
     timeOfDay: str(row.timeOfDay),
     timezone: str(row.timezone) ?? "Asia/Taipei",
     expectMedia: Array.isArray(row.expectMedia) ? row.expectMedia.filter((m): m is string => typeof m === "string") : [],
     derivedFrom: str(row.derivedFrom),
     remind: str(row.remind),
-    active: row.active !== false,
+    ...("active" in row || !existing ? { active: row.active !== false } : {}),
     // 掛到專案（P-07）：負責人或這個節奏的負責人（與畫面 omCanRhythmOwner 同一條）。
     ...(await linkedProjectId(row, existing?.projectId, ctx, !existing || isOwnerActor(ctx) || existing.ownerIds.includes(actorProfileId(ctx)))),
   }
   guardDerived(
     existing,
     data,
-    { title: data.title, kind: data.kind, scope: data.scope, rrule: data.rrule, dtstart: data.dtstart, until: data.until, derivedFrom: data.derivedFrom },
+    { title: data.title, kind: data.kind, scope: data.scope, rrule: data.rrule, dtstart: data.dtstart, until: "until" in data ? data.until : (existing?.until ?? null), derivedFrom: data.derivedFrom },
     ctx,
   )
 
@@ -685,6 +700,13 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
   const rhythmId = rowUuid("rhythms", rawRhythmId ?? "")
   const occurrenceDate = toDateOnly(rawDate)
   if (!occurrenceDate) throw new Error(`session ${change.id} has no usable occurrence date`)
+  // 標記每一次（第 36 輪 · O-09）：負責人、這個節奏的參與者，或節奏沒有參與者（與畫面 omCanMark 同一條）
+  if (!isOwnerActor(ctx)) {
+    const rhythm = await q().rhythm.findFirst({ where: { id: rhythmId, workspaceId: ctx.workspaceId }, select: { ownerIds: true } })
+    if (rhythm && rhythm.ownerIds.length && !rhythm.ownerIds.includes(actorProfileId(ctx))) {
+      throw new ForbiddenChangeError("只有這個節奏的參與者能記這一次。")
+    }
+  }
 
   if (change.op === "delete") {
     const existing = await q().rhythmSession.findUnique({
@@ -1228,6 +1250,9 @@ async function applyObjective(change: RowChange, _ctx: ApplyContext): Promise<vo
 
 async function applyDocument(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("docs", change.id)
+  // 承諾的來源文件（合約、手冊、職位說明書的條文）由負責人維護（第 36 輪安全驗證）：成員不能新增、改寫或刪除；
+  // 「從條文建立承諾」走 commitments，不改文件本身。
+  if (!isOwnerActor(ctx)) throw new ForbiddenChangeError("承諾的來源文件由負責人維護。")
   if (change.op === "delete") {
     await q().operatingDocument.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
@@ -1244,12 +1269,18 @@ async function applyDocument(change: RowChange, ctx: ApplyContext): Promise<void
 
 async function applyCommitment(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("commitments", change.id)
+  const existingCommit = await q().operatingCommitment.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { projectId: true, ownerKey: true } })
+  // 承諾只有負責人或承諾的負責人能改、補紀錄、刪除（與畫面 omCanCommit 同一條，第 36 輪安全驗證 · O-11）；
+  // 成員新建承諾只能掛自己為負責人；承諾負責人本人也不能把負責人改成別人。
+  if (!isOwnerActor(ctx)) {
+    if (existingCommit && existingCommit.ownerKey !== ctx.actorKey) throw new ForbiddenChangeError("只有這個承諾的負責人能改它。")
+    if (change.op !== "delete" && str(((change.after ?? {}) as Record<string, unknown>).owner) !== ctx.actorKey) throw new ForbiddenChangeError("承諾的負責人不能改成別人。")
+  }
   if (change.op === "delete") {
     await q().operatingCommitment.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
-  const existingCommit = await q().operatingCommitment.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { projectId: true, ownerKey: true } })
   const data = {
     workspaceId: ctx.workspaceId,
     // 掛到專案（P-07）：負責人或承諾的負責人（與畫面 omCanCommit 同一條）。

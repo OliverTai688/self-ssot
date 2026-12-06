@@ -92,6 +92,7 @@ const KINDS: Record<string, string> = {
   PXOCC: "沒參與專案的會議紀要／注意事項",
   PXREPO: "沒參與專案的 Evidence Repo",
   PXCMTLOG: "沒參與專案的承諾紀錄（logs）",
+  PXDOC: "只被沒參與專案的承諾引用的來源文件（合約名稱與條文原文，第 36 輪）",
   CAPOWNER: "負責人的週配置（§20.4 開關關閉時）",
   AIMEMP: "負責人的私人 AI 記憶",
   AIMEMPX: "沒參與專案的 AI 記憶",
@@ -201,6 +202,13 @@ async function main() {
   await seed("pxocc", [{ collection: "occasions", id: `OCC-${MARK("PXOCC")}`, op: "create", after: { id: `OCC-${MARK("PXOCC")}`, title: `${TAG} 會議`, cat: "客戶會議", onDate: "2026-12-10", actorIds: ["yz"], projectId: PX, recap: MARK("PXOCC"), cautions: MARK("PXOCC"), prep: [] } }])
   await seed("pxrepo", [{ collection: "repos", id: PX, op: "create", after: { version: "v0.1", frozen: false, readme: MARK("PXREPO"), versions: [], tree: [] } }])
   await seed("pxcmt", [{ collection: "commitments", id: `CMT-${TAG}-X`, op: "create", after: { id: `CMT-${TAG}-X`, doc: "", clause: "", dir: "內部", t: `${TAG} 承諾`, owner: "yz", st: "履行中", due: "", logs: [{ t: MARK("PXCMTLOG") }], projectId: PX } }])
+  // 第 36 輪：只被沒參與專案的承諾引用的來源文件（合約名與條文原文都是標記）；對照：參與專案的承諾引用的文件要照給
+  await seed("pxdoc", [
+    { collection: "docs", id: `DOC-${TAG}-PX`, op: "create", after: { id: `DOC-${TAG}-PX`, dir: "外部", t: MARK("PXDOC"), clauses: [{ id: "C1", ref: "第 3 條", text: MARK("PXDOC") }] } },
+    { collection: "docs", id: `DOC-${TAG}-PA`, op: "create", after: { id: `DOC-${TAG}-PA`, dir: "外部", t: CTRL("CMTDOC"), clauses: [{ id: "C1", ref: "第 1 條", text: CTRL("CMTDOC") }] } },
+    { collection: "commitments", id: `CMT-${TAG}-XD`, op: "create", after: { id: `CMT-${TAG}-XD`, doc: `DOC-${TAG}-PX`, clause: "C1", dir: "外部", t: `${TAG} 文件承諾`, owner: "yz", st: "履行中", due: "每月", logs: [], projectId: PX } },
+    { collection: "commitments", id: `CMT-${TAG}-AD`, op: "create", after: { id: `CMT-${TAG}-AD`, doc: `DOC-${TAG}-PA`, clause: "C1", dir: "外部", t: `${TAG} 參與文件承諾`, owner: "yz", st: "履行中", due: "每月", logs: [], projectId: PA } },
+  ])
   // 對照：沒參與的專案裡、審核人是成員的那一筆審核任務，成員應該看得到（只給那一列）
   await seed("review", [{ collection: "issues", id: `ISS-${TAG}-REV`, op: "create", after: { ...issue(`ISS-${TAG}-REV`, PX, "yz", CTRL("REVIEW")), kind: "REVIEW", reviewer: "lily", st: "In Review" } }])
   // 對照：成員參與的專案裡的議題串
@@ -499,7 +507,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "REVIEW", "THREAD", "SHAREDTASK"]
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC"]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

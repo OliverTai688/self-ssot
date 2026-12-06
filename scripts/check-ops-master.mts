@@ -144,7 +144,9 @@ check('「新增」還在（新增…三軌選擇器）', Array.from(r.root.quer
 await node('日期待補')
 check('左樹「日期待補」：只剩沒有日期的列', rows().length > 0 && rows().every((x) => text(x.querySelector('.ssot-d-date')) === '—'), rows().map((x) => text(x).slice(0, 30)))
 await node('承諾')
-check('左樹類型「承諾」：只剩承諾、類型篩選變藍', rows().length === 5 && rows().every((x) => kindOf(x) === '承諾') && /類型：承諾/.test(text(drop('類型'))), rows().length)
+// assert-change: 第 36 輪畫面驗證要求示範站補一筆「掛在 Lily 沒參與專案」的承諾（成員只看名稱與狀態），承諾從 5 筆變 6 筆；
+// 改成跟示範資料的承諾筆數比（同樣要求「只剩承諾、一筆不少」），不是放寬。
+check('左樹類型「承諾」：只剩承諾、類型篩選變藍', rows().length === (r.workbench.snapshot() as unknown as { commitments: unknown[] }).commitments.length && rows().length >= 5 && rows().every((x) => kindOf(x) === '承諾') && /類型：承諾/.test(text(drop('類型'))), rows().length)
 await node('待收尾')
 const wrapLabels = rows().map(stOf)
 check('左樹「待收尾」：逾期、沒跑、待回顧、落後', wrapLabels.length > 0 && wrapLabels.every((l) => /逾期|沒跑|待回顧|落後/.test(l)), wrapLabels)

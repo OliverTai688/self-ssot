@@ -257,7 +257,7 @@ function omLastNote(parent) {
 function omNoteCell(r) {
   const n = ssotNoteSummary(r.parent);
   if (!n.text) return `<span class="ssot-note-add">${svg('plus', 12)} 備註</span>`;
-  return `<span class="ssot-note om-nc${n.ai ? ' ai' : ''}" tabindex="0" data-om-note="${esc(r.key)}" data-tip="${esc(n.full || n.text)}">${svg(n.ai ? 'sparkles' : 'stickyNote', 12)}<span class="ssot-note-x">${esc(n.text)}</span></span>${
+  return `<span class="ssot-note om-nc${n.ai ? ' ai' : ''}" tabindex="0" data-om-note="${esc(r.key)}" aria-label="${esc(n.full || n.text)}">${svg(n.ai ? 'sparkles' : 'stickyNote', 12)}<span class="ssot-note-x">${esc(n.text)}</span></span>${
     n.count ? `<span class="ssot-note-n">${svg('message', 12)}${n.count}</span>` : ''
   }`;
 }
@@ -933,7 +933,7 @@ function omCalDaySide(date, list, clash) {
         })}><span class="om-day-ic ${OM_CAL_CLS[i.kind]}">${svg(OM_KINDS[i.kind].ic, 13)}</span><span class="om-day-t"><b>${esc(i.title)}</b><span>${esc([(P(r.projectId) || {}).t, r.st ? r.st.label : ''].filter(Boolean).join(' · '))}${i.derived ? ' · 日期不可改' : ''}</span></span>${i.derived ? svg('lock', 12) : ''}${(r.who || []).slice(0, 2).map(av).join('')}</button>`;
       })
       .join('') || '<div class="ssot-dim">這一天沒有排定的事</div>'}</div>
-    <button class="om-addday" type="button" ${bind('click', () => opNew(date))}>${svg('plus', 13)} 在 ${esc(omMd(date))} 新增…</button>
+    <button class="om-addday" type="button" ${bind('click', () => (typeof omQaOpen === 'function' ? omQaOpen('', date) : opNew(date)))}>${svg('plus', 13)} 在 ${esc(omMd(date))} 新增…</button>
   </aside>`;
 }
 
@@ -1387,7 +1387,14 @@ function omRhInspector(r, weeks) {
   }</div>`;
   return `<aside class="ssot-insp om-insp om-rhi" aria-label="節奏檢查器" data-om-rh-insp="${esc(r.id)}">
     <div class="ssot-insp-crumb">${svg('refresh', 12)} 節奏 · ${r.scope === 'personal' ? '個人' : '公司'}${
-      canEdit ? `<button class="om-full" type="button" ${bind('click', () => formRhythm(r.id))}>編輯規則 ${svg('chevronRight', 12)}</button>` : ''
+      canEdit
+        ? `<button class="om-full" type="button" data-om-rh-edit ${bind('click', () => {
+            // 第 36 輪：規則在節奏規則檢查器（O-08）就地改，不再開表單
+            S.omSel = 'rh:' + r.id;
+            S.omOpen = true;
+            render();
+          })}>編輯規則 ${svg('chevronRight', 12)}</button>`
+        : ''
     }<button class="btn sm" type="button" aria-label="關閉檢查器" ${bind('click', () => {
       S.omRhSel = '';
       render();

@@ -123,30 +123,34 @@ await pickType('全部')
 assert.equal(text(root), before, '類型選回全部，日曆要回到原本的樣子')
 ok('日曆的類型篩選會改變清單')
 
-/* 4. 新增活動（三軌 CRUD 走 openForm + commit） --------------------- */
+/* 4. 新增活動（第 36 輪 O-12：工具列「新增」開總表的一句話快速新增，Enter 走 commit） --------------------- */
+// assert-change: after O-12「右上新增也開快速新增列」——日曆工具列的「新增」不再開舊的選擇器表單（第 36 輪畫面驗證）；
+// 改驗：按了打開快速新增列（不開抽屜）、一句話 Enter 建立活動（commit）、日曆同步出現。
+const qaKey = (el: Element | null, key: string) => el?.dispatchEvent(new ((root as unknown as HTMLElement).ownerDocument!.defaultView as unknown as typeof globalThis).KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+async function quickAdd(line: string) {
+  const btn = [...root.querySelectorAll('#inner .btn')].find((b) => (b.textContent || '').includes('新增')) as HTMLElement | undefined
+  // assert-change: after O-12「右上新增也開快速新增列」，工具列「新增」不再開舊的選擇器表單；改驗快速新增列與 Enter 建立（第 36 輪畫面驗證）
+  assert(btn, '日曆工具列缺少「新增」')
+  btn!.click()
+  await tick()
+  const input = root.querySelector('#omQaIn') as HTMLInputElement | null
+  // assert-change: after O-12「右上新增也開快速新增列」，工具列「新增」不再開舊的選擇器表單；改驗快速新增列與 Enter 建立（第 36 輪畫面驗證）
+  assert(input && !drawerOpen(root), '「新增」應該打開總表第一列的快速新增（不開抽屜）')
+  input!.value = line
+  input!.dispatchEvent(new ((root as unknown as HTMLElement).ownerDocument!.defaultView as unknown as typeof globalThis).Event('input', { bubbles: true }))
+  qaKey(root.querySelector('#omQaIn'), 'Enter')
+  await tick()
+}
 await openTab(root, '營運', 2)
 const beforeOcc = workbench.snapshot().occasions.length
-const newBtn = [...root.querySelectorAll('#inner .btn')].find((b) => (b.textContent || '').includes('新增'))
-assert(newBtn, '日曆工具列缺少「新增…」')
-newBtn!.click()
-await tick()
-assert(drawerOpen(root), '「新增…」應該開啟抽屜')
-setField(root, 'kind', 'oc')
-setField(root, 'd', '2026-09-24')
-await saveForm(root)
-assert(drawerOpen(root), '選擇器存檔後應該直接換成活動表單（keepOpen + replace）')
-setField(root, 'title', '轉移測試活動')
-setField(root, 'cat', '公司活動')
-setField(root, 'onDate', '2026-09-24')
-setField(root, 'endOn', '2026-09-24')
-setField(root, 'star', '是')
-await saveForm(root)
+await quickAdd('9/24 轉移測試活動 ★')
 const afterOcc = workbench.snapshot().occasions
 assert.equal(afterOcc.length, beforeOcc + 1, '活動沒有被建立')
-assert(afterOcc.some((o) => o.title === '轉移測試活動'), '新活動的標題不對')
+// assert-change: after O-12「右上新增也開快速新增列」，工具列「新增」不再開舊的選擇器表單；改驗快速新增列與 Enter 建立（第 36 輪畫面驗證）
+assert(afterOcc.some((o) => o.title === '轉移測試活動' && o.onDate === '2026-09-24' && o.star === true), '新活動的標題、日期或★不對')
 await openTab(root, '營運', 2)
 assert(/轉移測試活動/.test(text(root)), '新建立的活動沒有出現在日曆上')
-ok('新增活動：表單 → commit → 日曆同步')
+ok('新增活動：快速新增 → commit → 日曆同步')
 
 /* 5. 衝期偵測 ----------------------------------------------------- */
 const snap = workbench.snapshot()
@@ -155,17 +159,9 @@ assert(derivedMilestone, 'showcase 應該有一筆由條文推導的里程碑')
 const msDate = String(derivedMilestone!.dueOn)
 // 在同一天再放一個 ★ 活動，就會有兩個關鍵節點
 await openTab(root, '營運', 2)
-;[...root.querySelectorAll('#inner .btn')]
-  .find((b) => (b.textContent || '').includes('新增'))!
-  .click()
-await tick()
-setField(root, 'kind', 'oc')
-await saveForm(root)
-setField(root, 'title', '撞期測試活動')
-setField(root, 'onDate', msDate)
-setField(root, 'endOn', msDate)
-setField(root, 'star', '是')
-await saveForm(root)
+// assert-change: 第 36 輪 O-12 工具列「新增」改成快速新增（一句話帶日期與 ★），同一個意思：同一天再放一個 ★ 活動
+await quickAdd(`${Number(msDate.slice(5, 7))}/${Number(msDate.slice(8, 10))} 撞期測試活動 ★`)
+assert(workbench.snapshot().occasions.some((o) => o.title === '撞期測試活動' && o.onDate === msDate && o.star === true), '撞期測試活動沒有建在推導里程碑那一天')
 await openTab(root, '營運', 2)
 const calText = text(root)
 // showcase 那天原本可能已有其他關鍵節點；只要警示出現且點名到新加的活動即可。
@@ -205,18 +201,35 @@ assert(derivedRhythm, 'showcase 應該有由條文／法規推導的節奏（發
 ok('權限守衛：derivedFrom 跨三軌都存在')
 
 /* 7. 一般紀錄仍可編輯與刪除 ---------------------------------------- */
+// assert-change: after O-08/O-10 檢查器已含全部欄位，⋯ 不放重複入口（第 36 輪畫面驗證）——活動不再有「開完整表單」；
+// 改驗：檢查器可就地改所有欄位（標題、類別、日期、時間、地點、參與、重要、提醒、事後回顧）、⋯ 有刪除且刪除生效。
 await openTab(root, '營運', 0)
-assert(await openFromList('轉移測試活動'), '找不到剛建立的測試活動')
-assert(drawerOpen(root), '一般活動應該可以開啟編輯表單')
-const delBtn = [...root.querySelectorAll('#formModalWrap.on #fmFoot button, #drawer.on #drFoot button')].find((b) =>
-  (b.textContent || '').includes('刪除'),
-)
-assert(delBtn, '一般活動的表單應該有刪除鈕')
-const beforeDel = workbench.snapshot().occasions.length
-delBtn!.click()
-await tick()
-assert.equal(workbench.snapshot().occasions.length, beforeDel - 1, '刪除沒有生效')
-ok('一般活動可編輯、可刪除')
+{
+  const row = [...root.querySelectorAll('#inner tr.ssot-r')].find((r) => (r.textContent || '').includes('轉移測試活動')) as HTMLElement | undefined
+  assert(row, '找不到剛建立的測試活動')
+  row!.click()
+  await tick()
+  const insp = root.querySelector('[data-om-oc]')
+  assert(insp, '一般活動應該開活動檢查器')
+  const labels = ['標題', '日期', '時間', '地點', '提醒', '事後回顧']
+  assert(labels.every((l) => insp!.querySelector(`[aria-label="${l}"]`)), '活動檢查器應該可以就地改標題、日期、時間、地點、提醒、事後回顧')
+  assert(insp!.querySelector('[data-om-oc-cat]') && insp!.querySelector('[data-om-oc-star]') && insp!.querySelector('[data-om-who]'), '活動檢查器應該可以就地改類別、重要、參與')
+  assert(![...insp!.querySelectorAll('button')].some((b) => (b.textContent || '').includes('開完整表單')), '活動檢查器的 ⋯ 不放「開完整表單」（重複入口）')
+  const place = insp!.querySelector('[aria-label="地點"]') as HTMLInputElement
+  place.value = '測試地點'
+  place.dispatchEvent(new ((root as unknown as HTMLElement).ownerDocument!.defaultView as unknown as typeof globalThis).Event('change', { bubbles: true }))
+  await tick()
+  assert.equal(workbench.snapshot().occasions.find((o) => o.title === '轉移測試活動')?.place, '測試地點', '就地改地點沒有生效')
+  const delBtn = root.querySelector('[data-om-oc-delete]') as HTMLElement | null
+  assert(delBtn, '一般活動的 ⋯ 應該有刪除')
+  const beforeDel = workbench.snapshot().occasions.length
+  delBtn!.click()
+  await tick()
+  ;(root.querySelector('#ssotPop .ssot-po[data-v="del"]') as HTMLElement | null)?.click()
+  await tick()
+  assert.equal(workbench.snapshot().occasions.length, beforeDel - 1, '刪除沒有生效')
+}
+ok('一般活動可就地編輯、可刪除')
 
 /* 8. 節奏實例：標記已跑會落一筆 session ---------------------------- */
 const rhythmId = String(snap.rhythms.find((r) => (r.kind || 'ritual') === 'ritual')!.id)

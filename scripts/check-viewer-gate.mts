@@ -109,6 +109,27 @@ check("文件物件本身掛在沒參與專案（p）也不給", !ids(member, "d
 const cm = (store: Row, id: string) => ((store.commitments as Row[]) ?? []).find((c) => c.id === id) ?? {}
 check("沒參與專案的承諾：名稱與狀態照給、logs 拿掉（預檢 36-5）", cm(member, "CM-PX").t === "承諾名稱-PX" && cm(member, "CM-PX").st === "履行中" && JSON.stringify(cm(member, "CM-PX").logs) === "[]")
 check("參與專案的承諾 logs 照給", JSON.stringify(cm(member, "CM-PA").logs) === JSON.stringify([{ t: "承諾紀錄 PA" }]))
+// 第 36 輪安全驗證：承諾的來源文件（docs）跟著承諾——只被沒參與專案的承諾引用的整列不給（名稱也是合約名）
+{
+  const st = makeStore()
+  st.docs = [
+    { id: "DOC-ONLY-PX", dir: "外部", t: "PX機密合約", clauses: [{ id: "C1", ref: "第 3 條", text: "PX機密條文原文" }] },
+    { id: "DOC-SHARED", dir: "內部", t: "共用工作約定", clauses: [{ id: "C1", ref: "§3", text: "共用條文" }] },
+    { id: "DOC-FREE", dir: "內部", t: "沒被引用的公司手冊", clauses: [] },
+    { id: "DOC-PX-LILY", dir: "內部", t: "lily 負責承諾的文件", clauses: [] },
+  ]
+  ;(st.commitments as Row[]).push(
+    { id: "CM-DOC-PX", projectId: "PX", doc: "DOC-ONLY-PX", clause: "C1", t: "PX 文件承諾", owner: "yz", st: "履行中", logs: [] },
+    { id: "CM-DOC-SHARED-PX", projectId: "PX", doc: "DOC-SHARED", clause: "C1", t: "共用文件承諾 PX", owner: "yz", st: "履行中", logs: [] },
+    { id: "CM-DOC-SHARED-PA", projectId: "PA", doc: "DOC-SHARED", clause: "C1", t: "共用文件承諾 PA", owner: "yz", st: "履行中", logs: [] },
+  )
+  ;(st.commitments as Row[]).find((c) => c.id === "CM-PX-LILY")!.doc = "DOC-PX-LILY"
+  const mv = presentStoreForViewer(st, lily) as Row
+  const docIds = ids(mv, "docs")
+  check("承諾文件：只被沒參與專案的承諾引用 → 整列不給（名稱與條文都不在成員的 store）", !docIds.has("DOC-ONLY-PX") && !JSON.stringify(mv).includes("PX機密"), [...docIds].join(","))
+  check("承諾文件：有一個看得到的承諾引用、沒被任何承諾引用、自己負責的承諾引用 → 照給", docIds.has("DOC-SHARED") && docIds.has("DOC-FREE") && docIds.has("DOC-PX-LILY"), [...docIds].join(","))
+  check("承諾文件：負責人照舊全部看得到", ids(presentStoreForViewer(st, owner) as Row, "docs").size === 4)
+}
 check("Evidence Repo 依鍵過濾：沒參與的專案不給", JSON.stringify(Object.keys((member.repos as Row) ?? {})) === JSON.stringify(["PA"]))
 // 被指定的人（第 39 輪修正：避免誤擋）
 check("審核人是本人：沒參與專案的那一筆審核任務照給", ids(member, "issues").has("ISS-PX-REVIEW"))

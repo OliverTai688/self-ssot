@@ -107,7 +107,9 @@ export const STORE_GATE = {
   // ---- 公司層級、不掛專案 ----
   goals: "pass:company",
   decisions: "pass:company",
-  docs: "pass:company",
+  // 承諾的來源文件（第 36 輪安全驗證）：文件本身沒有專案；只被「沒參與專案的承諾」引用的整列不給（名稱也是合約名），
+  // 有一個看得到整列的承諾引用就給；沒被任何承諾引用的公司文件照舊。
+  docs: "child-of:commitments",
   // 週配置：團隊的注意力比例，原型的「配置」頁並排畫出每個人；Owner §20.4 的 org.memberSeesOwnerCapacity
   // 關閉時，非 full 檢視者拿不到負責人那一列（伺服器生效，不只是前端拿掉面板）。
   capacity: "seat-keyed:capacity",
@@ -203,8 +205,26 @@ export function presentForViewer(collection: GatedStoreKey, value: unknown, ctx:
     case "project-optional+logs": {
       // 承諾：沒參與的專案名稱與狀態照給（預檢 36-5），logs 拿掉；負責人是本人照給整列
       const out: Row[] = []
-      for (const row of arr(value)) out.push(projectOptional(ctx, row, mineSeat(ctx, row.owner)) ? row : { ...row, logs: [] })
+      // 引用到的文件：整列照給的承諾（看得到）與所有承諾各記一份，docs 規則用
+      const docsFull = new Set<string>()
+      const docsAny = new Set<string>()
+      for (const row of arr(value)) {
+        const full = projectOptional(ctx, row, mineSeat(ctx, row.owner))
+        if (str(row.doc)) {
+          docsAny.add(str(row.doc))
+          if (full) docsFull.add(str(row.doc))
+        }
+        out.push(full ? row : { ...row, logs: [] })
+      }
+      ctx.kept.set("commitmentDocs", docsFull)
+      ctx.kept.set("commitmentDocsAny", docsAny)
       return out
+    }
+    case "child-of:commitments": {
+      // 承諾的來源文件：只被沒參與專案的承諾引用 → 整列不給；有一個看得到的承諾引用、或沒被任何承諾引用 → 照給
+      const full = ctx.kept.get("commitmentDocs") ?? new Set<string>()
+      const any = ctx.kept.get("commitmentDocsAny") ?? new Set<string>()
+      return keep(ctx, collection, arr(value), (row) => !any.has(str(row.id)) || full.has(str(row.id)))
     }
     case "child-of:rhythms": {
       const parents = ctx.kept.get("rhythms") ?? new Set<string>()
@@ -259,7 +279,7 @@ export function presentForViewer(collection: GatedStoreKey, value: unknown, ctx:
 }
 
 /** 子列在父列之後：判準跟里程碑、訊息跟頻道、備註跟所有專案底下的列。 */
-const PRESENT_ORDER: GatedStoreKey[] = ["issues", "phases", "milestones", "objectives", "phaseCycles", "folders", "chatChannels", "chatMessages", "threads", "occasions", "rhythms", "sessions", "commitments", "repos", "capacity", "docObjects", "objectComments"]
+const PRESENT_ORDER: GatedStoreKey[] = ["issues", "phases", "milestones", "objectives", "phaseCycles", "folders", "chatChannels", "chatMessages", "threads", "occasions", "rhythms", "sessions", "commitments", "docs", "repos", "capacity", "docObjects", "objectComments"]
 
 /**
  * 送給檢視者的 store 唯一的出口：先做既有的席位過濾（scopeOperatingStore），再過這道關卡。

@@ -48,7 +48,7 @@ const CTXS: Ctx[] = [
 ]
 
 type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: unknown }
-type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string }
+type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string; rh: string; cm: string; doc: string }
 type Scenario = {
   id: string
   label: string
@@ -69,6 +69,10 @@ const issue = (id: string, p: string, owner: string, st = "Todo") => ({ id, t: `
 const milestone = (id: string, projectId: string, title: string, state = "open") => ({ id, projectId, title, dueOn: "2026-12-20", accept: "", state })
 const cycle = (id: string, projectId: string, budget: number, ordinal: number) => ({ id, projectId, ordinal, title: `第 ${ordinal} 期`, budget, startOn: "2026-11-01", endOn: "2026-12-31", status: "ACTIVE", note: "" })
 
+const rhythm = (id: string, projectId: string, ownerIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `探針節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=MONTHLY;BYDAY=+3FR", dtstart: "2026-11-01", projectId, ...extra })
+const commitment = (id: string, projectId: string, doc: string, logs: unknown[] = []) => ({ id, doc, clause: "C1", dir: "內部", t: `探針承諾 ${id}`, owner: "yz", st: "履行中", due: "每週", logs, projectId })
+const sourceDoc = (id: string, t: string) => ({ id, dir: "內部", t, clauses: [{ id: "C1", ref: "§1", text: `探針條文 ${id}` }] })
+
 const SCENARIOS: Scenario[] = [
   { id: "project.rename", label: "改專案名稱", fe: (i) => `pmCanEditProject(P(${q(i.pid)}))`, change: (i) => [{ collection: "projects", id: i.pid, op: "update", after: { ...project(i.pid, "", ""), owner: undefined, t: `專案 ${i.pid} 改名 ${i.n}` } }] },
   { id: "issue.create", label: "在專案下新增自己的任務", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: (i) => [{ collection: "issues", id: `ISS-${i.n}-NEW`, op: "create", after: issue(`ISS-${i.n}-NEW`, i.pid, i.me) }] },
@@ -86,11 +90,17 @@ const SCENARIOS: Scenario[] = [
   { id: "om.ms-date", label: "拖曳／套用衝期改里程碑日期（O-04／O-05）", fe: (i) => `omCanDate({ kind: 'milestone', id: ${q(i.ms)} })`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: { ...milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`), dueOn: "2026-12-18" } }] },
   { id: "om.ms-done", label: "里程碑檢查器標已達成（O-07）", fe: (i) => `omCanStatus({ kind: 'milestone', id: ${q(i.ms)} })`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`, "done") }] },
   { id: "om.task-date", label: "日曆拖曳改負責人任務的日期（O-04）", fe: (i) => `omCanDate({ kind: 'task', id: ${q(i.iss)} })`, change: (i) => [{ collection: "issues", id: i.iss, op: "update", after: { ...issue(i.iss, i.pid, "yz"), due: "2026-12-18" } }] },
+  // 第 36 輪（O-08、O-11）：節奏規則與刪除只有參與者；承諾補紀錄與刪除只有負責人或承諾負責人；承諾的來源文件只有負責人
+  { id: "om.rh-rule", label: "改負責人節奏的規則（O-08）", needs: (i) => `!!RH(${q(i.rh)})`, fe: (i) => `omCanRhEdit(RH(${q(i.rh)}))`, change: (i) => [{ collection: "rhythms", id: i.rh, op: "update", after: rhythm(i.rh, i.pid, ["yz"], { rrule: "FREQ=WEEKLY;BYDAY=MO" }) }] },
+  { id: "om.rh-delete", label: "刪負責人的節奏（O-08 ⋯ 刪除）", needs: (i) => `!!RH(${q(i.rh)})`, fe: (i) => `omCanRhEdit(RH(${q(i.rh)}))`, change: (i) => [{ collection: "rhythms", id: i.rh, op: "delete" }] },
+  { id: "om.cm-log", label: "在負責人的承諾補一筆紀錄（O-11）", needs: (i) => `!!CMT(${q(i.cm)})`, fe: (i) => `omCanCommit(CMT(${q(i.cm)})) && !omCmHidden(CMT(${q(i.cm)}))`, change: (i) => [{ collection: "commitments", id: i.cm, op: "update", after: commitment(i.cm, i.pid, i.doc, [{ d: "2026-11-20", t: "探針補紀錄", ok: true }]) }] },
+  { id: "om.cm-delete", label: "刪負責人的承諾", needs: (i) => `!!CMT(${q(i.cm)})`, fe: (i) => `omCanCommit(CMT(${q(i.cm)})) && !omCmHidden(CMT(${q(i.cm)}))`, change: (i) => [{ collection: "commitments", id: i.cm, op: "delete" }] },
+  { id: "doc.edit", label: "改承諾的來源文件（條文）", fe: () => `isOwner()`, change: (i) => [{ collection: "docs", id: i.doc, op: "update", after: sourceDoc(i.doc, `文件改名 ${i.n}`) }] },
   { id: "period.edit", label: "月結（建立／改月結檢查）", fe: () => `isOwner()`, change: (i) => [{ collection: "periods", id: i.period, op: "update", after: { st: "open", by: i.me, at: Date.now(), checklist: [{ t: TAG }], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] } }] },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs"])
 
 function q(s: string) {
   return JSON.stringify(s)
@@ -152,13 +162,16 @@ async function main() {
         { collection: "projects", id: pid, op: "create", after: project(pid, flavor[0], `${k} ${flavor[1]}`) },
         ...(c.project === "A" ? [{ collection: "issues", id: `ISS-${k}-L`, op: "create" as const, after: issue(`ISS-${k}-L`, pid, "lily") }] : []),
       ])
-      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}` }
+      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}`, rh: `RH-${k}`, cm: `CMT-${k}`, doc: `DOC-${k}` }
       idsFor.set(`${s.id}|${c.key}`, ids)
       await seedOk("yz", `seed-${n}`, [
         { collection: "issues", id: ids.iss, op: "create", after: issue(ids.iss, pid, "yz") },
         { collection: "milestones", id: ids.ms, op: "create", after: milestone(ids.ms, pid, `探針里程碑 ${ids.ms}`) },
         { collection: "phaseCycles", id: ids.cy, op: "create", after: cycle(ids.cy, pid, 1000, n) },
         { collection: "chatChannels", id: ids.ch, op: "create", after: { id: ids.ch, projectId: pid, kind: "MAIN", name: `頻道 ${k}`, topic: "", readOnly: false, archived: false, sortOrder: n, author: "yz" } },
+        { collection: "rhythms", id: ids.rh, op: "create", after: rhythm(ids.rh, pid, ["yz"]) },
+        { collection: "docs", id: ids.doc, op: "create", after: sourceDoc(ids.doc, `探針文件 ${k}`) },
+        { collection: "commitments", id: ids.cm, op: "create", after: commitment(ids.cm, pid, ids.doc) },
       ])
     }
   }

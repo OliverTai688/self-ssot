@@ -674,7 +674,8 @@ function omMasterView() {
     }
   });
   const ym = S.opMonth.replace('-', ' 年 ') + ' 月';
-  const side = picked.length ? omBatch(picked) : open ? omInspector(sel) : '';
+  // 第 36 輪（O-12）：快速新增的右側草稿（operating-desk.source.js 的 omSideExtra）優先於檢查器
+  const side = picked.length ? omBatch(picked) : (typeof omSideExtra === 'function' && omSideExtra()) || (open ? omInspector(sel) : '');
   const cap = today
     ? omTodayCaption()
     : S.omNode && S.omNode.startsWith('k:')
@@ -683,7 +684,7 @@ function omMasterView() {
   return `<div class="ssot-split${side ? ' open' : ''}"><div class="ssot-main">
       <div class="om-head"><div><div class="ssot-cap">${esc(cap)}</div><h3 class="om-title">${esc(
         S.omNode && OM_NODES[S.omNode] && S.omNode !== 'all' ? OM_NODES[S.omNode].label : '總表'
-      )}</h3></div><button class="btn pri sm" type="button" ${bind('click', () => opNew())}>${svg('plus', 13)} 新增</button></div>
+      )}</h3></div><button class="btn pri sm" type="button" data-om-new ${bind('click', () => (typeof omQaOpen === 'function' ? omQaOpen() : opNew()))}>${svg('plus', 13)} 新增</button></div>
       ${filters}${table}${today ? omTodayNext(rows, shown) : ''}
       <div class="ssot-hint">${open ? '檢查器開著時，表格自動收成重點欄；關掉就回到完整欄位' : '勾選多列可一次改狀態、負責或日期 · J／K 上下一列 · X 勾選 · Enter 開檢查器'}</div>
     </div>${side}</div>`;

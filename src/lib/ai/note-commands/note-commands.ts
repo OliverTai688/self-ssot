@@ -17,9 +17,26 @@ export const NOTE_COMMANDS = {
   summary: { slash: "/摘要", label: "摘要", hint: "把這項的備註、日誌、訪談整理成三句" },
   sources: { slash: "/找來源", label: "找來源", hint: "找日誌與訪談裡提到這項的段落" },
   next: { slash: "/下一步", label: "下一步", hint: "建議下一步與日期（要你按套用）" },
+  // 第 36 輪：活動找待決事項（O-10 ③）、承諾找落後原因（O-11 ③）。只對那一種物件開放（NOTE_COMMAND_ONLY）。
+  decisions: { slash: "/待決", label: "待決事項", hint: "從參與者日誌的 Need Decision 找跟這個活動有關、還沒決定的事" },
+  reason: { slash: "/落後原因", label: "落後原因", hint: "從負責人的日誌找這個承諾落後的原因" },
 } as const
 export type NoteCommand = keyof typeof NOTE_COMMANDS
 export const isNoteCommand = (v: unknown): v is NoteCommand => typeof v === "string" && Object.prototype.hasOwnProperty.call(NOTE_COMMANDS, v)
+
+/** 只對某一種物件開放的指令（第 36 輪）。沒列的指令每一種都能用。 */
+export const NOTE_COMMAND_ONLY: Partial<Record<NoteCommand, readonly string[]>> = {
+  decisions: ["occasions"],
+  reason: ["commitments"],
+}
+export const commandAllowed = (command: NoteCommand, collection: string): boolean => {
+  const only = NOTE_COMMAND_ONLY[command]
+  return !only || only.includes(collection)
+}
+
+/** 日誌的段落標題（h1～h3），例如 Need Decision、Yesterday、Blocker。 */
+export const NEED_DECISION = /need\s*decision|待決/i
+export const BLOCKER_SECTION = /blocker|卡點|yesterday|昨天/i
 
 /** 可以叫 AI 的物件：總表的五種列＋專案（P-18）。金流物件不在這裡（Owner #47）。 */
 export const NOTE_COMMAND_COLLECTIONS = {
@@ -42,12 +59,16 @@ export type NoteCommandTarget = {
   dueEditable: boolean
   state: string
   project: string
+  /** 給 /待決、/落後原因 的補充（活動日期與參與者、最近一筆沒做到的紀錄）；只放檢視者看得到的內容 */
+  extra?: string
 }
 
-export type NoteCommandLine = { day: string; author: string; line: number; blockId: string; text: string }
+export type NoteCommandLine = { day: string; author: string; line: number; blockId: string; text: string; section?: string; sectionLine?: number; authorName?: string }
 export type NoteCommandNote = { who: string; text: string; day: string; ai: boolean }
 
-export type NoteCommandSource = { kind: "journal"; ref: string; day: string; line: number; blockId: string; quote: string } | { kind: "notes"; ref: string; day: string; line: null; quote: string }
+export type NoteCommandSource =
+  | { kind: "journal"; ref: string; day: string; line: number; blockId: string; quote: string; section?: string; sectionLine?: number }
+  | { kind: "notes"; ref: string; day: string; line: null; quote: string }
 
 export type NoteCommandResult = {
   body: string
@@ -111,9 +132,9 @@ export const NOTE_COMMAND_TOOL = {
 } as const
 
 export function commandPrompt(command: NoteCommand, target: NoteCommandTarget, notes: NoteCommandNote[], lines: NoteCommandLine[], today: string): string {
-  const meta = `${NOTE_COMMAND_COLLECTIONS[target.collection]}：${target.name}${target.project ? `（專案 ${target.project}）` : ""}｜狀態 ${target.state || "—"}｜到期 ${target.due || "未定"}${target.dueEditable ? "" : "（日期不能改）"}｜今天 ${today}`
+  const meta = `${NOTE_COMMAND_COLLECTIONS[target.collection]}：${target.name}${target.project ? `（專案 ${target.project}）` : ""}｜狀態 ${target.state || "—"}｜到期 ${target.due || "未定"}${target.dueEditable ? "" : "（日期不能改）"}｜今天 ${today}${target.extra ? `｜${target.extra.replace(/\s+/g, " ").slice(0, 300)}` : ""}`
   const n = notes.slice(-20).map((x) => `${x.day || ""} ${x.ai ? "AI" : x.who}：${x.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")
-  const l = lines.slice(0, NOTE_COMMAND_MAX_LINES).map((x, i) => `L${i + 1}\t${x.day}\t${x.author}\t第 ${x.line} 行\t${x.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")
+  const l = lines.slice(0, NOTE_COMMAND_MAX_LINES).map((x, i) => `L${i + 1}\t${x.day}\t${x.authorName ?? x.author}\t${x.section ? `${x.section} ` : ""}第 ${x.section ? x.sectionLine ?? x.line : x.line} 行\t${x.text.replace(/\s+/g, " ").slice(0, 300)}`).join("\n")
   return `<command>${NOTE_COMMANDS[command].slash}：${NOTE_COMMANDS[command].hint}</command>\n<target>${meta}</target>\n<notes>\n${n}\n</notes>\n<lines>\n${l}\n</lines>`
 }
 
@@ -130,8 +151,18 @@ export function validateCommandOutput(raw: unknown, command: NoteCommand, target
   const line = m ? lines[Number(m[1]) - 1] : undefined
   const wanted = s(r.quote, 200).trim()
   const source: NoteCommandSource | null = line
-    ? { kind: "journal", ref: line.author, day: line.day, line: line.line, blockId: line.blockId, quote: wanted && line.text.includes(wanted) ? wanted : line.text.trim().slice(0, 120) }
+    ? {
+        kind: "journal",
+        ref: line.author,
+        day: line.day,
+        line: line.line,
+        blockId: line.blockId,
+        quote: wanted && line.text.includes(wanted) ? wanted : line.text.trim().slice(0, 120),
+        ...(line.section ? { section: line.section, sectionLine: line.sectionLine ?? line.line } : {}),
+      }
     : null
+  // /待決、/落後原因 一定要有日誌來源（after O-10 ③、O-11 ③）：沒引用到行就不收
+  if ((command === "decisions" || command === "reason") && !source) return null
   const due = s(r.due, 10)
   const suggest =
     command === "next" && target.dueEditable && ISO.test(due) && due >= today && due !== target.due
@@ -145,7 +176,18 @@ export function validateCommandOutput(raw: unknown, command: NoteCommand, target
 export function mockCommand(command: NoteCommand, target: NoteCommandTarget, notes: NoteCommandNote[], lines: NoteCommandLine[], today: string): NoteCommandResult {
   const human = notes.filter((n) => !n.ai)
   const first = lines[0]
-  const src: NoteCommandSource | null = first ? { kind: "journal", ref: first.author, day: first.day, line: first.line, blockId: first.blockId, quote: first.text.trim().slice(0, 80) } : null
+  const srcOf = (l: NoteCommandLine): NoteCommandSource => ({ kind: "journal", ref: l.author, day: l.day, line: l.line, blockId: l.blockId, quote: l.text.trim().slice(0, 80), ...(l.section ? { section: l.section, sectionLine: l.sectionLine ?? l.line } : {}) })
+  const src: NoteCommandSource | null = first ? srcOf(first) : null
+  if (command === "decisions") {
+    const hit = lines.find((l) => l.section && NEED_DECISION.test(l.section))
+    if (!hit) return { body: `參與者最近的日誌沒有把跟「${target.name}」有關的事列為待決定。`, source: null, suggest: null }
+    return { body: `${hit.authorName ?? hit.author}日誌把「${hit.text.trim().slice(0, 40).replace(/[。.？?\s]+$/, "")}」列為待決定，建議會前決定。`, source: srcOf(hit), suggest: null }
+  }
+  if (command === "reason") {
+    const hit = lines.find((l) => l.section && BLOCKER_SECTION.test(l.section)) ?? first
+    if (!hit) return { body: `負責人最近的日誌沒有提到「${target.name}」落後的原因。`, source: null, suggest: null }
+    return { body: `日誌 ${md(hit.day)} 寫到：「${hit.text.trim().slice(0, 50).replace(/[。.\s]+$/, "")}」，可能是落後的原因。`, source: srcOf(hit), suggest: null }
+  }
   if (command === "sources") {
     if (!lines.length) return { body: `最近 ${NOTE_COMMAND_LOOKBACK_DAYS} 天的圓展空間日誌沒有提到「${target.name}」。`, source: null, suggest: null }
     return { body: `日誌有 ${lines.length} 行提到「${target.name}」，最早的是 ${md(first.day)}：「${first.text.trim().slice(0, 60)}」`, source: src, suggest: null }

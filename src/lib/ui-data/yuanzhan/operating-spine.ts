@@ -108,6 +108,11 @@ export interface ParsedRule {
   interval: number
   byday: Weekday[]
   bymonthday: number[]
+  /**
+   * 每月第 N 個星期幾（第 36 輪 · O-08）：BYDAY 帶序數（+2TU＝第二個週二、-1FR＝最後一個週五）。
+   * 只在 FREQ=MONTHLY 有意義；沒有序數的 BYDAY 照舊進 byday。
+   */
+  bynth: Array<{ n: number; day: Weekday }>
   count: number | null
   until: string | null
 }
@@ -123,6 +128,7 @@ export function parseRule(rrule: string): ParsedRule {
     interval: 1,
     byday: [],
     bymonthday: [],
+    bynth: [],
     count: null,
     until: null,
   }
@@ -140,11 +146,15 @@ export function parseRule(rrule: string): ParsedRule {
       } else if (key === 'INTERVAL') {
         out.interval = Math.max(1, Number(value) || 1)
       } else if (key === 'BYDAY') {
-        out.byday = value
-          .toUpperCase()
-          .split(',')
-          .map((d) => d.trim().slice(-2) as Weekday)
+        const parts = value.toUpperCase().split(',').map((d) => d.trim())
+        out.byday = parts
+          .filter((d) => !/^[+-]?\d/.test(d))
+          .map((d) => d.slice(-2) as Weekday)
           .filter((d) => (WEEKDAYS as readonly string[]).includes(d))
+        out.bynth = parts
+          .map((d) => d.match(/^([+-]?)([1-5])(MO|TU|WE|TH|FR|SA|SU)$/))
+          .filter((m): m is RegExpMatchArray => !!m)
+          .map((m) => ({ n: (m[1] === '-' ? -1 : 1) * Number(m[2]), day: m[3] as Weekday }))
       } else if (key === 'BYMONTHDAY') {
         out.bymonthday = value
           .split(',')
@@ -174,6 +184,28 @@ export function expandRule(
 
   const stop = hardUntil && hardUntil < range.to ? hardUntil : range.to
   if (stop < dtstart) return out
+
+  if (rule.freq === 'MONTHLY' && rule.bynth.length) {
+    let cursor = monthKey(dtstart > range.from ? dtstart : range.from)
+    const lastMonth = monthKey(stop)
+    let guard = 0
+    while (cursor <= lastMonth && guard++ < 600) {
+      const [y, m] = cursor.split('-').map(Number)
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
+      for (const { n, day } of rule.bynth) {
+        const hits: string[] = []
+        for (let d = 1; d <= lastDay; d++) {
+          const iso = `${cursor}-${String(d).padStart(2, '0')}`
+          if (weekdayKey(iso) === day) hits.push(iso)
+        }
+        const iso = n > 0 ? hits[n - 1] : hits[hits.length + n]
+        if (iso && iso >= dtstart && iso >= range.from && iso <= stop) out.push(iso)
+      }
+      cursor = monthKey(addDays(`${cursor}-01`, 32))
+    }
+    out.sort()
+    return rule.count ? out.slice(0, rule.count) : out
+  }
 
   if (rule.freq === 'MONTHLY') {
     const days = rule.bymonthday.length ? rule.bymonthday : [Number(dtstart.slice(8, 10))]
@@ -430,14 +462,25 @@ export function buildSpine(
   /* --- 節奏軌 · 規則展開 + session 覆寫 --- */
   const sessions = store.sessions || []
   for (const r of wantsTrack('rhythm') && wantsRef('session') ? store.rhythms || [] : []) {
-    if (r.active === false) continue
+    // 停用（第 36 輪 · O-08）：帶 until 的停用只是「之後不再產生新的一次」，until 以前照舊展開（過去紀錄與履行率保留）；
+    // 沒帶 until 的舊式停用照舊整個不展開。
+    if (r.active === false && !r.until) continue
     if (!wantsScope(r.scope) || !wantsKind(r.kind)) continue
     const overrides = new Map<string, RhythmSession>()
     sessions
       .filter((s) => s.rhythmId === r.id)
       .forEach((s) => overrides.set(s.occurrenceDate, s))
 
-    for (const date of expandRule(r.rrule, r.dtstart, range, r.until)) {
+    const expanded = expandRule(r.rrule, r.dtstart, range, r.until)
+    // 改過規則（第 36 輪 · O-08「改規則只影響未來；已跑的紀錄不動」）：舊規則下已經記了「已跑／跳過」的那一次，
+    // 新規則不會再產生那一天，但紀錄照舊算進來（不算斷層、也不消失）。
+    const onRule = new Set(expanded)
+    for (const s of sessions) {
+      if (s.rhythmId !== r.id || onRule.has(s.occurrenceDate) || s.state === 'moved') continue
+      if (!inRange(s.occurrenceDate)) continue
+      out.push(rhythmItem(r, s.occurrenceDate, s.occurrenceDate, s.state === 'done' ? 'done' : 'skipped'))
+    }
+    for (const date of expanded) {
       const s = overrides.get(date)
       if (s && s.state === 'moved' && s.movedTo) continue // 本體移走，下面補
       let state: SpineState = 'planned'

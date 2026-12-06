@@ -961,6 +961,127 @@ async function main() {
       }
     }
 
+    // 第 36 輪（新版介面 O-08～O-12）：節奏停用只寫 active／until、存檔沒帶就不動（修 OP-15）；規則與每一次只有參與者能改；
+    // 有會議資料夾的活動不能換專案（修 OP-14）；畫面上的活動類別名稱存得進去；每月第 N 個星期幾照 RRULE 存。
+    {
+      const V = `R36-${ts}`
+      const RY = `RH-${V}-Y` // 只有負責人
+      const RB = `RH-${V}-B` // 兩人
+      const rh = (id: string, ownerIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `R36 節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=MONTHLY;BYDAY=+3FR", dtstart: "2026-06-19", timeOfDay: "14:00", projectId: "", ...extra })
+      const seed = await run("yz", `rt-r36-seed-${ts}`, [
+        { collection: "rhythms", id: RY, op: "create", after: rh(RY, ["yz"]) },
+        { collection: "rhythms", id: RB, op: "create", after: rh(RB, ["yz", "lily"]) },
+      ])
+      check("R36 setup: two company rhythms (owner-only, both)", seed.applied, JSON.stringify(seed.rejected ?? ""))
+      const rrOf = async (id: string) => db.rhythm.findFirst({ where: { workspaceId, workbenchRef: id }, select: { rrule: true, active: true, until: true, title: true, timeOfDay: true } })
+      eq("R36 O-08 · 每月第三個週五 is stored as RRULE BYDAY=+3FR (no schema change)", (await rrOf(RB))?.rrule, "FREQ=MONTHLY;BYDAY=+3FR")
+      const off = await run("lily", `rt-r36-off-${ts}`, [{ collection: "rhythms", id: RB, op: "update", after: { ...rh(RB, ["yz", "lily"]), active: false, until: "2026-11-20" } }])
+      check("R36 O-08 · a participant can disable a rhythm (active=false, until)", off.applied, JSON.stringify(off.rejected ?? ""))
+      const afterOff = await rrOf(RB)
+      check("R36 O-08 · disabled: active=false and until stored", afterOff?.active === false && afterOff?.until?.toISOString().slice(0, 10) === "2026-11-20", JSON.stringify(afterOff))
+      // 舊用戶端（沒帶 active／until 鍵）存檔：不能把停用改回啟用、也不能清掉結束日（OP-15）
+      const oldClient = await run("yz", `rt-r36-old-${ts}`, [{ collection: "rhythms", id: RB, op: "update", after: rh(RB, ["yz", "lily"], { title: "R36 改名" }) }])
+      check("R36 OP-15 · a save without active/until keys applies", oldClient.applied, JSON.stringify(oldClient.rejected ?? ""))
+      const afterOld = await rrOf(RB)
+      check("R36 OP-15 · ...and keeps the rhythm disabled with its end date (only the changed field moved)", afterOld?.active === false && afterOld?.until?.toISOString().slice(0, 10) === "2026-11-20" && afterOld?.title === "R36 改名", JSON.stringify(afterOld))
+      const on = await run("yz", `rt-r36-on-${ts}`, [{ collection: "rhythms", id: RB, op: "update", after: { ...rh(RB, ["yz", "lily"]), title: "R36 改名", active: true, until: null } }])
+      const afterOn = await rrOf(RB)
+      check("R36 O-08 · re-enabling clears until", on.applied && afterOn?.active === true && afterOn?.until === null, JSON.stringify(afterOn))
+      // 不是參與者：不能改規則、也不能記每一次（前端擋、伺服器也擋）
+      const grabRule = await run("lily", `rt-r36-grab-${ts}`, [{ collection: "rhythms", id: RY, op: "update", after: { ...rh(RY, ["yz"]), rrule: "FREQ=WEEKLY;BYDAY=MO" } }])
+      check("R36 O-08 · a non-participant cannot change a rhythm's rule (forbidden)", !grabRule.applied && grabRule.rejected?.code === "forbidden", JSON.stringify(grabRule.rejected ?? "applied"))
+      eq("R36 O-08 · the rule did not move", (await rrOf(RY))?.rrule, "FREQ=MONTHLY;BYDAY=+3FR")
+      const markOther = await run("lily", `rt-r36-mark-${ts}`, [{ collection: "sessions", id: `${RY}|2026-10-16`, op: "create", after: { rhythmId: RY, occurrenceDate: "2026-10-16", state: "done", note: "不是參與者寫的" } }])
+      check("R36 O-09 · a non-participant cannot record a session (forbidden)", !markOther.applied && markOther.rejected?.code === "forbidden", JSON.stringify(markOther.rejected ?? "applied"))
+      check("R36 O-09 · no session was written", (await db.rhythmSession.count({ where: { rhythm: { workbenchRef: RY } } })) === 0)
+      const markMine = await run("lily", `rt-r36-mark-mine-${ts}`, [{ collection: "sessions", id: `${RB}|2026-10-16`, op: "create", after: { rhythmId: RB, occurrenceDate: "2026-10-16", state: "done", note: "R36 談了里程碑" } }])
+      check("R36 O-09 · a participant records a session with a note", markMine.applied, JSON.stringify(markMine.rejected ?? ""))
+      const sesDb = await db.rhythmSession.findFirst({ where: { rhythm: { workbenchRef: RB } }, select: { state: true, note: true } })
+      check("R36 O-09 · the session is stored (state + note) and reloads", sesDb?.state === "DONE" && sesDb.note === "R36 談了里程碑", JSON.stringify(sesDb))
+
+      // O-10：類別名稱、會議資料夾鎖專案
+      const OC = `OCC-${V}`
+      const FD = `FLD-${V}`
+      const occRow = (projectId: string, extra: Record<string, unknown> = {}) => ({ id: OC, title: "R36 會議", cat: "行政事務", onDate: "2026-12-16", endOn: "2026-12-16", actorIds: ["yz", "lily"], projectId, recap: "", prep: [], cautions: "", ...extra })
+      const seedOcc = await run("yz", `rt-r36-occ-${ts}`, [
+        { collection: "folders", id: FD, op: "create", after: { id: FD, projectId: PA, parentId: "", kind: "SHARED", visibility: "INTERNAL_ONLY", name: "R36 會議資料夾", sortOrder: 10, isSystem: false, space: "team", author: "yz", note: "" } },
+        { collection: "occasions", id: OC, op: "create", after: occRow(PA, { folderId: FD }) },
+      ])
+      check("R36 setup: a meeting with a folder in project A", seedOcc.applied, JSON.stringify(seedOcc.rejected ?? ""))
+      const occDb = await db.occasion.findFirst({ where: { workspaceId, workbenchRef: OC }, select: { category: true, folderId: true, projectId: true } })
+      eq("R36 O-10 · the screen's category name 行政事務 is stored as ADMIN (was COMPANY_EVENT)", occDb?.category, "ADMIN")
+      const relink = await run("yz", `rt-r36-relink-${ts}`, [{ collection: "occasions", id: OC, op: "update", after: occRow(PL, { folderId: FD }) }])
+      check("R36 OP-14 · a meeting with a folder cannot move to another project (forbidden, even for the owner)", !relink.applied && relink.rejected?.code === "forbidden", JSON.stringify(relink.rejected ?? "applied"))
+      const occAfter = await db.occasion.findFirst({ where: { workspaceId, workbenchRef: OC }, select: { projectId: true, folderId: true } })
+      check("R36 OP-14 · project and folder stayed together", occAfter?.projectId === occDb?.projectId && occAfter?.folderId === occDb?.folderId, JSON.stringify(occAfter))
+      const place = await run("lily", `rt-r36-place-${ts}`, [{ collection: "occasions", id: OC, op: "update", after: occRow(PA, { folderId: FD, place: "R36 會議室", at: "14:00–15:30" }) }])
+      const occPlace = await db.occasion.findFirst({ where: { workspaceId, workbenchRef: OC }, select: { place: true, timeText: true } })
+      check("R36 O-10 · an attendee edits place and time in place", place.applied && occPlace?.place === "R36 會議室" && occPlace.timeText === "14:00–15:30", JSON.stringify([place.rejected, occPlace]))
+
+      // 第 36 輪安全驗證：節奏刪除、承諾、承諾的來源文件都要守（前端擋的伺服器也擋），被拒時 DB 不動
+      const delY = await run("lily", `rt-r36-del-${ts}`, [{ collection: "rhythms", id: RY, op: "delete" }])
+      check("R36 sec · a non-participant cannot delete the owner's rhythm (forbidden)", !delY.applied && delY.rejected?.code === "forbidden", JSON.stringify(delY.rejected ?? "applied"))
+      check("R36 sec · the rhythm is still there", !!(await rrOf(RY)))
+      const PX6 = `PRJ-${V}-X` // 負責人帶，lily 沒參與
+      const DX = `DOC-${V}-X`
+      const DC = `DOC-${V}-C`
+      const CC = `C-${V}-C` // 公司層級、負責人的承諾
+      const CA = `C-${V}-A` // 參與專案 A 裡、負責人的承諾
+      const CX = `C-${V}-X` // 沒參與專案裡的承諾，引用 DX
+      const CL = `C-${V}-L` // lily 自己負責的承諾
+      const cmRow = (id: string, owner: string, projectId: string, doc: string, logs: unknown[]) => ({ id, doc, clause: "C1", dir: "內部", t: `R36 承諾 ${id}`, owner, st: "履行中", due: "每週", projectId, logs })
+      const docRow = (id: string, t: string) => ({ id, dir: "外部", t, clauses: [{ id: "C1", ref: "第 3 條", text: `${t} 條文原文` }] })
+      const seedCm = await run("yz", `rt-r36-cm-${ts}`, [
+        { collection: "projects", id: PX6, op: "create", after: project(PX6, "yz", "R36 沒參與專案") },
+        { collection: "docs", id: DX, op: "create", after: docRow(DX, `R36機密合約-${ts}`) },
+        { collection: "docs", id: DC, op: "create", after: docRow(DC, "R36 公司工作約定") },
+        { collection: "commitments", id: CC, op: "create", after: cmRow(CC, "yz", "", DC, [{ d: "2026-11-20", t: "負責人記的", ok: true, author: "yz" }]) },
+        { collection: "commitments", id: CA, op: "create", after: cmRow(CA, "yz", PA, DC, []) },
+        { collection: "commitments", id: CX, op: "create", after: cmRow(CX, "yz", PX6, DX, []) },
+        { collection: "commitments", id: CL, op: "create", after: cmRow(CL, "lily", "", DC, []) },
+      ])
+      check("R36 sec setup: docs and commitments", seedCm.applied, JSON.stringify(seedCm.rejected ?? ""))
+      const cmOf = async (id: string) => db.operatingCommitment.findFirst({ where: { workspaceId, workbenchRef: id }, select: { ownerKey: true, logs: true } })
+      const ccBefore = await cmOf(CC)
+      const grabsCm: Array<[string, Change]> = [
+        ["clear the owner's logs", { collection: "commitments", id: CC, op: "update", after: cmRow(CC, "yz", "", DC, []) }],
+        ["make herself the owner", { collection: "commitments", id: CC, op: "update", after: cmRow(CC, "lily", "", DC, (ccBefore?.logs as unknown[]) ?? []) }],
+        ["delete the owner's commitment", { collection: "commitments", id: CC, op: "delete" }],
+        ["add a log to the owner's commitment in a project she is in", { collection: "commitments", id: CA, op: "update", after: cmRow(CA, "yz", PA, DC, [{ d: "2026-11-21", t: "lily 補的", ok: true }]) }],
+        ["create a commitment owned by someone else", { collection: "commitments", id: `C-${V}-N`, op: "create", after: cmRow(`C-${V}-N`, "yz", "", DC, []) }],
+      ]
+      for (const [i, [name, change]] of grabsCm.entries()) {
+        const res = await run("lily", `rt-r36-cm-grab-${i}-${ts}`, [change])
+        check(`R36 sec · a non-owner cannot ${name} (forbidden)`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      eq("R36 sec · the owner's commitment is unchanged", await cmOf(CC), ccBefore)
+      eq("R36 sec · no log was added to the project commitment", ((await cmOf(CA))?.logs as unknown[])?.length, 0)
+      const mine = await run("lily", `rt-r36-cm-mine-${ts}`, [{ collection: "commitments", id: CL, op: "update", after: cmRow(CL, "lily", "", DC, [{ d: "2026-11-22", t: "lily 自己補的", ok: true }]) }])
+      check("R36 sec · the commitment's own owner can add a log", mine.applied, JSON.stringify(mine.rejected ?? ""))
+      const giveAway = await run("lily", `rt-r36-cm-give-${ts}`, [{ collection: "commitments", id: CL, op: "update", after: cmRow(CL, "yz", "", DC, []) }])
+      check("R36 sec · ...but cannot hand it to someone else", !giveAway.applied && giveAway.rejected?.code === "forbidden", JSON.stringify(giveAway.rejected ?? "applied"))
+      const docBefore = await db.operatingDocument.findFirst({ where: { workspaceId, workbenchRef: DX }, select: { title: true, clauses: true } })
+      const docEdit = await run("lily", `rt-r36-doc-edit-${ts}`, [{ collection: "docs", id: DX, op: "update", after: { id: DX, dir: "外部", t: "被改", clauses: [] } }])
+      const docDel = await run("lily", `rt-r36-doc-del-${ts}`, [{ collection: "docs", id: DC, op: "delete" }])
+      const docNew = await run("lily", `rt-r36-doc-new-${ts}`, [{ collection: "docs", id: `DOC-${V}-N`, op: "create", after: docRow(`DOC-${V}-N`, "成員建的文件") }])
+      check("R36 sec · a member cannot edit, delete or create commitment source docs (forbidden)", [docEdit, docDel, docNew].every((r) => !r.applied && r.rejected?.code === "forbidden"), JSON.stringify([docEdit.rejected, docDel.rejected, docNew.rejected]))
+      eq("R36 sec · the doc is unchanged", await db.operatingDocument.findFirst({ where: { workspaceId, workbenchRef: DX }, select: { title: true, clauses: true } }), docBefore)
+      check("R36 sec · the company doc still exists", !!(await db.operatingDocument.findFirst({ where: { workspaceId, workbenchRef: DC } })))
+      const lilyDocs = (await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as { docs?: Array<{ id: string }> }
+      const docIds = new Set((lilyDocs.docs ?? []).map((d) => d.id))
+      check("R36 sec · a doc only cited by a hidden project's commitment is not in the member's store (name and clauses)", !docIds.has(DX) && !JSON.stringify(lilyDocs).includes(`R36機密合約-${ts}`))
+      check("R36 sec · a doc cited by a commitment she can see is still there", docIds.has(DC))
+      const yzDocs = (await loadOperatingStore(workspaceId, yzProfile.id)) as unknown as { docs?: Array<{ id: string }> }
+      check("R36 sec · the owner still sees both docs", (yzDocs.docs ?? []).some((d) => d.id === DX) && (yzDocs.docs ?? []).some((d) => d.id === DC))
+
+      await db.operatingCommitment.deleteMany({ where: { workspaceId, workbenchRef: { in: [CC, CA, CX, CL, `C-${V}-N`] } } })
+      await db.operatingDocument.deleteMany({ where: { workspaceId, workbenchRef: { in: [DX, DC, `DOC-${V}-N`] } } })
+      await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PX6 } } })
+      await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: OC } })
+      await db.projectFolder.deleteMany({ where: { workspaceId, workbenchRef: FD } })
+      await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [RY, RB] } } })
+    }
+
     // 第 13 輪（新版介面 F-07、F-10）：加註只新增、已勾稽的金額鎖定、解除勾稽只有負責人、退回補件只有負責人記。
     {
       const R = `R13-${ts}`

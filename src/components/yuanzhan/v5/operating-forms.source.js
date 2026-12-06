@@ -303,8 +303,15 @@ function formRhythm(id, presetDate) {
         active: true
       };
       if (e) {
+        // 存檔只送改動欄位（第 36 輪，修 OP-15）：停用與結束日不從表單改（停用是檢查器的獨立動作）；
+        // 規則欄位沒動就保留原本的規則（例如「每月第三個週五」不會被表單改成「每月幾號」）。
+        const { until, active, ...rest } = body;
+        void until;
+        void active;
+        const ruleSame = v.freq === (parsed.freq === 'MONTHLY' ? 'monthly' : 'weekly') && Number(v.interval || 1) === Number(parsed.interval || 1) && String(v.byday || '') === parsed.byday.join(',') && String(v.bymonthday || '') === String(parsed.bymonthday[0] || '');
+        if (ruleSame) rest.rrule = e.rrule;
         commit('update', '節奏', v.title, () => {
-          Object.assign(e, body);
+          Object.assign(e, rest);
           return [`規則 → <b>${esc(opRuleText(e))}</b>`, '日曆的未來實例重新展開'];
         });
       } else {
