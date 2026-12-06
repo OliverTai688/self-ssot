@@ -1,5 +1,16 @@
 # Completed Log
 
+## 2026-12-04
+
+### EXTID-001 — 外部帳號連結：LINE、Telegram、Discord 只能連結、不能註冊（UI-089 · RES-040）
+
+- Owner：跨 session 分析阿麒與春嬌、設計公司 AI 與公司區／個人區，並確定接上 LINE、Telegram、Discord 登入；採納 RES-040 Q1「外部登入先只做連結帳號」，指示開始 P1。
+- **研究**：RES-040（起草時為 RES-037，與日誌 AI 撞號改號）。阿麒與春嬌的做法比較、兩種 AI 主體（公司 AI／個人分身）、四層架構、三個登入的 Supabase 接法（Discord 內建、LINE 用自訂 OAuth2、Telegram 用自訂 OIDC）、平台 bot 的實際限制。
+- **實作**：`ExternalIdentity` 表＋migration `20261204090000_external_identities`（純新增）；`/auth/link/[provider]`（`linkIdentity`）、`/auth/sign-in/[provider]`；`/auth/callback` 的連結記錄與守門（外部登入只放行已連結且 subject 一致的；只有外部帳號的 Supabase 使用者一律拒絕）；設定 → 連結的帳號（連結／確認是我的／解除）；登入頁依 `PERSONAL_OS_EXTERNAL_LOGIN_PROVIDERS` 顯示按鈕。
+- Verification：`pnpm ops:external-identity:check` **25/25**；`pnpm ops:external-identity:proof` **15/15**（拋棄式本機 Postgres，全部 migration 依序套用）；`tsc` 0、`db:validate` PASS、eslint 0（改動檔案）、`pnpm build` PASS。瀏覽器：登入頁按鈕與拒絕訊息、`/auth/sign-in/line` 導向 `provider=custom:line`＋PKCE、未登入連結導回登入、Google 不能走外部路由；設定頁在 mock 登入下顯示不可連結。
+- **未驗證**：真的 Supabase 與平台帳號（`linkIdentity` 用於 `custom:` provider、LINE OAuth2 模式）；設定頁已連結／待確認的實際畫面。
+- **未 commit、未部署**。待 Owner：RES-040 §11.1 設定（EXTID-002）。[報告](../2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-external-identity-link.md)
+
 ## 2026-11-24
 
 ### JAI-S5 — AI 團隊的模型：Claude 與 OpenAI 自由切換（UI-088 · RES-039）

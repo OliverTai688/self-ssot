@@ -173,6 +173,8 @@
     "ops:journal-ai:check": "tsx scripts/check-journal-ai.mts",
     "ops:signal:check": "tsx scripts/check-signal-inbox.mts && tsx scripts/check-conversation-signals.mts && node scripts/verify-conversation-deid.mjs",
     "ops:line:check": "tsx scripts/check-line-contract.mts",
+    "ops:external-identity:check": "tsx scripts/check-external-identity.mts",
+    "ops:external-identity:proof": "NODE_OPTIONS='--conditions react-server' tsx scripts/check-external-identity-db.ts",
     "ops:line:proof": "NODE_OPTIONS='--conditions react-server' tsx scripts/check-line-identity.ts"
   },
   "dependencies": {

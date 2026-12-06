@@ -125,6 +125,7 @@ All rows begin at `NOT_REVIEWED` because the skill-based, ID-scoped Human Review
 | `UI-072` | Member Settings | `/settings/members` | Protected owner/admin | Review members, invitations, and workspace access. | `src/app/(dashboard)/settings/members/page.tsx` | `READ_ONLY_CONTROL_PLANE` | `NOT_REVIEWED` |
 | `UI-073` | Role Settings | `/settings/roles` | Protected owner/admin | Understand roles and effective permission boundaries. | `src/app/(dashboard)/settings/roles/page.tsx` | `READ_ONLY_CONTROL_PLANE` | `NOT_REVIEWED` |
 | `UI-074` | AI Sharing Settings | `/settings/ai-sharing` | Protected owner/admin | Control which module context may be shared with Core AI. | `src/app/(dashboard)/settings/ai-sharing/page.tsx` | `READ_ONLY_CONTROL_PLANE` | `NOT_REVIEWED` |
+| `UI-089` | Linked Accounts | `/settings/accounts` | Protected signed-in member (Supabase session) | 連結／確認／解除 LINE、Telegram、Discord；連結過才能用它們登入（RES-040 §11 · EXTID-001）。 | `src/app/(dashboard)/settings/accounts/page.tsx` | `DB_BACKED_PROOF_BLOCKED` | `NOT_REVIEWED` |
 
 ### 4.8 Admin And Operator
 

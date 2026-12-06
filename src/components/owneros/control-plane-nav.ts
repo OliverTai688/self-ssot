@@ -12,6 +12,7 @@ import {
   LanguagesIcon,
   LayersIcon,
   LayoutDashboardIcon,
+  Link2Icon,
   LockIcon,
   PlayIcon,
   ServerIcon,
@@ -49,6 +50,7 @@ export const adminNavItems: NavItem[] = [
 export const settingsNavItems: NavItem[] = [
   { href: "/settings", icon: LayoutDashboardIcon, label: "Personal Overview" },
   { href: "/settings/workspace", icon: BriefcaseIcon, label: "Workspace / Org" },
+  { href: "/settings/accounts", icon: Link2Icon, label: "連結的帳號" },
   { href: "/settings/language", icon: LanguagesIcon, label: "語言" },
   { href: "/settings/members", icon: UserRoundIcon, label: "成員" },
   { href: "/settings/roles", icon: ShieldCheckIcon, label: "角色" },

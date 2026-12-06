@@ -1,5 +1,13 @@
 # Current Sprint
 
+## Owner-directed 外部帳號連結（EXTID-001）— 2026-12-04
+
+Owner：「確定要接上 LINE login、telegram login、discord login，讓之後 AI 分身可以去到 LINE, telegram, discord」，並採納 RES-040 Q1（外部帳號只能連結、不能註冊），指示開始 P1。設計 `RES-040`。
+
+實作完成，**未 commit、未部署**（分支 `claude/external-login`）：`ExternalIdentity` 表與 migration `20261204090000_external_identities`（純新增）；設定 → 連結的帳號（`UI-089`）；登入頁三顆按鈕；callback 守門。三個平台由 `PERSONAL_OS_EXTERNAL_LOGIN_PROVIDERS` 開關，沒設時全部關閉、行為與現在相同。
+
+待 Owner：RES-040 §11.1 的 Supabase 與平台設定（EXTID-002）；RES-040 Q2～Q6。
+
 ## Owner-directed 模型供應者切換（JAI-S5）— 2026-11-24
 
 Owner：「幫我接上 API，我想要接 OpenAI API」「我希望之後可以 OpenAI 或是 Claude 可以自由切換選擇」。設計 `RES-039`。

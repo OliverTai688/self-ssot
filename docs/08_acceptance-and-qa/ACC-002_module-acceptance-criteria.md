@@ -2525,3 +2525,19 @@ Verification:
 
 證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261124-ai-provider-switch-s5.md`
 
+## 外部帳號連結（UI-089 · EXTID-001，2026-12-04）
+
+機檢：`pnpm ops:external-identity:check`、`pnpm ops:external-identity:proof`。依據 `RES-040` §5、§11。
+
+- [x] `PERSONAL_OS_EXTERNAL_LOGIN_PROVIDERS` 沒設時，登入頁沒有外部按鈕、外部路由一律拒絕。
+- [x] 外部帳號登入只放行 `external_identities` 裡已連結、而且平台帳號一致的；否則登出並說明。
+- [x] Supabase 使用者只有外部帳號（沒有 Email／Google）時一律拒絕，不會用 email 綁到既有 Profile。
+- [x] Supabase 依相同 email 自動掛上的外部帳號顯示「待確認」，本人確認前不能用來登入。
+- [x] 同一個平台帳號不能連結到兩位成員；解除後可以被重新使用。
+- [x] 設定頁與 API 回應不含平台 userId。
+- [ ] Owner 設好 Discord 後：Email 登入 → 連結 Discord → 登出 → 用 Discord 登入成功；用沒連結的 Discord 帳號登入被拒。
+- [ ] LINE（`custom:line`，OAuth2）與 Telegram（`custom:telegram`，OIDC）同上。
+- [ ] 解除連結後，用該帳號登入被拒；只剩一種登入方式時不能解除。
+
+證據報告：`docs/2_agent-input/generated/agent-loop/reports/personal-os-owner-directed-20261204-external-identity-link.md`
+

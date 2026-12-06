@@ -2539,6 +2539,34 @@ model LineIdentity {
   @@map("line_identities")
 }
 
+/// 已連結的外部帳號（LINE／Telegram／Discord · RES-040 §5 · EXTID-001）。
+/// 外部帳號只能由已登入的成員連結，不能用來註冊（Owner 2026-12-04）。
+/// `/auth/sign-in/[provider]` 登入時，只有這裡 status=linked、而且 subject 一致的才放行。
+/// 與 LineIdentity（Messaging API 的推播綁定，以席位為單位）分開：這張表是「登入身分」，以 Profile 為單位。
+model ExternalIdentity {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Profile.id，不設外鍵（與 LineIdentity 同一個慣例）
+  profileId      String    @map("profile_id") @db.Uuid
+  /// discord | line | telegram
+  provider       String
+  /// 平台的使用者 id（Supabase identity.id）。不進任何 DTO。
+  subject        String
+  /// Supabase identity 的 uuid（auth.identities.id），解除連結時用
+  authIdentityId String?   @map("auth_identity_id") @db.Uuid
+  /// 平台上的顯示名稱，只給本人在設定頁認帳號
+  displayName    String?   @map("display_name")
+  /// linked | unlinked
+  status         String    @default("linked")
+  linkedAt       DateTime  @default(now()) @map("linked_at")
+  unlinkedAt     DateTime? @map("unlinked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([provider, subject], map: "external_identities_provider_subject_key")
+  @@unique([profileId, provider], map: "external_identities_profile_provider_key")
+  @@map("external_identities")
+}
+
 /// 一次性綁定代碼（AUT-010 §3）。只存雜湊；10 分鐘有效、單次使用。
 /// 到期或使用後 24 小時清除（§8）。
 model LineBindCode {

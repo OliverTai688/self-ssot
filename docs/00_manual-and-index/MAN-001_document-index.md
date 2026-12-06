@@ -275,6 +275,7 @@
 | [RES-037](../07_research-and-design/RES-037_journal-ai-assistant-multi-session-research.md) | 日誌 AI 設計：多對話、上傳圖文、以 viewer 權限搜尋日誌／物件／檔案的只讀工具、引用驗證、資料出境與成本、Owner 六題決策、JAI-S1～S4 分段 |
 | [RES-038](../07_research-and-design/RES-038_ai-team-module-sharing-and-proposals.md) | AI 團隊模組：AI 移到左側自己的模組（對話／AI 團隊兩個分頁）、助理清單（日誌運作中，金流、專案規劃中）、共享對話與每人各自的模型歷史、AI 草擬議題與任務由人確認建立；Owner 2026-11-20 四題決定 |
 | [RES-039](../07_research-and-design/RES-039_ai-model-provider-switching-claude-openai.md) | AI 團隊的模型供應者：Claude 與 OpenAI 同時接上、每個對話自己選模型且可中途切換；單一存法＋送出時轉換（OpenAI Responses API、store:false、加密推理原樣送回）；Owner 2026-11-24 指示 |
+| [RES-040](../07_research-and-design/RES-040_company-ai-personal-avatar-and-messaging-login-research.md) | 公司 AI 與個人 AI 分身：阿麒／春嬌跨專案比較、公司區／個人區的 AI 權限、LINE／Telegram／Discord 登入（Supabase）與 bot 接法、預算分格、分階段計畫。§11 為 `EXTID-001` 外部帳號連結實作與 Supabase 設定清單 |
 
 ## 08 Acceptance And QA
 

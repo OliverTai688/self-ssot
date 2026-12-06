@@ -6,9 +6,11 @@ import { redirect } from "next/navigation"
 import { requestEmailOtp, requestMagicLink, verifyEmailOtp } from "@/app/actions/auth"
 import { isDemoLoginConfigured } from "@/lib/auth/demo-login"
 import { DEFAULT_DEV_OTP_LOGIN_CODE, isDevOtpLoginAllowedForUrl } from "@/lib/auth/dev-otp"
+import { EXTERNAL_PROVIDER_INFO, EXTERNAL_STATUS_MESSAGES } from "@/lib/auth/external-identity-contract"
 import { WORKSPACE_META, resolveWorkspaceSelection } from "@/lib/auth/workspace"
 import { isMockAuthEnabled } from "@/lib/auth/runtime"
 import { getCurrentUser } from "@/lib/services/auth.service"
+import { enabledExternalProviders } from "@/lib/services/external-identity.service"
 import { getSupabasePublicConfig } from "@/lib/supabase/env"
 import { AuthSubmitButton } from "@/components/auth/auth-submit-button"
 import { WorkspaceTabs } from "@/components/auth/workspace-tabs"
@@ -99,6 +101,11 @@ function getStatusMessage(status: string | undefined, email: string | undefined)
     return "本機固定六碼只允許在非 production 的 localhost 使用。"
   }
 
+  // EXTID-001：外部帳號（LINE／Telegram／Discord）登入的拒絕原因
+  if (status && status in EXTERNAL_STATUS_MESSAGES && (status.startsWith("external_") || status === "link_disabled")) {
+    return EXTERNAL_STATUS_MESSAGES[status]
+  }
+
   if (status === "google-request-failed") {
     return "Google 登入沒有成功啟動。請確認 Supabase 已啟用 Google provider 後再試一次。"
   }
@@ -164,6 +171,7 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
   const demoLoginAvailable = isDemoLoginConfigured()
   const currentUser = await getCurrentUser()
   const hasSupabaseConfig = Boolean(getSupabasePublicConfig())
+  const externalProviders = hasSupabaseConfig ? enabledExternalProviders() : []
   const mockAuthEnabled = isMockAuthEnabled()
   const statusMessage = getStatusMessage(status, email)
   const canVerifyEmailOtp = hasSupabaseConfig || devOtpAvailable
@@ -227,8 +235,25 @@ export default async function LoginPage({ searchParams }: { searchParams: LoginS
                 使用 Google 登入
               </Button>
             )}
+            {externalProviders.map((provider) => (
+              <Button
+                key={provider}
+                variant="outline"
+                className="w-full"
+                render={
+                  <Link
+                    id={`workspace-${provider}-login`}
+                    href={`/auth/sign-in/${provider}?next=${encodeURIComponent(nextPath)}`}
+                    prefetch={false}
+                  />
+                }
+              >
+                使用 {EXTERNAL_PROVIDER_INFO[provider].label} 登入
+              </Button>
+            ))}
             <p className="text-xs text-muted-foreground">
               僅限被允許的信箱；每個帳號登入後會有各自獨立的 Personal OS 資料。
+              {externalProviders.length ? " LINE、Telegram、Discord 要先在「設定 → 連結的帳號」連結過才能登入。" : null}
             </p>
           </div>
         </section>
