@@ -205,6 +205,8 @@ const BLACK: V5Palette = {
   "--cam-dim": "#a3a9b3",
   "--cam-chip": "#2b2f36",
   "--cam-frame": "#4ea1ff",
+  /* 全域外殼（第 24 輪 G-01）：左樹與右側檢查器的半透明底 */
+  "--gs-panel": "rgba(255, 255, 255, 0.03)",
 }
 
 const WHITE: V5Palette = {
@@ -312,6 +314,8 @@ const WHITE: V5Palette = {
   "--cam-dim": "#a3a9b3",
   "--cam-chip": "#2b2f36",
   "--cam-frame": "#4ea1ff",
+  /* 全域外殼（第 24 輪 G-01）：左樹與右側檢查器的半透明底 */
+  "--gs-panel": "rgba(255, 255, 255, 0.5)",
 }
 
 /**

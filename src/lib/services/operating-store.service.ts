@@ -3,7 +3,8 @@ import "server-only"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactCommentLineOrigins, redactRequestOrigins } from "@/lib/services/operating-private-objects"
-import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
+import { editorRowIds, scopeOperatingStore } from "@/lib/services/operating-store-scope"
+import { parseCommandRowRef, snapshotCollections } from "@/lib/ui-data/yuanzhan/operating-commands"
 import { normalizeMemberAccess } from "@/lib/services/project-member-access"
 
 /**
@@ -144,7 +145,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
 export async function loadOperatingStoreWithPrivacy(
   workspaceId: string,
   viewerProfileId: string,
-): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string> }> {
+): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string>; editorRows: () => Record<string, Set<string>>; viewerSeatKeys: string[] }> {
   const seats = getYuanzhanSeats()
   const profiles = await db.profile.findMany({
     where: { email: { in: seats.map((seat) => seat.email) } },
@@ -1037,10 +1038,66 @@ export async function loadOperatingStoreWithPrivacy(
       .flatMap((row) => docObjectBlockIds(((row.payload ?? {}) as Record<string, unknown>).secs)),
   ])
   store.requests = classifyRequestScope(store.requests as Array<Record<string, unknown>>, companyBlocks)
+  // 過濾前的快照（字串）：editors 只給過濾前後一字不差的列（editorRowIds，第 33 輪 E33）
+  const rawRows = snapshotCollections(store)
   const visible = redactCommentLineOrigins(redactRequestOrigins(
     hideOthersPersonalRequests(hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks), viewerSeatKeys),
     viewerSeatKeys,
     viewerScope.full,
   ), viewerSeatKeys, viewerScope.full)
-  return { store: scopeOperatingStore(visible, viewerScope), privateDocOwners }
+  const scoped = scopeOperatingStore(visible, viewerScope)
+  return { store: scoped, privateDocOwners, editorRows: () => editorRowIds(rawRows, scoped as Record<string, unknown>, viewerScope), viewerSeatKeys }
+}
+
+/** 每一列最後的編輯者：{ 集合: { 列 id: { actor, at } } } */
+export type OperatingRowEditors = Record<string, Record<string, { actor: string; at: string }>>
+
+/**
+ * 每一列最後一次是誰寫的（新版介面 G-13：存檔衝突要寫出「誰」也改了這一筆）。
+ *
+ * 只對 allowed 裡的列給（第 33 輪 E1／E33）：allowed 由 store 的過濾層回報（editorRowIds）——
+ * 只有完整給這位檢視者的列；被裁切、被換成佔位、被拿掉、屬於沒參與專案的列，以及白名單以外的集合都不在裡面。
+ * 日誌（團隊、私人）以日期當 key，兩個人同一天各一本 key 相同：只回傳檢視者自己寫的。
+ * 只回傳席位代號（yz／lily）與時間，不回傳內容；讀最近的命令紀錄，不建立任何資料。
+ * 第 33 輪之前的命令紀錄沒有列代號，那些列不出現（工作台寫「對方」）。
+ */
+/** 一人一天一本的日誌（團隊、私人）：key 是日期，store 裡只有檢視者自己那一本，別人同一天的編輯不能配到這裡 */
+const AUTHOR_BOOKS: ReadonlySet<string> = new Set(["journal", "privateJournal"])
+
+export async function latestOperatingEditors(
+  workspaceId: string,
+  allowed: Record<string, Set<string>>,
+  viewerSeatKeys: readonly string[],
+): Promise<OperatingRowEditors> {
+  if (!Object.keys(allowed).length) return {}
+  const rows = await db.operatingCommandLog.findMany({
+    where: { workspaceId, NOT: { rowRefs: { isEmpty: true } } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 300,
+    select: { actorKey: true, rowRefs: true, createdAt: true },
+  })
+  const out: OperatingRowEditors = {}
+  for (const row of rows) {
+    if (!row.actorKey) continue
+    for (const ref of row.rowRefs ?? []) {
+      const parsed = parseCommandRowRef(ref)
+      if (!parsed) continue
+      const { collection, id } = parsed
+      if (!allowed[collection]?.has(id)) continue
+      if (AUTHOR_BOOKS.has(collection) && !viewerSeatKeys.includes(row.actorKey)) continue
+      const byId = (out[collection] ??= {})
+      if (!byId[id]) byId[id] = { actor: row.actorKey, at: row.createdAt.toISOString() }
+    }
+  }
+  return out
+}
+
+/** store 路由用：過濾後的 store，加上只對完整給這位檢視者的列算出的編輯者。 */
+export async function loadOperatingStoreWithEditors(
+  workspaceId: string,
+  viewerProfileId: string,
+): Promise<{ store: OperatingStore; editors: OperatingRowEditors }> {
+  const { store, editorRows, viewerSeatKeys } = await loadOperatingStoreWithPrivacy(workspaceId, viewerProfileId)
+  const editors = await latestOperatingEditors(workspaceId, editorRows(), viewerSeatKeys).catch(() => ({}))
+  return { store, editors }
 }

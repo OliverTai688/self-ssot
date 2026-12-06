@@ -7,7 +7,7 @@ import {
   OPERATING_WORKSPACE_SLUG,
   readOperatingVersion,
 } from "@/lib/services/operating-commands.service"
-import { findOperatingWorkspaceId, loadOperatingStore } from "@/lib/services/operating-store.service"
+import { findOperatingWorkspaceId, loadOperatingStoreWithEditors } from "@/lib/services/operating-store.service"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -32,12 +32,13 @@ export async function GET() {
     }
 
     const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
-    const [store, version] = await Promise.all([
-      workspaceId ? loadOperatingStore(workspaceId, user.id) : Promise.resolve({}),
+    const [{ store, editors }, version] = await Promise.all([
+      // editors：每一列最後是誰寫的，只算這位檢視者看得到的列（G-13；第 33 輪 E1）。讀不到不影響合併。
+      workspaceId ? loadOperatingStoreWithEditors(workspaceId, user.id) : Promise.resolve({ store: {}, editors: {} }),
       readOperatingVersion(),
     ])
 
-    return NextResponse.json({ version, store }, { headers: noStoreHeaders })
+    return NextResponse.json({ version, store, editors }, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === "Unauthorized") {
       return NextResponse.json({ error: "請先登入。", code: "unauthenticated" }, { status: 401, headers: noStoreHeaders })

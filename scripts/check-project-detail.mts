@@ -120,7 +120,8 @@ const toasts = () => text(one('#toasts'))
 /* A. P-06 總覽 ------------------------------------------------------ */
 await openA()
 check('A 麵包屑：專案 › 柏翰 › 總覽', /^專案\s*›\s*柏翰\s*›\s*總覽$/.test(text(one('.pmd-crumb'))), text(one('.pmd-crumb')))
-check('A 視圖列：總覽｜時間流，放在麵包屑那一行右邊', all('.pmd-top .pm-subnav button').map(text).join('|') === '總覽|時間流')
+// 第 24 輪 G-01：麵包屑那一行由外殼畫，視圖列在外殼右上（.gs-hr）
+check('A 視圖列：總覽｜時間流，放在麵包屑那一行右邊', all('.gs-hr .pm-subnav button').map(text).join('|') === '總覽|時間流')
 check('A 下一步一行，有「點一下修改」', /下一步\s*還沒寫下一步/.test(text(one('[data-pmd-next]'))) && !!one('[data-pmd-next-edit]'))
 await click(one('[data-pmd-next-edit]'), 40)
 const nextIn = one('[data-pmd-next-in]') as HTMLInputElement | null
@@ -241,7 +242,7 @@ check('B 確認後刪除', !ISS('ISS-PM-3'))
 
 /* C. P-09 計劃 ------------------------------------------------------ */
 await tab('plan')
-check('C 計劃視圖列：樹狀表｜甘特｜里程碑（看板保留；「工作」與任務重複拿掉）', all('.pmd-top .pm-subnav button').map(text).join('|') === '樹狀表|甘特|里程碑|看板 · 表格 · 日曆')
+check('C 計劃視圖列：樹狀表｜甘特｜里程碑（看板保留；「工作」與任務重複拿掉）', all('.gs-hr .pm-subnav button').map(text).join('|') === '樹狀表|甘特|里程碑|看板 · 表格 · 日曆')
 const trow = (k: string) => one(`[data-pmd-tree] [data-pmd-row="${k}"]`)
 check('C 樹狀表：期（粗體、進度）→ 階段 → 里程碑（◇）→ 任務', !!trow('cy:CYC-A-1') && /%/.test(text(trow('cy:CYC-A-1'))) && !!trow('ph:PH-A-4') && !!trow('ms:MS-A-3')?.querySelector('.pmd-dia') && !!trow('tk:ISS-PM-1'))
 check('C 期列、階段列的狀態都可以點（沿用狀態小視窗）', !!one('[data-pmd-tree] .pm-pl-cycle-h .pm-stc') && !!one('[data-pmd-tree] .pm-pl-stage-h .pm-stc'))
@@ -336,7 +337,7 @@ await tab('plan')
 check('D 換分頁再回來：改過的資料都在（階段名稱、里程碑、子任務、自訂欄位刪除）', PH('PH-A-4')?.label === '內部驗收' && MS('MS-A-3')?.state === 'done' && (ISS('ISS-PM-1')?.sub as unknown[])?.length === 1 && db().milestones.some((m) => m.title === 'M04 結案報告'))
 r.workbench.navigate('project', 1)
 await tick(60)
-check('D 舊深連結 nav(project,1)「工作」：退回計劃樹狀表，不空白、不報錯', /計劃/.test(text(one('#tabs .tab.on'))) && !!one('[data-pmd-tree]') && text(one('.pmd-top .pm-subnav button.on')) === '樹狀表')
+check('D 舊深連結 nav(project,1)「工作」：退回計劃樹狀表，不空白、不報錯', /計劃/.test(text(one('#tabs .tab.on'))) && !!one('[data-pmd-tree]') && text(one('.gs-hr .pm-subnav button.on')) === '樹狀表')
 check('D 全程沒有 runtime 錯誤（負責人）', r.errors.length === 0, r.errors.slice(0, 3))
 r.workbench.destroy()
 

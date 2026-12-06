@@ -142,9 +142,8 @@ async function main() {
 
   // ── 切到個人空間 ────────────────────────────────────────────────────────
   sent.length = 0
-  ;(root.querySelector('[title="切換個人／圓展空間"]') as HTMLElement | null)?.click()
-  await tick()
-  button('個人空間')?.click()
+  // 第 24 輪 G-12：切換空間改成左軌下方的「圓展｜個人」分段按鈕（一鍵、不開對話框）。
+  ;(root.querySelector('[data-gs-space="personal"]') as HTMLElement | null)?.click()
   await settle()
   check('真的切到了個人空間', root.dataset.space === 'personal', String(root.dataset.space))
   check('切到個人空間不會把圓展日誌送成 delete', journalChanges().length === 0, describe(journalChanges()))
@@ -156,9 +155,7 @@ async function main() {
 
   // ── 切回圓展空間 ────────────────────────────────────────────────────────
   sent.length = 0
-  ;(root.querySelector('[title="切換個人／圓展空間"]') as HTMLElement | null)?.click()
-  await tick()
-  button('圓展空間')?.click()
+  ;(root.querySelector('[data-gs-space="team"]') as HTMLElement | null)?.click()
   await settle()
   check('真的切回了圓展空間', root.dataset.space === 'team', String(root.dataset.space))
   check('切回來不會把整本重送一次', journalChanges().length === 0, describe(journalChanges()))

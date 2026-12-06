@@ -171,7 +171,7 @@ async function main() {
   const { applyOperatingCommands, OPERATING_WORKSPACE_SLUG, resolveWorkbenchRowId } = await import(
     "../src/lib/services/operating-commands.service"
   )
-  const { loadOperatingStore } = await import("../src/lib/services/operating-store.service")
+  const { loadOperatingStore, loadOperatingStoreWithEditors } = await import("../src/lib/services/operating-store.service")
   const { DEFAULT_ORG_KEY } = await import("../src/lib/services/operating-settings.service")
 
   // 服務的 buildActorMap 用席位 email 找 Profile，所以測試要用同一個身分。
@@ -948,6 +948,94 @@ async function main() {
         }
         if (assetIds.length) await db.operatingAsset.deleteMany({ where: { id: { in: assetIds } } }).catch(() => {})
         if (extraProjectIds.length) await db.project.deleteMany({ where: { id: { in: extraProjectIds } } }).catch(() => {})
+      }
+    }
+
+    // 新版介面第 33 輪 E1：store 回傳的 editors（每一列最後是誰寫的，存檔衝突用）只給檢視者看得到的列。
+    // 成員拿不到負責人私人日誌（即使同一天自己也有一篇）、帳本交易、沒參與專案裡的物件的編輯者與時間；負責人照常。
+    {
+      const E = `E33-${ts}`
+      const PE = `PRJ-${E}` // lily 沒參與的專案
+      const pday = "2026-10-17" // 兩個人同一天各寫一篇私人日誌：key 相同
+      const pdate = new Date(`${pday}T00:00:00Z`)
+      const { snapshotCollections } = await import("../src/lib/ui-data/yuanzhan/operating-commands")
+      const preexisting = await db.operatingJournalEntry.count({ where: { workspaceId, onDate: pdate, visibility: "private", authorId: { in: [yzProfile.id, lilyProfile.id] } } })
+      const pj = (title: string) => ({ title, blocks: [{ id: `b-${E}-${title}`, t: "p", text: title }] })
+      let periodBefore: { id: string } | null = { id: "unknown" } // 沒查到之前當作已存在：收尾不刪
+      try {
+        const eSetup = await run("yz", `rt-e33-setup-${ts}`, [
+          { collection: "projects", id: PE, op: "create", after: project(PE, "yz", "E33 專案（lily 沒參與）") },
+          { collection: "issues", id: `ISS-${E}-X`, op: "create", after: issue(`ISS-${E}-X`, PE, "yz", "Todo") },
+          { collection: "issues", id: `ISS-${E}-L`, op: "create", after: issue(`ISS-${E}-L`, PA, "lily", "Todo") },
+          // 成員看不到的兩種交易：沒參與專案的、公司層級的
+          { collection: "txns", id: `T-${E}`, op: "create", after: { ...ledgerRow(-700), id: `T-${E}`, t: "E33 交易", p: PE } },
+          { collection: "txns", id: `T-${E}-C`, op: "create", after: { ...ledgerRow(-300), id: `T-${E}-C`, t: "E33 公司交易", p: "公司層級" } },
+        ])
+        check("E33 setup: the owner writes a project lily is not in, a task, and ledger rows", eSetup.applied, JSON.stringify(eSetup.rejected ?? ""))
+        // 沒參與專案上的專案備註（P-18：成員讀不到）
+        const noteId = `${PE}|yz|09:00:00`
+        const eNote = await run("yz", `rt-e33-note-${ts}`, [{ collection: "objectComments", id: noteId, op: "create", after: { parent: PE, w: "yz", x: "E33 負責人的專案備註", ts: "09:00:00", day: "2026-12-06" } }])
+        check("E33 setup: the owner writes a note on that project", eNote.applied, JSON.stringify(eNote.rejected ?? ""))
+        const lilyOwn = await run("lily", `rt-e33-lily-${ts}`, [
+          { collection: "privateJournal", id: pday, op: "create", after: pj("Lily 的私人日誌") },
+          { collection: "issues", id: `ISS-${E}-L`, op: "update", after: issue(`ISS-${E}-L`, PA, "lily", "Doing") },
+        ])
+        check("E33 setup: lily writes her own private journal and moves her own task", lilyOwn.applied, JSON.stringify(lilyOwn.rejected ?? ""))
+        // 負責人在 lily 之後寫同一天的私人日誌、改沒參與專案的任務、改帳本：最後寫入者是 yz
+        const yzLater = await run("yz", `rt-e33-yz-${ts}`, [
+          { collection: "privateJournal", id: pday, op: "create", after: pj("負責人的私人日誌") },
+          { collection: "issues", id: `ISS-${E}-X`, op: "update", after: issue(`ISS-${E}-X`, PE, "yz", "Doing") },
+          { collection: "txns", id: `T-${E}`, op: "update", after: { ...ledgerRow(-710), id: `T-${E}`, t: "E33 交易", p: PE } },
+        ])
+        check("E33 setup: the owner then writes the same day's private journal, the hidden task and the ledger", yzLater.applied, JSON.stringify(yzLater.rejected ?? ""))
+        const logRow = await db.operatingCommandLog.findFirst({ where: { workspaceId, clientRefHash: createHash("sha256").update(`rt-e33-yz-${ts}`).digest("hex") }, select: { rowRefs: true } })
+        check("E33 · the command log records the rows it touched (ids only)", JSON.stringify(logRow?.rowRefs ?? []) === JSON.stringify([`privateJournal:${pday}`, `issues:ISS-${E}-X`, `txns:T-${E}`]), JSON.stringify(logRow?.rowRefs))
+
+        // 驗證 E33-1／E33-2：內容被過濾層裁切的列（月結、出勤設定）與沒參與專案裡的子物件（任務、里程碑、任務上的備註）
+        const PERIOD = "2031-08" // 用不會碰到真資料的月份；只開不關
+        periodBefore = await db.operatingPeriod.findUnique({ where: { workspaceId_period: { workspaceId, period: PERIOD } }, select: { id: true } })
+        const settingsRow = await db.operatingTimesheet.findUnique({ where: { workspaceId_actorKey: { workspaceId, actorKey: "__settings" } }, select: { weeks: true } })
+        const settingsNow = (settingsRow?.weeks && typeof settingsRow.weeks === "object" && !Array.isArray(settingsRow.weeks) ? settingsRow.weeks : {}) as Record<string, unknown>
+        const taskNoteId = `ISS-${E}-X|yz|09:30:00`
+        const msId = `MS-${E}-X`
+        const yzMore = await run("yz", `rt-e33-more-${ts}`, [
+          { collection: "milestones", id: msId, op: "create", after: { id: msId, projectId: PE, title: "E33 里程碑（lily 沒參與）", dueOn: "2031-08-20", state: "todo" } },
+          { collection: "objectComments", id: taskNoteId, op: "create", after: { parent: `ISS-${E}-X`, w: "yz", x: "E33 沒參與專案任務上的備註", ts: "09:30:00", day: "2026-12-06" } },
+          { collection: "periods", id: PERIOD, op: "create", after: { id: PERIOD, st: "open", by: "yz", at: 1764900000000, checklist: [{ k: "bank", done: true }], log: [], findings: [{ t: "E33 異常說明" }], snapshots: [], mailing: {}, vat: {}, reports: [] } },
+          ...(settingsRow ? [{ collection: "timesheet", id: "__settings", op: "update" as const, after: settingsNow }] : []),
+        ])
+        check("E33 setup: the owner writes a milestone and a task note in that project, a period, and the attendance settings", yzMore.applied, JSON.stringify(yzMore.rejected ?? ""))
+
+        const lily = await loadOperatingStoreWithEditors(workspaceId, lilyProfile.id)
+        const le = lily.editors
+        const leJson = JSON.stringify(le)
+        check("E33 · member: the owner's private journal edit is not in editors (her own same-day page shows her own edit)", le.privateJournal?.[pday]?.actor === "lily" && !(le.privateJournal ?? {})[pday]?.actor?.startsWith("yz"), JSON.stringify(le.privateJournal ?? null))
+        check("E33 · member: no editor for ledger rows she cannot see (another project's, company-level)", !leJson.includes(`T-${E}`), JSON.stringify(le.txns ?? null))
+        check("E33 · member: nothing keyed on a project she is not in (the project row with its hidden budget, its notes, its ledger)", !leJson.includes(PE), leJson.slice(0, 300))
+        check("E33 · member: her visible task carries its last writer", le.issues?.[`ISS-${E}-L`]?.actor === "lily", JSON.stringify(le.issues?.[`ISS-${E}-L`] ?? null))
+        check("E33-1 · member: no editor for rows whose content the filter cut (periods, attendance settings)", !le.periods && !le.timesheet?.__settings && !leJson.includes(PERIOD), JSON.stringify([le.periods ?? null, le.timesheet ?? null]))
+        check("E33-2 · member: no editor for a task, milestone or task note in a project she is not in", !le.issues?.[`ISS-${E}-X`] && !le.milestones?.[msId] && !le.objectComments?.[taskNoteId] && !leJson.includes(`ISS-${E}-X`) && !leJson.includes(msId), JSON.stringify([le.issues?.[`ISS-${E}-X`] ?? null, le.milestones?.[msId] ?? null, le.objectComments?.[taskNoteId] ?? null]))
+        const lilySnap = snapshotCollections(lily.store as Record<string, unknown>)
+        const strays = Object.entries(le).flatMap(([c, byId]) => Object.keys(byId).filter((id) => !lilySnap[c] || !Object.prototype.hasOwnProperty.call(lilySnap[c], id)).map((id) => `${c}:${id}`))
+        check("E33 · member: every editors entry is a row in her own store", strays.length === 0, JSON.stringify(strays.slice(0, 10)))
+
+        const yz = await loadOperatingStoreWithEditors(workspaceId, yzProfile.id)
+        // 完整列：成員拿到編輯者的每一列，內容與負責人（完整資料）看到的同一列一字不差（日誌一人一本、各看各的，除外）
+        const yzFull = snapshotCollections(yz.store as Record<string, unknown>)
+        const partial = Object.entries(le).filter(([c]) => c !== "privateJournal" && c !== "journal").flatMap(([c, byId]) => Object.keys(byId).filter((id) => lilySnap[c]?.[id] !== yzFull[c]?.[id]).map((id) => `${c}:${id}`))
+        check("E33 · member: every editors entry is a complete row (same as the owner's copy, nothing cut)", partial.length === 0, JSON.stringify(partial.slice(0, 10)))
+        const ye = yz.editors
+        check("E33 · owner: own private journal, ledger and every project's task carry the last writer", ye.privateJournal?.[pday]?.actor === "yz" && ye.txns?.[`T-${E}`]?.actor === "yz" && ye.txns?.[`T-${E}-C`]?.actor === "yz" && ye.issues?.[`ISS-${E}-X`]?.actor === "yz" && ye.projects?.[PE]?.actor === "yz" && ye.objectComments?.[noteId]?.actor === "yz", JSON.stringify([ye.privateJournal?.[pday], ye.txns?.[`T-${E}`], ye.issues?.[`ISS-${E}-X`], ye.projects?.[PE], ye.objectComments?.[noteId]]))
+        check("E33 · owner: the period, attendance settings, milestone and task note carry the last writer", ye.periods?.[PERIOD]?.actor === "yz" && (!settingsRow || ye.timesheet?.__settings?.actor === "yz") && ye.milestones?.[msId]?.actor === "yz" && ye.objectComments?.[taskNoteId]?.actor === "yz", JSON.stringify([ye.periods?.[PERIOD], ye.timesheet?.__settings, ye.milestones?.[msId], ye.objectComments?.[taskNoteId]]))
+        check("E33 · owner: the member's edit on a shared task shows the member", ye.issues?.[`ISS-${E}-L`]?.actor === "lily", JSON.stringify(ye.issues?.[`ISS-${E}-L`] ?? null))
+        const yzSnap = snapshotCollections(yz.store as Record<string, unknown>)
+        const yzStrays = Object.entries(ye).flatMap(([c, byId]) => Object.keys(byId).filter((id) => !yzSnap[c] || !Object.prototype.hasOwnProperty.call(yzSnap[c], id)).map((id) => `${c}:${id}`))
+        check("E33 · owner: every editors entry is a row in the owner's store too", yzStrays.length === 0, JSON.stringify(yzStrays.slice(0, 10)))
+      } finally {
+        if (!preexisting) await db.operatingJournalEntry.deleteMany({ where: { workspaceId, onDate: pdate, visibility: "private", authorId: { in: [yzProfile.id, lilyProfile.id] } } }).catch(() => {})
+        await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: { in: [`T-${E}`, `T-${E}-C`] } } }).catch(() => {})
+        await db.operatingComment.deleteMany({ where: { workspaceId, targetRef: { in: [PE, `ISS-${E}-X`] } } }).catch(() => {})
+        if (!periodBefore) await db.operatingPeriod.deleteMany({ where: { workspaceId, period: "2031-08" } }).catch(() => {})
       }
     }
 

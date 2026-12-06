@@ -157,7 +157,8 @@ check('A 點待確認的組標題展開全部 3 則（紫色待確認、AI 圖�
 await click(all('[data-ssot-tbl="srMaster"] tr.ssot-g').find((g) => /AI 從 LINE 找到/.test(text(g))))
 check('A 再點一次收回 1 則', candShown() === 1, candShown())
 check('A 標題下摘要：問我的、我提的、LINE 待確認、收工', /問我的 \d+（逾期 2）.*我提的 \d+.*LINE 待確認 3.*(還不能收工：差 \d+ 件|可以收工)/.test(text(one('.sr-sum'))), text(one('.sr-sum')))
-check('A 主按鈕只有「發出詢問」＋表格／依對象／時間軸視圖（Owner #37）', text(one('.sr-head-r')).replace(/\s/g, '') === '表格依對象時間軸發出詢問', text(one('.sr-head-r')))
+// 第 24 輪 G-01：視圖切換搬到頁頂右上（外框 .gs-hr），標題列只留主按鈕
+check('A 主按鈕只有「發出詢問」＋表格／依對象／時間軸視圖（Owner #37）', (text(one('.gs-hr .ssot-seg[aria-label="視圖"]')) + text(one('.sr-head-r'))).replace(/\s/g, '') === '表格依對象時間軸發出詢問', text(one('.gs-hr')) + ' / ' + text(one('.sr-head-r')))
 
 /* B. 篩選 ------------------------------------------------------------ */
 const chips = all('.ssot-filters .ssot-fc').map(text)
@@ -344,7 +345,8 @@ const nodeText = async (node: string) => {
 check('J 提醒：回覆規則推算的提醒表', /提醒/.test(await nodeText('remind')) && !!one('#inner .ssot-tbl, #inner .ssot-empty'))
 check('J 系統發現：確定訊號（類型篩選、標記已處理）', /確定訊號/.test(await nodeText('find')))
 check('J 通知：通知表（S-06）', /通知/.test(await nodeText('notify')) && (!!one('#inner [data-ssot-tbl="sdNotify"] tr.ssot-r') || /沒有通知/.test(text(one('#inner')))))
-check('J 收工檢查：狀態＋「確認收工」（S-07 唯一的家；原本是看板底部的狀態列與「我收工了」）', /收工檢查/.test(await nodeText('close')) && /還差 \d+ 件才能收工|可以收工|已收工/.test(text(one('#inner [data-sd-closebar]'))) && /確認收工/.test(text(one('#inner [data-sd-confirm-close]'))))
+// 第 24 輪 G-01：頁名在外殼麵包屑（左樹搬到外框），改驗「內容＋麵包屑」
+check('J 收工檢查：狀態＋「確認收工」（S-07 唯一的家；原本是看板底部的狀態列與「我收工了」）', /收工檢查/.test((await nodeText('close')) + text(one('.gs-crumb'))) && /還差 \d+ 件才能收工|可以收工|已收工/.test(text(one('#inner [data-sd-closebar]'))) && /確認收工/.test(text(one('#inner [data-sd-confirm-close]'))))
 check('J 匯入 LINE 對話：貼上／選檔', /匯入 LINE 對話/.test(await nodeText('import')) && !!one('#sgRaw'))
 check('J 我的 LINE 與推播', /我的 LINE/.test(await nodeText('myline')) && /推播預覽/.test(text(one('#inner'))))
 check('J LINE 官方帳號（開通四步）', /LINE 官方帳號/.test(await nodeText('official')) && /webhook/.test(text(one('#inner'))))

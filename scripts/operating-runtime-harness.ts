@@ -103,6 +103,9 @@ export async function mountAll(
   root.className = 'v5-root'
   dom.window.document.body.appendChild(root)
   let state = JSON.parse(JSON.stringify(createV5State(mode))) as Record<string, unknown>
+  // 檢查夾具都用真實的 Date.now() 造時間（「一小時前送出」）；工作台的示範時鐘（第 24 輪）關掉，兩邊才是同一條時間軸。
+  // 要驗示範時鐘的檢查在 prepare 裡把 demoClock 設回 true（check-global-shell.mts）。
+  state.demoClock = false
   if (prepare) state = prepare(state) || state
   const workbench = mountV5(root, state)
   await tick()

@@ -143,6 +143,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     hidden: true,
   },
   {
+    key: "nav.last",
+    section: "personal",
+    kind: "text",
+    label: "各模組上次停的位置",
+    help: "點左軌的模組時回到上次停的地方（Owner #29：存個人設定、跨裝置同步）。工作台自己讀寫。",
+    defaultValue: "",
+    maxLength: 600,
+    hidden: true,
+  },
+  {
     key: "journal.rhythm",
     section: "personal",
     kind: "text",

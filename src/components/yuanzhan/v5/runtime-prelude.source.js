@@ -72,3 +72,40 @@ const wire = () => {
 const observer=new MutationObserver(()=>wire());
 observer.observe(root,{childList:true,subtree:true});
 const destroy=()=>{active=false;observer.disconnect();controller.abort();for(const id of timers)globalThis.clearTimeout(id);timers.clear();handlers.clear();root.replaceChildren()};
+/* 示範時鐘（新版介面第 24 輪）：預覽資料的「今天」是固定的參考日（2026-09-12），
+ * 但送出詢問、回覆、留言時記的是 Date.now()——頁面寫 9/12，新的一筆卻記成真實的 12/06。
+ * 預覽資料時，工作台裡的「現在」＝參考日＋真實的時分秒，兩邊才會是同一天。
+ * 正式資料（database）的參考日本來就是今天，不位移。有參數的 new Date(x) 不受影響。
+ * initialState.demoClock === false 關掉（jsdom 檢查夾具用真實的 Date.now() 造資料，見 operating-runtime-harness）。 */
+const DEMO_CLOCK_SHIFT = (() => {
+  const ref = initialState && initialState.referenceDate;
+  if (!initialState || initialState.dataSource === 'database' || initialState.demoClock === false || !/^\d{4}-\d{2}-\d{2}$/.test(ref || '')) return 0;
+  const real = new globalThis.Date();
+  const target = new globalThis.Date(real.getTime());
+  target.setFullYear(+ref.slice(0, 4), +ref.slice(5, 7) - 1, +ref.slice(8, 10));
+  return target.getTime() - real.getTime();
+})();
+const Date = DEMO_CLOCK_SHIFT
+  ? class DemoDate extends globalThis.Date {
+      constructor(...args) { if (args.length) super(...args); else super(globalThis.Date.now() + DEMO_CLOCK_SHIFT); }
+      static now() { return globalThis.Date.now() + DEMO_CLOCK_SHIFT; }
+    }
+  : globalThis.Date;
+/* 存檔狀態（第 24 輪 G-13）：留一份最近一次伺服器 store 與送出結果的副本，外殼用它找出
+ * 「兩邊都改了同一列」的衝突與被拒的列。只讀回應，不改任何請求。 */
+const fetch = (input, init) => {
+  const p = globalThis.fetch(input, init);
+  const url = String(input || '');
+  const method = (init && init.method) || 'GET';
+  const tee = key => p.then(res => {
+    try {
+      const copy = res && typeof res.clone === 'function' ? res.clone() : res;
+      // 也留一個 promise：呼叫端（合併、被拒）可以等它讀完，不必猜時序
+      if (copy && typeof copy.json === 'function') runtime[key + 'P'] = copy.json().then(j => (runtime[key] = { at: Date.now(), body: JSON.parse(JSON.stringify(j)), sent: init && init.body ? JSON.parse(init.body) : null })).catch(() => null);
+    } catch { /* 量不到就算了 */ }
+    return res;
+  });
+  if (/\/api\/company\/operating\/store$/.test(url) && method === 'GET') return tee('_storeSnap');
+  if (/\/api\/company\/operating\/commands$/.test(url) && method === 'POST') return tee('_cmdSnap');
+  return p;
+};

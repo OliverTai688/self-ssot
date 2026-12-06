@@ -410,7 +410,8 @@ r.workbench.destroy()
 /* ================================================================== */
 await mount({ viewer: true })
 await click(one('#userBtn'), 80)
-await click(all('.acct-i').find((b) => /切換視角/.test(text(b))), 80)
+// 第 24 輪 G-06：帳號選單這一項改叫「用 Lily 的視角看」（共用帳號限定）
+await click(all('.acct-i').find((b) => /切換視角|的視角看/.test(text(b))), 80)
 r.workbench.navigate('journal', 0)
 await tick(60)
 const peer = one('#jcPeer')

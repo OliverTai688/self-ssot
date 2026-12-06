@@ -452,3 +452,32 @@ export type OperatingAuditResponse = {
 }
 
 export const AUDIT_PAGE_SIZE = 100
+
+/* ------------------------------------------------------------------ */
+/* 命令紀錄裡的列代號（新版介面第 33 輪 G-13）                          */
+/* ------------------------------------------------------------------ */
+
+/** 命令紀錄最多記幾個列代號；超過的列在衝突時寫「對方」（大批匯入不必逐列記名）。 */
+export const MAX_COMMAND_ROW_REFS = 200
+
+/** 「集合:列 id」。集合名沒有冒號，所以第一個冒號之後都是列 id（物件留言的 id 本身可能含冒號）。 */
+export function commandRowRef(collection: string, id: string): string {
+  return `${collection}:${id}`
+}
+
+export function parseCommandRowRef(ref: string): { collection: string; id: string } | null {
+  const at = ref.indexOf(':')
+  if (at <= 0 || at === ref.length - 1) return null
+  return { collection: ref.slice(0, at), id: ref.slice(at + 1) }
+}
+
+/** 一筆命令碰到的列，去重、限長（只存代號，不存內容）。 */
+export function commandRowRefs(changes: readonly Pick<RowChange, 'collection' | 'id'>[]): string[] {
+  const out = new Set<string>()
+  for (const change of changes) {
+    if (typeof change.id !== 'string' || !change.id || change.id.length > 300) continue
+    out.add(commandRowRef(change.collection, change.id))
+    if (out.size >= MAX_COMMAND_ROW_REFS) break
+  }
+  return [...out]
+}

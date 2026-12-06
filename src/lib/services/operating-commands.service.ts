@@ -19,6 +19,7 @@ import {
   MAX_COMMAND_LABEL,
   WRITE_ENABLED_COLLECTIONS,
   cleanAuditText,
+  commandRowRefs,
   isPersistedCollection,
   type CommandBatchResponse,
   type CommandRejection,
@@ -3130,6 +3131,8 @@ export async function applyOperatingCommands(
                 label: command.label.slice(0, MAX_COMMAND_LABEL),
                 detail: cleanAuditText([command.detail, ...(ctx.auditNotes ?? [])].filter(Boolean).join(" · "), MAX_COMMAND_DETAIL) || null,
                 collections: [...new Set(command.changes.map((change) => change.collection))],
+                // 碰到的列（只有代號）：store 依檢視者看得到的列回傳最後的編輯者（G-13）
+                rowRefs: commandRowRefs(command.changes),
                 changeCount: command.changes.length,
                 riskLevel: riskLevelFor(command.changes),
               },

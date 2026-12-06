@@ -273,6 +273,13 @@ function tools(r: Mounted) {
   const bar = t.one('#rqAlarm .sl-bar')
   check('F 其他模組：頂部細條一次一則，要我回的在前（Lily 問的那一則）', !!bar && /Lily 問「週一拍攝要不要多加一台補光燈？」已超過 \d+ 小時沒回/.test(text(bar)) && !/場勘的停車位/.test(text(bar)), text(bar))
   check('F 細條動作：現在回覆、看全部 3 件（沒有多餘按鈕）', !!t.one('[data-sl-bar="reply"]', bar) && /看全部 3 件/.test(text(t.one('[data-sl-bar="all"]', bar))) && t.all('button', bar).length === 2)
+  // 前提設定（第 24 輪外殼上線後）：外殼鈴在時先移除，驗「沒有外殼鈴」那一半；下面第二段再加回來驗「有外殼鈴」那一半。兩半的斷言都不變。
+  const shellBellPresent = !!t.one('#noticeBtn.gs-bell')
+  if (shellBellPresent) {
+    t.one('#noticeBtn')?.classList.remove('gs-bell')
+    r.workbench.navigate('operating', 0)
+    await tick(80)
+  }
   const rail = t.all('#rail .rail-i').find((e) => text(e.querySelector('em')) === '訊號')
   const badge = rail?.querySelector('.bdg')
   // 示範站另外補了 REQ-DEMO-1～3。逾期 3（我要回 2、等對方 1）＋等我回 2＋等對方 3（含我問公司的）＋今天到期提醒 1 = 9。
@@ -296,7 +303,7 @@ function tools(r: Mounted) {
   await tick(20)
   check('F 有外殼通知鈴：通知未讀不算進訊號徽章（＝9）', text(badge2) === '9', text(badge2))
   check('F 有外殼通知鈴：浮層把通知列在「不算在徽章」', new RegExp(`不算在徽章：.*通知 ${unread}（通知另有自己的數字）`).test(text(t.one('#slBadgePop'))) && !/通知未讀/.test(text(t.one('#slBadgePop'))), text(t.one('#slBadgePop')))
-  t.one('#noticeBtn')?.classList.remove('gs-bell')
+  if (!shellBellPresent) t.one('#noticeBtn')?.classList.remove('gs-bell') // 還原成進來時的狀態
   rail?.dispatchEvent(new t.win.MouseEvent('mouseleave'))
   await tick(10)
   check('F 移開就收起', !!t.one('#slBadgePop')?.hidden)

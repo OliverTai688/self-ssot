@@ -2890,6 +2890,10 @@ model OperatingCommandLog {
   detail         String?
   /// 這次命令碰到的集合，查帳時用來定位
   collections    String[]
+  /// 這次命令碰到的列：「集合:列 id」（新版介面第 33 輪 G-13）。存檔衝突時要寫出「這一列」最後是誰改的，
+  /// 而且只給檢視者看得到的列 —— 只有集合名的話，會把看不到的列（別專案、私人日誌、帳務）的編輯者與時間帶出去。
+  /// 只存代號，不存內容。這個欄位之前的紀錄是空陣列，那些列的衝突就寫「對方」。
+  rowRefs        String[] @default([]) @map("row_refs")
   changeCount    Int      @default(0) @map("change_count")
   /// low | high —— 帳務集合的變更要與一般編輯分得開
   riskLevel      String   @default("low") @map("risk_level")

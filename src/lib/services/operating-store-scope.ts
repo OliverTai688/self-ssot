@@ -28,6 +28,7 @@
 
 import { findingScopeFor } from "@/lib/services/operating-findings-scope"
 import { canSeeAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
+import { KEYED_COLLECTIONS, PERSISTED_COLLECTIONS, identifyRow, snapshotCollections, type CollectionSnapshot, type PersistedCollection } from "@/lib/ui-data/yuanzhan/operating-commands"
 
 type Row = Record<string, unknown>
 
@@ -164,4 +165,93 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
   out.findingScope = findingScopeFor(store, scope.seatKeys, projects)
 
   return out as T
+}
+
+/* ------------------------------------------------------------------ */
+/* 哪些列可以附上「最後是誰改的」（新版介面第 33 輪 G-13／E33）           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 成員可以拿到編輯者的集合（白名單；新集合預設不給）。
+ * 金流、月結、薪資、帳戶、出勤設定這類負責人的東西一律不在裡面，即使成員看得到自己的那幾列。
+ */
+const MEMBER_EDITOR_COLLECTIONS: ReadonlySet<PersistedCollection> = new Set<PersistedCollection>([
+  "journal", "privateJournal", "dayLogs", "todayIssues",
+  "projects", "issues", "phases", "milestones", "objectives", "phaseCycles",
+  "goals", "decisions", "threads", "docs", "commitments", "rhythms", "sessions", "occasions",
+  "lineComments", "journalComments", "objectComments", "requests", "docObjects", "links",
+  "folders", "chatChannels", "chatMessages", "reminders",
+  // 以席位為 key 的兩張表：只有自己那一列（__settings 等設定列不給）
+  "capacity", "timesheet",
+])
+const SEAT_KEYED: ReadonlySet<string> = new Set(["capacity", "timesheet"])
+
+function rowsOf(store: Record<string, unknown>, collection: PersistedCollection): Array<[string, Row]> {
+  const source = store[collection]
+  if (KEYED_COLLECTIONS.includes(collection)) {
+    if (!source || typeof source !== "object" || Array.isArray(source)) return []
+    return Object.entries(source as Record<string, unknown>).filter(([, row]) => row && typeof row === "object").map(([k, row]) => [k, row as Row])
+  }
+  return arr(source).flatMap((row) => { const id = identifyRow(collection, row); return id ? [[id, row] as [string, Row]] : [] })
+}
+
+/** 一列直接寫在身上的專案代號（p、projectId、議題物件的 agenda.projectId） */
+function directProjectRefs(row: Row): string[] {
+  const agenda = row.agenda && typeof row.agenda === "object" ? (row.agenda as Row) : {}
+  return [str(row.p), str(row.projectId), str(row.project), str(agenda.projectId)].filter(Boolean)
+}
+
+/**
+ * 可以附上編輯者的列：{ 集合: 列 id 的集合 }。由 store 的過濾層回報，規則是「失效即收緊」：
+ *   1. 只有過濾前後**一字不差**的列（完整給檢視者的列）。被裁切欄位、被換成佔位、被拿掉的列都不給——
+ *      以後 scope／redact 新增任何裁切，這裡自動跟著收緊，不必逐集合補洞。
+ *   2. 成員（非 full）：只限白名單集合；屬於沒參與專案的列（專案本身、任務、階段、里程碑、期、資料夾、
+ *      頻道與訊息、議題物件、掛在這些東西上的備註）不給；找不到掛在哪裡的備註／訊息也不給；
+ *      以席位為 key 的出勤、配置只有自己那一列。
+ * raw：過濾前 store 的快照（snapshotCollections，必須在任何 hide／redact／scope 之前取；是字串，之後原地改列也不受影響）；
+ * after：給這位檢視者的 store。
+ */
+export function editorRowIds(
+  raw: CollectionSnapshot,
+  after: Record<string, unknown>,
+  scope: StoreViewerScope,
+): Record<string, Set<string>> {
+  const kept = snapshotCollections(after)
+  const out: Record<string, Set<string>> = {}
+  const allProjects = new Set(arr(after.projects).map((p) => str(p.id)).filter(Boolean))
+  const myProjects = scope.full ? null : memberProjectIds(after, scope.seatKeys)
+  // 每一列（任何集合）掛在哪個專案：'' ＝ 不屬於任何專案
+  const projectOf = new Map<string, string>()
+  if (myProjects) {
+    for (const c of PERSISTED_COLLECTIONS) for (const [id, row] of rowsOf(after, c)) {
+      const ref = c === "projects" ? id : directProjectRefs(row).find((x) => allProjects.has(x)) ?? ""
+      if (!projectOf.has(id) || ref) projectOf.set(id, ref)
+    }
+    for (const a of arr(after.assets)) if (str(a.id)) projectOf.set(str(a.id), allProjects.has(str(a.projectId)) ? str(a.projectId) : "")
+  }
+  const memberAllows = (c: PersistedCollection, id: string, row: Row): boolean => {
+    if (!myProjects) return true
+    if (!MEMBER_EDITOR_COLLECTIONS.has(c)) return false
+    if (SEAT_KEYED.has(c)) return scope.seatKeys.includes(id)
+    const refs = c === "projects" ? [id] : directProjectRefs(row).filter((x) => allProjects.has(x))
+    if (c === "objectComments" || c === "chatMessages") {
+      const parent = c === "objectComments" ? str(row.parent) : str(row.channelId)
+      if (!parent || !projectOf.has(parent)) return false
+      const ref = projectOf.get(parent)!
+      if (ref) refs.push(ref)
+    }
+    return refs.every((ref) => myProjects.has(ref))
+  }
+  for (const c of PERSISTED_COLLECTIONS) {
+    const before_ = raw[c] ?? {}
+    const after_ = kept[c] ?? {}
+    const rows = new Map(rowsOf(after, c))
+    for (const [id, json] of Object.entries(after_)) {
+      if (!Object.prototype.hasOwnProperty.call(before_, id) || before_[id] !== json) continue
+      const row = rows.get(id)
+      if (!row || !memberAllows(c, id, row)) continue
+      ;(out[c] ??= new Set()).add(id)
+    }
+  }
+  return out
 }

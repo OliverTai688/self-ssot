@@ -57,6 +57,14 @@ async function toJournal() {
   const rail = all('.rail-i').find((r) => flat(r.textContent).includes('日誌'))
   rail?.click()
   await tick()
+  // 第 24 輪 G-02：點左軌回到上次停的位置（Owner #29）；要的是「今天」，從麵包屑下拉選今天。
+  const pick = one('.gs-cpick')
+  if (pick && flat(one('#tabs .tab.on')?.textContent).trim() !== '今天') {
+    pick.click()
+    await tick()
+    ;(all('.gs-pop-pages [data-gs-page]').find((b) => flat(b.textContent).trim() === '今天') as HTMLElement | undefined)?.click()
+    await tick()
+  }
 }
 
 for (const ref of refs) {
