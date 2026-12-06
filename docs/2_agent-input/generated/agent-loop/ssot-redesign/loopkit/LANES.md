@@ -31,3 +31,4 @@
 - 第 24 輪（全域外殼）推上 main 之前，各輪 after 對照的「共用外殼」差異（頂列、模組大標題、分頁列、麵包屑）先記 non_blocking；推上之後就算 blocking。
 
 - 新功能盤點：`scratchpad/fidelity/new-capabilities.json`／`.md` 列出 after 提到、專案原本沒有的能力，對應到輪次；沒對應到的由主 agent 新增輪次。
+- **migration 時間戳**：各線同日新增 migration 會撞號（第 13 與 16 輪都用了 20261206150000）。新 migration 的時間戳必須大於 origin/main 上最後一個 migration，且各線用不同的小時：A 用 xx10、B 用 xx20、C 用 xx30、D 用 xx40 分鐘（例如 20261206211000）。主 agent 推送前檢查。

@@ -2,6 +2,11 @@
 
 ## 2026-12-05
 
+### LOOP-17 我的 LINE、匯入對話、成員視角（docx S-09～S-13）— 2026-12-06
+- 結果：五種 LINE 私訊（每日摘要、收工摘要、回覆快到期、逾期、@我）比照提醒（#48）：只推本人、與提醒共用每日上限、全部預設關閉，開關開了還要本人逐種打開；migration 20261206170000_operating_line_pushes（只新增）；系統發現成員範圍改由伺服器 findingScope；匯入對話沿用 conversation-deid；全域逾期提示提供資料與規則給外殼；依 #5 不做 LINE 群；QR 以 ID＋加好友連結替代。
+- 驗證：check-signal-line 90/90、roundtrip 272；獨立驗證第一次 FAIL 三項，修正後複驗 PASS。
+- 剩餘風險：排程未加進 vercel.json；日誌檢查時序不穩（排第 27 輪）。
+
 ### LOOP-16 訊號提醒、通知、收工檢查（docx S-04～S-08，並修 S-01～S-03）— 2026-12-06
 - 結果：提醒表新表（migration 20261206150000_operating_reminders，只新增）；到期提醒寫進本人站內通知；LINE 私訊做好但預設關閉（PERSONAL_OS_REMINDER_LINE_PUSH=on 才推）、只推本人、每日上限 5、按鈕回寫；/api/cron/reminders 需 CRON_SECRET；節奏「提前 N 天」接進提醒表；通知取消 20 則上限、逐人已讀；收工檢查的家在訊號；處理紀錄可放回／撤回。訊號表改表格｜依對象｜時間軸，修欄寬、拿掉紅色逾期橫幅、頭像尺寸、去敏示範資料。
 - 驗證：MECH: PASS、roundtrip 264；獨立驗證第一次 FAIL 兩項，修正後複驗 PASS。
