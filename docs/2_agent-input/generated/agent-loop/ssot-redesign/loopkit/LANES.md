@@ -7,7 +7,7 @@
 | A | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions` | `claude/owner-decisions` | `node scripts/start-yuanzhan-ui-preview.mjs showcase 3013 --sync` → 3013 | 3014 | `ssot_fix` | 10、11（專案） |
 | B | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-b` | `claude/owner-decisions-b` | `TMPDIR=/private/tmp/claude-501/yzb node scripts/start-yuanzhan-ui-preview.mjs showcase 3015`（同步加 `--sync`）→ 3015 | 3016 | `ssot_fix_b` | 13、14、15（金流） |
 | C | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-c` | `claude/owner-decisions-c` | `TMPDIR=/private/tmp/claude-501/yzcc node scripts/start-yuanzhan-ui-preview.mjs showcase 3019`（同步加 `--sync`）→ 3019 | 3020 | `ssot_fix_c` | 18（AI）→ 31（AI 每日備註）→ 19、20（AI）→ 21、22（營運，等第 24 輪全域外殼推上 main 後才開始） |
-| D | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-d` | `claude/owner-decisions-d` | `TMPDIR=/private/tmp/claude-501/yzd node scripts/start-yuanzhan-ui-preview.mjs showcase 3021`（同步加 `--sync`）→ 3021 | 3022 | `ssot_fix_d` | 24（全域外殼）→ 32（成員與席位）→ 27（日誌對照修正）→ 25（設定與其他全域） |
+| D | `/Users/pzps0964713/Documents/github/self-stucture-v1-decisions-d` | `claude/owner-decisions-d` | `TMPDIR=/private/tmp/claude-501/yzd node scripts/start-yuanzhan-ui-preview.mjs showcase 3021`（同步加 `--sync`）→ 3021 | 3022 | `ssot_fix_d` | 24（BLOCKED）→ 33（全域外殼重做）→ 32（成員與席位）→ 27（日誌對照修正）→ 25（設定與其他全域） |
 
 - 第 23 輪（實況訪談）等營運（C）與 AI（B）都做完再排；第 26 輪全站驗收最後跑，三條線都完成才開始。
 - P-19 只在第 15 輪做（第 11 輪跳過）；第 15 輪要等 A 線第 11 輪推上 main 後才開始，否則 B 線先做 18（AI）。
