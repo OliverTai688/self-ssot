@@ -610,6 +610,219 @@ async function main() {
     const editStage = await run("lily", `rt-p03-stage-edit-${ts}`, [{ collection: "phases", id: `PH-${D}-E`, op: "create", after: { id: `PH-${D}-E`, projectId: PA, phase: "execution", label: "編輯者加的", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 3, stageKind: "" } }])
     check("PROJ-03 · an edit member can add a stage", editStage.applied, JSON.stringify(editStage.rejected ?? ""))
 
+    // 熱修（round-10b B3）：專案檔案只給參與者，機密檔只給帶領人。store、在物件上問 AI（GET 與 POST）同一條。
+    // 此時 lily：PA＝edit（明確設定）、PL＝帶領人、PX＝沒參與。
+    {
+      const PX = `PRJ-${D}-X`
+      const px = await run("yz", `rt-asset-scope-px-${ts}`, [{ collection: "projects", id: PX, op: "create", after: project(PX, "yz", "D19 專案 X（lily 沒參與）") }])
+      check("asset scope setup: the owner creates a project lily is not in", px.applied, JSON.stringify(px.rejected ?? ""))
+      const pid = async (ref: string) => (await db.operatingProjectProfile.findFirst({ where: { workbenchRef: ref }, select: { projectId: true } }))?.projectId ?? null
+      const [paId, plId, pxId] = [await pid(PA), await pid(PL), await pid(PX)]
+      check("asset scope setup: project ids resolve", !!paId && !!plId && !!pxId)
+      const assetSpecs = [
+        { key: "X", projectId: pxId, sensitivity: null, name: `rt 別專案檔-${ts}.pdf` },
+        { key: "A", projectId: paId, sensitivity: null, name: `rt 參與專案檔-${ts}.pdf` },
+        { key: "AC", projectId: paId, sensitivity: "confidential", name: `rt 參與專案機密檔-${ts}.pdf` },
+        { key: "LC", projectId: plId, sensitivity: "confidential", name: `rt 帶領專案機密檔-${ts}.pdf` },
+        { key: "N", projectId: null, sensitivity: null, name: `rt 團隊檔-${ts}.pdf` },
+      ] as const
+      const ref = (key: string) => `AST-RT-${ts}-${key}`
+      const assetIds: string[] = []
+      const extraProjectIds: string[] = []
+      const extraSessionIds: string[] = []
+      try {
+        for (const a of assetSpecs) {
+          const row = await db.operatingAsset.create({
+            data: {
+              workspaceId, refCode: ref(a.key), workbenchRef: ref(a.key), kind: "audio", displayName: a.name, bucket: "rt-proof",
+              objectKey: `operating/${workspaceId}/asset/rt/${ts}-${a.key}.pdf`, mimeType: "application/pdf", sizeBytes: 10,
+              status: "ready", space: "team", authorKey: "yz", origin: "journal", projectId: a.projectId, sensitivity: a.sensitivity,
+            },
+            select: { id: true },
+          })
+          assetIds.push(row.id)
+        }
+        const assetsOf = async (profileId: string) =>
+          new Set((((await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>).assets ?? []).map((a) => String(a.id)))
+        const lilyAssets = await assetsOf(lilyProfile.id)
+        const yzAssets = await assetsOf(yzProfile.id)
+        check("B3 · a non-participant's store has no asset from that project", !lilyAssets.has(ref("X")))
+        check("B3 · a participant's store has the project's non-confidential file", lilyAssets.has(ref("A")))
+        check("B3 · a participant (not lead) does not get the project's confidential file", !lilyAssets.has(ref("AC")))
+        check("B3 · a lead gets their project's confidential file", lilyAssets.has(ref("LC")))
+        check("B3 · team files outside any project still reach members", lilyAssets.has(ref("N")))
+        check("B3 · the owner gets every file", assetSpecs.every((a) => yzAssets.has(ref(a.key))))
+
+        const { readableObject } = await import("../src/lib/ai/object-access")
+        const { objectAiState, prepareObjectTurn } = await import("../src/lib/services/operating-ai-object.service")
+        const { aiHandleError } = await import("../src/lib/services/operating-ai-route")
+        const lilyAi = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+        const yzAi = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+        const denied = async (fn: () => Promise<unknown>) => {
+          try {
+            await fn()
+            return { status: 200, body: "" }
+          } catch (error) {
+            const res = aiHandleError("roundtrip", error)
+            return { status: res.status, body: await res.text() }
+          }
+        }
+        const xName = assetSpecs[0].name
+        const getX = await denied(() => objectAiState(lilyAi, "asset", ref("X")))
+        check("B3 · GET ai/objects on another project's file → 404 object_not_visible", getX.status === 404 && getX.body.includes("object_not_visible"), JSON.stringify(getX))
+        check("B3 · the 404 does not carry the file name", !getX.body.includes(xName) && !getX.body.includes("別專案檔"), getX.body)
+        const postX = await denied(() => prepareObjectTurn(lilyAi, { objectType: "asset", objectId: ref("X"), question: "這份檔案在講什麼？", pin: true, fresh: true }))
+        check("B3 · POST ai/objects on another project's file is refused (404, no name)", postX.status === 404 && postX.body.includes("object_not_visible") && !postX.body.includes(xName), JSON.stringify(postX))
+        const getAC = await denied(() => readableObject(lilyAi, "asset", ref("AC")))
+        check("B3 · a participant cannot open the confidential file in AI", getAC.status === 404 && getAC.body.includes("object_not_visible"), JSON.stringify(getAC))
+        const okA = await readableObject(lilyAi, "asset", ref("A")).catch(() => null)
+        check("B3 · a participant can open their project's file in AI", okA?.id === ref("A"))
+        const okLC = await readableObject(lilyAi, "asset", ref("LC")).catch(() => null)
+        check("B3 · a lead can open their project's confidential file in AI", okLC?.id === ref("LC"))
+        const yzAll = await Promise.all(assetSpecs.map((a) => readableObject(yzAi, "asset", ref(a.key)).catch(() => null)))
+        check("B3 · the owner can open every file in AI", yzAll.every((o, i) => o?.id === ref(assetSpecs[i].key)))
+
+        // 下載簽網址（/api/company/operating/uploads GET）與 AI 附件換檔：拿著舊 store 外洩的 objectKey／參考碼也進不去
+        const { resolveDownloadGrant, AssetNotFoundError } = await import("../src/lib/services/operating-assets.service")
+        const keyOf = (key: string) => `operating/${workspaceId}/asset/rt/${ts}-${key}.pdf`
+        const grant = async (who: "yz" | "lily", key: string) => {
+          try {
+            const g = await resolveDownloadGrant({
+              workspaceId, objectKey: keyOf(key), seatKeys: [who], isOwnerSeat: who === "yz",
+              profileId: who === "yz" ? yzProfile.id : lilyProfile.id,
+            })
+            return { ok: true, notFound: false, text: JSON.stringify(g) }
+          } catch (error) {
+            return { ok: false, notFound: error instanceof AssetNotFoundError, text: error instanceof Error ? error.message : String(error) }
+          }
+        }
+        const dX = await grant("lily", "X")
+        check("B3 · download: a non-participant with another project's objectKey → 404, nothing signed", !dX.ok && dX.notFound, JSON.stringify(dX))
+        check("B3 · download: the 404 does not carry the file name", !dX.text.includes(xName) && !dX.text.includes("別專案檔"), dX.text)
+        const dAC = await grant("lily", "AC")
+        check("B3 · download: a participant (not lead) cannot get the confidential file → 404", !dAC.ok && dAC.notFound, JSON.stringify(dAC))
+        check("B3 · download: a participant gets their project's file", (await grant("lily", "A")).ok)
+        check("B3 · download: a lead gets their project's confidential file", (await grant("lily", "LC")).ok)
+        const yzGrants = await Promise.all(assetSpecs.map((a) => grant("yz", a.key)))
+        check("B3 · download: the owner gets every file", yzGrants.every((g) => g.ok), JSON.stringify(yzGrants))
+
+        const { hydrateMessages, newHydrateContext } = await import("../src/lib/ai/journal-ai/attachments")
+        const hydrate = async (who: "yz" | "lily", key: string) => {
+          const ctx = newHydrateContext(workspaceId, [who], who === "yz" ? yzProfile.id : lilyProfile.id)
+          const out = await hydrateMessages([{ role: "user", content: [{ type: "asset_ref", ref: ref(key), title: "附件" }] } as never], ctx)
+          return JSON.stringify(out)
+        }
+        const hX = await hydrate("lily", "X")
+        check("B3 · AI attachment: another project's file is not hydrated", hX.includes("沒有權限讀") && !hX.includes(xName), hX)
+        const hAC = await hydrate("lily", "AC")
+        check("B3 · AI attachment: a participant (not lead) does not get the confidential file", hAC.includes("沒有權限讀") && !hAC.includes(assetSpecs[2].name), hAC)
+        const hA = await hydrate("lily", "A")
+        check("B3 · AI attachment: a participant's own project file passes the gate", !hA.includes("沒有權限讀") && hA.includes(assetSpecs[1].name), hA)
+        const hYz = await Promise.all(assetSpecs.map((a) => hydrate("yz", a.key)))
+        check("B3 · AI attachment: the owner passes the gate for every file", hYz.every((h, i) => !h.includes("沒有權限讀") && h.includes(assetSpecs[i].name)), JSON.stringify(hYz))
+
+        // H1：project_id 對不到工作台專案（被刪掉、沒有工作台編號）→ 失效即收緊；store、ai/objects、下載、附件一致
+        const { randomUUID } = await import("node:crypto")
+        const noRef = await db.project.create({ data: { name: `rt 無編號專案-${ts}`, ownerId: lilyProfile.id, workspaceId }, select: { id: true } })
+        extraProjectIds.push(noRef.id)
+        const mk = async (key: string, projectId: string | null, sensitivity: string | null, name: string) => {
+          const row = await db.operatingAsset.create({
+            data: {
+              workspaceId, refCode: ref(key), workbenchRef: ref(key), kind: "audio", displayName: name, bucket: "rt-proof",
+              objectKey: keyOf(key), mimeType: "audio/mpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz",
+              origin: "journal", projectId, sensitivity, extractedText: `rt 文字-${key}-${ts}`,
+            },
+            select: { id: true },
+          })
+          assetIds.push(row.id)
+          return row.id
+        }
+        const orphanSpecs = [
+          { key: "DEL", projectId: randomUUID(), name: `rt 懸空專案檔-${ts}.pdf` },
+          { key: "PN", projectId: noRef.id, name: `rt 無編號專案檔-${ts}.pdf` },
+        ]
+        for (const o of orphanSpecs) await mk(o.key, o.projectId, null, o.name)
+        const lilyStoreText = JSON.stringify(((await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, unknown>).assets ?? [])
+        const yzAssets2 = await assetsOf(yzProfile.id)
+        for (const o of orphanSpecs) {
+          check(`H1 · ${o.key}: a member's store has no name, key or text of the file`, !lilyStoreText.includes(o.name) && !lilyStoreText.includes(keyOf(o.key)) && !lilyStoreText.includes(`rt 文字-${o.key}-${ts}`))
+          const g = await denied(() => objectAiState(lilyAi, "asset", ref(o.key)))
+          check(`H1 · ${o.key}: GET ai/objects → 404 without the name`, g.status === 404 && g.body.includes("object_not_visible") && !g.body.includes(o.name), JSON.stringify(g))
+          const pst = await denied(() => prepareObjectTurn(lilyAi, { objectType: "asset", objectId: ref(o.key), question: "這是什麼？", pin: true, fresh: true }))
+          check(`H1 · ${o.key}: POST ai/objects → 404`, pst.status === 404 && !pst.body.includes(o.name), JSON.stringify(pst))
+          const d = await grant("lily", o.key)
+          check(`H1 · ${o.key}: download → 404, nothing signed`, !d.ok && d.notFound, JSON.stringify(d))
+          check(`H1 · ${o.key}: AI attachment is not hydrated`, (await hydrate("lily", o.key)).includes("沒有權限讀"))
+          check(`H1 · ${o.key}: the owner still has it (store and download)`, yzAssets2.has(ref(o.key)) && (await grant("yz", o.key)).ok)
+        }
+
+        // H2：共享對話裡，讀者看不到的檔不能透過讀過的資料、引用、步驟、回答文字露出檔名；分享前清單要列出來
+        const acName = assetSpecs[2].name
+        const nName = assetSpecs[4].name
+        const shared = await db.operatingAiSession.create({
+          data: { workspaceId, ownerId: yzProfile.id, ownerKey: "yz", model: "mock", agent: "journal", title: `rt 共享-${ts}`, sharedAt: new Date(), sharedById: yzProfile.id },
+          select: { id: true },
+        })
+        extraSessionIds.push(shared.id)
+        const cite = (key: string) => `asset:${ref(key)}`
+        await db.operatingAiMessage.create({
+          data: {
+            sessionId: shared.id, seq: 1, role: "assistant", content: [], status: "done", authorKey: "yz",
+            text: `根據 ${xName}、${acName} 與 ${nName} 整理如下。`,
+            sentRefs: [
+              { cite: cite("X"), label: `檔案 · ${xName}`, chars: 0 },
+              { cite: cite("AC"), label: `檔案 · ${acName}`, chars: 0 },
+              { cite: cite("N"), label: `檔案 · ${nName}`, chars: 0 },
+            ],
+            citations: [{ kind: "object", cite: cite("X"), ty: "asset", rid: ref("X"), label: `檔案 · ${xName}` }],
+            steps: [{ tool: "read_file", label: `讀檔案「${xName}」`, hits: 1 }, { tool: "read_file", label: `讀檔案「${acName}」`, hits: 1 }],
+          },
+        })
+        const { listMessages, sharePreview, HIDDEN_ASSET_LABEL } = await import("../src/lib/services/operating-ai.service")
+        const lilyView = JSON.stringify((await listMessages(lilyAi, shared.id)).messages)
+        check("H2 · a reader of a shared chat does not see the name of another project's file", !lilyView.includes(xName), lilyView)
+        check("H2 · nor the name of a confidential file they cannot read", !lilyView.includes(acName), lilyView)
+        check("H2 · hidden files show a placeholder instead", String(HIDDEN_ASSET_LABEL ?? "") !== "" && lilyView.includes(String(HIDDEN_ASSET_LABEL)), lilyView)
+        check("H2 · files the reader can read keep their name", lilyView.includes(nName), lilyView)
+        const yzView = JSON.stringify((await listMessages(yzAi, shared.id)).messages)
+        check("H2 · the owner still sees every name", yzView.includes(xName) && yzView.includes(acName))
+        const preview = await sharePreview(yzAi, shared.id)
+        const listed = new Set(preview.privateItems.map((i) => i.cite))
+        check("H2 · the share preview lists project files and confidential files", listed.has(cite("X")) && listed.has(cite("AC")), JSON.stringify(preview))
+        check("H2 · the share preview does not list ordinary team files", !listed.has(cite("N")), JSON.stringify(preview))
+
+        // 歸檔（專案硬碟 PATCH action=file）：帶領人不能把讀不到的機密來源檔拉進自己的專案
+        const { ensureProjectRootAndInbox, fileAssetIntoFolder } = await import("../src/lib/services/project-drive.service")
+        const boot = await ensureProjectRootAndInbox(plId!, workspaceId)
+        const inboxId = boot.inboxId
+        check("filing setup: lily's project has an inbox", !!inboxId, JSON.stringify(boot))
+        const ncId = await mk("NC", null, "confidential", `rt 公司機密檔-${ts}.pdf`)
+        const n2Id = await mk("N2", null, null, `rt 公司一般檔-${ts}.pdf`)
+        const fileTry = async (assetId: string) => {
+          try {
+            await fileAssetIntoFolder(lilyProfile.id, assetId, inboxId)
+            return "ok"
+          } catch (error) {
+            return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+          }
+        }
+        const fNC = await fileTry(ncId)
+        const ncAfter = await db.operatingAsset.findUnique({ where: { id: ncId }, select: { projectId: true } })
+        check("filing · a lead cannot pull a confidential file they cannot read into their project", fNC !== "ok" && !ncAfter?.projectId, fNC)
+        check("filing · the refusal does not carry the file name", !fNC.includes("公司機密檔"), fNC)
+        check("filing · the lead still cannot open it in AI or download it", (await denied(() => readableObject(lilyAi, "asset", ref("NC")))).status === 404 && !(await grant("lily", "NC")).ok)
+        const fN2 = await fileTry(n2Id)
+        check("filing · a readable team file can still be filed", fN2 === "ok", fN2)
+      } finally {
+        if (extraSessionIds.length) {
+          await db.operatingAiMessage.deleteMany({ where: { sessionId: { in: extraSessionIds } } }).catch(() => {})
+          await db.operatingAiSession.deleteMany({ where: { id: { in: extraSessionIds } } }).catch(() => {})
+        }
+        if (assetIds.length) await db.operatingAsset.deleteMany({ where: { id: { in: assetIds } } }).catch(() => {})
+        if (extraProjectIds.length) await db.project.deleteMany({ where: { id: { in: extraProjectIds } } }).catch(() => {})
+      }
+    }
+
     // JRN-12（Owner 2026-12-06 核准，比照 D19）：日誌物件、留言、請求、脈絡、今日議題只有作者能改刪。
     const J = `J12-${ts}`
     const cmt = (id: string, w: string, x: string) => ({ id, w, author: "yz", day: "2026-12-06", blockId: `B-${J}`, x, ts: "10:00" })

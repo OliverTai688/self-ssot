@@ -10,6 +10,8 @@ import { verifyCitations, type Citation } from "@/lib/ai/journal-ai/citations"
 import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
 import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
 import { loadPrivateDocObjectOwners } from "@/lib/services/operating-store.service"
+import { assetScopeViewerFromSeat, canReadAssetInProjectScope } from "@/lib/services/asset-project-access"
+import { canSeatReadAsset } from "@/lib/ui-data/yuanzhan/operating-assets"
 import { blockIds } from "@/lib/services/operating-private-objects"
 import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
@@ -270,7 +272,58 @@ export async function listMessages(actor: AiActor, sessionId: string): Promise<{
   const session = await visibleSession(actor, sessionId)
   await closeStaleTurns(sessionId)
   const rows = await db.operatingAiMessage.findMany({ where: { sessionId }, orderBy: { seq: "asc" } })
-  return { session: toSessionView(session, actor), messages: rows.map(toMessageView) }
+  return { session: toSessionView(session, actor), messages: await redactUnreadableAssets(rows.map(toMessageView), actor) }
+}
+
+/** 讀者看不到的檔案，在引用、讀過的資料、步驟與回答文字裡顯示成這一句（不帶檔名）。 */
+export const HIDDEN_ASSET_LABEL = "一個你看不到的檔案"
+
+const assetRefOfCite = (cite: string) => cite.match(/^asset:([^#]+)/)?.[1] ?? ""
+
+/**
+ * 共享對話的讀取端（熱修 B3／H2）：別人問的那幾輪可能讀過這個讀者看不到的檔（別的專案的檔、機密檔、私人檔）。
+ * 依讀者的權限（canSeatReadAsset＋asset-project-access，與 store、下載、AI 換檔同一條）把那些檔的名稱換掉。
+ * 讀得到的照原樣；負責人不受影響。
+ */
+export async function redactUnreadableAssets(messages: AiMessageView[], actor: AiActor): Promise<AiMessageView[]> {
+  const refs = new Set<string>()
+  for (const m of messages) {
+    for (const r of m.sentRefs) if (assetRefOfCite(r.cite)) refs.add(assetRefOfCite(r.cite))
+    for (const c of m.citations) if (assetRefOfCite(c.cite)) refs.add(assetRefOfCite(c.cite))
+    for (const p of m.pins) if (p.ty === "asset" && p.rid) refs.add(p.rid)
+  }
+  if (!refs.size) return messages
+  const viewer = assetScopeViewerFromSeat(actor.workspaceId, actor.profileId, actor.seatKey)
+  if (viewer.full) return messages
+  const rows = await db.operatingAsset.findMany({
+    where: { workspaceId: actor.workspaceId, refCode: { in: [...refs] } },
+    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, projectId: true, sensitivity: true, deletedAt: true },
+  })
+  const byRef = new Map(rows.map((r) => [r.refCode, r]))
+  const hidden = new Set<string>()
+  const names = new Set<string>()
+  for (const ref of refs) {
+    const row = byRef.get(ref)
+    const ok = !!row && !row.deletedAt && canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey] }) && (await canReadAssetInProjectScope(row, viewer))
+    if (ok) continue
+    hidden.add(ref)
+    if (row?.displayName) names.add(row.displayName)
+  }
+  if (!hidden.size) return messages
+  const isHidden = (cite: string) => hidden.has(assetRefOfCite(cite))
+  for (const m of messages) {
+    for (const r of m.sentRefs) if (isHidden(r.cite)) names.add(r.label.replace(/^檔案 · /, ""))
+    for (const c of m.citations) if (isHidden(c.cite)) names.add(c.label.replace(/^檔案 · /, ""))
+  }
+  const list = [...names].filter((n) => n.trim().length >= 2).sort((a, b) => b.length - a.length)
+  const scrub = (text: string) => list.reduce((acc, n) => acc.split(n).join(HIDDEN_ASSET_LABEL), text)
+  return messages.map((m) => ({
+    ...m,
+    text: scrub(m.text),
+    sentRefs: m.sentRefs.map((r) => (isHidden(r.cite) ? { ...r, label: HIDDEN_ASSET_LABEL } : { ...r, label: scrub(r.label) })),
+    citations: m.citations.map((c) => (isHidden(c.cite) ? { ...c, label: HIDDEN_ASSET_LABEL } : { ...c, label: scrub(c.label) })),
+    steps: m.steps.map((st) => ({ ...st, label: scrub(st.label) })),
+  }))
 }
 
 /* ---------- 每月預算（D5 → RES-040 §4，沿用阿麒的兩份額度） ---------- */
@@ -591,7 +644,7 @@ export async function executeTurn(
       loadJournalCorpus({ workspaceId: actor.workspaceId, viewerProfileId: actor.profileId, viewerKey: actor.seatKey, companyOnly: !!session.sharedAt, today: todayIso() }),
     ])
     const pinned = resolvePins(corpus, input.pins)
-    const hydrateCtx = newHydrateContext(actor.workspaceId, [actor.seatKey])
+    const hydrateCtx = newHydrateContext(actor.workspaceId, [actor.seatKey], actor.profileId)
     // 檔案放在文字前面（API 建議文件先於問題）。存的是記號，送出前才換成內容。
     const userContent: Array<Record<string, unknown>> = [
       ...pinned.files,
@@ -742,8 +795,19 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
           select: { onDate: true },
         })
       : Promise.resolve([]),
+    // 檔案：私人檔，加上同事原本未必看得到的專案檔與機密檔（熱修 H2；以「沒有參與任何專案的成員」判斷，與共享對話的語料同一條）
     assetRefs.length
-      ? db.operatingAsset.findMany({ where: { workspaceId: actor.workspaceId, refCode: { in: assetRefs }, space: "personal" }, select: { refCode: true } })
+      ? db.operatingAsset
+          .findMany({
+            where: { workspaceId: actor.workspaceId, refCode: { in: assetRefs } },
+            select: { refCode: true, space: true, projectId: true, sensitivity: true, authorKey: true },
+          })
+          .then(async (rows) => {
+            const nobody = { workspaceId: actor.workspaceId, profileId: "", seatKey: null, full: false }
+            const out: Array<{ refCode: string }> = []
+            for (const a of rows) if (a.space === "personal" || !(await canReadAssetInProjectScope(a, nobody))) out.push(a)
+            return out
+          })
       : Promise.resolve([]),
     linkRefs.length
       ? db.operatingDocObject.findMany({ where: { workspaceId: actor.workspaceId, workbenchRef: { in: linkRefs } }, select: { workbenchRef: true, payload: true } })

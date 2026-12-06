@@ -13,6 +13,8 @@ import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.se
  *      任何人要「釘」金流物件 → finance_unpinnable（負責人可以問，但對話不釘在物件上，且走不能分享的金流助理）
  *   3. 用 viewer 的權限載入 store（畫面上那一份，operating-store-scope.ts），找不到那一列 → object_not_visible。
  *      「不存在」與「你看不到」回同一個代碼、同一句話。
+ *      檔案物件（asset）也是同一份範圍：別的專案的檔、非帶領人的機密檔不在成員的 store 裡
+ *      （operating-store-scope.ts 的 memberCanSeeAsset），所以一樣回 object_not_visible、不帶檔名。
  *
  * 純粹的型別判斷（objectTypeGate）不碰資料庫，roundtrip 與畫面的檢查都用同一條。
  */

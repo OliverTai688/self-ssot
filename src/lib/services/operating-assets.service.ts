@@ -3,6 +3,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 
 import { db } from "@/lib/db"
+import { assetScopeViewer, canReadAssetInProjectScope, canReadTxnInScope } from "@/lib/services/asset-project-access"
 import { headObject } from "@/lib/storage/object-head"
 import { getR2BucketName } from "@/lib/storage/r2-client"
 import {
@@ -325,9 +326,12 @@ export async function resolveDownloadGrant(params: {
   objectKey: string
   seatKeys: string[]
   isOwnerSeat: boolean
+  /** 專案範圍（熱修 B3）：別的專案的檔、非帶領人的機密檔回 404，不簽網址 */
+  profileId: string
 }): Promise<DownloadGrant> {
   const { workspaceId, objectKey, seatKeys } = params
   if (!isWellFormedAssetKey(objectKey)) throw new AssetNotFoundError("無效的檔案位置。")
+  const viewer = await assetScopeViewer(workspaceId, params.profileId)
 
   // 新資產表的查詢是新路徑的入口，但它失敗不該把底下三條舊路徑一起帶走。
   //
@@ -347,6 +351,8 @@ export async function resolveDownloadGrant(params: {
   }
   if (asset) {
     if (!canSeatReadAsset(asset, { workspaceId, seatKeys })) throw new AssetForbiddenError()
+    // 別的專案的檔與機密檔：與「不存在」同一個回應，不帶檔名
+    if (!(await canReadAssetInProjectScope(asset, viewer))) throw new AssetNotFoundError()
     return { bucket: asset.bucket, objectKey: asset.objectKey, displayName: asset.displayName }
   }
 
@@ -364,9 +370,12 @@ export async function resolveDownloadGrant(params: {
   // 舊路徑二：金流憑證。交易是團隊層級的資料，沒有 personal 維度。
   const txns = await db.operatingTransaction.findMany({
     where: { workspaceId },
-    select: { attachments: true },
+    select: { attachments: true, projectRef: true },
   })
-  if (txns.some((txn) => jsonHasObjectKey(txn.attachments, objectKey))) {
+  const txn = txns.find((row) => jsonHasObjectKey(row.attachments, objectKey))
+  if (txn) {
+    // 成員只拿得到參與專案的交易附件（與 store 的 txns 過濾同一條）
+    if (!(await canReadTxnInScope(txn.projectRef, viewer))) throw new AssetNotFoundError()
     return { bucket, objectKey }
   }
 

@@ -49,3 +49,24 @@ export const canViewProject = (level: ProjectAccessLevel) => level !== "none"
 export const canEditProjectFiles = (level: ProjectAccessLevel) => level === "owner" || level === "lead" || level === "edit"
 /** 機密檔（sensitivity=confidential）只給負責人與這個專案的帶領人。 */
 export const canSeeConfidential = (level: ProjectAccessLevel) => level === "owner" || level === "lead"
+
+/**
+ * 檔案物件看不看得到（熱修 round-10b B3）。成員的 store（operating-store-scope.ts）、下載簽網址、
+ * 專案硬碟、AI 換檔（asset-project-access.ts）都呼叫這一個，不各寫一套：
+ *   - 負責人／可切換身分的共用帳號：全部。
+ *   - 掛在專案上（projectBound）：參與等級不是 none 才看得到，自己上傳的非機密檔照給；機密檔只給帶領人。
+ *     專案對不到（被刪掉、沒有工作台編號）＝等級 none —— 失效即收緊。
+ *   - 不屬於任何專案：非機密照給（space／作者另外判斷），機密只給負責人。
+ */
+export function canSeeAsset(input: {
+  full: boolean
+  projectBound: boolean
+  level: ProjectAccessLevel
+  confidential: boolean
+  isAuthor: boolean
+}): boolean {
+  if (input.full) return true
+  if (!input.projectBound) return !input.confidential
+  if (input.confidential) return canSeeConfidential(input.level)
+  return canViewProject(input.level) || input.isAuthor
+}

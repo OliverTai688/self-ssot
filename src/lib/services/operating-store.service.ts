@@ -846,9 +846,13 @@ export async function loadOperatingStoreWithPrivacy(
       text: row.extractedText ?? "",
       // 專案硬碟上的位置。projectId 為空＝不在任何專案硬碟上（日誌／文件庫／金流的檔）。
       projectId: row.projectId ? (projectRefById.get(row.projectId) ?? "") : "",
+      // 有 project_id 但對不到工作台專案（專案被刪、沒有編號）：成員一律看不到（operating-store-scope.ts）
+      ...(row.projectId && !projectRefById.has(row.projectId) ? { projectOrphan: true } : {}),
       folderId: folderRef(row.folderId),
       filedAt: row.filedAt ? row.filedAt.getTime() : 0,
       credit: row.creditCategory ?? "",
+      // 機密等級（雲端檔才有）：成員的讀取過濾要用（operating-store-scope.ts，機密只給帶領人）
+      sensitivity: row.sensitivity ?? "",
     })),
 
     folders: folderRows

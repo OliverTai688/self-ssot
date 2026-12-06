@@ -3,6 +3,7 @@ import "server-only"
 import type Anthropic from "@anthropic-ai/sdk"
 
 import { db } from "@/lib/db"
+import { assetScopeViewerFromSeat, canReadAssetInProjectScope, type AssetScopeViewer } from "@/lib/services/asset-project-access"
 import { getObjectBytes } from "@/lib/storage/object-get"
 import { canSeatReadAsset } from "@/lib/ui-data/yuanzhan/operating-assets"
 
@@ -46,13 +47,16 @@ const OFFICE_EXT = new Set(["docx", "xlsx", "pptx"])
 export type HydrateContext = {
   workspaceId: string
   seatKeys: string[]
+  /** 專案範圍（熱修 B3）：別的專案的檔、非帶領人的機密檔不換成內容 */
+  viewer: AssetScopeViewer
   budget: { used: number; limit: number }
   /** ref → 換好的區塊（不含預算判斷），同一輪重複出現的檔案只讀一次 R2 */
   cache: Map<string, Block[] | { size: number; blocks: Block[] }>
 }
 
-export function newHydrateContext(workspaceId: string, seatKeys: string[]): HydrateContext {
-  return { workspaceId, seatKeys, budget: { used: 0, limit: CONVERSATION_FILE_BUDGET }, cache: new Map() }
+export function newHydrateContext(workspaceId: string, seatKeys: string[], profileId: string): HydrateContext {
+  const viewer = assetScopeViewerFromSeat(workspaceId, profileId, seatKeys[0] ?? "")
+  return { workspaceId, seatKeys, viewer, budget: { used: 0, limit: CONVERSATION_FILE_BUDGET }, cache: new Map() }
 }
 
 const note = (text: string): Block[] => [{ type: "text", text }]
@@ -69,6 +73,7 @@ async function load(ref: string, title: string, ctx: HydrateContext): Promise<{ 
     where: { workspaceId: ctx.workspaceId, refCode: ref, deletedAt: null, status: "ready" },
   })
   if (!asset || !canSeatReadAsset(asset, { workspaceId: ctx.workspaceId, seatKeys: ctx.seatKeys })) return gone
+  if (!(await canReadAssetInProjectScope(asset, ctx.viewer))) return gone
   const name = asset.displayName || title
   const mime = (asset.mimeType ?? "").toLowerCase()
   const ext = extOf(name) || extOf(asset.objectKey)

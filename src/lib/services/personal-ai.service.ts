@@ -122,7 +122,7 @@ export async function askPersonalAi(
       ? await loadPersonalCorpus({ workspaceId: scope.workspaceId, profileId: caller.profileId, seatKey: scope.seatKey, today })
       : { viewer: "", seats: [], lines: [], dayTitles: {}, objects: [], activity: [] }
     const tools = scope ? PERSONAL_TOOL_IDS.map((id) => TOOL_LIBRARY.find((t) => t.id === id)!) : []
-    const hydrateCtx = scope ? newHydrateContext(scope.workspaceId, [scope.seatKey]) : null
+    const hydrateCtx = scope ? newHydrateContext(scope.workspaceId, [scope.seatKey], caller.profileId) : null
     const messages = turns.map((t, i) => {
       // 有資料時，這次的問題前面帶上今天的日期（問「這週」才查得對）；系統提示保持不變才吃得到快取
       const prefix = scope && i === turns.length - 1 ? `（今天 ${today}）\n` : ""

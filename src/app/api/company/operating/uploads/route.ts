@@ -39,6 +39,7 @@ function errorResponse(status: number, code: string, error: string) {
 }
 
 type Actor = {
+  profileId: string
   seatKeys: string[]
   authorKey: string
   isOwnerSeat: boolean
@@ -62,6 +63,7 @@ async function resolveActor(): Promise<Actor | NextResponse> {
   if (!workspaceId) return errorResponse(404, "no_workspace", "找不到營運工作區。")
 
   return {
+    profileId: user.id,
     seatKeys: [seat.actor],
     authorKey: seat.actor,
     isOwnerSeat: seat.actor === "yz",
@@ -278,6 +280,7 @@ export async function GET(request: NextRequest) {
       objectKey,
       seatKeys: actor.seatKeys,
       isOwnerSeat: actor.isOwnerSeat,
+      profileId: actor.profileId,
     })
 
     // download=1：簽成附件下載。檔名取資產列上的那一個，不收前端送來的。

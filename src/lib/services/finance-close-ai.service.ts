@@ -98,7 +98,7 @@ export async function runCloseTurn(actor: AiActor, state: CloseState, input: Clo
       ...(file ? [assetRef(file.ref, file.title)] : []),
       { type: "text", text: `<state>\n${JSON.stringify(state)}\n</state>\n\n負責人說：${line}${structured}` },
     ]
-    const messages = await hydrateMessages([...history, { role: "user", content } as unknown as MessageParam], newHydrateContext(actor.workspaceId, [actor.seatKey]))
+    const messages = await hydrateMessages([...history, { role: "user", content } as unknown as MessageParam], newHydrateContext(actor.workspaceId, [actor.seatKey], actor.profileId))
     await warmClaudeAuth()
     const res = await claudeClient().beta.messages.create({
       model,

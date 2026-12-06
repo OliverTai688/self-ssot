@@ -15,6 +15,10 @@
  *   - 專案備註（掛在專案上的留言，P-18）：只有參與的專案。
  *   - 月結：只留「哪個月鎖了」，異常說明、快照、401、寄件、報告都拿掉。
  *   - 財務節奏（F-01）的規則與每期紀錄：不給（Owner #24：節奏規則不開放成員；整頁成員看不到）。
+ *   - 檔案物件（assets）：掛在專案上的只給這個專案的參與者（projectAccessLevel 不是 none），
+ *     機密檔（sensitivity=confidential）只給帶領人（canSeeConfidential）；自己上傳的非機密檔照給；
+ *     不屬於任何專案的照資料庫讀取規則（團隊的、自己的私人檔），但機密檔只給負責人。
+ *     物件索引、⌘K、AI 語料、在物件上問 AI（object-access.ts）讀的都是這一份。
  *
  * 寫入不受影響：寫入管線比的是瀏覽器載到的列之間的差異，沒載到的列不會被當成刪除；
  * 這些集合的寫入權限也已經在 operating-commands.service.ts 裡擋了。
@@ -23,6 +27,7 @@
  */
 
 import { findingScopeFor } from "@/lib/services/operating-findings-scope"
+import { canSeeAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
 
 type Row = Record<string, unknown>
 
@@ -50,6 +55,40 @@ export function memberProjectIds(store: Record<string, unknown>, seatKeys: strin
   return ids
 }
 
+/**
+ * 每個專案對這個檢視者的參與等級（與 project-member-access.ts 的 projectAccessLevel 同一條；
+ * 伺服器端雲端資料夾路由用的是同一個函式，只是那裡從資料庫讀）。
+ */
+export function memberProjectLevels(store: Record<string, unknown>, seatKeys: string[]): Map<string, ProjectAccessLevel> {
+  const mine = new Set(seatKeys)
+  const withTask = new Set<string>()
+  for (const i of arr(store.issues)) if (mine.has(str(i.owner)) && str(i.p)) withTask.add(str(i.p))
+  const levels = new Map<string, ProjectAccessLevel>()
+  for (const p of arr(store.projects)) {
+    const id = str(p.id)
+    if (!id) continue
+    const members = p.members && typeof p.members === "object" ? (p.members as Record<string, unknown>) : {}
+    const granted = seatKeys.map((seat) => members[seat]).filter((v): v is MemberLevel => v === "view" || v === "edit")
+    const explicit = granted.includes("edit") ? "edit" : granted.includes("view") ? "view" : null
+    levels.set(id, projectAccessLevel({ isOwner: false, lead: mine.has(str(p.owner)), hasTask: withTask.has(id), explicit }))
+  }
+  return levels
+}
+
+/** 這個檔案物件成員看不看得到（full 的檢視者不經過這裡）。規則在 project-member-access.ts 的 canSeeAsset。 */
+export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessLevel>, seatKeys: string[]): boolean {
+  const projectId = str(asset.projectId)
+  // projectOrphan：資料庫有 project_id，但對不到工作台的專案（被刪掉、沒有編號）→ 當成沒參與
+  const projectBound = !!projectId || asset.projectOrphan === true
+  return canSeeAsset({
+    full: false,
+    projectBound,
+    level: projectId ? (levels.get(projectId) ?? "none") : "none",
+    confidential: str(asset.sensitivity) === "confidential",
+    isAuthor: !!str(asset.author) && seatKeys.includes(str(asset.author)),
+  })
+}
+
 export function scopeOperatingStore<T extends Record<string, unknown>>(store: T, scope: StoreViewerScope): T {
   if (scope.full) return store
   const mine = new Set(scope.seatKeys)
@@ -72,6 +111,11 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(store: T,
   if ("objectComments" in store) {
     const allProjects = new Set(arr(store.projects).map((p) => str(p.id)).filter(Boolean))
     out.objectComments = arr(store.objectComments).filter((n) => !allProjects.has(str(n.parent)) || projects.has(str(n.parent)))
+  }
+  // 檔案物件：別的專案的檔（含檔名、objectKey、抽出的文字）不給，機密檔只給帶領人
+  if ("assets" in store) {
+    const levels = memberProjectLevels(store, scope.seatKeys)
+    out.assets = arr(store.assets).filter((a) => memberCanSeeAsset(a, levels, scope.seatKeys))
   }
   if ("payroll" in store) out.payroll = arr(store.payroll).filter((p) => mine.has(str(p.who)))
   if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))
