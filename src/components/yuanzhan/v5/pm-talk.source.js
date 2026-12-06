@@ -179,7 +179,8 @@ async function pmtRecapAsk(oid) {
   }
   mt.draft[oid] = { loading: true };
   render();
-  const ai = await pmrAiDraft('occasion', oid, '請只根據這場會議資料夾裡的摘要、完整紀錄與逐字稿，用一到三句話起草這場會議的「結論」（決定了什麼、產出了什麼）。只回結論本身，不要前言；沒有依據就只回「沒有依據」。');
+  // 第 20 輪：改走 ai/drafts 的 meeting_recap（原本借用物件 AI 的回答文字）
+  const ai = await pmrAiDraftAct('meeting_recap', oid);
   if (!mt.draft[oid] || !mt.draft[oid].loading) return;
   const text = ai.text && !/^沒有依據/.test(ai.text) ? ai.text.replace(/^結論\s*[:：]\s*/, '').slice(0, 600) : '';
   mt.draft[oid] = text ? { text, source: 'ai', quote: { ref: '', name: '這場會議的摘要與紀錄', line: '' } } : { ...pmtRecapDraft(OCC(oid)), fallback: ai.err || 'AI 找不到依據' };
@@ -576,7 +577,8 @@ async function pmtCloseAsk(tid) {
   if (th.ai[tid]) return;
   th.ai[tid] = { loading: true };
   render();
-  const ai = await pmrAiDraft('thread', tid, '請只根據這條議題的對話與檔案，草擬收尾五欄，每欄一行、照這個格式：\n問題：…\n決定：…\n理由：…\n檔案：…\n下一步：…\n沒有依據的欄位寫「沒有依據」，不要猜。');
+  // 第 20 輪：改走 ai/drafts 的 thread_close（原本借用物件 AI 的回答文字）
+  const ai = await pmrAiDraftAct('thread_close', tid);
   const out = {};
   if (ai.text) PMT_CLOSE.forEach(([k, label]) => (out[k] = pmrAiField(ai.text, label)));
   th.ai[tid] = { done: true, fields: out, err: ai.text ? '' : ai.err };

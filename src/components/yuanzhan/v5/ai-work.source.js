@@ -150,20 +150,19 @@ function awTree() {
   const top = arr => arr.slice().sort((a, b) => (b.pinned - a.pinned) || String(b.lastMessageAt || b.createdAt).localeCompare(String(a.lastMessageAt || a.createdAt)));
   const row = s => awTreeRow(s.title, AW.page === 'chat' && JA.active === s.id, () => awOpenSession(s.id), null, `title="${esc(s.title)}"`);
   const c = AW.pending ? AW.pending.counts : null;
-  const all = AW.all
-    ? `<div class="aw-all"><input class="ja-find" aria-label="搜尋對話" placeholder="搜尋對話" value="${esc(JA.q)}" oninput="jaSetQ(this.value)"><div id="jaSessions" class="ja-sessions">${jaSessionGroups()}</div><button class="sg-link ja-arch" onclick="jaToggleArchived()">${JA.showArchived ? '回到對話' : '封存的對話'}</button></div>`
-    : '';
+  // 第 20 輪（A-12）：「所有對話」改成一張表（ai-settings.source.js 的 asAllPage），搜尋、分組、封存都在表上
+  const all = '';
   return `<aside class="ja-list aw-tree" aria-label="AI">
     <button type="button" class="aw-tr aw-new" ${bind('click', () => awNewChat())}>${svg('plus', 12)}<span>新對話</span></button>
     <div class="aw-tg">聊天</div>${top(chat).slice(0, 6).map(row).join('') || '<div class="ja-empty-l">還沒有對話</div>'}
-    ${awTreeRow('所有對話', AW.all, () => { AW.all = !AW.all; render(); }, (JA.sessions || []).length)}${all}
+    ${awTreeRow('所有對話', AW.page === 'all', () => awGo('all'), (JA.sessions || []).length)}${all}
     <div class="aw-tg">工作 · 連結雲端資料夾</div>${top(work).slice(0, 8).map(row).join('') || '<div class="ja-empty-l">還沒有工作對話</div>'}
     <div class="aw-tg">待確認</div>
     ${awTreeRow('提案', AW.page === 'pending' && AW.ptab !== 'document', () => awGo('pending', { ptab: 'all' }), c ? c.proposals : '…', 'data-aw-count="proposals"')}
     ${awTreeRow('文件草稿', AW.page === 'pending' && AW.ptab === 'document' || AW.page === 'draft', () => awGo('pending', { ptab: 'document' }), c ? c.drafts : '…', 'data-aw-count="drafts"')}
     <div class="aw-tg">設定</div>
     ${awTreeRow('用量與預算', AW.page === 'usage', () => awGo('usage'))}
-    ${awTreeRow('模型與連線', false, () => nav('ai', 1))}
+    ${awTreeRow('模型與連線', AW.page === 'models', () => awGo('models'))}
     ${awTreeRow('工具庫', AW.page === 'toolbox', () => awGo('toolbox'))}
     ${JA.err ? `<div class="sg-warn">${svg('warn', 12)} ${esc(JA.err)}</div>` : ''}
   </aside>`;
@@ -240,6 +239,8 @@ function awSentChip(msgs) {
 function awChatPage() {
   // 從物件檢查器「在 AI 開啟完整對話」進來時，對話清單可能還沒讀到這一串：先用帶進來的訊息畫（標題列用最少的資訊）
   const s = jaSession(JA.active) || (JA.active && (JA.msgs[JA.active] || []).length ? { id: JA.active, title: '對話', mode: 'chat', agent: 'journal', isOwner: false, shared: false } : null), msgs = (JA.active && JA.msgs[JA.active]) || [];
+  // 月結對話（A-13，第 20 輪）：AI 模組裡只能讀，接著問到金流
+  if (s && s.monthClose && typeof asMonthClosePage === 'function') return asMonthClosePage(s, msgs);
   const mode = s ? s.mode : AW.pick.mode;
   const crumbs = s ? ['AI', mode === 'work' ? '工作' : '聊天', s.title] : ['AI', '新對話'];
   const live = JA.live && JA.live.sessionId === JA.active ? JA.live : null;
@@ -249,8 +250,8 @@ function awChatPage() {
       <b title="${esc(s.title)}">${esc(s.title)}</b>
       <span class="ssot-tag ${mode === 'work' ? 'ok' : 'pri'}">${mode === 'work' ? '工作' : '聊天'}</span><span class="ssot-tag info">${esc(jaAgentName(s))}</span>
       ${s.shared ? `<span class="ssot-tag pri">共享${s.isOwner ? '' : ' · ' + esc(person(s.ownerKey) || s.ownerKey)}</span>` : ''}<span class="sp"></span>
-      ${awSentChip(msgs)}<span id="jaModelSlot" class="ja-model-slot">${jaModelPicker()}</span>
-      ${s.isOwner && s.agent !== 'cashflow' && msgs.length ? `<button class="btn sm" onclick="jaShareOpen()">${svg('users', 12)} ${s.shared ? '共享中' : '分享'}</button>` : ''}
+      ${awSentChip(msgs)}${typeof asModelCapsule === 'function' ? `<span id="awModelSlot" class="ja-model-slot">${asModelCapsule(s)}</span>` : `<span id="jaModelSlot" class="ja-model-slot">${jaModelPicker()}</span>`}
+      ${typeof asShareEntry === 'function' ? asShareEntry(s, msgs) : s.isOwner && s.agent !== 'cashflow' && msgs.length ? `<button class="btn sm" onclick="jaShareOpen()">${svg('users', 12)} ${s.shared ? '共享中' : '分享'}</button>` : ''}
       <button class="btn sm ja-mob" onclick="jaToggleSheet()">${svg('layers', 12)} 記憶與技能</button>
     </div>${jaSharePanel(s)}` : `<div class="ja-head aw-head"><button class="btn sm ja-mob" aria-label="對話清單" onclick="jaToggleDrawer()">${svg('list', 12)}</button><b>新對話</b><span class="sp"></span><button class="btn sm ja-mob" onclick="jaToggleSheet()">${svg('layers', 12)} 技能</button></div>`;
   const thread = JA.sessions === null ? '<div class="ja-empty-l">讀取中…</div>'

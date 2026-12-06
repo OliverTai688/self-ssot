@@ -7,7 +7,7 @@ import { projectDriveAccess } from "@/lib/services/drive-route-actor"
 import { resolveWorkbenchRowId } from "@/lib/services/operating-commands.service"
 import { canSeeAsset, canSeeConfidential, canViewProject } from "@/lib/services/project-member-access"
 
-import { AiNotFoundError, AiStateError, ownedSession, toSessionView, visibleSession, type AiActor, type AiSessionView } from "./operating-ai.service"
+import { AiNotFoundError, AiStateError, monthCloseOf, ownedSession, toSessionView, UNSHAREABLE_AGENTS, visibleSession, type AiActor, type AiSessionView } from "./operating-ai.service"
 
 /**
  * AI 工作模式（新版介面 A-02／A-03，PLN-077 第 18 輪）：對話連結一個專案雲端資料夾。
@@ -147,7 +147,11 @@ export async function setWorkMode(
   sessionId: string,
   patch: { mode?: "chat" | "work"; projectId?: string; folderId?: string },
 ): Promise<AiSessionView> {
-  await ownedSession(actor, sessionId)
+  const owned = await ownedSession(actor, sessionId)
+  // 月結對話在金流繼續、金流對話不連雲端資料夾（A-13，安全驗證第 20 輪）：單筆與批次同一條，都不能移到工作或連結資料夾
+  if ((patch.mode === "work" || patch.folderId || patch.projectId) && (monthCloseOf(owned) || UNSHAREABLE_AGENTS.has(owned.agent))) {
+    throw new AiStateError(monthCloseOf(owned) ? "月結對話在金流繼續，不能移到工作。" : "金流對話不能移到工作、也不能連結雲端資料夾。")
+  }
   const data: { mode?: string; projectId?: string; driveFolderId?: string } = {}
   if (patch.mode) data.mode = patch.mode
   if (patch.folderId || patch.projectId) {

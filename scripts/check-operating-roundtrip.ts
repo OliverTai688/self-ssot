@@ -3259,6 +3259,244 @@ async function main() {
       }
     }
 
+    // AI-20（新版介面第 20 輪 · A-09～A-13 · 專案頁三種 AI 草稿）：分享前確認與金流遮蔽、組織設定（上限／保留／預設模型）、
+    // 所有對話批次、月結對話唯讀、ai/drafts 的 meeting_recap／thread_close／project_start 帳本。
+    // 三種身分：負責人 yz、參與成員 lily（PA 裡有工作）、沒參與的成員 ken。模型呼叫一律用假的呼叫器（不呼叫外部模型）。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      const keyBefore = process.env.ANTHROPIC_API_KEY
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const ai = await import("../src/lib/services/operating-ai.service")
+      const orgSvc = await import("../src/lib/services/ai-org-settings.service")
+      const drafts = await import("../src/lib/services/operating-ai-drafts.service")
+      const { AiObjectError } = await import("../src/lib/ai/object-access")
+      const { resolveWorkbenchRowId } = await import("../src/lib/services/operating-commands.service")
+      const kenProfile = await db.profile.upsert({ where: { email: "r19-ken@example.test" }, create: { email: "r19-ken@example.test", fullName: "Roundtrip Non-member", role: "PARTNER" }, update: {}, select: { id: true } })
+      const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+      const lilyA = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+      const kenA = { profileId: kenProfile.id, seatKey: "lily", workspaceId }
+      const R = `R20-${ts}`
+      const orgKeys = [orgSvc.AI_BUDGET_KEY, orgSvc.AI_DEFAULT_MODEL_KEY]
+      const orgBefore = await db.organizationSetting.findMany({ where: { orgKey: DEFAULT_ORG_KEY, key: { in: orgKeys } } })
+      const madeSessions: string[] = []
+      const madeThreads: string[] = []
+      const codeOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) {
+          return error instanceof orgSvc.AiSettingsForbiddenError ? "forbidden" : error instanceof orgSvc.AiSettingsInvalidError ? "invalid" : error instanceof AiObjectError ? "obj:" + error.code : error instanceof ai.AiNotFoundError ? "not_found" : error instanceof ai.AiBudgetError ? "budget" : error instanceof ai.AiStateError ? "state:" + error.message : "other:" + String(error)
+        }
+      }
+      const session = async (actor: typeof yzA, extra: Record<string, unknown> = {}) => {
+        const s = await db.operatingAiSession.create({ data: { workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, title: `${R} 對話`, model: "claude-sonnet-5-5", agent: "journal", lastMessageAt: new Date(), ...extra } })
+        madeSessions.push(s.id)
+        return s
+      }
+      const say = async (sid: string, actor: typeof yzA, seq: number, role: "user" | "assistant", text: string, extra: Record<string, unknown> = {}) =>
+        db.operatingAiMessage.create({ data: { sessionId: sid, seq, role, content: [], text, status: "done", authorId: actor.profileId, authorKey: actor.seatKey, ...extra } })
+      try {
+        // ---- A-10／A-11：組織設定 ----
+        check("AI-20 · 成員不能改每月上限（伺服器擋）", (await codeOf(() => orgSvc.updateAiBudget(lilyA, { capUsd: 500 }))) === "forbidden")
+        check("AI-20 · 保留不能超過上限", (await codeOf(() => orgSvc.updateAiBudget(yzA, { capUsd: 40, ownerReserveUsd: 50 }))) === "invalid")
+        check("AI-20 · 清單外的值（負數、非數字）被拒", (await codeOf(() => orgSvc.updateAiBudget(yzA, { capUsd: -1 }))) === "invalid" && (await codeOf(() => orgSvc.updateAiBudget(yzA, { capUsd: "abc" }))) === "invalid")
+        const auditBefore = await db.operatingCommandLog.count({ where: { workspaceId, entity: "組織設定" } })
+        await orgSvc.updateAiBudget(yzA, { capUsd: 200, ownerReserveUsd: 50 })
+        const cfg = await ai.aiBudgetConfig()
+        check("AI-20 · 負責人就地改上限與保留 → 每條路徑讀到的是組織設定", cfg.capMicro === 200_000_000 && cfg.ownerReserveMicro === 50_000_000, JSON.stringify(cfg))
+        const auditRow = await db.operatingCommandLog.findFirst({ where: { workspaceId, entity: "組織設定" }, orderBy: { createdAt: "desc" } })
+        check("AI-20 · 改額度寫一筆稽核（只記從多少改成多少）", (await db.operatingCommandLog.count({ where: { workspaceId, entity: "組織設定" } })) === auditBefore + 1 && /每月上限 .* → US\$200/.test(auditRow?.detail ?? "") && auditRow?.actorKey === "yz", auditRow?.detail ?? "")
+        const orgEvt = await db.operatingOrgEvent.findFirst({ where: { targetType: "setting", targetRef: orgSvc.AI_BUDGET_KEY }, orderBy: { occurredAt: "desc" } })
+        check("AI-20 · 組織設定「誰改過」（operating_org_events，第 32 輪）：同一個交易寫前後值", orgEvt?.action === "org.setting.changed" && orgEvt.actorProfileId === yzProfile.id && JSON.stringify(orgEvt.after).includes('"capUsd":200'), JSON.stringify(orgEvt?.after ?? null))
+        const yzUsage = await ai.usageSummary(yzA)
+        const lilyUsage = await ai.usageSummary(lilyA)
+        check("AI-20 · 用量摘要：上限 200、同事那一份 150、值來自組織設定", yzUsage.capUsd === 200 && yzUsage.teamCapUsd === 150 && (yzUsage as { budgetSource?: string }).budgetSource === "org")
+        check("AI-20 · 成員的用量摘要沒有登入方式、驗證紀錄、席位、保留", !("claudeAuth" in lilyUsage) && !("providerChecks" in lilyUsage) && !("bySeat" in lilyUsage) && !("ownerReserveUsd" in lilyUsage))
+        check("AI-20 · 示範模式不能設預設模型（只能選接上了的）", (await codeOf(() => orgSvc.updateDefaultModel(yzA, "claude-haiku-5-5"))) === "invalid")
+        process.env.JOURNAL_AI_PROVIDER = ""
+        process.env.ANTHROPIC_API_KEY = "rt-test-key-not-real"
+        check("AI-20 · 成員不能改新對話預設", (await codeOf(() => orgSvc.updateDefaultModel(lilyA, "claude-haiku-5-5"))) === "forbidden")
+        check("AI-20 · 沒接上的家不能設成預設", (await codeOf(() => orgSvc.updateDefaultModel(yzA, "gpt-6.2-sol"))) === "invalid")
+        await orgSvc.updateDefaultModel(yzA, "claude-haiku-5-5")
+        const fresh = await ai.createSession(lilyA, "journal")
+        madeSessions.push(fresh.id)
+        check("AI-20 · 新對話用負責人設的預設模型；指定的模型照指定", fresh.model === "claude-haiku-5-5" && (await ai.createSession(lilyA, "journal", "claude-opus-5-5").then((x) => (madeSessions.push(x.id), x.model))) === "claude-opus-5-5")
+        process.env.JOURNAL_AI_PROVIDER = "mock"
+        if (keyBefore === undefined) delete process.env.ANTHROPIC_API_KEY
+        else process.env.ANTHROPIC_API_KEY = keyBefore
+
+        // ---- A-09：分享前確認、金流遮蔽 ----
+        const yzS = await session(yzA)
+        await say(yzS.id, yzA, 1, "user", "柏翰簽約款多少？")
+        await say(yzS.id, yzA, 2, "assistant", "柏翰簽約款 NT$93,000（11/20），簽約 50%、驗收 50%。", { sentRefs: [{ cite: "txn:TXN-R20", label: "交易 · 柏翰簽約款 93,000", chars: 30 }], citations: [{ cite: "txn:TXN-R20", label: "交易 · 柏翰簽約款 93,000" }] })
+        const pv = await ai.sharePreview(yzA, yzS.id)
+        check("AI-20 · 分享前清單：金流資料另成一類（不混在私人資料）", pv.financeItems.some((i) => i.cite === "txn:TXN-R20") && !pv.privateItems.some((i) => i.cite === "txn:TXN-R20") && pv.maskFinance === true, JSON.stringify(pv))
+        check("AI-20 · 有金流資料沒確認就分享 → 拒絕", (await codeOf(() => ai.setShared(yzA, yzS.id, true, false))).startsWith("state:"))
+        check("AI-20 · 別人看不到分享前清單、不能替我分享", (await codeOf(() => ai.sharePreview(lilyA, yzS.id))) === "not_found" && (await codeOf(() => ai.setShared(lilyA, yzS.id, true, true))) === "not_found")
+        await ai.setShared(yzA, yzS.id, true, true, true)
+        const lilyRead = JSON.stringify((await ai.listMessages(lilyA, yzS.id)).messages)
+        const yzRead = JSON.stringify((await ai.listMessages(yzA, yzS.id)).messages)
+        check("AI-20 · 讀者看到的答案、引用、讀過的資料：金流數字遮掉、金流引用改「金流資料」", !lilyRead.includes("93,000") && lilyRead.includes("▇▇") && lilyRead.includes("金流資料") && lilyRead.includes("50%"), lilyRead.slice(0, 300))
+        check("AI-20 · 建立者自己看原文", yzRead.includes("93,000"))
+        // 安全驗證第 20 輪：標題與第一個問題也照同一條遮（標題常是自動取第一個問題）
+        const titled = await session(yzA, { title: `${R} 柏翰 93,000 尾款` })
+        await say(titled.id, yzA, 1, "user", "柏翰 NT$93,000 的付款怎麼排？")
+        await say(titled.id, yzA, 2, "assistant", "分兩期。")
+        await ai.setShared(yzA, titled.id, true, true, true)
+        const lilyListed = (await ai.listSessions(lilyA)).find((x) => x.id === titled.id)
+        const lilyMsgs = await ai.listMessages(lilyA, titled.id)
+        check("AI-20 · 讀者看到的對話標題與第一個問題也遮金額（清單、訊息頁都一樣）", !!lilyListed && !/93/.test(lilyListed.title + lilyListed.firstQuestion) && lilyListed.title.includes("▇▇") && !/93/.test(lilyMsgs.session.title), JSON.stringify({ t: lilyListed?.title, q: lilyListed?.firstQuestion, m: lilyMsgs.session.title }))
+        const pm = ai.maskFinanceMessage({ id: "x", seq: 1, role: "assistant", text: "", pins: [], citations: [], steps: [], sentRefs: [], status: "done", error: "尾款 93,000 沒有完成", createdAt: "", mock: false, authorKey: "yz", modelLabel: null, proposals: [{ id: "p1", kind: "task", status: "pending", title: "追 93000 尾款", amount: 93000, fields: { amt: "93,000", n: 3 } } as never] })
+        check("AI-20 · 提案卡的數值欄（三位數以上）與錯誤訊息也遮；id／kind／status 與小數字不動", !JSON.stringify(pm).includes("93") && (pm.proposals[0] as unknown as { fields: { n: number } }).fields.n === 3 && pm.proposals[0].id === "p1", JSON.stringify(pm))
+        check("AI-20 · 建立者自己的清單看原標題", (await ai.listSessions(yzA)).find((x) => x.id === titled.id)?.title.includes("93,000") === true)
+        const fullwidth = await session(yzA, { title: `${R} 全形` })
+        await say(fullwidth.id, yzA, 1, "assistant", "尾款 ９３，０００ 元；餘額 -4,500 元\n| 人力 | 4500 |\n單價 1234.5、約 ７７萬")
+        await ai.setShared(yzA, fullwidth.id, true, true, true)
+        const fwRows = await db.operatingAiMessage.findMany({ where: { sessionId: fullwidth.id }, orderBy: { seq: "asc" } })
+        const fwRow = await db.operatingAiSession.findUniqueOrThrow({ where: { id: fullwidth.id } })
+        const fwRead = JSON.stringify((await ai.listMessages(lilyA, fullwidth.id)).messages) + JSON.stringify(ai.historyFor(fwRows, lilyA, fwRow))
+        check("AI-20 · 全形數字、負號、表格、小數：讀者的答案與送模型的歷史都沒有數字", !/[0-9０-９]/.test(fwRead.replace(/"seq":\d+|"createdAt":"[^"]*"|"id":"[^"]*"|"chars":\d+|"proposals"|R20-\d+/g, "")), fwRead.slice(0, 300))
+        const rowsYz = await db.operatingAiMessage.findMany({ where: { sessionId: yzS.id }, orderBy: { seq: "asc" } })
+        const sRow = await db.operatingAiSession.findUniqueOrThrow({ where: { id: yzS.id } })
+        check("AI-20 · 讀者接著問時，送給模型的歷史也遮（前端遮、伺服器也遮）", !JSON.stringify(ai.historyFor(rowsYz, lilyA, sRow)).includes("93,000") && JSON.stringify(ai.historyFor(rowsYz, lilyA, sRow)).includes("▇▇"), JSON.stringify(ai.historyFor(rowsYz, lilyA, sRow)).slice(0, 300))
+        const shareAudit = await db.operatingCommandLog.findFirst({ where: { workspaceId, entity: "AI 對話", label: "對話 " + yzS.id.slice(0, 8) }, orderBy: { createdAt: "desc" } })
+        check("AI-20 · 分享稽核記下金流資料筆數與遮蔽選擇", /1 項金流資料；金流數字遮掉/.test(shareAudit?.detail ?? ""), shareAudit?.detail ?? "")
+        // 成員建立、沒勾遮蔽：負責人讀原文，沒參與的成員仍一律遮
+        const lilyS = await session(lilyA)
+        await say(lilyS.id, lilyA, 1, "user", "報價多少？")
+        await say(lilyS.id, lilyA, 2, "assistant", "報價 NT$120,000。", { sentRefs: [{ cite: "invoice:INV-R20", label: "發票 · 120,000", chars: 10 }] })
+        await ai.setShared(lilyA, lilyS.id, true, true, false)
+        check("AI-20 · 沒勾遮蔽：負責人讀原文；其他成員仍一律遮（伺服器讀取端）", JSON.stringify((await ai.listMessages(yzA, lilyS.id)).messages).includes("120,000") && !JSON.stringify((await ai.listMessages(kenA, lilyS.id)).messages).includes("120,000"))
+        const cash = await session(yzA, { agent: "cashflow", title: "月結 2026-11", titleAuto: false })
+        await say(cash.id, yzA, 1, "assistant", "11 月還有 3 件要你回答。", { steps: [{ tool: "close_checklist", label: "銀行勾稽 4 筆" }] })
+        check("AI-20 · 金流對話不能分享（帶 confirm 也一樣）", (await codeOf(() => ai.setShared(yzA, cash.id, true, true))).startsWith("state:") && (await ai.sharePreview(yzA, cash.id)).unshareable === true)
+
+        // ---- A-13：月結對話 ----
+        check("AI-20 · 月結對話在 AI 模組不能接著問（伺服器擋）", (await codeOf(() => ai.prepareTurn(yzA, cash.id, { text: "接著問", pins: [] }))).startsWith("state:月結對話在金流繼續"))
+        check("AI-20 · 月結對話不能改名（找回同一串靠名稱）", (await codeOf(() => ai.updateSession(yzA, cash.id, { title: "改掉" }))).startsWith("state:"))
+        const workSvc = await import("../src/lib/services/ai-work.service")
+        check("AI-20 · 月結對話單筆也不能移到工作（PATCH mode:work 走 setWorkMode）", (await codeOf(() => workSvc.setWorkMode(yzA, cash.id, { mode: "work" }))).startsWith("state:") && (await db.operatingAiSession.findUniqueOrThrow({ where: { id: cash.id } })).mode === null)
+        const cashChat = await session(yzA, { agent: "cashflow" })
+        check("AI-20 · 一般金流對話：單筆、批次都不能移到工作", (await codeOf(() => workSvc.setWorkMode(yzA, cashChat.id, { mode: "work" }))).startsWith("state:") && (await ai.batchSessions(yzA, [cashChat.id], "work")).done.length === 0 && (await db.operatingAiSession.findUniqueOrThrow({ where: { id: cashChat.id } })).mode === null)
+        const listYz = await ai.listSessions(yzA)
+        const cashView = listYz.find((x) => x.id === cash.id)
+        check("AI-20 · 清單標出月結（monthClose）與不能分享", cashView?.monthClose === "2026-11" && cashView.unshareable === true)
+        check("AI-20 · 成員的清單看不到負責人的月結對話", !(await ai.listSessions(lilyA)).some((x) => x.id === cash.id))
+
+        // ---- A-12：所有對話 ----
+        const yzView = listYz.find((x) => x.id === yzS.id)
+        check("AI-20 · 清單帶第一個問題（標題 hover）", yzView?.firstQuestion === "柏翰簽約款多少？")
+        await db.operatingAiMessage.update({ where: { id: rowsYz[1].id }, data: { proposals: [{ id: "p1", kind: "task", status: "pending", title: "回覆柏翰" }] as never } })
+        check("AI-20 · 待確認：只算建立者自己的對話（同事看不到我的計數）", (await ai.listSessions(yzA)).find((x) => x.id === yzS.id)?.pending === 1 && (await ai.listSessions(lilyA)).find((x) => x.id === yzS.id)?.pending === 0)
+        const b1 = await session(yzA)
+        const b2 = await session(yzA)
+        const batch1 = await ai.batchSessions(yzA, [b1.id, b2.id, lilyS.id, "not-a-uuid"], "archive")
+        check("AI-20 · 批次封存：只動建立者自己的，別人的算 skipped", batch1.done.length === 2 && batch1.skipped === 1 && !(await db.operatingAiSession.findUniqueOrThrow({ where: { id: lilyS.id } })).archivedAt && !!(await db.operatingAiSession.findUniqueOrThrow({ where: { id: b1.id } })).archivedAt, JSON.stringify(batch1))
+        const batch2 = await ai.batchSessions(lilyA, [b1.id, b2.id], "delete")
+        check("AI-20 · 成員批次刪負責人的對話：一筆都不動", batch2.done.length === 0 && batch2.skipped === 2 && !(await db.operatingAiSession.findUniqueOrThrow({ where: { id: b1.id } })).deletedAt)
+        check("AI-20 · 月結對話不能移到工作", (await ai.batchSessions(yzA, [cash.id], "work")).done.length === 0)
+        const batch3 = await ai.batchSessions(yzA, [b1.id, b2.id], "delete")
+        const delRows = await db.operatingAiSession.findMany({ where: { id: { in: [b1.id, b2.id] } } })
+        check("AI-20 · 批次刪除＝軟刪除：資料還在、清單看不到、一批一筆稽核", batch3.done.length === 2 && delRows.length === 2 && delRows.every((x) => !!x.deletedAt) && !(await ai.listSessions(yzA)).some((x) => x.id === b1.id) && !!(await db.operatingCommandLog.findFirst({ where: { workspaceId, entity: "AI 對話", label: "批次刪除 2 個對話" } })))
+        check("AI-20 · 批次動作清單外的值被拒（路由只收六種）", !(ai.BATCH_ACTIONS as readonly string[]).includes("share"))
+
+        // ---- A-10 席位表 hover：只給自己的或已分享的標題 ----
+        const lilyPriv = await session(lilyA, { title: `${R} lily 沒分享` })
+        await say(lilyPriv.id, lilyA, 1, "user", "私下問")
+        await say(lilyPriv.id, lilyA, 2, "assistant", "私下答", { usage: { costMicroUsd: 1000, model: "claude-sonnet-5-5" } })
+        const seatsYz = ((await ai.usageSummary(yzA)) as { bySeat?: Array<{ seat: string; top: Array<{ title: string | null }> }> }).bySeat ?? []
+        const lilyTop = seatsYz.find((x) => x.seat === "lily")?.top ?? []
+        check("AI-20 · 負責人看席位最常用的對話：成員沒分享的只給模式與則數，不給標題", lilyTop.length > 0 && !JSON.stringify(seatsYz).includes(`${R} lily 沒分享`), JSON.stringify(lilyTop))
+
+        // ---- ai/drafts 三種動作：權限、上下文、帳本 ----
+        const pa = resolveWorkbenchRowId("projects", PA)
+        const T = (n: string) => `THR-${R}-${n}`
+        const mkThread = async (n: string, msgs: Array<{ w: string; x: string }>) => {
+          await db.operatingThread.create({ data: { workspaceId, projectId: pa, title: `${R} 議題 ${n}`, workbenchRef: T(n), messages: msgs.map((m, i) => ({ ...m, ts: `12/0${i + 1} 10:00` })) as never, files: [] } })
+          madeThreads.push(T(n))
+        }
+        await mkThread("A", [{ w: "yz", x: "報價要不要分兩期？" }, { w: "lily", x: "分兩期，簽約 50%、驗收 50%" }])
+        const calls: string[] = []
+        const fake = (data: Record<string, unknown>, cost = 2_000_000, wait = 0) => async (_a: unknown, input: { content: Array<{ text?: string }> }) => {
+          calls.push(String(input.content[0]?.text ?? ""))
+          if (wait) await new Promise((r) => setTimeout(r, wait))
+          return { data, usage: { costMicroUsd: cost, model: "claude-sonnet-5-5", mock: false, at: new Date().toISOString(), by: "x" } }
+        }
+        const five = { q: "要不要分兩期", dec: "分兩期", why: "現金流", files: "沒有", next: "lily 寄報價 v2" }
+        const ledger = async (actor: typeof yzA) => drafts.projectDraftCallsToday(db, actor, new Date())
+        const spent0 = (await ai.usageSummary(yzA)).spentUsd
+        const l0 = await ledger(lilyA)
+        const d1 = await drafts.runProjectDraft(lilyA, "thread_close", T("A"), { live: true, call: fake(five) as never })
+        check("AI-20 · 議題收尾五欄：參與成員拿到五欄草稿（只寫草稿）", d1.kind === "thread_close" && d1.status === "draft" && d1.fields.length === 5 && d1.fields.find((f) => f.key === "dec")?.value === "分兩期", JSON.stringify(d1.fields))
+        check("AI-20 · 送給模型的只有這條議題的訊息（不含留言、備註）", calls.length === 1 && calls[0].includes("分兩期，簽約 50%") && !/aiNote|備註/.test(calls[0]))
+        const row1 = await db.operatingAiDraft.findUniqueOrThrow({ where: { id: d1.id } })
+        const u1 = row1.usage as Array<{ costMicroUsd: number; pending?: boolean }>
+        check("AI-20 · 帳本：一次呼叫一筆、實際費用、不再是預留", u1.length === 1 && u1[0].costMicroUsd === 2_000_000 && !u1[0].pending && (await ledger(lilyA)) === l0 + 1)
+        check("AI-20 · 費用算進公司 AI 月預算", Math.abs((await ai.usageSummary(yzA)).spentUsd - spent0 - 2) < 0.02)
+        const d1b = await drafts.runProjectDraft(lilyA, "thread_close", T("A"), { live: true, call: fake(five) as never })
+        check("AI-20 · 重送同一份輸入：回同一份草稿、不再呼叫模型、帳本不加", d1b.id === d1.id && calls.length === 1 && (await ledger(lilyA)) === l0 + 1)
+        // 沒參與的成員：議題串跟著專案參與走（第 39 輪可見性關卡），看不到＝不存在；不呼叫模型、不記帳、不寫草稿
+        const draftsBeforeKen = await db.operatingAiDraft.count({ where: { workspaceId, ownerId: kenProfile.id } })
+        const callsK = calls.length
+        const kenThread = await codeOf(() => drafts.runProjectDraft(kenA, "thread_close", T("A"), { live: true, call: fake(five) as never }))
+        check("AI-20 · 沒參與的成員：議題看不到（object_not_visible），不呼叫、不記帳、不寫草稿", kenThread === "obj:object_not_visible" && calls.length === callsK && (await db.operatingAiDraft.count({ where: { workspaceId, ownerId: kenProfile.id } })) === draftsBeforeKen, kenThread)
+        const kenProj = await codeOf(() => drafts.runProjectDraft(kenA, "meeting_recap", `OCC-${R}-x`, { live: true, call: fake({}) as never }))
+        check("AI-20 · 草稿只屬於要的人：參與者看不到別人的草稿", (await codeOf(() => drafts.getDraft(yzA, d1.id))) === "not_found" && kenProj.startsWith("obj:"))
+        const callsP = calls.length
+        const kenStart = await codeOf(() => drafts.runProjectDraft(kenA, "project_start", PA, { live: true, call: fake({ next: "x", next_basis: "", stage: "", stage_basis: "", goal: "", goal_basis: "" }) as never }))
+        check("AI-20 · 專案起頭只給專案負責人與參與者：沒參與 → object_not_visible，不呼叫、不記帳", kenStart === "obj:object_not_visible" && calls.length === callsP && !(await db.operatingAiDraft.findFirst({ where: { workspaceId, ownerId: kenProfile.id, kind: "project_start" } })), kenStart)
+        const lilyStart = await drafts.runProjectDraft(lilyA, "project_start", PA, { live: true, call: fake({ next: "寄報價 v2", next_basis: "12/02 日誌", stage: "", stage_basis: "", goal: "", goal_basis: "" }) as never })
+        check("AI-20 · 專案起頭：參與者（有工作的成員）可以要", lilyStart.kind === "project_start" && lilyStart.status === "draft")
+        const callsN = calls.length
+        check("AI-20 · 別人讀不到我的草稿", (await codeOf(() => drafts.getDraft(yzA, d1.id))) === "not_found")
+        const nope = await codeOf(() => drafts.runProjectDraft(lilyA, "project_start", `PRJ-${R}-nope`, { live: true, call: fake({}) as never }))
+        check("AI-20 · 塞不存在的代號：與看不到同一個 object_not_visible，不呼叫", nope === "obj:object_not_visible" && calls.length === callsN, nope + " calls=" + calls.length)
+        // 模型丟錯：記 0 元、標 error、草稿 failed；回傳不可用：費用照記、failed
+        await mkThread("B", [{ w: "yz", x: "這條會失敗" }])
+        const lb = await ledger(lilyA)
+        const thrown = await codeOf(() => drafts.runProjectDraft(lilyA, "thread_close", T("B"), { live: true, call: (async () => { calls.push("throw"); throw new Error("boom") }) as never }))
+        const failedRow = await db.operatingAiDraft.findFirst({ where: { workspaceId, ownerId: lilyProfile.id, subjectRef: T("B") }, orderBy: { createdAt: "desc" } })
+        check("AI-20 · 模型丟錯：帳本記一筆 0 元 error、草稿 failed、回錯誤給畫面", thrown.startsWith("state:") && failedRow?.status === "failed" && (failedRow?.usage as Array<{ error?: boolean; costMicroUsd: number }>)[0]?.error === true && (await ledger(lilyA)) === lb + 1)
+        await mkThread("C", [{ w: "yz", x: "這條沒有依據" }])
+        const unusable = await codeOf(() => drafts.runProjectDraft(lilyA, "thread_close", T("C"), { live: true, call: fake({ q: "", dec: "", why: "", files: "", next: "" }, 700_000) as never }))
+        const unRow = await db.operatingAiDraft.findFirst({ where: { workspaceId, ownerId: lilyProfile.id, subjectRef: T("C") }, orderBy: { createdAt: "desc" } })
+        check("AI-20 · 回傳不可用：費用照記（700 micro）、草稿 failed", unusable.startsWith("state:") && unRow?.status === "failed" && (unRow?.usage as Array<{ costMicroUsd: number }>)[0]?.costMicroUsd === 700_000 && (await ledger(lilyA)) === lb + 2)
+        const retry = await drafts.runProjectDraft(lilyA, "thread_close", T("B"), { live: true, call: fake(five) as never })
+        check("AI-20 · 失敗後重送：再呼叫一次、帳本再加一筆（筆數＝呼叫次數）", retry.status === "draft" && (await ledger(lilyA)) === lb + 3)
+        // 並行：每日次數不會超過
+        for (const n of ["D1", "D2", "D3", "D4"]) await mkThread(n, [{ w: "yz", x: `並行 ${n}` }])
+        const before = await ledger(lilyA)
+        const callsBefore = calls.length
+        const results = await Promise.all(["D1", "D2", "D3", "D4"].map((n) => codeOf(() => drafts.runProjectDraft(lilyA, "thread_close", T(n), { live: true, dailyLimit: before + 2, call: fake(five, 1000, 80) as never }))))
+        check("AI-20 · 並行四個、每日只剩兩次：剛好兩個呼叫模型、兩個被擋（帳本＝呼叫次數）", results.filter((x) => x === "ok").length === 2 && results.filter((x) => x === "budget").length === 2 && calls.length - callsBefore === 2 && (await ledger(lilyA)) === before + 2, JSON.stringify(results))
+        // 月預算：上限調到 0 → 不呼叫、不記帳
+        await orgSvc.updateAiBudget(yzA, { capUsd: 0, ownerReserveUsd: 0 })
+        await mkThread("E", [{ w: "yz", x: "預算用完" }])
+        const callsB = calls.length
+        check("AI-20 · 月預算用完：擋在呼叫之前、不寫草稿", (await codeOf(() => drafts.runProjectDraft(lilyA, "thread_close", T("E"), { live: true, call: fake(five) as never }))) === "budget" && calls.length === callsB && !(await db.operatingAiDraft.findFirst({ where: { workspaceId, subjectRef: T("E") } })))
+        await orgSvc.updateAiBudget(yzA, { capUsd: 200, ownerReserveUsd: 50 })
+        // 專案起頭：只送專案名稱等欄位，不送預算；私人日誌不送
+        const ps = await drafts.runProjectDraft(yzA, "project_start", PA, { live: true, call: fake({ next: "寄報價 v2", next_basis: "12/02 日誌", stage: "", stage_basis: "", goal: "不在清單的目標", goal_basis: "" }) as never })
+        const last = calls[calls.length - 1]
+        check("AI-20 · 專案起頭：只送專案名稱、客戶、類型、狀態與目標清單；不送預算與獎金比例；目標只收清單裡的", ps.kind === "project_start" && /專案：/.test(last) && !/budget|預算：|rate|獎金/.test(last) && ps.fields.find((f) => f.key === "goal")?.value === null && ps.fields.find((f) => f.key === "next")?.value === "寄報價 v2", last.slice(0, 200))
+        // 示範模式：不呼叫、帳本不加
+        await mkThread("F", [{ w: "yz", x: "示範" }])
+        const lf = await ledger(lilyA)
+        const mock = await drafts.runProjectDraft(lilyA, "thread_close", T("F"), { live: false, call: fake(five) as never })
+        check("AI-20 · 示範模式：草稿 mock、欄位空、不呼叫、帳本不加", mock.mock === true && mock.fields.length === 0 && (await ledger(lilyA)) === lf)
+        const afterLive = await drafts.runProjectDraft(lilyA, "thread_close", T("F"), { live: true, call: fake(five) as never })
+        check("AI-20 · AI 接上之後不再拿示範草稿當同一份（重新呼叫、記帳）", afterLive.id !== mock.id && !afterLive.mock && (await ledger(lilyA)) === lf + 1)
+        check("AI-20 · 會議結論：會議看不到或沒有檔案文字時不呼叫", (await codeOf(() => drafts.runProjectDraft(kenA, "meeting_recap", `OCC-${R}-none`, { live: true, call: fake({}) as never }))).startsWith("obj:"))
+      } finally {
+        process.env.JOURNAL_AI_PROVIDER = providerBefore
+        if (keyBefore === undefined) delete process.env.ANTHROPIC_API_KEY
+        else process.env.ANTHROPIC_API_KEY = keyBefore
+        await db.operatingAiDraft.deleteMany({ where: { workspaceId, subjectRef: { in: [...madeThreads, PA] }, kind: { in: ["thread_close", "project_start", "meeting_recap"] } } }).catch(() => {})
+        await db.operatingThread.deleteMany({ where: { workspaceId, workbenchRef: { in: madeThreads } } }).catch(() => {})
+        await db.operatingAiMessage.deleteMany({ where: { sessionId: { in: madeSessions } } }).catch(() => {})
+        await db.operatingAiSession.deleteMany({ where: { id: { in: madeSessions } } }).catch(() => {})
+        await db.organizationSetting.deleteMany({ where: { orgKey: DEFAULT_ORG_KEY, key: { in: orgKeys } } })
+        for (const row of orgBefore) await db.organizationSetting.create({ data: { orgKey: row.orgKey, key: row.key, value: row.value as never, updatedById: row.updatedById } })
+      }
+    }
+
     // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
     await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })

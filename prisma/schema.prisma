@@ -3530,6 +3530,9 @@ model OperatingAiSession {
   /// 這個對話關掉的工具組（新版介面 A-07，PLN-077 第 19 輪）：["project", "drive", …]。null＝照預設全開。
   /// 只影響這個對話、下一則起生效；負責人關掉的整組（組織設定 ai.toolsets.off）不論這裡怎麼設都不給。
   toolsetsOff   Json?     @map("toolsets_off")
+  /// 分享時有沒有把金流數字從答案裡遮掉（新版介面 A-09，PLN-077 第 20 輪）。null＝舊對話，一律當作遮。
+  /// 不論這裡怎麼設，成員讀共享對話時金流數字一律遮（operating-ai.service.ts masksFinanceFor）。
+  shareMaskFinance Boolean? @map("share_mask_finance")
 
   messages OperatingAiMessage[]
 

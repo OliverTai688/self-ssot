@@ -154,6 +154,44 @@
           "user_settings ai.habits",
           "organization_settings ai.habits.company (owner only)"
         ]
+      },
+      {
+        "id": "share-preflight",
+        "description": "Before sharing a conversation the creator sees two lists (private data, finance data: budgets, transactions, month-close snapshots, finance memories) and a 'mask finance numbers' checkbox (default on). Finance conversations (cashflow preset, month close) are never shareable. Readers who are not the creator get finance numbers masked on read and in the history sent to their model (members always; the owner only when the creator unticked masking). Research interviews never appear.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "operating_ai_sessions.shared_at",
+          "operating_ai_sessions.share_mask_finance"
+        ]
+      },
+      {
+        "id": "usage-budget-settings",
+        "description": "Company AI monthly cap, owner reserve and new-conversation default model live in organization_settings ai.budget / ai.defaultModel (falls back to env when empty). Only the owner seat can change them; every change writes an operating_command_logs row (entity 組織設定). Every model-calling path reads the cap before calling. The seat table hover shows only titles the viewer created or that are shared.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "organization_settings ai.budget (owner only)",
+          "organization_settings ai.defaultModel (owner only)"
+        ]
+      },
+      {
+        "id": "conversation-batch",
+        "description": "All-conversations table: pin, archive, move to work, soft delete in batches of up to 100; only the creator's own conversations are touched (others are counted as skipped without revealing existence); month-close conversations cannot move to work or be renamed and cannot take new turns outside Finance.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "operating_ai_sessions (creator only)"
+        ]
+      },
+      {
+        "id": "project-drafts",
+        "description": "Project page drafts via POST ai/drafts actions meeting_recap, thread_close, project_start. The object is re-checked with the asker's permissions; only the fields that object needs are sent (meeting files the asker can read, thread messages, project name/client/type/status plus company-visibility journal lines; never comments, AI notes, budgets or private journals). Each model call is reserved in a per-workspace advisory lock (same-input reuse, monthly budget, per-seat daily limit) and settled with its actual cost; failures and unusable replies stay in the ledger. Drafts only; adopting is a human click.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "operating_ai_drafts (kinds meeting_recap, thread_close, project_start; creator only)"
+        ]
       }
     ],
     "skills": [

@@ -21,15 +21,18 @@ export const GET = withViewerGate(async function GET(_request: NextRequest, ctx:
   }
 })
 
-/** { shared: true, confirm: true } 分享；{ shared: false } 取消分享。只有建立者能做。 */
+/**
+ * { shared: true, confirm: true, maskFinance?: boolean } 分享；{ shared: false } 取消分享。只有建立者能做。
+ * maskFinance（A-09）：沒帶或不是 false 都當作「遮掉金流數字」；金流對話一律不能分享（409）。
+ */
 export async function POST(request: NextRequest, ctx: Ctx) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
     const { id } = await ctx.params
-    const body = (await request.json().catch(() => null)) as { shared?: unknown; confirm?: unknown } | null
+    const body = (await request.json().catch(() => null)) as { shared?: unknown; confirm?: unknown; maskFinance?: unknown } | null
     if (!body || typeof body.shared !== "boolean") return aiError(400, "bad_request", "格式不對。")
-    const session = await setShared(actor, id, body.shared, body.confirm === true)
+    const session = await setShared(actor, id, body.shared, body.confirm === true, body.maskFinance !== false)
     return NextResponse.json({ session }, { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("POST share", error)

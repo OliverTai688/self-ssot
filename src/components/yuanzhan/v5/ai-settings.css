@@ -1,0 +1,162 @@
+/* AI › 分享前確認、用量與預算、模型與連線、所有對話、月結對話（新版介面 A-09～A-13，PLN-077 第 20 輪）。顏色一律走 token。 */
+
+/* A-09 分享浮層：從標題列「分享」打開，貼在標題列正下方右側（不設 top＝跟著標題列換行後的高度走，不會蓋住標題列的按鈕） */
+.as-share-anchor{position:relative;flex:none;height:0;z-index:40}
+.as-share{position:absolute;z-index:40;top:6px;right:16px;width:min(560px,calc(100% - 32px));max-height:min(560px,calc(100vh - 220px));overflow:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:16px;background:var(--surface,#111418);border:1px solid var(--border,#232931);box-shadow:var(--shadow,0 8px 24px #0006);font-size:13px;color:var(--text,#e9ecf1)}
+.as-share-h{font-size:16px;font-weight:600}
+.as-share-d{font-size:12.5px;line-height:1.6;color:var(--text-2,#99a2af)}
+.as-share-g b{display:block;margin-bottom:4px;font-size:13px}
+.as-share-g ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.as-share-g li{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;cursor:default}
+.as-share-g li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-share-g li svg{flex:none;color:var(--text-3,#626b77)}
+.as-share-g.fin b,.as-share-g.fin li svg{color:var(--danger,#ef8a82)}
+.as-share-m{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.as-share-m input{width:16px;height:16px;accent-color:var(--pri,#6cb6ff)}
+.as-share-a{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
+.as-share-a .sp{flex:1}
+.as-noshare{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--danger,#ef8a82);white-space:nowrap}
+
+/* A-11-b 標題列模型膠囊與浮層 */
+.as-capwrap{position:relative;display:inline-flex}
+.as-cap{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border:0;border-radius:999px;background:none;font:inherit;font-size:12.5px;color:var(--pri,#6cb6ff);cursor:pointer;white-space:nowrap}
+.as-cap:hover:not(:disabled){background:var(--pri-bg,#11212e)}
+.as-cap:disabled{opacity:.55;cursor:not-allowed}
+.as-cap.ro{color:var(--text-2,#99a2af);cursor:default}
+.as-mpop{position:absolute;z-index:45;top:calc(100% + 6px);right:0;width:min(380px,calc(100vw - 24px));display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:14px;background:var(--surface,#111418);border:1px solid var(--border,#232931);box-shadow:var(--shadow,0 8px 24px #0006)}
+.as-mpop-h{padding:2px 6px 6px;font-size:12px;color:var(--text-2,#99a2af)}
+.as-mpop button{display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:10px;background:none;font:inherit;font-size:13px;color:var(--text,#e9ecf1);text-align:left;cursor:pointer}
+.as-mpop button span{flex:1;min-width:0}
+.as-mpop button em{flex:none;font-style:normal;font-size:11.5px;color:var(--text-3,#626b77)}
+.as-mpop button:hover:not(:disabled),.as-mpop button.on{background:var(--pri-bg,#11212e)}
+.as-mpop button:disabled{color:var(--text-3,#626b77);cursor:not-allowed}
+.as-mpop-x{padding:6px 10px;font-size:12px;color:var(--warn,#f2b95e)}
+
+/* A-10／A-11 設定頁 */
+.as-page{display:flex;flex-direction:column;gap:12px;overflow-x:clip}
+.as-sets{table-layout:fixed}
+.as-sets th:nth-child(1){width:28%}.as-sets th:nth-child(2){width:26%}
+.as-sets td{overflow-wrap:anywhere}
+.as-ms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:4px 0 6px}
+.as-m{display:flex;flex-direction:column;gap:6px;min-width:0}
+.as-ml{font-size:12.5px;color:var(--text-2,#99a2af)}
+.as-m b{font-size:18px;font-weight:600;color:var(--text,#e9ecf1);overflow-wrap:anywhere}
+.as-m b[data-aw-tip]{cursor:help}
+.as-bar{height:6px;border-radius:999px;background:var(--surface-3,#1d2228);overflow:hidden}
+.as-bar i{display:block;height:100%;border-radius:999px;background:var(--pri,#6cb6ff)}
+.as-bar.hot i{background:var(--danger,#ef8a82)}
+.as-tbl{width:100%}
+.as-tbl .as-num{text-align:right;white-space:nowrap}
+.as-tbl td{vertical-align:middle}
+.as-tags{display:flex;gap:4px;flex-wrap:wrap}
+.as-tags .ssot-tag{margin-right:0}
+.as-seat,.as-iv{cursor:default}
+.as-seat:hover,.as-seat:focus-visible{background:var(--surface,#111418);outline:none}
+.as-sh{margin-top:8px;font-size:13px;font-weight:600;color:var(--text-2,#99a2af)}
+.as-sh .aw-dim{font-weight:400;margin-left:6px}
+.as-setv{position:relative}
+.as-set.on{background:var(--pri-bg,#11212e)}
+.as-val{padding:2px 6px;margin:-2px -6px;border:0;border-radius:6px;background:none;font:inherit;font-weight:600;color:var(--text,#e9ecf1);cursor:pointer}
+.as-val:hover,.as-val:focus-visible{background:var(--surface-3,#1d2228);outline:none}
+.as-pop{position:absolute;z-index:42;top:calc(100% + 4px);left:0;width:min(300px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:14px;background:var(--surface,#111418);border:1px solid var(--border,#232931);box-shadow:var(--shadow,0 8px 24px #0006);font-weight:400}
+.as-pop-h{font-size:13px;color:var(--text-2,#99a2af)}
+.as-pop-r{display:flex;align-items:center;gap:10px}
+.as-pop-in{flex:1;min-width:0;display:flex;align-items:center;gap:4px;padding:6px 10px;border-radius:10px;background:var(--surface-2,#161a1f);border:1px solid var(--border,#232931)}
+.as-pop-in span{color:var(--text-2,#99a2af)}
+.as-pop-in input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:14px;color:var(--text,#e9ecf1);outline:none}
+.as-def{display:inline-flex;align-items:center;gap:4px;color:var(--text,#e9ecf1)}
+.as-def svg{color:var(--pri,#6cb6ff)}
+.as-off td,.as-off b{color:var(--text-3,#626b77)}
+.as-foot{margin-top:4px}
+.as-tip-r{display:flex;align-items:baseline;gap:10px}
+.as-tip-r span{flex:1;min-width:0}
+.as-tip-r em{flex:none;font-style:normal;color:var(--text-3,#626b77)}
+
+/* A-12 所有對話 */
+.as-allpg{padding-bottom:72px}
+.as-tt{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.as-tt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-tt svg{flex:none;color:var(--text-2,#99a2af)}
+.as-rn{width:100%;box-sizing:border-box}
+.as-pend{padding:2px 8px;border:0;border-radius:999px;background:var(--warn-bg,#2b2312);font:inherit;font-size:12px;color:var(--warn,#f2b95e);white-space:nowrap;cursor:pointer}
+.as-acts{position:relative;display:inline-flex;gap:2px;opacity:0;transition:opacity .12s}
+.ssot-r:hover .as-acts,.ssot-r.on .as-acts,.ssot-r:focus-within .as-acts{opacity:1}
+.as-acts>button{padding:4px;border:0;border-radius:6px;background:none;color:var(--text-2,#99a2af);cursor:pointer}
+.as-acts>button:hover:not(:disabled){background:var(--surface-3,#1d2228);color:var(--text,#e9ecf1)}
+.as-acts>button:disabled{opacity:.35;cursor:not-allowed}
+.as-menu{position:absolute;z-index:30;top:100%;right:0;display:flex;flex-direction:column;min-width:200px;padding:6px;border-radius:12px;background:var(--surface,#111418);border:1px solid var(--border,#232931);box-shadow:var(--shadow,0 8px 24px #0006)}
+.as-menu button{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0;border-radius:8px;background:none;font:inherit;font-size:12.5px;color:var(--text,#e9ecf1);text-align:left;cursor:pointer;white-space:nowrap}
+.as-menu button:hover{background:var(--surface-3,#1d2228)}
+.as-menu button.am-del{color:var(--danger,#ef8a82)}
+.as-menu-x{padding:6px 8px;font-size:12px;color:var(--danger,#ef8a82)}
+.as-bulk{position:absolute;z-index:35;left:20px;right:20px;bottom:16px;display:flex;align-items:center;gap:6px;padding:8px 10px 8px 18px;border-radius:14px;background:var(--text,#e9ecf1);color:var(--bg,#0b0d10);box-shadow:var(--shadow,0 8px 24px #0006);font-size:13.5px}
+.as-bulk b{margin-right:16px;font-weight:600;white-space:nowrap}
+.as-bulk .sp{flex:1}
+.as-bulk button{padding:6px 12px;border:0;border-radius:10px;background:none;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+.as-bulk button:hover{background:var(--hover-overlay,#ffffff14)}
+.as-bulk .as-bulk-del{color:var(--danger,#ef8a82)}
+.as-bulk .as-bulk-x{opacity:.7}
+
+/* A-13 月結對話 */
+.as-close-w{display:flex;align-items:center;gap:8px;margin:4px 16px 0;padding:12px 16px;border-radius:12px;background:var(--danger-bg,#2a1615);color:var(--danger,#ef8a82);font-size:13px;line-height:1.5}
+.as-close-w svg{flex:none}
+.as-close-l{margin-top:8px}
+.as-cm{display:flex;align-items:flex-start;gap:10px;margin:10px 0;font-size:14px;line-height:1.6;color:var(--text,#e9ecf1);white-space:pre-wrap;overflow-wrap:anywhere}
+.as-cm.u{justify-content:flex-end}
+.as-cm.u span{max-width:80%;padding:8px 14px;border-radius:14px;background:var(--pri-bg,#11212e)}
+.as-cm-ai{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--info,#a78bf5);color:var(--on-pri,#fff);font-size:10.5px;font-weight:600}
+.as-close-c{padding:10px 16px}
+.as-close-in{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:64px;padding:12px 14px;border:0;border-radius:14px;background:var(--surface-2,#161a1f);font:inherit;font-size:13px;color:var(--danger,#ef8a82);text-align:left;cursor:pointer}
+.as-close-in:hover{background:var(--surface-3,#1d2228)}
+.as-close-in svg{flex:none;margin-top:3px}
+
+/* 所有對話表：動作欄固定在右側（橫捲也點得到）；窄屏改卡片列 */
+[data-ssot-tbl="asAll"] th[data-col="act"],[data-ssot-tbl="asAll"] td[data-col="act"]{position:sticky;right:0;z-index:1;background-color:var(--surface,#111418)}
+[data-ssot-tbl="asAll"] th[data-col="act"]{z-index:2}
+[data-ssot-tbl="asAll"] .ssot-r.on td[data-col="act"],[data-ssot-tbl="asAll"] .ssot-r.picked td[data-col="act"]{background-color:var(--pri-bg,#11212e)}
+[data-ssot-tbl="asAll"] .ssot-r:hover td[data-col="act"]{background-image:linear-gradient(var(--hover-overlay,rgba(255,255,255,.035)),var(--hover-overlay,rgba(255,255,255,.035)))}
+.as-tbl-wrap{overflow-x:auto}
+.v5-root.gs-on .as-sets{min-width:0}
+.as-sets td:nth-child(3){min-width:0}
+@media (max-width:1180px){[data-ssot-tbl="asAll"] [data-col="agent"]{display:none}}
+@media (max-width:1100px){
+  .as-ms{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  [data-ssot-tbl="asAll"] [data-col="pend"]{display:none}
+  .as-acts{opacity:1}
+}
+@media (max-width:760px){
+  .as-share{right:8px;width:calc(100% - 16px)}
+  /* 手機：批次列固定在視窗底部（主區塊比視窗高時也看得到、按得到刪除），一列放不下就橫捲 */
+  .as-bulk{position:fixed;z-index:60;left:8px;right:8px;bottom:8px;flex-wrap:nowrap;overflow-x:auto;gap:2px;padding:6px 8px;font-size:13px}
+  .as-bulk b{margin-right:4px}
+  .as-bulk button{padding:6px 8px}
+  .as-close-w{margin:4px 10px 0}
+  .as-mpop{position:fixed;left:8px;right:8px;width:auto;top:auto;margin-top:34px}
+  .as-pop{position:fixed;left:8px;right:8px;width:auto;top:auto;margin-top:28px}
+  .aw-ph>.ja-mob{align-self:flex-start;margin-right:4px}
+  .as-tbl [data-col="tags"],.as-tbl [data-col="avg"]{display:none}
+}
+@media (max-width:600px){
+  [data-ssot-tbl="asAll"] thead{display:none}
+  .v5-root.gs-on [data-ssot-tbl="asAll"],[data-ssot-tbl="asAll"],[data-ssot-tbl="asAll"] tbody{display:block;width:100%;min-width:0}
+  [data-ssot-tbl="asAll"] tr.ssot-r{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;width:100%;box-sizing:border-box;padding:8px 0;border-bottom:1px solid var(--border,#232931)}
+  [data-ssot-tbl="asAll"] tr.ssot-g{display:block}
+  [data-ssot-tbl="asAll"] tr.ssot-r td{display:block;padding:2px 4px;border:0;background:none!important;box-shadow:none!important}
+  [data-ssot-tbl="asAll"] tr.ssot-r.picked,[data-ssot-tbl="asAll"] tr.ssot-r.on{background:var(--pri-bg,#11212e)}
+  [data-ssot-tbl="asAll"] td[data-col="title"]{flex:1 1 calc(100% - 40px);min-width:0}
+  [data-ssot-tbl="asAll"] td[data-col="act"]{position:static;margin-left:auto;background:none}
+  [data-ssot-tbl="asAll"] tr.ssot-r td[data-col="owner"],[data-ssot-tbl="asAll"] tr.ssot-r td[data-col="agent"]{display:none}
+  .v5-root.gs-on .as-tbl{min-width:0}
+}
+@media (max-width:480px){
+  .as-ms{grid-template-columns:minmax(0,1fr)}
+}
+/* 列的「更多」選單不要被表格的橫捲裁掉：寬螢幕表格不捲；窄螢幕在表格下方留出選單的高度 */
+@media (min-width:1100px){.as-allpg .ssot-tbl-wrap{overflow:visible}}
+@media (max-width:1099px){.as-allpg .ssot-tbl-wrap{padding-bottom:96px}}
+/* 手機的「對話清單」抽屜：.ja 加上 drawer class 時會撞到原型的全域 .drawer（fixed＋translateX(102%)＋寬 720px），
+   整個 AI 版面被推出畫面外（第 18 輪起的既有問題，第 20 輪修）。這裡把 .ja.drawer 還原成一般版面，抽屜只是 .ja-list 疊上來。 */
+.ja.drawer{position:relative;top:auto;right:auto;bottom:auto;width:auto!important;max-width:none;transform:none;transition:none;border-left:0;box-shadow:none;background:transparent;z-index:auto}
+/* 批次列的刪除確認：1100 以下只留「再按一次刪除」「取消」，括號說明放 title（畫面驗證第 20 輪：375／820 被撐爆） */
+.as-bulk .as-narrow{display:none}
+@media (max-width:1100px){.as-bulk .as-wide{display:none}.as-bulk .as-narrow{display:inline}.as-bulk{gap:0;padding:6px 6px 6px 10px;overflow-x:auto}.as-bulk b{margin-right:2px}.as-bulk button{padding:6px 7px}}

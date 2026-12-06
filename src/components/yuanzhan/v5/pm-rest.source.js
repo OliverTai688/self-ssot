@@ -93,6 +93,30 @@ async function pmrAiDraft(type, id, question) {
   const out = String(done || text || '').trim();
   return out ? { text: out, err: '' } : { text: '', err: 'AI 沒有給草稿' };
 }
+/**
+ * 第 20 輪：會議結論、議題收尾五欄、新專案起頭改走 ai/drafts 的三種動作（伺服器用提問者權限再查一次物件、只送那個物件
+ * 需要的欄位、費用照帳本記）。回傳形狀與 pmrAiDraft 相同（{ text, err }）：結論只回結論本身，其他回「標籤：內容（依據：…）」
+ * 一行一欄，呼叫端原本的 pmrAiField 照樣讀。示範站、示範模式、伺服器拒絕時 err 有值，呼叫端退回規則草稿。
+ */
+async function pmrAiDraftAct(action, ref) {
+  if (typeof OP_LIVE === 'undefined' || !OP_LIVE) return { text: '', err: '示範站不呼叫 AI' };
+  let res;
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined;
+    res = await fetch('/api/company/operating/ai/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ref }), signal });
+  } catch (e) {
+    return { text: '', err: '連不上 AI' };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.draft) return { text: '', err: data.error || 'AI 沒有回應' };
+  const d = data.draft;
+  if (d.mock) return { text: '', err: '示範模式（AI 沒接上）' };
+  const fields = (d.fields || []).filter(f => f && f.value != null && String(f.value).trim());
+  if (!fields.length) return { text: '', err: 'AI 找不到依據' };
+  if (action === 'meeting_recap') return { text: String(fields[0].value), err: '' };
+  const basis = f => (f.source && f.source.label && action === 'project_start' ? '（依據：' + f.source.label + '）' : '');
+  return { text: fields.map(f => f.label + '：' + String(f.value) + basis(f)).join('\n'), err: '' };
+}
 /** 從 AI 的回答裡取「標籤：內容」那一行。 */
 function pmrAiField(text, label) {
   const m = String(text || '').match(new RegExp('(?:^|\\n)\\s*[-*·•]?\\s*' + label + '\\s*[:：]\\s*(.+)'));
@@ -791,7 +815,8 @@ async function pmrStartAsk(p) {
   if (S.pmr.startAi[p.id]) return;
   S.pmr.startAi[p.id] = { loading: true };
   render();
-  const ai = await pmrAiDraft('project', p.id, '這是剛建立的專案。請依日誌裡提到這個專案的原文與專案資料，給三個起頭建議，每個一行、照這個格式：\n下一步：…（依據：日誌哪一天的哪句話）\n階段：…（依據：…）\n對齊目標：…（依據：…）\n沒有依據的寫「沒有依據」，不要猜。');
+  // 第 20 輪：改走 ai/drafts 的 project_start（原本借用物件 AI 的回答文字）
+  const ai = await pmrAiDraftAct('project_start', p.id);
   S.pmr.startAi[p.id] = { done: true, text: ai.text, err: ai.text ? '' : ai.err };
   if (active) render();
 }

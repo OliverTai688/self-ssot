@@ -14,7 +14,7 @@ import { assetScopeViewerFromSeat, canReadAssetInProjectScope } from "@/lib/serv
 import { canReadDriveAsset } from "@/lib/services/drive-asset-access"
 import { canSeatReadAsset } from "@/lib/ui-data/yuanzhan/operating-assets"
 import { blockIds } from "@/lib/services/operating-private-objects"
-import { modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
+import { AI_MODELS, modelLabel, modelInfo, PROVIDER_LABEL, providerOfModel } from "@/lib/ai/journal-ai/models"
 import { configuredProviders, journalAiModel, journalAiModels, journalAiProvider, runJournalAiTurn, runProviderFor, type MessageParam, type RunEvent } from "@/lib/ai/journal-ai/runner"
 import { citeLabels, resolvePins, type ProposalDraft, type SentRef, type ToolStep } from "@/lib/ai/journal-ai/tools"
 import { claudeAuthMode, CLAUDE_AUTH_LABEL } from "@/lib/ai/journal-ai/claude-auth"
@@ -22,6 +22,7 @@ import { livePresetIds, presetFor, presetRuntime } from "@/lib/ai/tool-library/r
 import { cleanToolsetList, filterToolsByGroups } from "@/lib/ai/memory/memory"
 import { interviewCallsOf, interviewClientFromEnv } from "@/lib/ai/tool-library/toolsets/interview"
 import { AiObjectError, isFinanceObjectType, isOwnerSeat, readableObject } from "@/lib/ai/object-access"
+import { isFinanceCite, maskFinanceNumbers } from "@/lib/ai/journal-ai/finance-mask"
 import {
   addSpend,
   BUDGET_TEXT,
@@ -30,10 +31,12 @@ import {
   emptySpend,
   nearCapTwoMonths,
   poolOfSeat,
+  RUN_HEADROOM_MICRO,
   taipeiMonthKey,
   taipeiMonthStart,
   teamCapMicro,
   toUsd,
+  WARN_RATIO,
   type BudgetBlock,
   type MonthSpend,
 } from "@/lib/ai/journal-ai/budget"
@@ -78,6 +81,21 @@ export type AiSessionView = {
   mode: "chat" | "work"
   /** 工作模式連結的專案與雲端資料夾（只有建立者看得到；每一輪仍由伺服器重新查權限）。 */
   work: { projectId: string; folderId: string } | null
+  /** 金流對話（含月結）一律不能分享（A-09／A-12：分享欄顯示「不能分享」）。 */
+  unshareable: boolean
+  /** 月結對話（A-13）：「月結 YYYY-MM」的那個月；AI 模組裡只能讀，接著問要到金流。 */
+  monthClose: string | null
+  /** 分享時有沒有把金流數字遮掉（A-09）。null 的舊對話一律當作遮。 */
+  maskFinance: boolean
+}
+
+/** 所有對話表（A-12）多帶的欄：第一個問題（標題 hover）、待確認（只算自己的對話）。 */
+export type AiSessionListView = AiSessionView & { firstQuestion: string; pending: number }
+
+/** 月結對話：金流助理、伺服器命名的「月結 YYYY-MM」（finance-close-ai.service.ts 建的）。 */
+export function monthCloseOf(row: { agent: string; title: string; titleAuto: boolean }): string | null {
+  if (row.agent !== "cashflow" || row.titleAuto) return null
+  return row.title.match(/^月結 (\d{4}-\d{2})$/)?.[1] ?? null
 }
 
 export type AiProposal = Omit<ProposalDraft, "status"> & {
@@ -121,7 +139,8 @@ export function toSessionView(row: SessionRow, actor: AiActor): AiSessionView {
     model: row.model,
     modelLabel: modelLabel(row.model),
     id: row.id,
-    title: row.title,
+    // 標題也可能帶到金額（自動取第一個問題）：共享對話的讀者照同一條遮（安全驗證第 20 輪）
+    title: masksFinanceFor(row, actor) ? maskFinanceNumbers(row.title) : row.title,
     titleAuto: row.titleAuto,
     pinned: !!row.pinnedAt,
     archived: !!row.archivedAt,
@@ -130,6 +149,34 @@ export function toSessionView(row: SessionRow, actor: AiActor): AiSessionView {
     object: row.ownerId === actor.profileId && row.objectType && row.objectRef ? { type: row.objectType, ref: row.objectRef } : null,
     mode: row.mode === "work" ? "work" : "chat",
     work: row.ownerId === actor.profileId && row.projectId && row.driveFolderId ? { projectId: row.projectId, folderId: row.driveFolderId } : null,
+    unshareable: UNSHAREABLE_AGENTS.has(row.agent),
+    monthClose: monthCloseOf(row),
+    maskFinance: row.shareMaskFinance !== false,
+  }
+}
+
+/**
+ * 共享對話的讀者要不要遮金流數字（A-09 · preflight B-1）：建立者看自己的不遮；
+ * 其他人：建立者分享時勾了遮蔽（預設勾、舊對話一律當作勾）就遮；沒勾時只有負責人看得到原數字，成員一律遮。
+ */
+export function masksFinanceFor(session: { ownerId: string; shareMaskFinance?: boolean | null }, actor: AiActor): boolean {
+  if (session.ownerId === actor.profileId) return false
+  return session.shareMaskFinance !== false || !isOwnerSeat(actor.seatKey)
+}
+
+/** 把一則訊息裡讀者不該看到的金流數字遮掉：答案文字、引用與讀過資料的名稱、步驟、提案卡（文字照樣式遮；三位數以上的數值欄改成 null）。 */
+export function maskFinanceMessage(m: AiMessageView): AiMessageView {
+  const label = (cite: string, text: string) => (isFinanceCite(cite) ? "金流資料" : maskFinanceNumbers(text))
+  const deep = (v: unknown): unknown =>
+    typeof v === "string" ? maskFinanceNumbers(v) : typeof v === "number" ? (Math.abs(v) >= 100 ? null : v) : Array.isArray(v) ? v.map(deep) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "id" || k === "kind" || k === "status" || k === "rid" ? x : deep(x)])) : v
+  return {
+    ...m,
+    text: maskFinanceNumbers(m.text),
+    error: m.error ? maskFinanceNumbers(m.error) : m.error,
+    citations: m.citations.map((c) => ({ ...c, label: label(c.cite, c.label) })),
+    sentRefs: m.sentRefs.map((r) => ({ ...r, label: label(r.cite, r.label) })),
+    steps: m.steps.map((st) => ({ ...st, label: maskFinanceNumbers(st.label) })),
+    proposals: deep(m.proposals) as AiProposal[],
   }
 }
 
@@ -187,7 +234,7 @@ export async function ownedSession(actor: AiActor, sessionId: string): Promise<S
 
 /* ---------- 對話 ---------- */
 
-export async function listSessions(actor: AiActor): Promise<AiSessionView[]> {
+export async function listSessions(actor: AiActor): Promise<AiSessionListView[]> {
   const rows = await db.operatingAiSession.findMany({
     where: {
       workspaceId: actor.workspaceId,
@@ -197,7 +244,69 @@ export async function listSessions(actor: AiActor): Promise<AiSessionView[]> {
     orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     take: 300,
   })
-  return rows.map((row) => toSessionView(row, actor))
+  const ids = rows.map((r) => r.id)
+  const own = rows.filter((r) => r.ownerId === actor.profileId).map((r) => r.id)
+  // 第一個問題（A-12 標題 hover）：看得到這個對話的人本來就讀得到整串
+  const [firsts, answers, drafts] = ids.length
+    ? await Promise.all([
+        db.operatingAiMessage.findMany({ where: { sessionId: { in: ids }, role: "user" }, orderBy: { seq: "asc" }, distinct: ["sessionId"], select: { sessionId: true, text: true } }),
+        // 待確認只算自己的對話（共享對話裡別人的提案不算在我的待確認，與 pendingSummary 同一條）
+        own.length ? db.operatingAiMessage.findMany({ where: { sessionId: { in: own }, role: "assistant" }, select: { sessionId: true, proposals: true } }) : Promise.resolve([]),
+        own.length ? db.operatingAiDraft.groupBy({ by: ["sessionId"], where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, kind: "document", status: "draft", sessionId: { in: own } }, _count: { _all: true } }) : Promise.resolve([]),
+      ])
+    : [[], [], []]
+  const first = new Map(firsts.map((m) => [m.sessionId, m.text]))
+  const pending = new Map<string, number>()
+  for (const m of answers) pending.set(m.sessionId, (pending.get(m.sessionId) ?? 0) + asArray<{ status?: string }>(m.proposals).filter((p) => p?.status === "pending").length)
+  for (const d of drafts) if (d.sessionId) pending.set(d.sessionId, (pending.get(d.sessionId) ?? 0) + d._count._all)
+  return rows.map((row): AiSessionListView => {
+    const q = (first.get(row.id) ?? "").slice(0, 120)
+    return { ...toSessionView(row, actor), firstQuestion: masksFinanceFor(row, actor) ? maskFinanceNumbers(q) : q, pending: pending.get(row.id) ?? 0 }
+  })
+}
+
+/**
+ * 所有對話表的批次操作（A-12 ③）：釘選、取消釘選、封存、取消封存、移到工作、刪除。
+ * 只有建立者能做（每一筆都用 ownedSession 查，別人的一律略過、不透露存在）；刪除是現行的軟刪除（D6）。
+ * 月結對話不能移到工作（它在金流繼續）。一批寫一筆稽核，只記動作與筆數。
+ */
+export const BATCH_ACTIONS = ["pin", "unpin", "archive", "unarchive", "work", "delete"] as const
+export type BatchAction = (typeof BATCH_ACTIONS)[number]
+const BATCH_LABEL: Record<BatchAction, string> = { pin: "釘選", unpin: "取消釘選", archive: "封存", unarchive: "取消封存", work: "移到工作", delete: "刪除" }
+
+export async function batchSessions(actor: AiActor, ids: string[], action: BatchAction): Promise<{ done: string[]; skipped: number; sessions: AiSessionView[] }> {
+  const list = [...new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 100)
+  if (!list.length) throw new AiStateError("沒有選取對話。")
+  const rows = await db.operatingAiSession.findMany({ where: { id: { in: list }, workspaceId: actor.workspaceId, ownerId: actor.profileId, deletedAt: null } })
+  // 金流對話（含月結）不能移到工作（與單筆 setWorkMode 同一條）
+  const ok = rows.filter((r) => action !== "work" || (!monthCloseOf(r) && !UNSHAREABLE_AGENTS.has(r.agent) && r.mode !== "work"))
+  const done = ok.map((r) => r.id)
+  const now = new Date()
+  if (done.length) {
+    const data: Prisma.OperatingAiSessionUpdateManyMutationInput =
+      action === "pin" ? { pinnedAt: now } : action === "unpin" ? { pinnedAt: null } : action === "archive" ? { archivedAt: now } : action === "unarchive" ? { archivedAt: null } : action === "work" ? { mode: "work" } : { deletedAt: now }
+    // 條件再帶一次 ownerId：畫面送來的 id 只是候選，寫入一定是建立者自己的
+    await db.operatingAiSession.updateMany({ where: { id: { in: done }, workspaceId: actor.workspaceId, ownerId: actor.profileId, deletedAt: null }, data })
+    await db.operatingCommandLog
+      .create({
+        data: {
+          workspaceId: actor.workspaceId,
+          clientRefHash: createHash("sha256").update(randomUUID()).digest("hex"),
+          actorProfileId: actor.profileId,
+          actorKey: actor.seatKey,
+          op: action === "delete" ? "delete" : "update",
+          entity: "AI 對話",
+          label: `批次${BATCH_LABEL[action]} ${done.length} 個對話`,
+          detail: action === "delete" ? "軟刪除：清單裡看不到，內容保留在系統裡" : BATCH_LABEL[action],
+          collections: ["aiSessions"],
+          changeCount: done.length,
+          riskLevel: action === "delete" ? "medium" : "low",
+        },
+      })
+      .catch((error) => console.error("[journal-ai] batch audit failed", error))
+  }
+  const after = done.length && action !== "delete" ? await db.operatingAiSession.findMany({ where: { id: { in: done } } }) : []
+  return { done, skipped: list.length - done.length, sessions: after.map((r) => toSessionView(r, actor)) }
 }
 
 /**
@@ -229,9 +338,11 @@ export async function createSession(
     throw new AiStateError("金流助理只有負責人能用。")
   }
   if (model) assertModelUsable(model)
+  // 沒指定模型：用負責人設的新對話預設（A-11，組織設定；沒設就是環境變數）
+  const fallbackModel = model ? "" : (await (await import("./ai-org-settings.service")).aiDefaultModel()).model
   const row = await db.operatingAiSession.create({
     data: {
-      workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, model: model || journalAiModel(), agent,
+      workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, model: model || fallbackModel, agent,
       ...(mode === "work" ? { mode: "work" } : {}),
       ...(cleanToolsetList(toolsetsOff).length ? { toolsetsOff: cleanToolsetList(toolsetsOff) } : {}),
       ...(object ? { objectType: object.type, objectRef: object.ref, objectPinnedAt: new Date() } : {}),
@@ -245,8 +356,10 @@ export async function updateSession(
   sessionId: string,
   patch: { title?: string; pinned?: boolean; archived?: boolean; model?: string },
 ): Promise<AiSessionView> {
-  await ownedSession(actor, sessionId)
+  const owned = await ownedSession(actor, sessionId)
   const data: Prisma.OperatingAiSessionUpdateInput = {}
+  // 月結對話的名稱由金流月結決定（找回同一串靠它），不能改名（A-13）
+  if (typeof patch.title === "string" && monthCloseOf(owned)) throw new AiStateError("月結對話的名稱不能改。")
   if (typeof patch.title === "string") {
     const title = patch.title.trim().slice(0, 80)
     if (title) {
@@ -288,7 +401,9 @@ export async function listMessages(actor: AiActor, sessionId: string): Promise<{
   const session = await visibleSession(actor, sessionId)
   await closeStaleTurns(sessionId)
   const rows = await db.operatingAiMessage.findMany({ where: { sessionId }, orderBy: { seq: "asc" } })
-  return { session: toSessionView(session, actor), messages: await redactUnreadableAssets(rows.map(toMessageView), actor) }
+  const views = await redactUnreadableAssets(rows.map(toMessageView), actor)
+  // 共享對話的讀者：金流數字照分享時的選擇遮掉（A-09）；建立者自己看原文
+  return { session: toSessionView(session, actor), messages: masksFinanceFor(session, actor) ? views.map(maskFinanceMessage) : views }
 }
 
 /** 讀者看不到的檔案，在引用、讀過的資料、步驟與回答文字裡顯示成這一句（不帶檔名）。 */
@@ -350,7 +465,16 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
 
 /* ---------- 每月預算（D5 → RES-040 §4，沿用阿麒的兩份額度） ---------- */
 
-export function aiBudgetConfig() {
+/**
+ * 每月上限與負責人保留（A-10 · 第 20 輪起）：組織設定有值用組織設定（負責人就地改），沒有就沿用環境變數。
+ * 每一條呼叫模型的路徑都經過這裡（assertBudget／companyBudgetBlock），改了上限下一則就生效，不用重新部署。
+ */
+export async function aiBudgetConfig() {
+  const { aiBudgetFromOrg } = await import("./ai-org-settings.service")
+  return (await aiBudgetFromOrg()).config
+}
+/** 只有環境變數那一份（測試與組織設定讀不到時的退路）。 */
+export function aiBudgetEnvConfig() {
   return budgetConfig({ cap: process.env.JOURNAL_AI_MONTHLY_CAP_USD, reserve: process.env.JOURNAL_AI_OWNER_RESERVE_USD })
 }
 
@@ -437,7 +561,7 @@ async function spendBetween(workspaceId: string, from: Date, to?: Date): Promise
 /** 公司 AI 月預算這個月還能不能花（給沒有提問者的排程用，例如 AI 每日備註）。回傳擋住的原因或 null。 */
 export async function companyBudgetBlock(workspaceId: string, seatKey: string, now = new Date()): Promise<BudgetBlock | null> {
   const { spend } = await spendBetween(workspaceId, taipeiMonthStart(now))
-  return budgetBlock(spend, poolOfSeat(seatKey), aiBudgetConfig())
+  return budgetBlock(spend, poolOfSeat(seatKey), await aiBudgetConfig())
 }
 
 const BUDGET_NOTICE_LABEL: Record<BudgetBlock, string> = {
@@ -452,7 +576,7 @@ async function noticeBudgetOnce(actor: AiActor, block: BudgetBlock, spend: Month
     select: { id: true },
   })
   if (already) return
-  const c = aiBudgetConfig()
+  const c = await aiBudgetConfig()
   await db.operatingCommandLog.create({
     data: {
       workspaceId: actor.workspaceId,
@@ -481,7 +605,7 @@ export async function assertAiBudget(actor: AiActor) {
 /** 送出前檢查：這個席位那一份這個月還能不能問（RES-040 §4）。 */
 async function assertBudget(actor: AiActor) {
   const { spend } = await spendBetween(actor.workspaceId, taipeiMonthStart())
-  const block = budgetBlock(spend, poolOfSeat(actor.seatKey), aiBudgetConfig())
+  const block = budgetBlock(spend, poolOfSeat(actor.seatKey), await aiBudgetConfig())
   if (!block) return
   await noticeBudgetOnce(actor, block, spend).catch((err) => console.error("[journal-ai] budget notice failed", err))
   throw new AiBudgetError(BUDGET_TEXT[block])
@@ -490,7 +614,8 @@ async function assertBudget(actor: AiActor) {
 /** 本月用量。workspace 的總額決定上限；負責人另外看得到每個席位、兩份額度與上個月。 */
 export async function usageSummary(actor: AiActor, now = new Date()) {
   const since = taipeiMonthStart(now)
-  const c = aiBudgetConfig()
+  const { aiBudgetFromOrg, aiDefaultModel } = await import("./ai-org-settings.service")
+  const [{ config: c, source: budgetSource }, def] = await Promise.all([aiBudgetFromOrg(), aiDefaultModel()])
   const [{ spend, bySeat, interview }, last] = await Promise.all([
     spendBetween(actor.workspaceId, since),
     spendBetween(actor.workspaceId, taipeiMonthStart(now, -1), since),
@@ -498,16 +623,21 @@ export async function usageSummary(actor: AiActor, now = new Date()) {
   const mine = bySeat[actor.seatKey] ?? { micro: 0, answers: 0 }
   const pool = poolOfSeat(actor.seatKey)
   const block = budgetBlock(spend, pool, c)
+  const owner = pool === "owner"
+  const configured = configuredProviders()
   return {
     month: taipeiMonthKey(now),
     // 畫面的「運作中／示範模式」：伺服器有沒有接上模型（不回傳金鑰本身）
     provider: journalAiProvider(),
     // 接上了哪幾家、可選哪些模型、新對話預設哪一個（RES-039）。只有名稱，沒有金鑰。
-    providers: configuredProviders().map((id) => ({ id, label: PROVIDER_LABEL[id] })),
+    providers: configured.map((id) => ({ id, label: PROVIDER_LABEL[id] })),
     models: journalAiModels().map((m) => ({ id: m.id, label: m.label, note: m.note, provider: m.provider })),
-    defaultModel: journalAiModel(),
-    // Claude 怎麼登入：API 金鑰／身份聯合（Vercel OIDC）／未設定（RES-040）
-    claudeAuth: CLAUDE_AUTH_LABEL[claudeAuthMode()],
+    // 模型與連線（A-11）：名單上的每個模型都列，沒接上的灰掉並寫原因
+    allModels: AI_MODELS.map((m) => ({ id: m.id, label: m.label, note: m.note, provider: m.provider, connected: configured.includes(m.provider) })),
+    defaultModel: def.model,
+    defaultModelSource: def.source,
+    // Claude 怎麼登入、最後一次成功回答：只有負責人看得到（A-11 ④ 成員看不到登入方式與驗證紀錄）
+    ...(owner ? { claudeAuth: CLAUDE_AUTH_LABEL[claudeAuthMode()], providerChecks: await providerChecks(actor.workspaceId, configured) } : {}),
     capUsd: toUsd(c.capMicro),
     spentUsd: toUsd(spend.totalMicro),
     mineUsd: toUsd(mine.micro),
@@ -521,16 +651,94 @@ export async function usageSummary(actor: AiActor, now = new Date()) {
     interviewAsks: interview.asks,
     interviewReads: interview.reads,
     // 只有負責人席位看得到別人的用量（只有金額與次數，沒有內容）、保留額度與上個月
-    ...(pool === "owner"
+    ...(owner
       ? {
-          bySeat: Object.entries(bySeat).map(([seat, v]) => ({ seat, usd: toUsd(v.micro), answers: v.answers })),
+          bySeat: await seatUsage(actor, bySeat, last.bySeat, since),
           ownerReserveUsd: toUsd(c.ownerReserveMicro),
           ownerSpentUsd: toUsd(spend.ownerMicro),
           lastMonthUsd: toUsd(last.spend.totalMicro),
           nearCap: nearCapTwoMonths(spend, last.spend, c),
+          // 額度設定（A-10 ④）：值從哪裡來、送出前預留、提醒條件
+          budgetSource,
+          headroomUsd: toUsd(RUN_HEADROOM_MICRO),
+          warnRatio: WARN_RATIO,
+          history: await monthHistory(actor.workspaceId, now),
         }
       : {}),
   }
+}
+
+/** 最後一次成功回答的時間（每家一個）。只有時間，不帶內容。 */
+async function providerChecks(workspaceId: string, configured: string[]) {
+  const out: Array<{ id: string; connected: boolean; lastOkAt: string | null }> = []
+  for (const id of ["anthropic", "openai"] as const) {
+    const models = AI_MODELS.filter((m) => m.provider === id).map((m) => m.id)
+    const row = configured.includes(id)
+      ? await db.operatingAiMessage.findFirst({
+          where: { role: "assistant", status: "done", session: { workspaceId }, OR: models.map((m) => ({ usage: { path: ["model"], equals: m } })) },
+          orderBy: { createdAt: "desc" },
+          select: { createdAt: true },
+        }).catch(() => null)
+      : null
+    out.push({ id, connected: configured.includes(id), lastOkAt: row?.createdAt.toISOString() ?? null })
+  }
+  return out
+}
+
+/** 近 6 個月的全公司總額（右上「近 6 個月」與上個月 hover 前三個月）。 */
+async function monthHistory(workspaceId: string, now: Date) {
+  const months = await Promise.all(
+    [-5, -4, -3, -2, -1, 0].map(async (o) => {
+      const from = taipeiMonthStart(now, o)
+      const to = o === 0 ? undefined : taipeiMonthStart(now, o + 1)
+      const { spend } = await spendBetween(workspaceId, from, to)
+      return { month: taipeiMonthKey(from), usd: toUsd(spend.totalMicro) }
+    }),
+  )
+  return months
+}
+
+/**
+ * 席位表（A-10 ②）：本月、則數、每則平均、用到的預設、上個月；hover 看最常用的對話。
+ * 最常用的對話只顯示「看的人自己建立」或「已分享（金流對話除外）」的標題；其他只給模式與則數（preflight B-2，DP10）。
+ */
+async function seatUsage(
+  actor: AiActor,
+  bySeat: Record<string, { micro: number; answers: number }>,
+  lastBySeat: Record<string, { micro: number; answers: number }>,
+  since: Date,
+) {
+  const rows = await db.operatingAiMessage.findMany({
+    where: { role: "assistant", createdAt: { gte: since }, session: { workspaceId: actor.workspaceId } },
+    select: { authorKey: true, session: { select: { id: true, ownerKey: true, ownerId: true, title: true, agent: true, mode: true, sharedAt: true, deletedAt: true, shareMaskFinance: true } } },
+  })
+  type Top = { id: string; n: number; title: string | null; mode: "chat" | "work"; agent: string }
+  const per: Record<string, { agents: Set<string>; sessions: Map<string, Top> }> = {}
+  for (const r of rows) {
+    const seat = r.authorKey ?? r.session.ownerKey
+    const p = (per[seat] ??= { agents: new Set(), sessions: new Map() })
+    p.agents.add(r.session.agent)
+    const s = r.session
+    const readable = !s.deletedAt && (s.ownerId === actor.profileId || (!!s.sharedAt && !UNSHAREABLE_AGENTS.has(s.agent)))
+    const title = readable ? (masksFinanceFor(s, actor) ? maskFinanceNumbers(s.title) : s.title) : null
+    const top = p.sessions.get(s.id) ?? { id: readable ? s.id : "", n: 0, title, mode: s.mode === "work" ? "work" : "chat", agent: s.agent }
+    top.n += 1
+    p.sessions.set(s.id, top)
+  }
+  const seats = new Set([...Object.keys(bySeat), ...Object.keys(lastBySeat)])
+  return [...seats].map((seat) => {
+    const v = bySeat[seat] ?? { micro: 0, answers: 0 }
+    const p = per[seat]
+    return {
+      seat,
+      usd: toUsd(v.micro),
+      answers: v.answers,
+      avgUsd: v.answers ? toUsd(v.micro / v.answers) : 0,
+      lastMonthUsd: toUsd(lastBySeat[seat]?.micro ?? 0),
+      agents: p ? [...p.agents] : [],
+      top: p ? [...p.sessions.values()].sort((a, b) => b.n - a.n).slice(0, 3).map((t) => ({ id: t.id || null, title: t.title, mode: t.mode, n: t.n })) : [],
+    }
+  })
 }
 
 /** 長對話門檻：上一輪送出的輸入超過這個數就開 compaction。 */
@@ -603,6 +811,8 @@ export async function prepareTurn(
   opts: { objectChecked?: boolean } = {},
 ): Promise<PreparedTurn> {
   const session = await visibleSession(actor, sessionId)
+  // 月結對話在金流繼續（A-13）：AI 模組裡只能讀，接著問會脫離月結流程（清單、確認並完成都在金流）
+  if (monthCloseOf(session)) throw new AiStateError("月結對話在金流繼續；在 AI 模組輸入會開新的金流助理對話。")
   // Owner #47：金流物件不能當成員的上下文（不論從哪個入口釘進來）
   if (!isOwnerSeat(actor.seatKey) && input.pins.some((p) => isFinanceObjectType(p.ty))) throw new AiObjectError("finance_object_denied")
   // 釘在物件上的對話：每一則都再查一次這個人讀不讀得到那個物件（同事接著問、或成員已被移出專案）
@@ -682,6 +892,9 @@ function citesToNames(text: string, citations: unknown): string {
  */
 export function historyFor(rows: MessageRow[], actor: AiActor, session: SessionRow): MessageParam[] {
   const out: MessageParam[] = []
+  // 別人問的那幾輪：讀者看到的是遮過金流數字的版本，送給讀者的模型也一樣（A-09：前端遮、送模型也遮）
+  const masking = masksFinanceFor(session, actor)
+  const mask = masking ? maskFinanceNumbers : (t: string) => t
   for (const row of rows) {
     const own = isOwnRow(row, actor, session)
     if (row.role === "user") {
@@ -689,15 +902,21 @@ export function historyFor(rows: MessageRow[], actor: AiActor, session: SessionR
         const content = asArray<unknown>(row.content)
         if (content.length) out.push({ role: "user", content } as unknown as MessageParam)
       } else if (row.text) {
-        out.push({ role: "user", content: [{ type: "text", text: `（${row.authorKey ?? session.ownerKey} 問）${row.text}` }] })
+        out.push({ role: "user", content: [{ type: "text", text: `（${row.authorKey ?? session.ownerKey} 問）${mask(row.text)}` }] })
       }
     } else if (own) {
       out.push(...asArray<MessageParam>(row.content))
     } else if (row.text) {
-      out.push({ role: "assistant", content: [{ type: "text", text: citesToNames(row.text, row.citations) }] })
+      out.push({ role: "assistant", content: [{ type: "text", text: mask(citesToNames(row.text, maskedCitations(row.citations, masking))) }] })
     }
   }
   return out
+}
+
+/** 送模型前：金流引用的名稱換成「金流資料」（遮的時候）。 */
+function maskedCitations(citations: unknown, on: boolean): unknown {
+  if (!on) return citations
+  return asArray<{ cite: string; label: string }>(citations).map((c) => (isFinanceCite(c.cite) ? { ...c, label: "金流資料" } : c))
 }
 
 /**
@@ -860,7 +1079,18 @@ async function personalRequestRefs(workspaceId: string, refs: string[]): Promise
   return new Set(rows.filter((r) => !r.blockId || !companyBlocks.has(r.blockId)).map((r) => r.workbenchRef ?? "").filter(Boolean))
 }
 
-export async function sharePreview(actor: AiActor, sessionId: string): Promise<{ shared: boolean; privateItems: SharePrivateItem[] }> {
+export type SharePreview = {
+  shared: boolean
+  privateItems: SharePrivateItem[]
+  /** 金流資料（A-09 ③，紅色一類）：專案預算、交易、月結快照、金流記憶 */
+  financeItems: SharePrivateItem[]
+  /** 已分享的對話：分享時有沒有勾「把金流數字遮掉」 */
+  maskFinance: boolean
+  /** 金流對話（含月結）：分享按鈕不出現（A-13） */
+  unshareable: boolean
+}
+
+export async function sharePreview(actor: AiActor, sessionId: string): Promise<SharePreview> {
   const session = await ownedSession(actor, sessionId)
   const rows = await db.operatingAiMessage.findMany({ where: { sessionId }, select: { sentRefs: true, pins: true } })
   const refs = new Map<string, string>()
@@ -926,7 +1156,9 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
   const assets = new Set(personalAssets.map((a) => a.refCode))
   const personalLinks = new Set(links.filter((l) => (l.payload as { space?: string } | null)?.space === "personal").map((l) => l.workbenchRef))
   const privateItems: SharePrivateItem[] = []
+  const financeItems: SharePrivateItem[] = []
   for (const [cite, label] of refs) {
+    if (/^(research|research_interview|irb)[:_]/.test(cite)) continue
     const line = cite.match(/^line:(\d{4}-\d{2}-\d{2}):([^:]+):/)
     const isPrivate =
       (line && line[2] === session.ownerKey && days.has(line[1])) ||
@@ -935,7 +1167,9 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
       privateDocs.has(cite.match(/^doc_object:(.+)$/)?.[1] ?? "") ||
       personalFiles.has(cite.match(/^library_file:(.+)$/)?.[1] ?? "") ||
       personalRequests.has(cite.match(/^request:(.+)$/)?.[1] ?? "")
-    if (isPrivate) privateItems.push({ cite, label })
+    // 金流資料另成一類（A-09 ③）；研究訪談不會出現在任何答案裡，這裡也不列（RES-042）
+    if (isFinanceCite(cite)) financeItems.push({ cite, label })
+    else if (isPrivate) privateItems.push({ cite, label })
   }
   // 用過的私人記憶（A-06，第 19 輪）：答案可能帶到私人記憶的內容，分享前一併列出（只給建立者看，就是記憶的主人）
   // 專案記憶也要列（安全驗證 B2）：比照分享語料，以「沒參與任何專案的成員」判斷，同事未必看得到
@@ -947,12 +1181,14 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<{
     seenMem.add(m.id)
     const mine = m.ownerId === session.ownerId
     const kind = m.scope === "project" ? "專案記憶" : m.scope === "finance" ? "金流記憶" : "私人記憶"
-    privateItems.push({ cite: `memory:${m.id}`, label: mine || m.scope === "project" ? `${kind}：${m.body.slice(0, 40)}` : `一則${kind}` })
+    const item = { cite: `memory:${m.id}`, label: mine || m.scope === "project" ? `${kind}：${m.body.slice(0, 40)}` : `一則${kind}` }
+    if (m.scope === "finance") financeItems.push(item)
+    else privateItems.push(item)
   }
-  return { shared: !!session.sharedAt, privateItems }
+  return { shared: !!session.sharedAt, privateItems, financeItems, maskFinance: session.shareMaskFinance !== false, unshareable: UNSHAREABLE_AGENTS.has(session.agent) }
 }
 
-async function writeShareAudit(actor: AiActor, sessionId: string, shared: boolean, privateCount: number) {
+async function writeShareAudit(actor: AiActor, sessionId: string, shared: boolean, privateCount: number, finance?: { count: number; mask: boolean }) {
   await db.operatingCommandLog.create({
     data: {
       workspaceId: actor.workspaceId,
@@ -962,29 +1198,36 @@ async function writeShareAudit(actor: AiActor, sessionId: string, shared: boolea
       op: "update",
       entity: "AI 對話",
       label: "對話 " + sessionId.slice(0, 8),
-      detail: shared ? `分享給公司（建立者確認過 ${privateCount} 項私人資料）` : "取消分享",
+      detail: shared
+        ? `分享給公司（建立者確認過 ${privateCount} 項私人資料${finance ? `、${finance.count} 項金流資料；金流數字${finance.mask ? "遮掉" : "不遮（成員讀取時仍一律遮）"}` : ""}）`
+        : "取消分享",
       collections: ["aiSessions"],
       changeCount: 1,
-      riskLevel: shared && privateCount ? "medium" : "low",
+      riskLevel: shared && (privateCount || finance?.count) ? "medium" : "low",
     },
   })
 }
 
-/** 分享或取消分享。分享時要帶 confirm（建立者看過私人資料清單）。 */
-export async function setShared(actor: AiActor, sessionId: string, shared: boolean, confirm: boolean): Promise<AiSessionView> {
+/**
+ * 分享或取消分享。分享時要帶 confirm（建立者看過私人資料與金流資料清單）。
+ * maskFinance：分享前把金流數字從答案裡遮掉（A-09 ④，預設勾；沒帶就當作勾）。不論勾不勾，成員讀取時一律遮（masksFinanceFor）。
+ */
+export async function setShared(actor: AiActor, sessionId: string, shared: boolean, confirm: boolean, maskFinance = true): Promise<AiSessionView> {
   const owned = await ownedSession(actor, sessionId)
   let privateCount = 0
+  let financeCount = 0
   if (shared && UNSHAREABLE_AGENTS.has(owned.agent)) throw new AiStateError("金流對話（含月結）不能分享：裡面用的是只有負責人看得到的帳務資料。")
   if (shared) {
     const preview = await sharePreview(actor, sessionId)
     privateCount = preview.privateItems.length
-    if (privateCount && !confirm) throw new AiStateError("這個對話用過你的私人資料，請先確認再分享。")
+    financeCount = preview.financeItems.length
+    if ((privateCount || financeCount) && !confirm) throw new AiStateError(financeCount && !privateCount ? "這個對話用過金流資料，請先確認再分享。" : "這個對話用過你的私人資料，請先確認再分享。")
   }
   const row = await db.operatingAiSession.update({
     where: { id: sessionId },
-    data: shared ? { sharedAt: new Date(), sharedById: actor.profileId } : { sharedAt: null, sharedById: null },
+    data: shared ? { sharedAt: new Date(), sharedById: actor.profileId, shareMaskFinance: maskFinance !== false } : { sharedAt: null, sharedById: null },
   })
-  await writeShareAudit(actor, sessionId, shared, privateCount).catch((error) => console.error("[journal-ai] share audit failed", error))
+  await writeShareAudit(actor, sessionId, shared, privateCount, shared ? { count: financeCount, mask: maskFinance !== false } : undefined).catch((error) => console.error("[journal-ai] share audit failed", error))
   return toSessionView(row, actor)
 }
 

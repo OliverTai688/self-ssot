@@ -129,9 +129,27 @@ export async function runCloseTurn(actor: AiActor, state: CloseState, input: Clo
       content: [{ role: "assistant", content: text }] as unknown as Prisma.InputJsonValue,
       text,
       usage: usage as Prisma.InputJsonValue,
+      // 月結清單的唯讀副本（A-13 · 第 20 輪，只追加）：AI 模組打開「月結 YYYY-MM」時列出來，每項「等你在金流確認」。
+      // 只有種類與筆數（不帶金額、不帶帳戶），寫入仍只在金流按「確認並完成」。
+      steps: closeChecklist(reply.actions) as unknown as Prisma.InputJsonValue,
       status: "done",
     },
   })
   await db.operatingAiSession.update({ where: { id: session.id }, data: { lastMessageAt: new Date() } })
   return { reply, mock: !live, sessionId: session.id }
+}
+
+/** 月結清單（唯讀副本）：依動作種類彙總成幾行，標成 close_checklist 步驟（A-13）。 */
+export function closeChecklist(actions: CloseReply["actions"]): Array<{ tool: string; label: string }> {
+  const n = (t: string) => actions.filter((a) => a.type === t).length
+  const out: string[] = []
+  if (n("accept_bank")) out.push(`銀行勾稽 ${n("accept_bank")} 筆`)
+  if (n("accept_invoice")) out.push(`發票勾稽 ${n("accept_invoice")} 筆`)
+  if (n("usage")) out.push(`發票用途 ${n("usage")} 筆`)
+  if (n("adopt_bank")) out.push(`補入帳 ${n("adopt_bank")} 筆`)
+  for (const a of actions) if (a.type === "mail") out.push(`紙本憑證標記 ${a.sentOn.slice(5).replace("-", "/")} 寄出（${a.txnIds.length} 張）`)
+  if (n("vat") || n("vat_note")) out.push("401 數字與說明")
+  if (n("answer")) out.push(`異常說明 ${n("answer")} 項`)
+  if (n("lock")) out.push("鎖帳")
+  return out.map((label) => ({ tool: "close_checklist", label }))
 }
