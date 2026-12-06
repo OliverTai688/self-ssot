@@ -214,14 +214,16 @@ async function main() {
   check('開始後送出盤點，盤點裡有異常與紙本', calls.length === 1 && Boolean((calls[0].state as Row).findings) && ((calls[0].state as Row).paper as unknown[]).length === 1)
   check('助理問第一題：不明匯款', m.text().includes('不明匯款') && m.text().includes('這是什麼'), m.text().slice(0, 200))
   // 上傳一份 Simpany 進項匯出檔
-  await m.click(m.button('選擇檔案'))
+  // 第 14 輪 F-17：上傳區是右側月結助理分頁裡的一塊（必要／選填），點整塊選檔
+  await m.click(m.root.querySelector('[data-fx-up]') as HTMLElement | null)
   const csv = `發票日期,發票號碼,發票狀態,賣方統編,賣方名稱,明細,未稅金額,稅額,含稅金額,課稅別,發票用途\n${d(2)},GR56362740,開立,27357360,印刷行,打樣,800,40,840,應稅,非必填`
   await m.feedFile('進項.csv', csv, 'text/csv')
   await tick(40)
   check('上傳的匯出檔直接匯入，不用再按一次', (m.db().invoices as Row[]).length === 1, JSON.stringify(m.db().invoices))
   check('上傳之後助理再看一次盤點', calls.length === 2 && String(calls[1].uploaded).includes('進項發票 1 張'))
   // 回答
-  const q = m.all('#inner input').find((i) => (i.getAttribute('aria-label') || '').includes('不明匯款')) as HTMLInputElement
+  // 第 14 輪：月結頁本身也有異常說明表（同一個異常的輸入框），助理的題卡在右側月結助理分頁
+  const q = m.all('[data-fx-side-close] input').find((i) => (i.getAttribute('aria-label') || '').includes('不明匯款')) as HTMLInputElement
   q.value = '銀行手續費退回'
   await m.click(q.parentElement?.querySelector('button.pri'))
   await tick(20)

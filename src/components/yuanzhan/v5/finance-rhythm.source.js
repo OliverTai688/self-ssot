@@ -195,7 +195,7 @@ function frJudge(rule, key) {
     case 'vat': {
       const vat = (typeof finPeriodRec === 'function' && finPeriodRec(key)?.vat) || {};
       const filled = vat.sales != null || vat.purchase != null;
-      return { done: filled, alt: true, text: filled ? '401 數字已填' : '', go: () => frGoClose(key), goLabel: '401 勾稽' };
+      return { done: filled, alt: true, text: filled ? '401 數字已填' : '', go: () => (typeof finGoVat === 'function' ? finGoVat(key) : frGoClose(key)), goLabel: '401 勾稽' };
     }
     default:
       return null;
@@ -264,6 +264,11 @@ function frHowLabel(x) {
 }
 function frEvidence(x) {
   const j = x.judge;
+  // 401：上傳後從這一列進「401 勾稽」（F-18：對照、寫差異原因、確認數字）
+  if (x.rule.sys === 'vat' && typeof finGoVat === 'function') {
+    const file = x.run && x.run.file;
+    return { ic: file ? 'file' : 'sparkles', text: file ? file.name || '檔案' : (j && j.text) || '上傳後填數字，自動和帳本、發票勾稽', go: () => finGoVat(x.period), goLabel: '401 勾稽' };
+  }
   if (x.run && x.run.file) return { ic: 'file', text: x.run.file.name || '檔案' };
   if (x.skipped) return { text: '跳過：' + (x.run.note || '') };
   if (x.run && x.run.st === 'done' && x.run.note) return { text: x.run.note };
@@ -772,7 +777,7 @@ function frVatBlock(x) {
   const bad = (ours || []).filter(r => r.diff);
   return `<div class="fr-sec"><div class="fr-sec-h">401 表的數字 <span class="ssot-chip">照檔案填，可手改</span></div>
     <table class="fr-vat"><thead><tr><th></th><th>401 表</th><th>我們的帳</th><th>差</th></tr></thead><tbody>${rows}</tbody></table>
-    ${bad.length ? `<div class="fr-warn">${svg('warn', 12)} ${bad.length} 列有差異，原因在月結 › 401 勾稽寫 <button class="fr-link" type="button" ${bind('click', () => frGoClose(m))}>開 401 勾稽</button></div>` : ''}
+    ${bad.length ? `<div class="fr-warn">${svg('warn', 12)} ${bad.length} 列有差異，原因在月結 › 401 勾稽寫 <button class="fr-link" type="button" ${bind('click', () => (typeof finGoVat === 'function' ? finGoVat(m) : frGoClose(m)))}>開 401 勾稽</button></div>` : ''}
     ${x.done ? '' : `<div class="fr-row"><button class="btn sm pri" type="button" ${x.run && x.run.file ? '' : 'disabled'} ${bind('click', () => frVatConfirm(x))}>${svg('check', 12)} 確認數字並完成</button><button class="btn sm" type="button" ${bind('click', () => frSet('insp', ''))}>晚點再說</button></div>`}
   </div>`;
 }

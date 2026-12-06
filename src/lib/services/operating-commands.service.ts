@@ -1,5 +1,6 @@
 import "server-only"
 
+import { isLedgerCategory, LEDGER_CATEGORIES } from "@/lib/finance/ledger-categories"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash } from "node:crypto"
 
@@ -1340,6 +1341,10 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
     if (unchanged(existing, data) && (notes === undefined || stableJson(existing?.notes ?? null) === stableJson(notes))) return
     throw new ForbiddenChangeError(CASH_OWNER_ONLY)
   }
+  // CASH-12：類別只能是固定清單內的（伺服器與工作台同一份清單）。舊資料沒改類別的照舊可以存（例如只加註）。
+  if ((!existing || (existing.category ?? null) !== data.category) && !isLedgerCategory(data.category)) {
+    throw new ForbiddenChangeError(`帳本類別只能是：${LEDGER_CATEGORIES.join("、")}（收到「${String(data.category ?? "").slice(0, 20)}」）。`)
+  }
   const locked = await lockedMonth(ctx, existing?.onDate, onDate)
   if (notes !== undefined) assertNotesAppendOnly(existing?.notes, notes, ctx.actorKey, !!locked)
   // CASH-04：已和銀行勾稽的交易，金額鎖定；要改先解除勾稽（解除只有負責人、已結帳月份不能動，見 applyBankEntry）。
@@ -1545,6 +1550,8 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
     title: str(row.t) ?? "（未命名明細）",
     amount: toAmount(row.amt),
     matchedRef: str(row.m),
+    // F-14：對帳單的餘額（可空）。沒帶就沿用原值，舊版工作台送來的列不會把餘額清掉。
+    balance: row.bal === undefined ? existing?.balance ?? null : Number.isFinite(Number(row.bal)) && row.bal !== null && row.bal !== "" ? Math.round(Number(row.bal)) : null,
   }
   if (!isOwnerActor(ctx)) {
     if (unchanged(existing, data)) return
@@ -1557,7 +1564,11 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
 async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void> {
   if (ctx.actorKey !== OWNER_ACTOR) throw new ForbiddenChangeError("發票由負責人匯入與勾稽。")
   const id = rowUuid("invoices", change.id)
+  // 已結帳月份的發票不動（勾稽與用途是月結檢查的一部分）：要改先到月結解鎖並寫原因。
+  const existing = await q().operatingInvoice.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { issuedOn: true } })
   if (change.op === "delete") {
+    const lockedDel = await lockedMonth(ctx, existing?.issuedOn)
+    if (lockedDel) throw new PeriodClosedError(lockedDel)
     await q().operatingInvoice.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -1566,6 +1577,8 @@ async function applyInvoice(change: RowChange, ctx: ApplyContext): Promise<void>
   const invoiceNo = str(row.no)
   const direction = row.dir === "sales" ? "sales" : row.dir === "purchase" ? "purchase" : null
   if (!issuedOn || !invoiceNo || !direction) throw new Error(`invoice ${change.id} is missing date, number or direction`)
+  const locked = await lockedMonth(ctx, existing?.issuedOn, issuedOn)
+  if (locked) throw new PeriodClosedError(locked)
   const status = row.st === "void" || row.st === "allowance" ? row.st : "valid"
   const data = {
     workspaceId: ctx.workspaceId,

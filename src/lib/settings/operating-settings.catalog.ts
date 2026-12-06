@@ -153,6 +153,16 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     hidden: true,
   },
   {
+    key: "finance.bankFormats",
+    section: "personal",
+    kind: "text",
+    label: "記住的銀行明細格式",
+    help: "金流 › 對帳 › 匯入：每家銀行 CSV 的欄位對應（欄名 → 日期、摘要、金額、餘額）與銀行名。只記欄名，不存帳號。",
+    defaultValue: "",
+    maxLength: 2000,
+    hidden: true,
+  },
+  {
     key: "org.displayName",
     section: "org",
     kind: "text",

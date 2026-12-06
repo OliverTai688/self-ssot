@@ -1251,7 +1251,7 @@ function cfCloseView() {
   let h = bar + panel(cfMonthLabel(m) + ' 結帳', locked ? '已鎖定' : (left ? `還有 ${left} 項` : '可以鎖定'), `<div class="cf-checks">${rows}</div>${foot}`, '', true);
   if (typeof finClosePanels === 'function') h += finClosePanels(m);
   const history = [...DB.periods].sort((a, b) => a.id < b.id ? 1 : -1).flatMap(p => (p.log || []).map(l => ({ ...l, id: p.id }))).sort((a, b) => b.at - a.at).slice(0, 12);
-  if (history.length) h += '<div style="height:12px"></div>' + panel('月結紀錄', '', `<div class="rows">${history.map(l => `<div class="row cf-li"><span class="m">${new Date(l.at).toISOString().slice(0, 10)}</span><span class="t">${cfMonthLabel(l.id)} ${l.action === 'close' ? '結帳' : '解鎖'}${l.reason ? `<small>原因：${esc(l.reason)}</small>` : ''}</span><span class="chip ${l.action === 'close' ? 'c-n' : 'c-w'}">${person(l.by)}</span><span></span></div>`).join('')}</div>`, '', true);
+  if (history.length) h += '<div style="height:12px"></div>' + panel('月結紀錄', '', `<div class="rows">${history.map(l => `<div class="row cf-li"><span class="m">${(typeof finDayOf === 'function' ? finDayOf(l.at) : '') || '時間不明'}</span><span class="t">${cfMonthLabel(l.id)} ${l.action === 'close' ? '結帳' : '解鎖'}${l.reason ? `<small>原因：${esc(l.reason)}</small>` : ''}</span><span class="chip ${l.action === 'close' ? 'c-n' : 'c-w'}">${person(l.by)}</span><span></span></div>`).join('')}</div>`, '', true);
   return h;
 }
 

@@ -679,6 +679,49 @@ async function main() {
       check("R13 · unmatching and deleting in one command works (bank applies first)", unmatchAndDelete.applied && !(await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: `T-${R}` } })), JSON.stringify(unmatchAndDelete.rejected ?? ""))
     }
 
+    // 第 14 輪（F-14）：銀行明細帶對帳單餘額（只新增的可空欄位 balance）；
+    // 舊版工作台送來的列沒有 bal，不會把餘額清掉；成員不能改。
+    {
+      const B14 = `B-${D}-R14`
+      const b14 = (extra: Record<string, unknown>) => ({ id: B14, d: "2026-11-21", t: "R14 明細", amt: -300, m: "", ...extra })
+      const balOf = async () => (await db.operatingBankEntry.findFirst({ where: { workspaceId, workbenchRef: B14 }, select: { balance: true } }))?.balance
+      const c14 = await run("yz", `rt-r14-bal-${ts}`, [{ collection: "bank", id: B14, op: "create", after: b14({ bal: 1062038 }) }])
+      check("R14 · F-14 a bank line stores the statement balance", c14.applied && (await balOf()) === 1062038, JSON.stringify(c14.rejected ?? ""))
+      const u14 = await run("yz", `rt-r14-keep-${ts}`, [{ collection: "bank", id: B14, op: "update", after: b14({ t: "R14 明細（改）" }) }])
+      check("R14 · an update that carries no bal keeps the stored balance", u14.applied && (await balOf()) === 1062038, JSON.stringify(u14.rejected ?? ""))
+      const m14 = await run("lily", `rt-r14-member-${ts}`, [{ collection: "bank", id: B14, op: "update", after: b14({ t: "R14 明細（改）", bal: 1 }) }])
+      check("R14 · a member cannot change a bank balance", !m14.applied && m14.rejected?.code === "forbidden" && (await balOf()) === 1062038, JSON.stringify(m14.rejected ?? "applied"))
+      const d14 = await run("yz", `rt-r14-del-${ts}`, [{ collection: "bank", id: B14, op: "delete" }])
+      check("R14 · cleanup: the owner can remove the test bank line", d14.applied, JSON.stringify(d14.rejected ?? ""))
+    }
+
+    // 第 14 輪驗證修正：CASH-12 帳本類別伺服器只收固定清單；已結帳月份的發票不動。
+    {
+      const T14 = `T-${D}-R14`
+      const t14 = (cat: string) => ({ id: T14, d: "2026-11-21", t: "R14 補入帳", p: "公司層級", cat, amt: 38, pass: false, v: [], files: [], note: "" })
+      const junk = await run("yz", `rt-r14-cat-${ts}`, [{ collection: "txns", id: T14, op: "create", after: t14("亂寫的類別") }])
+      check("R14 · CASH-12 the server rejects a ledger category outside the fixed list (even for the owner)", !junk.applied && junk.rejected?.code === "forbidden" && /只能是/.test(junk.rejected?.message ?? "") && !(await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: T14 } })), JSON.stringify(junk.rejected ?? "applied"))
+      const blank = await run("yz", `rt-r14-cat0-${ts}`, [{ collection: "txns", id: T14, op: "create", after: t14("") }])
+      check("R14 · CASH-12 an empty category is rejected too", !blank.applied && blank.rejected?.code === "forbidden", JSON.stringify(blank.rejected ?? "applied"))
+      const ok14 = await run("yz", `rt-r14-cat1-${ts}`, [{ collection: "txns", id: T14, op: "create", after: t14("收入") }])
+      const flip = await run("yz", `rt-r14-cat2-${ts}`, [{ collection: "txns", id: T14, op: "update", after: t14("利息收入") }])
+      check("R14 · a listed category is stored; changing it to an unlisted one is rejected", ok14.applied && !flip.applied && (await db.operatingTransaction.findFirst({ where: { workspaceId, workbenchRef: T14 }, select: { category: true } }))?.category === "收入", JSON.stringify([ok14.rejected, flip.rejected ?? "applied"]))
+      await run("yz", `rt-r14-cat-del-${ts}`, [{ collection: "txns", id: T14, op: "delete" }])
+      // 已結帳月份（用一個遠的月份，測完解鎖並留原因）
+      const PM = "2031-02"
+      const per = (st: string, log: unknown[]) => ({ id: PM, st, by: "yz", at: Date.now(), checklist: [], log, findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] })
+      const prevPer = await db.operatingPeriod.findUnique({ where: { workspaceId_period: { workspaceId, period: PM } } })
+      const baseLog = Array.isArray(prevPer?.log) ? (prevPer!.log as unknown[]) : []
+      const prevSnaps = Array.isArray(prevPer?.snapshots) ? (prevPer!.snapshots as unknown[]) : []
+      const closeLog = [...baseLog, { at: Date.now(), by: "yz", action: "close" }]
+      const lock = await run("yz", `rt-r14-lock-${ts}`, [{ collection: "periods", id: PM, op: "update", after: { ...per("closed", closeLog), snapshots: prevSnaps } }])
+      const I14 = `INV-${D}-R14`
+      const inv14 = await run("yz", `rt-r14-inv-${ts}`, [{ collection: "invoices", id: I14, op: "create", after: { id: I14, dir: "purchase", no: "XY00001402", d: `${PM}-10`, st: "valid", party: "R14", net: 100, tax: 5, total: 105, usage: "", m: "" } }])
+      check("R14 · an invoice in a closed month is rejected (period_closed)", lock.applied && !inv14.applied && inv14.rejected?.code === "period_closed" && !(await db.operatingInvoice.findFirst({ where: { workspaceId, workbenchRef: I14 } })), JSON.stringify([lock.rejected, inv14.rejected ?? "applied"]))
+      const reopen = await run("yz", `rt-r14-reopen-${ts}`, [{ collection: "periods", id: PM, op: "update", after: { ...per("open", [...closeLog, { at: Date.now(), by: "yz", action: "reopen", reason: "roundtrip R14 測完解鎖" }]), snapshots: prevSnaps } }])
+      check("R14 · cleanup: the test month is reopened with a reason", reopen.applied, JSON.stringify(reopen.rejected ?? ""))
+    }
+
     // PROJ-03：專案參與者與權限（Owner 2026-12-05）。只有負責人能改；設成「檢視」的人就算有工作也不能整理。
     const memberAccessOf = async (ref: string) =>
       JSON.stringify((await db.operatingProjectProfile.findFirst({ where: { workbenchRef: ref }, select: { memberAccess: true } }))?.memberAccess ?? null)

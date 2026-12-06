@@ -213,14 +213,15 @@ async function main() {
     check('代收付點一下就換一個值', (m.db().txns as Array<{ id: string; pass: boolean }>).find((t) => t.id === 'T2')?.pass === true)
 
     await m.click(m.button('對帳', '.cf-subtabs'))
-    check('對帳給出建議配對與理由', m.text().includes('建議配對') && m.text().includes('金額相同 · 同日'), m.text().slice(0, 120))
-    await m.click(m.all('#inner button').find((b) => b.textContent?.trim() === '確認'))
+    // 第 14 輪 F-13：建議在「對到的帳本列」欄與狀態 chip（同額、日期差），hover 寫規則；主按鈕「確認 N 筆建議」
+    check('對帳給出建議配對與理由', m.text().includes('建議 · 同額 0 天') && /金額相同、日期差 0 天/.test(m.root.querySelector('[data-fx-bank="B2"] .fx-led.sug')?.getAttribute('title') || ''), m.text().slice(0, 120))
+    await m.click(m.root.querySelector('[data-fx-acceptall]') as HTMLElement)
     check('確認建議後銀行明細勾稽', (m.db().bank as Array<{ id: string; m: string }>).find((b) => b.id === 'B2')?.m === 'T2')
 
     await m.click(m.button('月結', '.cf-subtabs'))
     const lock = m.button('鎖定', '#inner') as HTMLButtonElement | null
     check('檢查沒過時鎖定按鈕不可按', Boolean(lock?.disabled), m.text('.cf-checks'))
-    check('未完成的項目各自有「前往」', m.all('.cf-chk .link').length >= 2)
+    check('未完成的項目各自有「前往」', m.all('[data-fx-checks] tr.fx-ck:not(.ok) .fx-go').length >= 2)
 
     await m.click(m.button('洞察', '.cf-faces'))
     check('洞察不寫死 Runway', m.text().includes('尚未設定現金帳戶') && !m.text().includes('6.8'), m.text().slice(0, 160))
@@ -237,11 +238,12 @@ async function main() {
     check('對帳空狀態不畫全 0 的調節表', m.text().includes('先匯入') && !m.text().includes('調節後正確餘額'), m.text().slice(0, 80))
     await m.click(m.button('匯入銀行明細', '#inner'))
     const fed = await m.feedFile('bank.csv', `日期,摘要,支出,存入\n${d(5).replace(/-/g, '/')},VERCEL INC,640,\n${d(9)},"匯入,客戶",,"12,000"\n`, 'text/csv')
-    check('CSV 匯入 · 讀到預覽', fed && (m.text('#modalWrap') || '').includes('新的 2 列'), m.text('#modalWrap').slice(0, 100))
-    await m.click(m.button('匯入 2 列', '#modalWrap'))
+    // 第 14 輪 F-14：整頁預覽（新增／重複／被擋），主按鈕「匯入 N 筆」
+    check('CSV 匯入 · 讀到預覽', fed && !!m.root.querySelector('[data-fx-page="import"]') && m.text('.fx-impsum').includes('新增 2'), m.text('#inner').slice(0, 100))
+    await m.click(m.root.querySelector('[data-fx-impgo]') as HTMLElement)
     const rows = m.db().bank as Array<{ t: string; amt: number }>
     check('CSV 匯入 · 支出與存入欄轉成正負金額', rows.length === 2 && rows.some((r) => r.amt === -640) && rows.some((r) => r.amt === 12000 && r.t === '匯入,客戶'), JSON.stringify(rows))
-    check('CSV 匯入後立刻有建議配對', m.text().includes('建議配對'))
+    check('CSV 匯入後立刻有建議配對', m.text().includes('建議 · 同額') && !!m.root.querySelector('.fx-chip.sug'))
     m.wb.destroy()
   }
 

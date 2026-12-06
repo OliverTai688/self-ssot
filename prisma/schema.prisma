@@ -2154,6 +2154,8 @@ model OperatingBankEntry {
 
   amount      Int      @default(0)
   matchedRef  String?  @map("matched_ref")
+  /// 對帳單上這一列之後的帳戶餘額（新版介面第 14 輪 F-14）：重複判斷（日期＋金額＋餘額）與調節表的銀行帳面餘額。可空：舊資料與沒有餘額欄的匯出檔。
+  balance     Int?
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([workspaceId, onDate], map: "operating_bank_entries_workspace_date_idx")

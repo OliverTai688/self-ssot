@@ -22,6 +22,11 @@ function finPrevMonths(m, n) {
   for (let i = 1; i <= n; i++) { const t = new Date(Date.UTC(y, mo - 1 - i, 1)); out.push(t.toISOString().slice(0, 7)); }
   return out;
 }
+/** 紀錄上的時間（毫秒或 ISO 字串）→ YYYY-MM-DD；壞掉的回空字串，不讓整個鎖帳或報告失敗。 */
+function finDayOf(at) {
+  const t = typeof at === 'number' ? at : Date.parse(String(at || ''));
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '';
+}
 function finNextMonth(m) { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); }
 function finTx(m) { return DB.txns.filter(t => finMonthOf(t.d) === m); }
 function finInv(m, dir) { return DB.invoices.filter(i => finMonthOf(i.d) === m && i.st !== 'void' && (!dir || i.dir === dir)); }
@@ -54,14 +59,17 @@ function finFindings(m) {
   const amber = typeof ccCfg === 'function' ? ccCfg('overdueAmber') : 14, red = typeof ccCfg === 'function' ? ccCfg('overdueRed') : 30;
   // A1：銀行與內帳對不上（有匯入銀行明細的月份才問）
   if (bank.length) {
-    bank.filter(b => !b.m).forEach(b => push({ rule: 'A1', ref: b.id, sev: 'high', title: `銀行有、內帳無：${b.t}`, amount: b.amt, go: 'recon' }));
+    // 第 14 輪：已有規則建議配對（同額、日期差 3 日內）的只是還沒按確認，不算高嚴重度；說明 id 不變。
+    const sugB = new Set(cfLocked(m) ? [] : cfSuggest(m).map(x => x.b.id));
+    bank.filter(b => !b.m).forEach(b => push({ rule: 'A1', ref: b.id, sev: sugB.has(b.id) ? 'low' : 'high', title: sugB.has(b.id) ? `銀行有建議配對還沒確認：${b.t}` : `銀行有、內帳無：${b.t}`, amount: b.amt, go: 'recon' }));
     const matched = new Set(DB.bank.filter(b => b.m).map(b => b.m));
     tx.filter(t => !t.pass && t.amt && !matched.has(t.id)).forEach(t => push({ rule: 'A1', ref: t.id, sev: 'mid', title: `內帳有、銀行無：${t.t}`, amount: t.amt, go: 'recon' }));
   }
   // A2：發票與內帳對不上（有匯入發票的月份才問）
   const inv = finInv(m);
   if (inv.length) {
-    inv.filter(i => !i.m).forEach(i => push({ rule: 'A2', ref: i.id, sev: 'high', title: `發票有、內帳無：${i.party || i.no}`, amount: i.dir === 'sales' ? i.total : -i.total, go: 'recon' }));
+    const sugI = new Set(finInvSuggest(m).map(x => x.i.id));
+    inv.filter(i => !i.m).forEach(i => push({ rule: 'A2', ref: i.id, sev: sugI.has(i.id) ? 'low' : 'high', title: sugI.has(i.id) ? `發票有建議配對還沒確認：${i.party || i.no}` : `發票有、內帳無：${i.party || i.no}`, amount: i.dir === 'sales' ? i.total : -i.total, go: 'recon' }));
     const hit = new Set(DB.invoices.filter(i => i.m).map(i => i.m));
     tx.filter(t => (t.v || []).includes('發票') && !hit.has(t.id)).forEach(t => push({ rule: 'A2', ref: t.id, sev: 'mid', title: `標了發票但沒對到發票：${t.t}`, amount: t.amt, go: 'recon' }));
   }
@@ -154,10 +162,12 @@ function finExtraChecks(m) {
 /* ---------- FIN-3：封帳快照 ---------- */
 function finDiscipline(m) {
   const closed = DB.periods.filter(p => (p.log || []).some(l => l.action === 'close'));
-  const onTime = closed.filter(p => {
+  // 第一次結帳的時間壞掉（舊資料、手改過）的月份不算進準時率，也不讓鎖帳失敗。
+  const dated = closed.filter(p => finDayOf(((p.log || []).find(l => l.action === 'close') || {}).at));
+  const onTime = dated.filter(p => {
     const first = (p.log || []).find(l => l.action === 'close');
     const due = finNextMonth(p.id) + '-' + String(FIN_CLOSE_DAY).padStart(2, '0');
-    return first && new Date(first.at).toISOString().slice(0, 10) <= due;
+    return finDayOf(first.at) <= due;
   }).length;
   const exp = finTx(m).filter(t => t.amt < 0);
   const bank = DB.bank.filter(b => finMonthOf(b.d) === m);
@@ -166,7 +176,7 @@ function finDiscipline(m) {
   const vat = finVatRows(m);
   const vatDiff = vat ? vat.filter(r => r.diff) : [];
   return {
-    onTimeRate: closed.length ? Math.round(onTime / closed.length * 100) : null,
+    onTimeRate: dated.length ? Math.round(onTime / dated.length * 100) : null,
     voucherRate: exp.length ? Math.round(exp.filter(t => (t.v || []).length || (t.files || []).length).length / exp.length * 100) : null,
     reconDiffRate: bankAbs ? Math.round(unrec / bankAbs * 1000) / 10 : null,
     vatExplainedRate: vatDiff.length ? Math.round(vatDiff.filter(r => r.note).length / vatDiff.length * 100) : null,
@@ -201,7 +211,7 @@ function finReportHtml(snap, meta) {
   const rows = (list, cols) => list.map(r => `<tr>${cols.map(c => `<td${c[2] ? ' class="n"' : ''}>${c[1](r)}</td>`).join('')}</tr>`).join('');
   const css = 'body{font:14px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:CanvasText;background:Canvas;max-width:860px;margin:32px auto;padding:0 24px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:28px 0 8px;border-bottom:1px solid GrayText;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{padding:5px 6px;border-bottom:1px solid color-mix(in srgb,GrayText 30%,transparent);text-align:left;vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums}.meta{color:GrayText;font-size:12px}.k{display:inline-block;margin:0 24px 8px 0}.k b{display:block;font-size:18px}@media print{body{margin:0}}';
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(meta.title)}</title><style>${css}</style></head><body>
-<h1>${esc(meta.title)}</h1><div class="meta">第 ${snap.v} 版 · ${new Date(snap.at).toISOString().slice(0, 10)} 由 ${esc(person(snap.by).replace(/<[^>]+>/g, ''))} 封帳${snap.v > 1 ? ' · 已更正（重新封帳）' : ''} · 管理報表，非經會計師查核</div>
+<h1>${esc(meta.title)}</h1><div class="meta">第 ${snap.v} 版 · ${finDayOf(snap.at) || '時間不明'} 由 ${esc(person(snap.by).replace(/<[^>]+>/g, ''))} 封帳${snap.v > 1 ? ' · 已更正（重新封帳）' : ''} · 管理報表，非經會計師查核</div>
 <h2>本月數字</h2><div><span class="k">收入<b>${money(d.kpi.income)}</b></span><span class="k">支出<b>${money(d.kpi.expense)}</b></span><span class="k">淨額<b>${money(d.kpi.net)}</b></span><span class="k">代收代付<b>${money(d.kpi.passThrough)}</b></span></div>
 <div>${d.cash ? `<span class="k">現金<b>${money(d.cash.cash)}</b></span><span class="k">每月支出<b>${money(d.cash.burn)}</b></span><span class="k">可撐月數<b>${d.cash.runway}</b></span>` : '<span class="meta">現金帳戶尚未設定，不推算可撐月數</span>'}
 <span class="k">未收期款<b>${money(d.receivables.open)}</b></span><span class="k">其中逾期<b>${money(d.receivables.overdue)}</b></span></div>
@@ -316,7 +326,7 @@ function finClosePanels(m) {
   // 月結報告
   const snaps = finSnapshots(m);
   h += '<div style="height:12px"></div>' + panel('月結報告', snaps.length ? `${snaps.length} 個版本 · 只新增不改寫` : '鎖帳時自動產出',
-    snaps.length ? `<div class="rows">${snaps.slice().reverse().map(s => `<div class="row cf-li"><span class="m">v${s.v}</span><span class="t">${new Date(s.at).toISOString().slice(0, 10)} 封帳${s.v > 1 ? '<small class="cf-why">已更正（重新封帳）</small>' : ''}</span><span class="chip c-n">${person(s.by)}</span><button class="btn sm" onclick="finOpenReport('${m}',${s.v})">開啟報告</button></div>`).join('')}</div>`
+    snaps.length ? `<div class="rows">${snaps.slice().reverse().map(s => `<div class="row cf-li"><span class="m">v${s.v}</span><span class="t">${finDayOf(s.at) || '時間不明'} 封帳${s.v > 1 ? '<small class="cf-why">已更正（重新封帳）</small>' : ''}</span><span class="chip c-n">${person(s.by)}</span><button class="btn sm" onclick="finOpenReport('${m}',${s.v})">開啟報告</button></div>`).join('')}</div>`
       : `<div class="empty">${locked ? '這個月是在報告功能上線前封帳的；解鎖再鎖一次就會產出。' : '鎖定這個月時，會把當下的數字、異常說明與紀律指標存成第 1 版報告。'}</div>`, '', true);
   return h;
 }

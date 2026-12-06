@@ -124,7 +124,8 @@ const badgeOf = (root: Root, name: string) => {
     const body = text(r.root.querySelector('#inner'))
     const errors = r.errors.slice()
     r.workbench.destroy()
-    const m = body.match(/高嚴重度異常都已說明\s*(\d+)\/(\d+)/)
+    // 第 14 輪 F-16：進度欄寫成「0 / 3」（斜線兩邊有空白）
+    const m = body.match(/高嚴重度異常都已說明\s*(\d+)\s*\/\s*(\d+)/)
     return { body, high: m ? Number(m[2]) : -1, errors }
   }
   const base = await closeView(false, false)

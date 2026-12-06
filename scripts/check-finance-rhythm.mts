@@ -237,7 +237,8 @@ await click(rowText(/鎖定 8 月帳/))
 check('I 系統判斷類：檢查器顯示判斷依據（鎖帳清單）', /判斷依據/.test(text(ins())) && /鎖帳清單/.test(text(ins())) && all('.fr-chk', ins()).length >= 8, text(ins()).slice(0, 160))
 check('I 系統判斷類沒有打勾或上傳', !btn(ins(), /選檔案|^完成$/))
 await click(btn(ins(), /去處理/))
-check('I 「去處理」跳到月結（8 月）', !one('[data-fr-page]') && /2026 年 8 月 結帳/.test(text(one('#inner'))), text(one('#inner')).slice(0, 80))
+// 第 14 輪 F-16：月結頁標題改成「N 月已鎖定／鎖帳前還差 N 項」，期間在標題上方的期間選單
+check('I 「去處理」跳到月結（8 月）', !one('[data-fr-page]') && !!one('[data-fx-page="close"]') && (one('.cf-period select') as HTMLSelectElement | null)?.value === '2026-08' && /8 月已鎖定|鎖帳前還差/.test(text(one('[data-fx-page="close"] .om-title'))), text(one('#inner')).slice(0, 80))
 await toMoney()
 
 /* J. 規則：內建規則改期限 ------------------------------------------------ */

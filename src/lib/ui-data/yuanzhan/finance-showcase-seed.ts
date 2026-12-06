@@ -35,10 +35,7 @@ export function attachFinanceShowcase<T extends object>(data: T): T {
     // 上個月同店家（cowork）用過「場地」：待歸帳的 cowork 會得到「建議：場地」。電子發票，不是紙本，不進寄件清單。
     { id: 'T14', d: '2026-08-26', t: 'cowork 場地費', p: '公司層級', cat: '場地', amt: -1680, pass: false, v: ['發票'], files: [], note: '' },
   )
-  d.periods = [
-    { id: '2026-08', st: 'closed', by: 'yz', at: Date.UTC(2026, 8, 8, 2), checklist: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [],
-      log: [{ action: 'close', by: 'yz', at: '2026-09-08' }] },
-  ]
+  attachReconShowcase(d)
   // 報帳：等你核准 2、待付款 2（其中一筆是自己代墊）、已付款 2（F-07）
   d.reimb = [
     { id: 'R1', who: 'lily', t: 'cowork 場地費 ×4', amt: 1840, st: '已送', d: '2026-09-09', steps: { sent: { at: '2026-09-09 10:15', by: 'lily' } } },
@@ -61,3 +58,106 @@ export function attachFinanceShowcase<T extends object>(data: T): T {
   d.reimb.splice(2, 0, { id: 'R7', who: 'lily', t: 'cowork 場地費 ×2', amt: 920, st: '已核', d: '2026-09-11', steps: { sent: { at: '2026-09-11 17:25', by: 'lily' }, approved: { at: '2026-09-12 09:05', by: 'yz' } } })
   return data
 }
+
+/** 示範用的月結報告快照（只給 showcase；數字是示意，報告頁讀得起來就好）。 */
+const snapshot = (v: number, at: number, income: number, expense: number) => ({
+  v, at, by: 'yz',
+  data: {
+    kpi: { income, expense, net: income + expense, passThrough: 0, txCount: 4 },
+    cash: null,
+    receivables: { open: 0, overdue: 0 },
+    projects: [],
+    findings: [],
+    checks: [],
+    discipline: { onTimeRate: 100, voucherRate: 100, reconDiffRate: 0, vatExplainedRate: null, collectDays: null, reopenCount: v > 1 ? 1 : 0 },
+    vat: null,
+  },
+})
+
+/**
+ * 對帳、發票、月結、401（第 14 輪 · F-13～F-18）。
+ * 9 月銀行明細 10 列（帶對帳單餘額）：7 列已勾稽、2 列建議（同額、日期差 3 日內）、1 列帳本沒有（利息存入）；
+ * 帳本有、銀行沒有的是現金付的 cowork 咖啡。發票 7 張（2 張建議配對、用途建議來自同供應商上次的用途）。
+ * 8 月已結帳（快照 v1），7 月鎖定 → 解鎖（補 401 差異）→ 再鎖定（快照 v2）。7–8 月 401：AI 讀到的數字待確認。
+ */
+function attachReconShowcase(d: FinanceData) {
+  const tx = (id: string) => d.txns.find((t) => t.id === id)
+  const t5 = tx('T5')
+  if (t5) t5.note = '現金付款，待補憑證'
+  // 同一張 Notion 方案 6 天內扣了兩次（異常 A4：可能重複付款）
+  d.txns.push(
+    { id: 'T15', d: '2026-09-05', t: 'Notion 團隊方案', p: '公司層級', cat: '工具', amt: -1260, pass: false, v: ['發票'], files: [], note: '' },
+    { id: 'T16', d: '2026-09-11', t: 'Notion 團隊方案', p: '公司層級', cat: '工具', amt: -1260, pass: false, v: ['發票'], files: [], note: '' },
+  )
+  let bal = 1150000
+  const bk = (id: string, day: string, t: string, amt: number, m = '') => { bal += amt; return { id, d: day, t, amt, m, bal } }
+  d.bank = [
+    bk('BK1', '2026-09-02', '跨行轉出 SUPABASE', -4200, 'T1'),
+    bk('BK2', '2026-09-05', '匯出 UI 設計', -28000, 'T2'),
+    bk('BK3', '2026-09-05', '刷卡 NOTION', -1260, 'T15'),
+    bk('BK4', '2026-09-08', '匯入 柏翰科技', 120000, 'T3'),
+    bk('BK5', '2026-09-08', '刷卡 META ADS', -60000, 'T4'),
+    bk('BK6', '2026-09-11', '匯出 素材授權', -22200, 'T7'),
+    bk('BK7', '2026-09-11', '跨行手續費／轉帳', -1800),
+    bk('BK8', '2026-09-11', '利息存入', 38),
+    bk('BK9', '2026-09-11', '刷卡 NOTION', -1260, 'T16'),
+    bk('BK10', '2026-09-12', 'ATM 轉出 ANTHROPIC', -6800),
+  ]
+  // 統編是示範用的假號碼（同一家同一個），畫面只顯示「統編 8 碼」
+  const taxIds: Record<string, string> = {}
+  const taxIdOf = (party: string) => (taxIds[party] ||= String(Object.keys(taxIds).length + 1).padStart(8, '0'))
+  const inv = (id: string, dir: string, no: string, day: string, party: string, total: number, extra: Row = {}) => {
+    const net = Math.round(total / 1.05)
+    return { id, dir, no, d: day, st: 'valid', taxType: '應稅', taxId: taxIdOf(party), party, detail: '', net, tax: total - net, total, usage: '', m: '', ...extra }
+  }
+  d.invoices = [
+    inv('INV1', 'purchase', 'XY00000211', '2026-09-11', '素材公司', 22200),
+    inv('INV2', 'purchase', 'XY00000212', '2026-09-12', '雲端服務商', 6800),
+    inv('INV3', 'purchase', 'XY00000310', '2026-09-10', '文具店', 215),
+    inv('INV4', 'sales', 'XY00000108', '2026-09-08', '柏翰科技', 120000, { m: 'T3' }),
+    inv('INV5', 'purchase', 'XY00000105', '2026-09-05', '設計工作室', 28000, { m: 'T2', usage: '外包・柏翰' }),
+    inv('INV6', 'purchase', 'XY00000102', '2026-09-02', '雲端主機', 4200, { m: 'T1', usage: '工具・landoffice' }),
+    inv('INV7', 'purchase', 'XY00000103', '2026-09-03', '餐廳', 1200, { st: 'void' }),
+    // 7–8 月（401 那一期）：同供應商上次的用途 → 9 月素材公司那張的用途建議
+    inv('INV8', 'purchase', 'XY00000820', '2026-08-20', '素材公司', 18200, { usage: '素材・柏翰・Google Workspace 導入' }),
+    inv('INV9', 'sales', 'XY00000801', '2026-08-20', 'AI landoffice', 180000, { m: 'T9' }),
+    inv('INV10', 'purchase', 'XY00000802', '2026-08-22', '後端工作室', 32000, { m: 'T10', usage: '外包・landoffice' }),
+    inv('INV11', 'purchase', 'XY00000803', '2026-08-25', '第三方工具', 4200, { m: 'T11', usage: '工具・landoffice' }),
+  ]
+  const net = (t: number) => Math.round(t / 1.05)
+  const salesNet = net(180000), salesTax = 180000 - salesNet
+  const purNet = net(18200) + net(32000) + net(4200), purTax = 18200 + 32000 + 4200 - purNet
+  d.periods = [
+    { id: '2026-07', st: 'closed', by: 'yz', at: Date.UTC(2026, 7, 20, 7, 40), checklist: [], findings: [], mailing: {}, vat: {}, reports: [],
+      snapshots: [snapshot(1, Date.UTC(2026, 7, 9, 10, 10), 96000, -41200), snapshot(2, Date.UTC(2026, 7, 20, 7, 40), 96000, -42400)],
+      log: [
+        { action: 'close', by: 'yz', at: Date.UTC(2026, 7, 9, 10, 10) },
+        { action: 'reopen', by: 'yz', at: Date.UTC(2026, 7, 20, 2, 2), reason: '補 401 差異' },
+        { action: 'close', by: 'yz', at: Date.UTC(2026, 7, 20, 7, 40) },
+      ] },
+    { id: '2026-08', st: 'closed', by: 'yz', at: Date.UTC(2026, 8, 8, 9, 30), checklist: [], findings: [], mailing: {}, reports: [],
+      snapshots: [snapshot(1, Date.UTC(2026, 8, 8, 9, 30), 180000, -38000)],
+      log: [{ action: 'close', by: 'yz', at: Date.UTC(2026, 8, 8, 9, 30) }],
+      // 7–8 月 401：AI 讀到的數字待確認（紫色）。進項比我們的帳多一張 8/31 開票、9 月才入帳的素材授權費。
+      vat: {
+        notes: { purchaseTax: '同上：素材授權費發票 8/31 開、9/2 入帳' },
+        ai: {
+          confirmed: false, at: Date.UTC(2026, 8, 12, 1, 0),
+          // 讀的是哪一份檔（示範：只記檔名與上傳時間；節奏那一列的上傳流程另外示範）
+          file: file('401_115年7-8月.pdf', 'application/pdf', 183296, '2026-09-12 08:50', 'yz'),
+          values: { sales: salesNet, salesTax, purchase: purNet + 21143, purchaseTax: purTax + 1057, payable: salesTax - purTax - 1057, credit: 0 },
+          cites: {
+            sales: { page: 1, quote: '銷售額合計 ' + salesNet.toLocaleString('en-US'), box: [0.62, 0.21, 0.2, 0.03] },
+            salesTax: { page: 1, quote: '銷項稅額 ' + salesTax.toLocaleString('en-US'), box: [0.62, 0.25, 0.2, 0.03] },
+            purchase: { page: 1, quote: '進項金額 ' + (purNet + 21143).toLocaleString('en-US'), box: [0.62, 0.41, 0.2, 0.03] },
+            purchaseTax: { page: 1, quote: '進項稅額 ' + (purTax + 1057).toLocaleString('en-US'), box: [0.62, 0.45, 0.2, 0.03] },
+            payable: { page: 2, quote: '本期應納稅額', box: null },
+          },
+        },
+      } },
+    // 9 月還沒結：現金付的 cowork 咖啡已經說明過
+    { id: '2026-09', st: 'open', by: '', at: 0, checklist: [], snapshots: [], mailing: {}, vat: {}, reports: [], log: [],
+      findings: [{ id: 'A5:T5', rule: 'A5', ref: 'T5', title: '支出沒有憑證：cowork 咖啡', amount: -260, sev: 'mid', answer: '現金付款，收據在收件匣補', by: 'yz', at: Date.UTC(2026, 8, 12, 2) }] },
+  ]
+}
+

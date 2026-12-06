@@ -142,7 +142,10 @@ function finImportInvoices() {
   input.click();
 }
 function finCommitInvoices() {
-  const rows = finPendingInv;
+  // 已結帳月份的發票不動（伺服器同樣擋）：略過並說清楚
+  const blocked = finPendingInv.filter(r => cfLocked(r.d.slice(0, 7)));
+  const rows = finPendingInv.filter(r => !cfLocked(r.d.slice(0, 7)));
+  if (blocked.length) toast(`${blocked.length} 張發票在已結帳月份，略過；要改先到月結解鎖`);
   finPendingInv = [];
   closeModal();
   if (!rows.length) return;
@@ -185,6 +188,7 @@ function finInvSuggest(m) {
 function finInvAccept(iid, tid) {
   const i = DB.invoices.find(x => x.id === iid), t = TX(tid);
   if (!isOwner() || !i || !t) return deny();
+  if (cfLocked(i.d.slice(0, 7))) return toast(cfMonthLabel(i.d.slice(0, 7)) + ' 已結帳');
   const wasTax = t.tax;
   commit('update', '發票勾稽', `${i.no} ↔ ${t.t}`, () => { i.m = tid; t.tax = i.tax; return ['發票與內帳勾稽', `稅額 ${nt(i.tax)} 記到這筆交易`]; }, () => { i.m = ''; t.tax = wasTax; });
 }
@@ -198,6 +202,7 @@ function finInvAcceptAll() {
 function finInvUnmatch(iid) {
   const i = DB.invoices.find(x => x.id === iid);
   if (!isOwner() || !i) return deny();
+  if (cfLocked(i.d.slice(0, 7))) return toast(cfMonthLabel(i.d.slice(0, 7)) + ' 已結帳');
   const t = TX(i.m), was = i.m, wasTax = t?.tax;
   commit('update', '發票勾稽', '解除 ' + i.no, () => { i.m = ''; if (t) delete t.tax; return ['回到未勾稽']; }, () => { i.m = was; if (t) t.tax = wasTax; });
 }

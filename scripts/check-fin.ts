@@ -106,6 +106,7 @@ async function mount(seat: YuanzhanSeat, store: Record<string, unknown>) {
     face: () => flat(root.querySelector('.cf-face.on b')),
     tab: () => flat(root.querySelector('.cf-subtabs .tab.on')),
     all,
+    one: (sel: string) => root.querySelector(sel) as HTMLElement | null,
     button: (label: string, scope = '') => all(`${scope} button`).find((b) => flat(b).includes(label)) || null,
     click: async (el: Element | null | undefined) => { (el as HTMLElement | null)?.click(); await tick() },
     toasts: () => flat(root.querySelector('#toasts')),
@@ -204,52 +205,65 @@ async function main() {
     check('A4 可能重複付款', t.includes('可能重複付款：印刷打樣'))
     check('A5 支出沒有憑證', t.includes('支出沒有憑證：計程車'))
     check('A9 成本跑在完成度前面', t.includes('成本') && t.includes('跑在完成度') && t.includes('測試專案'), (t.match(/成本 \d+% 跑在完成度 \d+%/) || [''])[0])
-    check('里程碑逾期擋下月結', m.text('.cf-checks').includes('本月到期的里程碑已完成或改期') && !(m.button('鎖定', '.cf-close-foot') as HTMLButtonElement | null)?.disabled === false)
-    // 回答 A1 高嚴重度
-    const a1 = m.all('#inner input').find((i) => (i.getAttribute('aria-label') || '').includes('不明匯款')) as HTMLInputElement | undefined
-    if (a1) a1.value = '銀行手續費退回，已和銀行確認'
-    await m.click(a1?.parentElement?.querySelector('button'))
+    // 新版介面第 14 輪（F-16）：條件表在 [data-fx-checks]，「鎖定 N 月（還差 N）」在表頭，沒成立就停用
+    check('里程碑逾期擋下月結', m.text('[data-fx-checks]').includes('本月到期的里程碑已完成或改期') && !!m.one('[data-fx-lock]') && (m.one('[data-fx-lock]') as HTMLButtonElement).disabled === true)
+    // 回答 A1 高嚴重度（F-16：異常說明表就地寫，Enter 記下）
+    const a1 = m.all('#inner input[data-fx-ansin]').find((i) => (i.getAttribute('aria-label') || '').includes('不明匯款')) as HTMLInputElement | undefined
+    if (a1) { a1.value = '銀行手續費退回，已和銀行確認'; a1.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) }
+    await tick(10)
     const f = (period(m)?.findings || []) as Row[]
     check('說明寫進月結紀錄', f.some((x) => String(x.id).startsWith('A1:') && x.answer === '銀行手續費退回，已和銀行確認'), JSON.stringify(f))
     check('記下說明不會鎖帳', period(m)?.st === 'open')
-    // 紙本寄件
-    check('紙本憑證列出 4 張收據（本月 T2 T3 T5）', m.all('input[data-fin-mail]').length === 3, String(m.all('input[data-fin-mail]').length))
-    setVal(m, '#finMailDate', dm(M, 4))
-    await m.click(m.button('標記已寄出'))
+    // 紙本寄件（F-16 → 移到財務節奏 F-02-b，寫進同一份月結寄件紀錄）
+    await m.click(m.button('財務節奏', '[data-cf-tree]'))
+    const mailRow = m.all('[data-ssot-tbl="frMaster"] tr[data-ssot-key]').find((tr) => tr.getAttribute('data-ssot-key') === 'FR-mail|' + M)
+    await m.click(mailRow)
+    check('紙本憑證列出 4 張收據（本月 T2 T3 T5）', m.all('input[data-fr-mail]').length === 3, String(m.all('input[data-fr-mail]').length))
+    const mailDate = m.root.querySelector('.fr-x input[type="date"]') as HTMLInputElement | null
+    if (mailDate) { mailDate.value = dm(M, 4); mailDate.dispatchEvent(new dom.window.Event('input', { bubbles: true })); mailDate.dispatchEvent(new dom.window.Event('change', { bubbles: true })) }
+    await m.click(m.all('.fr-x button').find((b) => /標記已寄出/.test(b.textContent || '')))
     const batch = ((period(m)?.mailing as Row)?.batches as Row[] | undefined)?.[0]
     check('寄件批次記下日期與憑證', batch?.sentOn === dm(M, 4) && (batch?.txns as string[]).length === 3, JSON.stringify(batch))
-    check('寄完就不再列待寄', m.all('input[data-fin-mail]').length === 0)
-    // 401 勾稽（本月是雙數月才有）
+    check('寄完就不再列待寄', m.all('input[data-fr-mail]').length === 0)
+    // 401 勾稽（本月是雙數月才有；F-18：從節奏表的 401 那一列進入）
     if (Number(M.slice(5)) % 2 === 0) {
-      check('雙數月出現 401 勾稽面板', m.text().includes('401 勾稽'))
-      await m.click(m.button('填 401 表數字'))
-      setVal(m, '#f_sales', '115000'); setVal(m, '#f_salesTax', '5750')
-      await save(m)
+      const vatRow = m.all('[data-ssot-tbl="frMaster"] tr[data-ssot-key]').find((tr) => tr.getAttribute('data-ssot-key') === 'FR-vat|' + M)
+      await m.click(vatRow ? [...vatRow.querySelectorAll('button')].find((b) => /401 勾稽/.test(b.textContent || '')) : null)
+      check('雙數月出現 401 勾稽面板', m.text().includes('401 勾稽') && !!m.one('[data-fx-page="vat"]'))
+      const setVat = (k: string, v: string) => { const el = m.one(`[data-fx-vatin="${k}"]`) as HTMLInputElement | null; if (el) { el.value = v; el.dispatchEvent(new dom.window.Event('input', { bubbles: true })) } }
+      setVat('sales', '115000'); setVat('salesTax', '5750')
+      await m.click(m.one('[data-fx-vatok]'))
       const vat = period(m)?.vat as Row
       check('401 數字存進月結紀錄', vat?.sales === 115000 && vat?.salesTax === 5750, JSON.stringify(vat))
-      check('差異表算出帳本收入的差', m.text('#inner table.tbl').includes('-5,000') || m.text('#inner table.tbl').includes('−5,000'), m.text('#inner table.tbl').slice(0, 160))
-      setVal(m, '#finVat_sales-ledger', '首期款含尾差，下期沖銷')
-      await m.click(m.all('#inner button').find((b) => b.textContent === '記下' && b.previousElementSibling?.id === 'finVat_sales-ledger'))
-      check('差異原因記下', ((period(m)?.vat as Row)?.notes as Row)?.['sales-ledger'] === '首期款含尾差，下期沖銷')
+      check('差異表算出帳本收入的差', m.text('#inner table[data-fx-vattbl]').includes('-5,000') || m.text('#inner table[data-fx-vattbl]').includes('−5,000'), m.text('#inner table[data-fx-vattbl]').slice(0, 160))
+      await m.click(m.one('[data-fx-reason="sales:other"]'))
+      const other = m.one('[data-fx-vother="sales"]') as HTMLInputElement | null
+      if (other) { other.value = '首期款含尾差，下期沖銷'; other.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) }
+      await tick(10)
+      check('差異原因記下', ((period(m)?.vat as Row)?.notes as Row)?.['sales'] === '首期款含尾差，下期沖銷')
     }
 
-    // 發票：CSV（進項）與 XLSX（銷項）
-    await m.click(m.button('對帳', '.cf-subtabs'))
-    await m.click(m.button('發票', '#inner .seg'))
+    // 發票：CSV（進項）與 XLSX（銷項）（F-15：對帳右上「銀行｜發票」）
+    await m.click(m.button('對帳', '[data-cf-tree]'))
+    await m.click(m.button('發票', '[data-fx-recon-seg]'))
     check('對帳分頁有發票切換與空狀態說明', m.text().includes('電子進項管家'), m.text().slice(0, 80))
-    await m.click(m.button('匯入匯出檔'))
+    await m.click(m.button('匯入 Simpany 匯出檔', '#inner .ssot-empty'))
     const csv = `發票日期,發票號碼,發票狀態,賣方統編,賣方名稱,明細,未稅金額,稅額,含稅金額,課稅別,發票用途\n${dm(M, 2)},GR56362740,開立,27357360,印刷行,打樣,8000,400,8400,應稅,非必填\n${dm(M, 3)},GR56362741,作廢,27357360,印刷行,打樣,100,5,105,應稅,非必填`
     await m.feedFile('simpany-進項.csv', csv, 'text/csv')
     check('匯入預覽列出 2 張', m.text('#modalWrap').includes('讀到 2 張') || m.text().includes('讀到 2 張'), m.text('#modalWrap').slice(0, 80))
     await m.click(m.all('button').find((b) => b.textContent?.startsWith('匯入 2 張')))
     const inv = rows(m, 'invoices')
     check('進項發票寫入，作廢的標成 void', inv.length === 2 && inv.find((i) => i.no === 'GR56362740')?.dir === 'purchase' && inv.find((i) => i.no === 'GR56362741')?.st === 'void', JSON.stringify(inv.map((i) => [i.no, i.dir, i.st, i.net, i.tax])))
-    check('建議配對：未稅金額相同', m.text().includes('未稅金額相同'))
-    await m.click(m.all('#inner button').find((b) => b.textContent === '確認'))
+    // F-15：點那一張，檢查器寫出規則（未稅金額相同、日期差），「確認這張」配對並一起寫入用途
+    const g0 = rows(m, 'invoices').find((i) => i.no === 'GR56362740')
+    await m.click(m.one(`[data-fx-inv="${String(g0?.id)}"] td`))
+    check('建議配對：未稅金額相同', m.text('[data-fx-side-inv]').includes('未稅金額相同'), m.text('[data-fx-side-inv]').slice(0, 120))
+    check('建議用途來自帳本類別', (m.root.querySelector(`[data-fx-use="${String(g0?.id)}"]`) as HTMLInputElement | null)?.value === '印刷・公司')
+    await m.click(m.one('[data-fx-iconfirm]'))
     const g = rows(m, 'invoices').find((i) => i.no === 'GR56362740')
     const ambiguous = String(g?.m || '')
     check('確認後發票對到交易，稅額記到交易上', ['T2', 'T3'].includes(ambiguous) && (rows(m, 'txns').find((x) => x.id === ambiguous)?.tax === 400), `${ambiguous} · ${JSON.stringify(rows(m, 'txns').find((x) => x.id === ambiguous))}`)
-    check('建議用途來自帳本類別', (m.root.querySelector('#finUse_' + String(g?.id)) as HTMLInputElement | null)?.placeholder === '印刷・公司營運')
+    check('確認時建議用途一起寫入', g?.usage === '印刷・公司', String(g?.usage))
     // 重複匯入不重複
     await m.click(m.button('匯入 Simpany 匯出檔'))
     await m.feedFile('simpany-進項.csv', csv, 'text/csv')
@@ -304,20 +318,25 @@ async function main() {
     await m.go(0)
     await m.click(m.button('帳務', '.cf-faces'))
     await m.click(m.button('月結', '.cf-subtabs'))
-    check('紙本沒寄出前不能鎖', (m.button('鎖定', '.cf-close-foot') as HTMLButtonElement | null)?.disabled === true)
-    await m.click(m.button('標記已寄出'))
-    await m.click(m.button('鎖定', '.cf-close-foot'))
-    await m.click(m.button('確認鎖定'))
+    // F-16：「鎖定 N 月（還差 N）」在表頭；紙本寄件在財務節奏（F-02-b）
+    check('紙本沒寄出前不能鎖', (m.one('[data-fx-lock]') as HTMLButtonElement | null)?.disabled === true)
+    await m.click(m.button('財務節奏', '[data-cf-tree]'))
+    await m.click(m.all('[data-ssot-tbl="frMaster"] tr[data-ssot-key]').find((tr) => tr.getAttribute('data-ssot-key') === 'FR-mail|' + M))
+    await m.click(m.all('.fr-x button').find((b) => /標記已寄出/.test(b.textContent || '')))
+    await m.click(m.button('月結', '[data-cf-tree]'))
+    await m.click(m.one('[data-fx-lock]'))
+    await m.click(m.one('[data-fx-lockok]'))
     const snaps = (period(m)?.snapshots || []) as Row[]
     check('鎖帳產生第 1 版快照', snaps.length === 1 && snaps[0].v === 1 && ((snaps[0].data as Row).kpi as Row).income === 50000, JSON.stringify(snaps[0]?.data).slice(0, 120))
-    await m.click(m.button('開啟報告'))
+    await m.click(m.one(`[data-fx-report="${M}:1"]`))
     opened = lastBlob ? await (lastBlob as Blob).text() : ''
     check('月結報告是可列印的頁面，數字來自快照', opened.includes('月結報告') && opened.includes('50,000') && opened.includes('紀律指標'), opened.slice(0, 80))
     check('報告沒有寫死的色碼', !/#[0-9a-fA-F]{3,6}\b/.test(opened))
+    await m.click(m.one('[data-fx-reopen]'))
     ;(m.root.querySelector('#cfReopenWhy') as HTMLInputElement).value = '補一張收據'
-    await m.click(m.button('解鎖', '#inner'))
-    await m.click(m.button('鎖定', '.cf-close-foot'))
-    await m.click(m.button('確認鎖定'))
+    await m.click(m.one('[data-fx-reopenok]'))
+    await m.click(m.one('[data-fx-lock]'))
+    await m.click(m.one('[data-fx-lockok]'))
     const s2 = (period(m)?.snapshots || []) as Row[]
     check('重新封帳新增第 2 版，第 1 版原封不動', s2.length === 2 && JSON.stringify(s2[0]) === JSON.stringify(snaps[0]) && s2[1].v === 2)
     check('月結頁列出兩個版本並標明已更正', m.text().includes('v2') && m.text().includes('已更正'))

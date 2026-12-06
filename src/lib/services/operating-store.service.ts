@@ -775,6 +775,7 @@ export async function loadOperatingStoreWithPrivacy(
       t: row.title,
       amt: row.amount,
       m: row.matchedRef ?? "",
+      ...(row.balance == null ? {} : { bal: row.balance }),
     })),
 
     payroll: payrollRows.map((row) => ({
