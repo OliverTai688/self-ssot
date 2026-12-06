@@ -4,6 +4,7 @@ import { resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
 import { listOperatingAuditLog } from "@/lib/services/operating-audit-log.service"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -31,7 +32,7 @@ function errorResponse(status: number, code: ErrorCode, error: string) {
  * 僅負責人（契約 §18）。前端的 can('audit') 只是不顯示入口，擋人的是這裡：
  * 員工直接打這個網址一樣拿不到。
  */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const user = await requireUser()
     const seat = resolveYuanzhanSeat(user.email)
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
       before,
       includeAutosave: params.get("autosave") === "1",
     })
-    return NextResponse.json(result, { headers: noStoreHeaders })
+    return gateJson("audit", result, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === "Unauthorized") {
       return errorResponse(401, "unauthenticated", "請先登入。")
@@ -64,4 +65,4 @@ export async function GET(request: NextRequest) {
     console.error("[api/company/operating/audit] GET failed:", error)
     return errorResponse(500, "audit_route_failed", "稽核紀錄讀取失敗。")
   }
-}
+})

@@ -47,6 +47,7 @@ async function sitvLoad() {
   }
   SITV.loading = false;
   SITV.loaded = true;
+  if (!root.isConnected) return;
   render();
 }
 async function sitvPost(body, okMsg) {
@@ -66,6 +67,7 @@ async function sitvPost(body, okMsg) {
     toast(esc(e.message || '沒有存成功'));
   }
   SITV.busy = false;
+  if (!root.isConnected) return;
   render();
 }
 

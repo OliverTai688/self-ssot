@@ -87,6 +87,14 @@ const KINDS: Record<string, string> = {
   AISESSION: "負責人的 AI 對話標題",
   AIMSG: "負責人的 AI 對話內容",
   AIDRAFT: "負責人的 AI 草稿",
+  PXTHREAD: "沒參與專案的議題串",
+  PXOCC: "沒參與專案的會議紀要／注意事項",
+  PXREPO: "沒參與專案的 Evidence Repo",
+  PXCMTLOG: "沒參與專案的承諾紀錄（logs）",
+  CAPOWNER: "負責人的週配置（§20.4 開關關閉時）",
+  AIMEMP: "負責人的私人 AI 記憶",
+  AIMEMPX: "沒參與專案的 AI 記憶",
+  AIMEMFIN: "金流 AI 記憶",
 }
 
 /**
@@ -135,6 +143,8 @@ async function main() {
   })
   const owner = { user: { id: ownerProfile.id, email: ownerProfile.email, role: "OWNER" as const }, seat: { email: ownerProfile.email, actor: "yz" as const, role: "owner" as const, canSwitchActor: false } }
 
+  // 結束時要還原的設定（不是植入的列，cleanup 刪不到）
+  const restoreAfter: Array<() => Promise<void>> = []
   // ---- 植入：走既有命令管線（與瀏覽器寫入同一條） ----
   const seedErrors: string[] = []
   let version = await readOperatingVersion()
@@ -185,6 +195,29 @@ async function main() {
     { collection: "txns", id: `T-${MARK("TXNPX")}`, op: "create", after: txn(`T-${MARK("TXNPX")}`, PX, MARK("TXNPX")) },
   ])
   await seed("contract", [{ collection: "contracts", id: `CT-${MARK("CONTRACT")}`, op: "create", after: { id: `CT-${MARK("CONTRACT")}`, p: PX, title: MARK("CONTRACT"), total: NUM_KINDS.CTTOTAL.value, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACT") } }])
+  // 第 39 輪修正：掛在專案上的議題串、會議、Evidence Repo、承諾，審核人情境
+  await seed("pxthread", [{ collection: "threads", id: `TH-${MARK("PXTHREAD")}`, op: "create", after: { id: `TH-${MARK("PXTHREAD")}`, p: PX, t: MARK("PXTHREAD"), closed: false, msgs: [{ w: "yz", x: MARK("PXTHREAD") }], close: null, files: [] } }])
+  await seed("pxocc", [{ collection: "occasions", id: `OCC-${MARK("PXOCC")}`, op: "create", after: { id: `OCC-${MARK("PXOCC")}`, title: `${TAG} 會議`, cat: "客戶會議", onDate: "2026-12-10", actorIds: ["yz"], projectId: PX, recap: MARK("PXOCC"), cautions: MARK("PXOCC"), prep: [] } }])
+  await seed("pxrepo", [{ collection: "repos", id: PX, op: "create", after: { version: "v0.1", frozen: false, readme: MARK("PXREPO"), versions: [], tree: [] } }])
+  await seed("pxcmt", [{ collection: "commitments", id: `CMT-${TAG}-X`, op: "create", after: { id: `CMT-${TAG}-X`, doc: "", clause: "", dir: "內部", t: `${TAG} 承諾`, owner: "yz", st: "履行中", due: "", logs: [{ t: MARK("PXCMTLOG") }], projectId: PX } }])
+  // 對照：沒參與的專案裡、審核人是成員的那一筆審核任務，成員應該看得到（只給那一列）
+  await seed("review", [{ collection: "issues", id: `ISS-${TAG}-REV`, op: "create", after: { ...issue(`ISS-${TAG}-REV`, PX, "yz", CTRL("REVIEW")), kind: "REVIEW", reviewer: "lily", st: "In Review" } }])
+  // 對照：成員參與的專案裡的議題串
+  await seed("pathread", [{ collection: "threads", id: `TH-${TAG}-A`, op: "create", after: { id: `TH-${TAG}-A`, p: PA, t: CTRL("THREAD"), closed: false, msgs: [], close: null, files: [] } }])
+  // §20.4：負責人的週配置＋把「員工看得到負責人的週配置」關掉（結束時還原）
+  const capBefore = await db.operatingCapacityPlan.findFirst({ where: { actorKey: "yz" }, select: { workspaceId: true, allocations: true } })
+  const orgBefore = await db.organizationSetting.findUnique({ where: { orgKey_key: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } }, select: { value: true } })
+  restoreAfter.push(async () => {
+    if (capBefore) await db.operatingCapacityPlan.updateMany({ where: { workspaceId: capBefore.workspaceId, actorKey: "yz" }, data: { allocations: capBefore.allocations as never } })
+    if (orgBefore) await db.organizationSetting.update({ where: { orgKey_key: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } }, data: { value: orgBefore.value as never } })
+    else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } })
+  })
+  await seed("capacity", [{ collection: "capacity", id: "yz", op: "update", after: [[MARK("CAPOWNER"), 100, null]] as never }])
+  await db.organizationSetting.upsert({
+    where: { orgKey_key: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } },
+    create: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity", value: false, updatedById: ownerProfile.id },
+    update: { value: false },
+  })
   await seed("journal", [{ collection: "privateJournal", id: journalDay, op: "create", after: { title: MARK("JOURNAL"), blocks: [{ id: `${TAG}-b1`, type: "p", text: MARK("JOURNAL") }] } }])
   await seed("period", [{ collection: "periods", id: periodId, op: "create", after: { st: "open", by: "yz", at: Date.now(), checklist: [{ t: MARK("PERIOD"), done: false }], log: [], findings: [{ t: MARK("PERIOD") }], snapshots: [], mailing: { note: MARK("PERIOD") }, vat: { note: MARK("PERIOD") }, reports: [{ id: "RPT-PROBE", kind: "bank", range: `${periodId.slice(0, 4)} Q${Math.ceil(Number(periodId.slice(5)) / 3)}`, text: MARK("PERIOD"), approvedAt: 0, approvedBy: "" }] } }]) // 第 34 輪：伺服器開始驗報告形狀（F-24），植入一份合法的草稿，標記放在說明裡
   const at = new Date(Date.now() + 30 * 86400_000).toISOString()
@@ -301,9 +334,56 @@ async function main() {
     seedErrors.push(`status-interview: ${(error as Error).message.split("\n").slice(-1)[0]}`)
   }
 
+  // AI 長期記憶（第 19 輪 C 線：operating_ai_memories／operating_ai_memory_uses）。表還不存在時略過，
+  // 上線後自動涵蓋：負責人私人記憶、沒參與專案的專案記憶、金流記憶，成員一律不該看到。
+  const memories: string[] = []
+  {
+    const pool = new Pool({ connectionString: dbUrl })
+    try {
+      const has = await pool.query<{ t: string | null }>(`select to_regclass('public.operating_ai_memories')::text as t`)
+      if (has.rows[0]?.t) {
+        const mem = async (kind: string, scope: string, projectRef: string | null) => {
+          const body = MARK(kind)
+          const row = await pool.query<{ id: string }>(
+            `insert into operating_ai_memories (workspace_id, owner_id, owner_key, scope, project_ref, body, status, source_kind, source_label, body_hash, confirmed_at, confirmed_by_id, updated_at)
+             values ($1, $2, 'yz', $3, $4, $5, 'active', 'manual', $5, md5($5), now(), $2, now()) returning id`,
+            [workspaceId, ownerProfile.id, scope, projectRef, body],
+          )
+          memories.push(row.rows[0].id)
+          const used = await pool.query<{ t: string | null }>(`select to_regclass('public.operating_ai_memory_uses')::text as t`)
+          if (used.rows[0]?.t && sessions[0]) {
+            await pool.query(`insert into operating_ai_memory_uses (memory_id, session_id, message_id, actor_key) values ($1, $2, gen_random_uuid(), 'yz')`, [row.rows[0].id, sessions[0]])
+          }
+        }
+        await mem("AIMEMP", "personal", null)
+        await mem("AIMEMPX", "project", PX)
+        await mem("AIMEMFIN", "finance", null)
+      } else {
+        console.log("AI 長期記憶的表不存在（第 19 輪尚未上線）：略過記憶標記")
+      }
+    } catch (error) {
+      seedErrors.push(`ai memory: ${(error as Error).message.split("\n")[0]}`)
+    } finally {
+      await pool.end()
+    }
+  }
+
   if (seedErrors.length) {
     console.error(`探針植入失敗 ${seedErrors.length} 項（schema 或寫入規則可能改了，請更新探針）：`)
     for (const e of seedErrors) console.error("  - " + e)
+    for (const r of restoreAfter) await r().catch(() => {})
+    await cleanup(dbUrl)
+    process.exit(2)
+  }
+
+  // ---- AI 共享對話的語料（不經 HTTP：答案每個席位都讀得到，用負責人身分組一次共享語料） ----
+  let sharedCorpus = ""
+  try {
+    const { loadJournalCorpus } = await import("../../src/lib/ai/journal-ai/corpus-loader")
+    sharedCorpus = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: ownerProfile.id, viewerKey: "yz", companyOnly: true, today: new Date().toISOString().slice(0, 10) }))
+  } catch (error) {
+    console.error(`AI 共享對話語料組不起來（探針需要更新）：${(error as Error).message.split("\n")[0]}`)
+    for (const r of restoreAfter) await r().catch(() => {})
     await cleanup(dbUrl)
     process.exit(2)
   }
@@ -325,6 +405,11 @@ async function main() {
 
   const leaks: Leak[] = []
   const controlsSeen = new Set<string>()
+  // 共享對話語料：任何「成員不該看到」的標記都不能出現（答案每個席位都讀得到）
+  for (const kind of new Set([...sharedCorpus.matchAll(MARK_RE)].map((m) => m[1]))) {
+    leaks.push({ kind, label: KINDS[kind] ?? kind, route: "ai:shared-corpus", url: "loadJournalCorpus(companyOnly)", status: 0, paths: ["corpus"] })
+  }
+  if (sharedCorpus.includes(CTRL("TASK"))) controlsSeen.add("SHAREDTASK")
   const statuses: Record<string, Record<string, number>> = {}
   let requests = 0
   try {
@@ -343,9 +428,10 @@ async function main() {
       objectKey: Object.values(assets).map((a) => a.objectKey),
       session: sessions,
       draft: drafts,
+      memory: memories,
       misc: [`ISS-${MARK("PXTASK")}`, `MS-${MARK("PXMS")}`, `PH-${MARK("PXPHASE")}`, `T-${MARK("TXNCO")}`, `CT-${MARK("CONTRACT")}`, `FLD-${MARK("PXFOLDER")}`, chId, `DOC-${MARK("PRIVDOC")}`, `LIB-${MARK("PRIVFILE")}`, `RM-${MARK("REMINDER")}`, periodId, journalDay],
     }
-    const allIds = [...new Set([...ids.project, ...ids.asset, ...ids.session, ...ids.draft, ...ids.misc])]
+    const allIds = [...new Set([...ids.project, ...ids.asset, ...ids.session, ...ids.draft, ...ids.memory, ...ids.misc])]
     const TYPES = ["asset", "project", "issue", "task", "milestone", "journal", "txn", "contract", "doc", "request", "link", "file", "agenda", "reminder", "decision", "note"]
     // 搜尋字只用標記的片段：完整標記放進網址會被頁面原樣回顯
     const SEARCH = ["PRIVACY_MARK", RUN, TAG, "探針", "機密"]
@@ -362,6 +448,7 @@ async function main() {
     const idsForSegment = (seg: string, route: string): string[] => {
       if (route.includes("/sessions/")) return ids.session
       if (route.includes("/drafts/")) return ids.draft
+      if (route.includes("/memories/")) return ids.memory
       return allIds
     }
 
@@ -411,7 +498,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE"]
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "REVIEW", "THREAD", "SHAREDTASK"]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)
@@ -474,6 +561,7 @@ async function main() {
     process.exitCode = fail ? 1 : 0
   } finally {
     if (server) await server.stop()
+    for (const r of restoreAfter) await r().catch((e) => console.error("還原設定失敗：", e))
     if (!args.keep) await cleanup(dbUrl)
     else console.log(`--keep：植入資料保留（代號 ${RUN}）`)
   }

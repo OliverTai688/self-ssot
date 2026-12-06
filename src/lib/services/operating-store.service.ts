@@ -3,7 +3,10 @@ import "server-only"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactCommentLineOrigins, redactRequestOrigins } from "@/lib/services/operating-private-objects"
-import { editorRowIds, scopeOperatingStore } from "@/lib/services/operating-store-scope"
+import { editorRowIds } from "@/lib/services/operating-store-scope"
+import { commonViewerFor, presentStoreForViewer, type GateViewer } from "@/lib/services/viewer-gate"
+import { findSettingField, parseSettingValue } from "@/lib/settings/operating-settings.catalog"
+import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { parseCommandRowRef, snapshotCollections } from "@/lib/ui-data/yuanzhan/operating-commands"
 import { normalizeMemberAccess } from "@/lib/services/project-member-access"
 import { loadConfirmationLayer } from "@/lib/services/confirmation-layer-store"
@@ -135,6 +138,23 @@ export async function loadPrivateDocObjectOwners(workspaceId: string): Promise<M
   )
 }
 
+/**
+ * Owner §20.4「員工看得到負責人的週配置」。沒存過＝預設值（開）；讀不到或存的值壞了＝關（失效即收緊）。
+ * 組織只有一個（operating-settings.service.ts 的 DEFAULT_ORG_KEY）。
+ */
+async function readMemberSeesOwnerCapacity(): Promise<boolean> {
+  const field = findSettingField("org.memberSeesOwnerCapacity")
+  if (!field) return false
+  try {
+    const row = await db.organizationSetting.findUnique({ where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: field.key } }, select: { value: true } })
+    if (!row) return field.defaultValue === true
+    const parsed = parseSettingValue(field, row.value)
+    return parsed.ok && parsed.value === true
+  } catch {
+    return false
+  }
+}
+
 export async function loadOperatingStore(workspaceId: string, viewerProfileId: string): Promise<OperatingStore> {
   return (await loadOperatingStoreWithPrivacy(workspaceId, viewerProfileId)).store
 }
@@ -146,7 +166,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
 export async function loadOperatingStoreWithPrivacy(
   workspaceId: string,
   viewerProfileId: string,
-): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string>; editorRows: () => Record<string, Set<string>>; viewerSeatKeys: string[] }> {
+): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string>; editorRows: () => Record<string, Set<string>>; viewerSeatKeys: string[]; commonViewer: () => GateViewer }> {
   const seats = getYuanzhanSeats()
   const profiles = await db.profile.findMany({
     where: { email: { in: seats.map((seat) => seat.email) } },
@@ -156,9 +176,13 @@ export async function loadOperatingStoreWithPrivacy(
   const viewerSeatKeys = [seatByProfile.get(viewerProfileId)].filter((key): key is string => Boolean(key))
   // 負責人或可切換身分的共用帳號拿完整資料；其他人只拿自己該看的（operating-store-scope.ts）
   const viewerSeats = seats.filter((seat) => viewerSeatKeys.includes(seat.actor))
-  const viewerScope = {
+  const ownerSeats = [...new Set(seats.filter((seat) => seat.role === "owner").map((seat) => seat.actor))]
+  const viewerScope: GateViewer = {
     full: viewerSeats.some((seat) => seat.role === "owner" || seat.canSwitchActor),
     seatKeys: viewerSeatKeys,
+    // 可見性關卡要的組織設定（Owner §20.4）與負責人席位；讀不到設定＝收緊
+    org: { memberSeesOwnerCapacity: await readMemberSeesOwnerCapacity() },
+    ownerSeats,
   }
 
   const [
@@ -1056,8 +1080,12 @@ export async function loadOperatingStoreWithPrivacy(
     viewerSeatKeys,
     viewerScope.full,
   ), viewerSeatKeys, viewerScope.full)
-  const scoped = scopeOperatingStore(visible, viewerScope)
-  return { store: scoped, privateDocOwners, editorRows: () => editorRowIds(rawRows, scoped as Record<string, unknown>, viewerScope), viewerSeatKeys }
+  // 可見性集中關卡（第 39 輪）：席位過濾＋沒參與專案的子列與獎金，集合採白名單（viewer-gate.ts）
+  const scoped = presentStoreForViewer(visible, viewerScope)
+  // AI 共享對話：所有非負責人席位可見集合的交集（viewer-gate.ts commonViewerFor）
+  const memberSeats = [...new Set(seats.filter((seat) => seat.role !== "owner").map((seat) => seat.actor))]
+  const commonViewer = () => commonViewerFor(scoped as Record<string, unknown>, memberSeats, { org: viewerScope.org, ownerSeats })
+  return { store: scoped, privateDocOwners, editorRows: () => editorRowIds(rawRows, scoped as Record<string, unknown>, viewerScope), viewerSeatKeys, commonViewer }
 }
 
 /** 每一列最後的編輯者：{ 集合: { 列 id: { actor, at } } } */

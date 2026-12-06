@@ -676,6 +676,239 @@ async function main() {
       }
     }
 
+    // ---- 可見性集中關卡（安全線第 39 輪 · viewer-gate.ts）----
+    // 沒參與的專案：清單照給，但底下的任務、階段、里程碑、頻道、訊息、資料夾、判準、備註一律不給；寫入一律拒絕、訊息不帶名稱。
+    // 里程碑獎金只給負責人與帶領人；成員標完成不會把獎金清掉。
+    {
+      const V = `R39-${ts}`
+      const PX = `PRJ-${V}-X` // 負責人帶，lily 沒參與
+      const secret = `R39機密-${ts}`
+      const ms = (id: string, projectId: string, bonus: number, state = "open", title = `${secret} 里程碑 ${id}`) => ({ id, projectId, title, dueOn: "2026-12-20", accept: "", state, bonus })
+      const channelRow = (id: string, projectId: string) => ({ id, projectId, kind: "MAIN", name: `${secret} 頻道`, topic: `${secret} 頻道說明`, readOnly: false, archived: false, sortOrder: 0, author: "yz" })
+      const msgRow = (id: string, channelId: string, w: string) => ({ id, channelId, w, origin: "APP", text: `${secret} 訊息 ${w}`, type: "text", at: 1764000000000, mentions: [], meta: {} })
+      const folderRow = (id: string, projectId: string, author: string) => ({ id, projectId, parentId: "", kind: "SHARED", visibility: "INTERNAL_ONLY", name: `${secret} 資料夾 ${id}`, sortOrder: 10, isSystem: false, space: "team", author, note: "" })
+      const setupV = await run("yz", `rt-r39-setup-${ts}`, [
+        { collection: "projects", id: PX, op: "create", after: project(PX, "yz", "R39 沒參與專案") },
+        { collection: "issues", id: `ISS-${V}-X`, op: "create", after: { ...issue(`ISS-${V}-X`, PX, "yz", "Todo"), t: `${secret} 任務` } },
+        { collection: "phases", id: `PH-${V}-X`, op: "create", after: { id: `PH-${V}-X`, projectId: PX, phase: "EXECUTION", label: `${secret} 階段`, startOn: "2026-11-01", endOn: "2026-12-31" } },
+        { collection: "milestones", id: `MS-${V}-X`, op: "create", after: ms(`MS-${V}-X`, PX, 7000) },
+        { collection: "milestones", id: `MS-${V}-A`, op: "create", after: ms(`MS-${V}-A`, PA, 3000, "open", "R39 參與專案的里程碑") },
+        { collection: "milestones", id: `MS-${V}-L`, op: "create", after: ms(`MS-${V}-L`, PL, 2000, "open", "R39 帶領專案的里程碑") },
+        { collection: "objectives", id: `OBJ-${V}-X`, op: "create", after: { id: `OBJ-${V}-X`, milestoneId: `MS-${V}-X`, title: `${secret} 判準` } },
+        { collection: "chatChannels", id: `CH-${V}-X`, op: "create", after: channelRow(`CH-${V}-X`, PX) },
+        { collection: "chatMessages", id: `MSG-${V}-X`, op: "create", after: msgRow(`MSG-${V}-X`, `CH-${V}-X`, "yz") },
+        { collection: "folders", id: `FLD-${V}-X`, op: "create", after: folderRow(`FLD-${V}-X`, PX, "yz") },
+        { collection: "objectComments", id: `ISS-${V}-X|yz|2026-11-20T10:00:00.000Z`, op: "create", after: { parent: `ISS-${V}-X`, w: "yz", ts: "2026-11-20T10:00:00.000Z", x: `${secret} 任務備註`, kind: "note" } },
+      ])
+      check("R39 setup: the owner seeds a project lily is not in", setupV.applied, JSON.stringify(setupV.rejected ?? ""))
+
+      type Store = Record<string, Array<Record<string, unknown>>>
+      const lilyV = (await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as Store
+      const yzV = (await loadOperatingStore(workspaceId, yzProfile.id)) as unknown as Store
+      const has = (store: Store, key: string, id: string) => (store[key] ?? []).some((r) => r.id === id)
+      const hidden: Array<[string, string]> = [["issues", `ISS-${V}-X`], ["phases", `PH-${V}-X`], ["milestones", `MS-${V}-X`], ["objectives", `OBJ-${V}-X`], ["chatChannels", `CH-${V}-X`], ["chatMessages", `MSG-${V}-X`], ["folders", `FLD-${V}-X`]]
+      for (const [key, id] of hidden) {
+        check(`R39 · a member does not get ${key} of a project they are not in`, !has(lilyV, key, id))
+        check(`R39 · the owner still gets ${key} of that project`, has(yzV, key, id))
+      }
+      check("R39 · none of that project's names, topics or messages reach the member", !JSON.stringify(lilyV).includes(secret))
+      check("R39 · a note on a hidden task does not reach the member", !(lilyV.objectComments ?? []).some((n) => n.parent === `ISS-${V}-X`) && (yzV.objectComments ?? []).some((n) => n.parent === `ISS-${V}-X`))
+      check("R39 · the project itself stays in the member's list (existing rule), without money fields", has(lilyV, "projects", PX) && !("budget" in ((lilyV.projects ?? []).find((p) => p.id === PX) ?? {})))
+      const msOf = (store: Store, id: string) => (store.milestones ?? []).find((m) => m.id === id) ?? {}
+      check("R39 · a participant who is not the lead sees bonusHidden instead of the bonus", !("bonus" in msOf(lilyV, `MS-${V}-A`)) && msOf(lilyV, `MS-${V}-A`).bonusHidden === true, JSON.stringify(msOf(lilyV, `MS-${V}-A`)))
+      eq("R39 · the project lead sees the bonus of their own project", msOf(lilyV, `MS-${V}-L`).bonus, 2000)
+      eq("R39 · the owner sees every bonus", [msOf(yzV, `MS-${V}-X`).bonus, msOf(yzV, `MS-${V}-A`).bonus, msOf(yzV, `MS-${V}-L`).bonus].join(","), "7000,3000,2000")
+
+      // 在物件上問 AI：沒參與專案的任務對成員就是「看不到」，不回名稱
+      const { readableObject } = await import("../src/lib/ai/object-access")
+      const lilyObj = await readableObject({ profileId: lilyProfile.id, seatKey: "lily", workspaceId }, "issue", `ISS-${V}-X`).then(() => "visible", (e: { code?: string }) => e.code ?? "error")
+      eq("R39 · asking AI on a hidden task answers object_not_visible", lilyObj, "object_not_visible")
+      const yzObj = await readableObject({ profileId: yzProfile.id, seatKey: "yz", workspaceId }, "issue", `ISS-${V}-X`).then((o) => o.label, () => "")
+      check("R39 · the owner can still ask AI on that task", yzObj.includes(secret), yzObj)
+
+      const deniedV: Array<[string, Change[]]> = [
+        ["create a task", [{ collection: "issues", id: `ISS-${V}-NEW`, op: "create", after: issue(`ISS-${V}-NEW`, PX, "lily", "Todo") }]],
+        ["mark a milestone done", [{ collection: "milestones", id: `MS-${V}-X`, op: "update", after: ms(`MS-${V}-X`, PX, 0, "done") }]],
+        ["rename a milestone", [{ collection: "milestones", id: `MS-${V}-X`, op: "update", after: ms(`MS-${V}-X`, PX, 0, "open", "被改掉的里程碑") }]],
+        ["add a milestone", [{ collection: "milestones", id: `MS-${V}-NEW`, op: "create", after: ms(`MS-${V}-NEW`, PX, 0) }]],
+        ["add an objective under a hidden milestone", [{ collection: "objectives", id: `OBJ-${V}-NEW`, op: "create", after: { id: `OBJ-${V}-NEW`, milestoneId: `MS-${V}-X`, title: "成員的判準" } }]],
+        ["post in the project chat", [{ collection: "chatMessages", id: `MSG-${V}-L`, op: "create", after: msgRow(`MSG-${V}-L`, `CH-${V}-X`, "lily") }]],
+        ["open a chat channel", [{ collection: "chatChannels", id: `CH-${V}-NEW`, op: "create", after: { ...channelRow(`CH-${V}-NEW`, PX), author: "lily" } }]],
+        ["add a stage", [{ collection: "phases", id: `PH-${V}-NEW`, op: "create", after: { id: `PH-${V}-NEW`, projectId: PX, phase: "EXECUTION", label: "成員的階段", startOn: "2026-11-01", endOn: "2026-12-31" } }]],
+        ["add a folder", [{ collection: "folders", id: `FLD-${V}-NEW`, op: "create", after: folderRow(`FLD-${V}-NEW`, PX, "lily") }]],
+        ["note on a hidden task", [{ collection: "objectComments", id: `ISS-${V}-X|lily|2026-11-21T10:00:00.000Z`, op: "create", after: { parent: `ISS-${V}-X`, w: "lily", ts: "2026-11-21T10:00:00.000Z", x: "成員的備註", kind: "note" } }]],
+      ]
+      for (const [i, [name, changes]] of deniedV.entries()) {
+        const res = await run("lily", `rt-r39-deny-${i}-${ts}`, changes)
+        check(`R39 · a non-participant cannot ${name} (forbidden)`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+        const msg = String(res.rejected?.message ?? "")
+        check(`R39 · the refusal to ${name} names nothing`, !msg.includes(secret) && !msg.includes(PX) && !msg.includes("R39"), msg)
+      }
+      const msX = await db.projectMilestone.findFirst({ where: { workbenchRef: `MS-${V}-X` }, select: { status: true, title: true, bonusAmount: true } })
+      check("R39 · the hidden milestone did not move", msX?.status === "UPCOMING" && !!msX.title?.includes(secret) && msX.bonusAmount === 7000, JSON.stringify(msX))
+      check("R39 · no task, milestone, channel, stage or folder was created by the non-participant", !(await db.projectTask.findFirst({ where: { workbenchRef: `ISS-${V}-NEW` } })) && !(await db.projectMilestone.findFirst({ where: { workbenchRef: `MS-${V}-NEW` } })) && !(await db.projectChatChannel.findFirst({ where: { workbenchRef: `CH-${V}-NEW` } })) && !(await db.projectPhaseNode.findFirst({ where: { workbenchRef: `PH-${V}-NEW` } })) && !(await db.projectFolder.findFirst({ where: { workbenchRef: `FLD-${V}-NEW` } })))
+
+      // 參與成員照常：把自己載到的那一列（沒有獎金、帶 bonusHidden）標完成；獎金不被清掉
+      const lilyRow = { ...msOf(lilyV, `MS-${V}-A`), state: "done" }
+      const markA = await run("lily", `rt-r39-mark-a-${ts}`, [{ collection: "milestones", id: `MS-${V}-A`, op: "update", after: lilyRow }])
+      check("R39 · a participant can still mark a milestone done", markA.applied, JSON.stringify(markA.rejected ?? ""))
+      const msA = await db.projectMilestone.findFirst({ where: { workbenchRef: `MS-${V}-A` }, select: { status: true, bonusAmount: true } })
+      check("R39 · marking it done kept the bonus the member never saw", msA?.status === "COMPLETED" && msA.bonusAmount === 3000, JSON.stringify(msA))
+      const forgeBonus = await run("lily", `rt-r39-bonus-${ts}`, [{ collection: "milestones", id: `MS-${V}-L`, op: "update", after: ms(`MS-${V}-L`, PL, 999999, "open", "R39 帶領專案的里程碑") }])
+      const msL = await db.projectMilestone.findFirst({ where: { workbenchRef: `MS-${V}-L` }, select: { bonusAmount: true } })
+      check("R39 · a lead cannot set a milestone bonus (owner only, like the screen)", msL?.bonusAmount === 2000, JSON.stringify({ forgeBonus, msL }))
+      const postA = await run("lily", `rt-r39-post-a-${ts}`, [{ collection: "chatMessages", id: `MSG-${V}-A`, op: "create", after: { ...msgRow(`MSG-${V}-A`, `CH-${D}`, "lily"), text: "R39 參與成員的訊息" } }])
+      check("R39 · a participant can still post in their project's chat", postA.applied, JSON.stringify(postA.rejected ?? ""))
+
+      // 被指定的人（第 39 輪修正：避免誤擋）：沒參與專案的審核人看得到「等你審核」那一列、能送通過，看不到同專案其他列
+      const revId = `ISS-${V}-REV`
+      const seedRev = await run("yz", `rt-r39-rev-${ts}`, [{ collection: "issues", id: revId, op: "create", after: { ...issue(revId, PX, "yz", "In Review"), t: "R39 等你審核", kind: "REVIEW", reviewer: "lily" } }])
+      check("R39 setup: a review task in the hidden project, reviewer = lily", seedRev.applied, JSON.stringify(seedRev.rejected ?? ""))
+      const lilyRev = (await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as Store
+      const revRow = (lilyRev.issues ?? []).find((i) => i.id === revId)
+      check("R39 · a non-participant reviewer sees the review task waiting for them", !!revRow)
+      check("R39 · ...but nothing else of that project", !has(lilyRev, "issues", `ISS-${V}-X`) && !has(lilyRev, "milestones", `MS-${V}-X`) && !has(lilyRev, "chatChannels", `CH-${V}-X`) && !JSON.stringify(lilyRev).includes(secret), (JSON.stringify(lilyRev).match(new RegExp(`.{0,160}${secret}.{0,40}`)) ?? [""])[0])
+      const passRev = await run("lily", `rt-r39-rev-pass-${ts}`, [{ collection: "issues", id: revId, op: "update", after: { ...(revRow ?? {}), reviewResult: "PASSED", reviewedAt: 1764000000000, reviewNote: "OK" } }])
+      check("R39 · the reviewer can send PASSED", passRev.applied, JSON.stringify(passRev.rejected ?? ""))
+      const revDb = await db.projectTask.findFirst({ where: { workbenchRef: revId }, select: { reviewResult: true, projectId: true } })
+      eq("R39 · the review result is stored", revDb?.reviewResult, "PASSED")
+      const moveRev = await run("lily", `rt-r39-rev-move-${ts}`, [{ collection: "issues", id: revId, op: "update", after: { ...(revRow ?? {}), p: PA } }])
+      check("R39 · the reviewer exception does not let them move the task to another project", !moveRev.applied, JSON.stringify(moveRev.rejected ?? "applied"))
+      // 第 39 輪複驗 B1：審核人只能送審核結果；改負責人／審核人／專案／標題都走一般守門（被拒），DB 不動
+      const revRow2 = ((await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as Store).issues?.find((i) => i.id === revId) ?? {}
+      const revDbBefore = await db.projectTask.findFirst({ where: { workbenchRef: revId }, select: { ownerKey: true, reviewerKey: true, projectId: true, title: true, reviewResult: true } })
+      const grabs: Array<[string, Record<string, unknown>]> = [
+        ["make herself the owner", { owner: "lily" }],
+        ["hand the review to someone else", { reviewer: "yz" }],
+        ["move it to a project she is in", { p: PA }],
+        ["rename it", { t: "審核人改掉的標題" }],
+        ["change its kind", { kind: "TODO" }],
+      ]
+      for (const [i, [name, patch]] of grabs.entries()) {
+        const res = await run("lily", `rt-r39-rev-grab-${i}-${ts}`, [{ collection: "issues", id: revId, op: "update", after: { ...revRow2, ...patch } }])
+        check(`R39 B1 · a reviewer cannot ${name} (forbidden)`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      const revDelete = await run("lily", `rt-r39-rev-del-${ts}`, [{ collection: "issues", id: revId, op: "delete" }])
+      check("R39 B1 · a reviewer cannot delete the review task", !revDelete.applied, JSON.stringify(revDelete.rejected ?? "applied"))
+      const revDbAfter = await db.projectTask.findFirst({ where: { workbenchRef: revId }, select: { ownerKey: true, reviewerKey: true, projectId: true, title: true, reviewResult: true } })
+      eq("R39 B1 · the review task is unchanged in the DB", revDbAfter, revDbBefore)
+      const lilyAfterGrab = (await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as Store
+      check("R39 B1 · after all that the reviewer still sees nothing else of the project", !has(lilyAfterGrab, "issues", `ISS-${V}-X`) && !has(lilyAfterGrab, "milestones", `MS-${V}-X`))
+      const sendBack = await run("lily", `rt-r39-rev-note-${ts}`, [{ collection: "objectComments", id: `${revId}|lily|2026-11-22T10:00:00.000Z`, op: "create", after: { parent: revId, w: "lily", ts: "2026-11-22T10:00:00.000Z", x: "退回：請補附件", kind: "note" } }])
+      check("R39 B1 · the reviewer can leave a note on the task she reviews (send back with a comment)", sendBack.applied, JSON.stringify(sendBack.rejected ?? ""))
+      const otherNote = await run("lily", `rt-r39-rev-note-x-${ts}`, [{ collection: "objectComments", id: `ISS-${V}-X|lily|2026-11-22T11:00:00.000Z`, op: "create", after: { parent: `ISS-${V}-X`, w: "lily", ts: "2026-11-22T11:00:00.000Z", x: "不該留得上", kind: "note" } }])
+      check("R39 B1 · ...but not on other tasks of that project (forbidden)", !otherNote.applied && otherNote.rejected?.code === "forbidden", JSON.stringify(otherNote.rejected ?? "applied"))
+
+      // 與會者：沒參與專案的會議，與會者是本人時看得到那一場、能寫紀要；沒列她的會議看不到
+      const occIn = `OCC-${V}-IN`
+      const occOut = `OCC-${V}-OUT`
+      const occ = (id: string, actorIds: string[], recap: string) => ({ id, title: `${secret} 會議 ${id}`, cat: "客戶會議", onDate: "2026-12-10", actorIds, projectId: PX, recap, cautions: "", prep: [] })
+      const seedOcc = await run("yz", `rt-r39-occ-${ts}`, [
+        { collection: "occasions", id: occIn, op: "create", after: occ(occIn, ["yz", "lily"], "") },
+        { collection: "occasions", id: occOut, op: "create", after: occ(occOut, ["yz"], `${secret} 紀要`) },
+      ])
+      check("R39 setup: two meetings in the hidden project", seedOcc.applied, JSON.stringify(seedOcc.rejected ?? ""))
+      const lilyOcc = (await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as Store
+      check("R39 · an attendee sees the meeting they are in, not the other one", has(lilyOcc, "occasions", occIn) && !has(lilyOcc, "occasions", occOut))
+      const recapIn = await run("lily", `rt-r39-occ-recap-${ts}`, [{ collection: "occasions", id: occIn, op: "update", after: { ...(lilyOcc.occasions ?? []).find((o) => o.id === occIn), recap: "lily 的紀要" } }])
+      check("R39 · the attendee can write the recap", recapIn.applied, JSON.stringify(recapIn.rejected ?? ""))
+      const recapOut = await run("lily", `rt-r39-occ-out-${ts}`, [{ collection: "occasions", id: occOut, op: "update", after: occ(occOut, ["yz"], "被改掉") }])
+      check("R39 · a non-attendee cannot write into a hidden project's meeting (forbidden)", !recapOut.applied && recapOut.rejected?.code === "forbidden", JSON.stringify(recapOut.rejected ?? "applied"))
+      const occInRow = ((await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as Store).occasions?.find((o) => o.id === occIn) ?? {}
+      const occGrabs: Array<[string, Record<string, unknown>]> = [
+        ["take the owner off the attendee list", { actorIds: ["lily"] }],
+        ["move the meeting to a project she is in", { projectId: PA }],
+      ]
+      for (const [i, [name, patch]] of occGrabs.entries()) {
+        const res = await run("lily", `rt-r39-occ-grab-${i}-${ts}`, [{ collection: "occasions", id: occIn, op: "update", after: { ...occInRow, ...patch } }])
+        check(`R39 B1 · an attendee cannot ${name} (forbidden)`, !res.applied && res.rejected?.code === "forbidden", JSON.stringify(res.rejected ?? "applied"))
+      }
+      const occDel = await run("lily", `rt-r39-occ-del-${ts}`, [{ collection: "occasions", id: occIn, op: "delete" }])
+      check("R39 B1 · an attendee cannot delete a hidden project's meeting (forbidden)", !occDel.applied && occDel.rejected?.code === "forbidden", JSON.stringify(occDel.rejected ?? "applied"))
+      const occDb = await db.occasion.findFirst({ where: { workspaceId, workbenchRef: occIn }, select: { actorIds: true, projectId: true } })
+      check("R39 B1 · the meeting's attendees and project did not move", occDb?.actorIds.length === 2 && occDb.projectId === revDbBefore?.projectId, JSON.stringify(occDb))
+
+      // 第 39 輪複驗 B2：節奏場次跟著節奏——沒參與專案的節奏，成員不能新增或改場次；自己負責的節奏可以
+      const rhX = `RH-${V}-X`
+      const rhL = `RH-${V}-L`
+      const rhythmRow = (id: string, ownerIds: string[]) => ({ id, title: `${secret} 節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=WEEKLY", dtstart: "2026-11-02", projectId: PX })
+      const seedRh = await run("yz", `rt-r39-rh-${ts}`, [
+        { collection: "rhythms", id: rhX, op: "create", after: rhythmRow(rhX, ["yz"]) },
+        { collection: "rhythms", id: rhL, op: "create", after: rhythmRow(rhL, ["yz", "lily"]) },
+        { collection: "sessions", id: `${rhX}|2026-11-09`, op: "create", after: { rhythmId: rhX, occurrenceDate: "2026-11-09", state: "done", note: `${secret} 場次備註` } },
+      ])
+      check("R39 setup: rhythms in the hidden project (one lily co-owns) and a session", seedRh.applied, JSON.stringify(seedRh.rejected ?? ""))
+      const sesNew = await run("lily", `rt-r39-ses-new-${ts}`, [{ collection: "sessions", id: `${rhX}|2026-11-16`, op: "create", after: { rhythmId: rhX, occurrenceDate: "2026-11-16", state: "done", note: "成員新增的場次" } }])
+      check("R39 B2 · a non-participant cannot add a session to a hidden project's rhythm (forbidden)", !sesNew.applied && sesNew.rejected?.code === "forbidden", JSON.stringify(sesNew.rejected ?? "applied"))
+      const sesEdit = await run("lily", `rt-r39-ses-edit-${ts}`, [{ collection: "sessions", id: `${rhX}|2026-11-09`, op: "update", after: { rhythmId: rhX, occurrenceDate: "2026-11-09", state: "done", note: "成員改掉的場次備註" } }])
+      check("R39 B2 · a non-participant cannot edit a session note there (forbidden)", !sesEdit.applied && sesEdit.rejected?.code === "forbidden", JSON.stringify(sesEdit.rejected ?? "applied"))
+      const sesRow = await db.rhythmSession.findFirst({ where: { rhythm: { workbenchRef: rhX } }, select: { note: true } })
+      eq("R39 B2 · the session note is unchanged", sesRow?.note, `${secret} 場次備註`)
+      check("R39 B2 · no session was added", (await db.rhythmSession.count({ where: { rhythm: { workbenchRef: rhX } } })) === 1)
+      const sesMine = await run("lily", `rt-r39-ses-mine-${ts}`, [{ collection: "sessions", id: `${rhL}|2026-11-16`, op: "create", after: { rhythmId: rhL, occurrenceDate: "2026-11-16", state: "done", note: "共同負責人記的場次" } }])
+      check("R39 B2 · a co-owner of the rhythm can still record a session", sesMine.applied, JSON.stringify(sesMine.rejected ?? ""))
+
+      // 第 39 輪複驗 B3：議題物件——不是作者、沒參與的成員不能改協作狀態
+      const docX = `DOC-${V}-X`
+      const docRow = (agenda: Record<string, unknown>) => ({ id: docX, type: "doc", title: `${secret} 議題`, space: "team", author: "yz", day: "2026-11-20", secs: [], agenda })
+      const seedDoc = await run("yz", `rt-r39-doc-${ts}`, [{ collection: "docObjects", id: docX, op: "create", after: docRow({ projectId: PX, state: "open", owner: "yz" }) }])
+      check("R39 setup: an agenda object in the hidden project", seedDoc.applied, JSON.stringify(seedDoc.rejected ?? ""))
+      const docClose = await run("lily", `rt-r39-doc-close-${ts}`, [{ collection: "docObjects", id: docX, op: "update", after: docRow({ projectId: PX, state: "closed", owner: "lily" }) }])
+      check("R39 B3 · a non-author non-participant cannot close or take over a hidden project's agenda object (forbidden)", !docClose.applied && docClose.rejected?.code === "forbidden", JSON.stringify(docClose.rejected ?? "applied"))
+      const docDb = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: docX }, select: { payload: true } })
+      const agendaDb = ((docDb?.payload ?? {}) as { agenda?: Record<string, unknown> }).agenda ?? {}
+      check("R39 B3 · the agenda state and owner did not move", agendaDb.state === "open" && agendaDb.owner === "yz", JSON.stringify(agendaDb))
+      const threadX = `TH-${V}-X`
+      await run("yz", `rt-r39-thread-${ts}`, [{ collection: "threads", id: threadX, op: "create", after: { id: threadX, p: PX, t: `${secret} 議題串`, closed: false, msgs: [], close: null, files: [] } }])
+      const threadW = await run("lily", `rt-r39-thread-w-${ts}`, [{ collection: "threads", id: threadX, op: "update", after: { id: threadX, p: PX, t: "被改掉", closed: true, msgs: [], close: null, files: [] } }])
+      check("R39 · a non-participant cannot rewrite a hidden project's thread (forbidden)", !threadW.applied && threadW.rejected?.code === "forbidden", JSON.stringify(threadW.rejected ?? "applied"))
+      const repoW = await run("lily", `rt-r39-repo-w-${ts}`, [{ collection: "repos", id: PX, op: "create", after: { version: "v9", frozen: false, readme: "x", versions: [], tree: [] } }])
+      check("R39 · a non-participant cannot write a hidden project's Evidence Repo (forbidden)", !repoW.applied && repoW.rejected?.code === "forbidden", JSON.stringify(repoW.rejected ?? "applied"))
+
+      // §20.4：org.memberSeesOwnerCapacity 由伺服器生效（兩種開關各一條）
+      {
+        const capKey = { workspaceId_actorKey: { workspaceId, actorKey: "yz" } }
+        const orgKey = { orgKey_key: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } }
+        const capBefore = await db.operatingCapacityPlan.findUnique({ where: capKey, select: { allocations: true } })
+        const orgBefore = await db.organizationSetting.findUnique({ where: orgKey, select: { value: true } })
+        try {
+          const alloc = [["R39 Product", 70, null], ["R39 Buffer", 30, null]]
+          const capW = await run("yz", `rt-r39-cap-${ts}`, [{ collection: "capacity", id: "yz", op: "update", after: alloc as never }])
+          check("R39 setup: the owner sets their weekly allocation", capW.applied, JSON.stringify(capW.rejected ?? ""))
+          const setOrg = (value: boolean) => db.organizationSetting.upsert({ where: orgKey, create: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity", value, updatedById: yzProfile.id }, update: { value } })
+          const capOf = async (profileId: string) => (((await loadOperatingStore(workspaceId, profileId)) as unknown as Record<string, unknown>).capacity ?? {}) as Record<string, unknown>
+          await setOrg(true)
+          eq("R39 · §20.4 on: the member gets the owner's allocation", (await capOf(lilyProfile.id)).yz, alloc)
+          await setOrg(false)
+          const off = await capOf(lilyProfile.id)
+          eq("R39 · §20.4 off: the member gets an empty owner row (server-side, not just the panel)", off.yz, [])
+          check("R39 · §20.4 off: the member still gets their own row", Array.isArray(off.lily) || off.lily === undefined)
+          eq("R39 · §20.4 off: the owner still sees their own allocation", (await capOf(yzProfile.id)).yz, alloc)
+        } finally {
+          if (capBefore) await db.operatingCapacityPlan.update({ where: capKey, data: { allocations: capBefore.allocations as never } })
+          else await db.operatingCapacityPlan.deleteMany({ where: { workspaceId, actorKey: "yz" } })
+          if (orgBefore) await db.organizationSetting.update({ where: orgKey, data: { value: orgBefore.value as never } })
+          else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } })
+        }
+      }
+
+      // AI 共享對話：語料只帶每個席位都參與的專案（Owner #47＋失效即收緊）
+      {
+        const { loadJournalCorpus } = await import("../src/lib/ai/journal-ai/corpus-loader")
+        const shared = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: yzProfile.id, viewerKey: "yz", companyOnly: true, today: "2026-12-06" }))
+        const priv = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: yzProfile.id, viewerKey: "yz", companyOnly: false, today: "2026-12-06" }))
+        check("R39 · the shared-conversation corpus has nothing of a project lily is not in", !shared.includes(secret))
+        check("R39 · the owner's private corpus still has it", priv.includes(secret))
+        check("R39 · the shared corpus still has a project everyone is in", shared.includes("R39 參與專案的里程碑"))
+      }
+
+      await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: { in: [`OCC-${V}-IN`, `OCC-${V}-OUT`] } } })
+      await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RH-${V}-X`, `RH-${V}-L`] } } })
+      await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: `DOC-${V}-X` } })
+      await db.operatingThread.deleteMany({ where: { workspaceId, workbenchRef: `TH-${V}-X` } })
+      await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PX } } })
+    }
+
     // 第 13 輪（新版介面 F-07、F-10）：加註只新增、已勾稽的金額鎖定、解除勾稽只有負責人、退回補件只有負責人記。
     {
       const R = `R13-${ts}`

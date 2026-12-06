@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { habitsView, updateHabits } from "@/lib/services/ai-memory.service"
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -12,15 +13,15 @@ export const runtime = "nodejs"
  *   PATCH  { mine } 改自己的｜{ adopt } 採用一則建議｜{ dismiss } 不要這則建議｜{ company } 改公司預設（只有負責人）
  * AI 觀察到的偏好只會「提議」，人按「採用」才生效。
  */
-export async function GET() {
+export const GET = withViewerGate(async function GET() {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
-    return NextResponse.json(await habitsView(actor), { headers: aiNoStore })
+    return gateJson("ai.own", await habitsView(actor), { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET habits", error)
   }
-}
+})
 
 export async function PATCH(request: NextRequest) {
   try {

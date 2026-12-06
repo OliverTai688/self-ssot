@@ -248,7 +248,8 @@ r.workbench.destroy()
   const access = fs.readFileSync('src/lib/ai/object-access.ts', 'utf8')
   const svc = fs.readFileSync('src/lib/services/operating-ai.service.ts', 'utf8')
   const ui = fs.readFileSync('src/components/yuanzhan/v5/ai-inspector.source.js', 'utf8')
-  check('H 路由 GET／POST／PATCH 都先 resolveAiActor（requireUser＋席位＋資料來源）', ['GET', 'POST', 'PATCH'].every((m) => new RegExp(`export async function ${m}[\\s\\S]*?resolveAiActor\\(\\)`).test(route)))
+  // assert-change: GET 改用 withViewerGate 包（第 39 輪可見性關卡），比對兩種宣告寫法；仍要求函式內先 resolveAiActor()，意思不變
+  check('H 路由 GET／POST／PATCH 都先 resolveAiActor（requireUser＋席位＋資料來源）', ['GET', 'POST', 'PATCH'].every((m) => new RegExp(`(export async function ${m}|export const ${m} = withViewerGate\\(async function ${m})\\([\\s\\S]*?resolveAiActor\\(\\)`).test(route)))
   const codes = ['bad_request', 'unsupported_object_type', 'finance_object_denied', 'finance_unpinnable', 'object_not_visible', 'pinned_elsewhere']
   check('H 錯誤代碼都有 HTTP 狀態', codes.every((c) => new RegExp(`${c}: \\{ status: \\d{3}`).test(access)))
   const uiFin = (ui.match(/AII_FINANCE = new Set\(\[([^\]]*)\]/)?.[1] || '').replace(/'/g, '').split(',').map((s) => s.trim()).sort().join()

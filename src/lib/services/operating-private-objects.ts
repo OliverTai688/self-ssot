@@ -25,7 +25,7 @@
  * 純函式、不碰資料庫，方便用腳本檢查（scripts/check-private-doc-objects.mts）。
  */
 
-import { scopeOperatingStore } from "@/lib/services/operating-store-scope"
+import { presentStoreForViewer, type GateViewer } from "@/lib/services/viewer-gate"
 
 type Row = Record<string, unknown>
 
@@ -249,10 +249,19 @@ export function hideOthersPersonalRequests<T extends Record<string, unknown>>(st
  *   - 金流照「沒有參與任何專案的成員」過濾（operating-store-scope.ts）—— 交易全部不帶，專案拿掉預算、獎金率、上限；
  *   - 私人日誌裡誕生的文件物件與掛在上面的留言一律拿掉，連提問者自己的也不留；
  *   - 請求只留寫在公司那一行上的（classifyRequestScope）。
- * 負責人在共享對話裡問也一樣：問的人看得到，不代表讀答案的人看得到。
+ *   - 專案底下的列（任務、階段、里程碑、議題串、會議…）只留每個席位都參與的專案（可見性關卡的交集）。
+ * 負責人在共享對話裡問也一樣：問的人看得到，不代表讀答案的人看得到；要問其他專案請用私人對話。
  */
-export function companyCommonStore<T extends Record<string, unknown>>(store: T, privateDocOwners: Map<string, string>): T {
-  const common: Record<string, unknown> = scopeOperatingStore(store, { full: false, seatKeys: [] })
+export function companyCommonStore<T extends Record<string, unknown>>(store: T, privateDocOwners: Map<string, string>, commonViewer?: GateViewer): T {
+  // 可見性關卡（第 39 輪，Owner #47「成員問 AI 限看得到的」）：專案子列只留所有席位都看得到的專案
+  // （commonViewerFor 的交集）；沒給或算失敗就退到 { full:false, seatKeys:[] }＝不帶任何專案子列。
+  let common: Record<string, unknown>
+  try {
+    common = presentStoreForViewer(store, commonViewer && !commonViewer.full ? commonViewer : { full: false, seatKeys: [] })
+  } catch {
+    common = presentStoreForViewer(store, { full: false, seatKeys: [] })
+  }
+  common = { ...common }
   if ("docObjects" in common) common.docObjects = arr(common.docObjects).filter((d) => !privateDocOwners.has(str(d.id)))
   if ("objectComments" in common) common.objectComments = arr(common.objectComments).filter((c) => !privateDocOwners.has(str(c.parent)))
   // 請求只留寫在公司那一行上的：兩個人之間的私人往來，不能出現在大家都讀得到的答案裡（ECO-2d）

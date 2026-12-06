@@ -6,6 +6,7 @@ import { runProviderFor } from "@/lib/ai/journal-ai/runner"
 import { executeTurn } from "@/lib/services/operating-ai.service"
 import { objectAiState, pinSessionToObject, prepareObjectTurn, sanitizeObjectTurn } from "@/lib/services/operating-ai-object.service"
 import { aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -26,7 +27,7 @@ export const maxDuration = 300
  * 429 monthly_cap、401 unauthenticated、403 no_seat｜source_not_database。訊息不帶物件內容。
  */
 
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
@@ -34,11 +35,11 @@ export async function GET(request: NextRequest) {
     const type = (url.searchParams.get("type") || "").slice(0, 40)
     const id = (url.searchParams.get("id") || "").slice(0, 120)
     if (!type || !id) throw new AiObjectError("bad_request")
-    return NextResponse.json(await objectAiState(actor, type, id), { headers: aiNoStore })
+    return gateJson("ai.object", await objectAiState(actor, type, id), { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET objects", error)
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

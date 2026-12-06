@@ -47239,8 +47239,9 @@ function pmdMsSide(p) {
 function pmdMsEffects(p, m) {
   const out = [];
   const bonus = Number(m.bonus) || 0;
-  if (bonus > 0) {
-    const see = isOwner() || p.owner === DB.me;
+  /* bonusHidden：伺服器的可見性關卡（viewer-gate.ts）對不是負責人、也不是帶領人的席位拿掉了金額 */
+  if (bonus > 0 || m.bonusHidden === true) {
+    const see = (isOwner() || p.owner === DB.me) && !m.bonusHidden;
     out.push(see ? `計入 ${person(p.owner)} 的里程碑獎金（系統試算 ${nt(bonus)}）` : `計入專案負責人的里程碑獎金（金額只有本人與負責人看得到）`);
   } else out.push('這個里程碑沒有設定獎金，不影響獎金');
   out.push('月結時以獎金單確認後才算數（這裡的數字只是系統試算）');
@@ -64816,6 +64817,7 @@ async function sitvLoad() {
   }
   SITV.loading = false;
   SITV.loaded = true;
+  if (!root.isConnected) return;
   render();
 }
 async function sitvPost(body, okMsg) {
@@ -64844,6 +64846,7 @@ async function sitvPost(body, okMsg) {
     toast(esc(e.message || '沒有存成功'));
   }
   SITV.busy = false;
+  if (!root.isConnected) return;
   render();
 }
 

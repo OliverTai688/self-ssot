@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { generateDocument, listDrafts, readVat401, summarizeDiscussion } from "@/lib/services/operating-ai-drafts.service"
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -19,7 +20,7 @@ export const maxDuration = 120
  */
 const ref = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_.:|-]{1,120}$/.test(v) ? v : "")
 
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
@@ -30,11 +31,11 @@ export async function GET(request: NextRequest) {
       kind: kind && ["document", "finance_401", "request_summary"].includes(kind) ? kind : undefined,
       subjectRef: ref(q.get("subject")) || undefined,
     })
-    return NextResponse.json({ drafts }, { headers: aiNoStore })
+    return gateJson("ai.draft", { drafts }, { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET drafts", error)
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

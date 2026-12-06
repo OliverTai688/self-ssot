@@ -23,6 +23,7 @@ import { driveOrganizerForConnection } from "@/lib/services/drive-reorg.service"
 import { resolveWorkbenchRowId } from "@/lib/services/operating-commands.service"
 import { createR2VaultStore } from "@/lib/storage/r2-vault-store"
 import type { DriveApi, DriveOrganizerApi } from "@/lib/drive/drive-api"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -60,7 +61,7 @@ async function organizer(workspaceId: string) {
   return driveOrganizerForConnection(connection) as DriveOrganizerApi & DriveApi
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   const actor = await resolveDriveMember()
   if (actor instanceof NextResponse) return actor
   const projectId = projectKey(request.nextUrl.searchParams.get("projectId"))
@@ -85,16 +86,16 @@ export async function GET(request: NextRequest) {
         read: (bucket, key, maxBytes) => getObjectBytes(bucket, key, maxBytes),
         sign: (bucket, key, downloadName) => createDownloadUrl(bucket, key, downloadName ? { downloadName } : undefined),
       })
-      return NextResponse.json(out, { headers: noStoreHeaders })
+      return gateJson("drive", out, { headers: noStoreHeaders })
     }
     const body = fileId
       ? { events: await getCloudFileHistory({ workspaceId: actor.workspaceId, projectId, fileId, includeConfidential }) }
       : { ...(await getProjectCloudView({ workspaceId: actor.workspaceId, projectId, includeConfidential })), access: level }
-    return NextResponse.json(body, { headers: noStoreHeaders })
+    return gateJson("drive", body, { headers: noStoreHeaders })
   } catch (error) {
     return fail(error)
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   const actor = await resolveDriveMember()

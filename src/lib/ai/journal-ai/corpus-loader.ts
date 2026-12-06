@@ -52,7 +52,7 @@ export async function loadJournalCorpus(params: {
     }),
     db.profile.findMany({ where: { email: { in: seats.map((s) => s.email) } }, select: { id: true, email: true } }),
   ])
-  const store = companyOnly ? companyCommonStore(loaded.store, loaded.privateDocOwners) : loaded.store
+  const store = companyOnly ? companyCommonStore(loaded.store, loaded.privateDocOwners, loaded.commonViewer()) : loaded.store
   const seatByProfile = new Map<string, string>()
   for (const p of profiles) {
     const seat = seats.find((s) => s.email.toLowerCase() === p.email.toLowerCase())

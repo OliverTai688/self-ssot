@@ -21,6 +21,7 @@ import {
   type DriveFolderKind,
   type DriveVisibility,
 } from "@/lib/services/project-drive.service"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -135,7 +136,7 @@ function handleError(scope: string, error: unknown) {
  * `GET ?projectId=…`            → 整棵樹 ＋ 每夾檔案計數 ＋ 待整理數
  * `GET ?projectId=…&folderId=…` → 那一夾的檔案清單 ＋ 索引政策
  */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveActor()
     if (isResponse(actor)) return actor
@@ -154,15 +155,15 @@ export async function GET(request: NextRequest) {
     const folderId = folderKey(params.get("folderId") ?? "")
     if (folderId) {
       const contents = await listFolderContents(actor.profileId, folderId)
-      return NextResponse.json(contents, { headers: noStoreHeaders })
+      return gateJson("drive", contents, { headers: noStoreHeaders })
     }
 
     const tree = await listProjectFolderTree(actor.profileId, projectId)
-    return NextResponse.json(tree, { headers: noStoreHeaders })
+    return gateJson("drive", tree, { headers: noStoreHeaders })
   } catch (error) {
     return handleError("list_tree", error)
   }
-}
+})
 
 /**
  * `POST { projectId, action:"bootstrap" }` → 冪等建立 ROOT ＋ INBOX

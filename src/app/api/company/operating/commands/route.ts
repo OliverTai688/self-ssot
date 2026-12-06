@@ -14,6 +14,7 @@ import {
   type CommandBatchRequest,
   type OperatingCommand,
 } from "@/lib/ui-data/yuanzhan/operating-commands"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
 }
 
 /** 前端啟動時取一次目前版本，避免第一次送出就撞 409。 */
-export async function GET() {
+export const GET = withViewerGate(async function GET() {
   try {
     const user = await requireUser()
     const seat = resolveYuanzhanSeat(user.email)
@@ -110,7 +111,8 @@ export async function GET() {
       return errorResponse(403, "no_seat", "這個帳號沒有營運工作台席位。")
     }
 
-    return NextResponse.json(
+    return gateJson(
+      "meta",
       { version: await readOperatingVersion(), dataSource: readOperatingDataSource() },
       { headers: noStoreHeaders },
     )
@@ -121,4 +123,4 @@ export async function GET() {
     console.error("[api/company/operating/commands] GET failed:", error)
     return errorResponse(500, "commands_route_failed", "版本讀取失敗。")
   }
-}
+})

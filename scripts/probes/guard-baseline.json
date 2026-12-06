@@ -1,16 +1,5 @@
 {
-  "note": "main 上既有、尚未修的前端／伺服器守門不一致。修好後移除；新增的不一致不得加進來。",
-  "generatedAt": "2026-12-06T10:50:56.907Z",
-  "entries": [
-    {
-      "key": "issue.create|member-out|fe=deny|server=accept",
-      "label": "在專案下新增自己的任務",
-      "ctx": "沒參與成員"
-    },
-    {
-      "key": "milestone.mark|member-out|fe=deny|server=accept",
-      "label": "標記里程碑完成",
-      "ctx": "沒參與成員"
-    }
-  ]
+  "note": "main 上既有、尚未修的前端／伺服器守門不一致。第 39 輪可見性關卡後清空：之後任何不一致都判 FAIL，不得再加進來。",
+  "generatedAt": "2026-12-06T00:00:00.000Z",
+  "entries": []
 }

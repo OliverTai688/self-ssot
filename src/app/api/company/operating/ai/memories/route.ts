@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { createMemory, disableMemories, listMemories, sessionMemories } from "@/lib/services/ai-memory.service"
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -14,20 +15,20 @@ export const runtime = "nodejs"
  *   PATCH          批次停用：{ ids, status: "disabled" }
  * 權限在 ai-memory.service.ts：看不到的回 404、不帶內容；公司、專案、金流記憶只有負責人能建立與管理。
  */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
     const session = request.nextUrl.searchParams.get("session")
     if (session) {
       if (!/^[0-9a-f-]{36}$/i.test(session)) return aiError(404, "not_found", "找不到這個對話。")
-      return NextResponse.json(await sessionMemories(actor, session), { headers: aiNoStore })
+      return gateJson("ai.memory", await sessionMemories(actor, session), { headers: aiNoStore })
     }
-    return NextResponse.json(await listMemories(actor), { headers: aiNoStore })
+    return gateJson("ai.memory", await listMemories(actor), { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET memories", error)
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

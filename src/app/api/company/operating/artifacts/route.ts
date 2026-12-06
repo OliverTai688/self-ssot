@@ -16,6 +16,7 @@ import {
 } from "@/lib/services/operating-artifacts.service"
 import { ARTIFACT_MAX_BYTES } from "@/lib/finance/artifact-docx"
 import { AiBudgetError } from "@/lib/services/operating-ai.service"
+import { gateFile, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -54,13 +55,13 @@ function handleError(scope: string, error: unknown) {
   return errorResponse(500, scope + "_failed", "操作失敗。")
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveActor()
     if (actor instanceof NextResponse) return actor
     const q = Object.fromEntries(request.nextUrl.searchParams.entries())
     const { fileName, bytes } = await generateArtifact(actor, q)
-    return new NextResponse(new Uint8Array(bytes), {
+    return gateFile("artifact", new Uint8Array(bytes), {
       status: 200,
       headers: {
         ...noStore,
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return handleError("generate", error)
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

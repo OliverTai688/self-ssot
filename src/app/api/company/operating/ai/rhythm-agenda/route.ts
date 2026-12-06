@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
 import { NoteCommandError, suggestRhythmAgenda } from "@/lib/services/operating-note-command.service"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -15,14 +16,14 @@ export const maxDuration = 60
  * 只回建議，不寫進節奏、紀錄或備註（預檢第 21 輪 B5）；只讀圓展空間日誌與檢視者看得到的總表列。
  * 錯誤同 /note-command。
  */
-export async function POST(request: NextRequest) {
+export const POST = withViewerGate(async function POST(request: NextRequest) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
     const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
-    return NextResponse.json(await suggestRhythmAgenda(actor, { rhythmId: body.rhythmId }), { headers: aiNoStore })
+    return gateJson("ai.note", await suggestRhythmAgenda(actor, { rhythmId: body.rhythmId }), { headers: aiNoStore })
   } catch (error) {
     if (error instanceof NoteCommandError) return aiError(error.status, error.code, error.message)
     return aiHandleError("POST rhythm-agenda", error)
   }
-}
+})

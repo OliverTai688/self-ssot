@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { editDraftFields, getDraft, markCloudSaved, reviseDraft, settleDraft, submitDraft } from "@/lib/services/operating-ai-drafts.service"
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -18,16 +19,16 @@ type Ctx = { params: Promise<{ id: string }> }
  *   POST  { action: "submit" }                   送去確認（交給確認層的介接點，RES-048 第 15 輪）
  *   POST  { action: "dismiss" | "apply" }        不要／已採用（401 與討論結論：人已在畫面上寫進帳或決策紀錄）
  */
-export async function GET(_request: NextRequest, ctx: Ctx) {
+export const GET = withViewerGate(async function GET(_request: NextRequest, ctx: Ctx) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
     const { id } = await ctx.params
-    return NextResponse.json({ draft: await getDraft(actor, id) }, { headers: aiNoStore })
+    return gateJson("ai.draft", { draft: await getDraft(actor, id) }, { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET draft", error)
   }
-}
+})
 
 export async function PATCH(request: NextRequest, ctx: Ctx) {
   try {

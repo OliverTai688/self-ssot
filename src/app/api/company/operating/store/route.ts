@@ -8,6 +8,7 @@ import {
   readOperatingVersion,
 } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId, loadOperatingStoreWithEditors } from "@/lib/services/operating-store.service"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -20,7 +21,7 @@ const noStoreHeaders = { "Cache-Control": "private, no-store, max-age=0" }
  * 初次載入走 Server Component，不需要這條；這條是「另一個席位改了東西之後」
  * 在不重整頁面的情況下把新內容接回來。合併規則在前端：伺服器不知道哪些編輯還沒送出。
  */
-export async function GET() {
+export const GET = withViewerGate(async function GET() {
   try {
     const user = await requireUser()
     const seat = resolveYuanzhanSeat(user.email)
@@ -38,7 +39,7 @@ export async function GET() {
       readOperatingVersion(),
     ])
 
-    return NextResponse.json({ version, store, editors }, { headers: noStoreHeaders })
+    return gateJson("store", { version, store, editors }, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === "Unauthorized") {
       return NextResponse.json({ error: "請先登入。", code: "unauthenticated" }, { status: 401, headers: noStoreHeaders })
@@ -46,4 +47,4 @@ export async function GET() {
     console.error("[api/company/operating/store] GET failed:", error)
     return NextResponse.json({ error: "讀取失敗。", code: "store_route_failed" }, { status: 500, headers: noStoreHeaders })
   }
-}
+})

@@ -19,6 +19,7 @@ import {
   submitSession,
   type SitvActor,
 } from "@/lib/services/status-interview.service"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -52,15 +53,15 @@ function handle(error: unknown, where: string) {
   return fail(500, "status_interview_failed", "實況訪談暫時無法使用，請稍後再試。")
 }
 
-export async function GET() {
+export const GET = withViewerGate(async function GET() {
   try {
     const actor = await actorOf()
     if (actor instanceof NextResponse) return actor
-    return NextResponse.json(await getStatusInterviewView(actor), { headers: noStore })
+    return gateJson("status-interview", await getStatusInterviewView(actor), { headers: noStore })
   } catch (error) {
     return handle(error, "GET")
   }
-}
+})
 
 const str = (v: unknown) => (typeof v === "string" ? v : "")
 

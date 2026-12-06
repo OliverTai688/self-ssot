@@ -26,6 +26,7 @@ import {
   resolveAssetContentType,
   type AssetOrigin,
 } from "@/lib/ui-data/yuanzhan/operating-assets"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -269,7 +270,7 @@ export async function PATCH(request: NextRequest) {
  * 先前只檢查 key 的前綴，等於「有席位就能下載任何檔案」，
  * 包含別人 space:'personal' 的私人文件。
  */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveActor()
     if (isResponse(actor)) return actor
@@ -290,8 +291,8 @@ export async function GET(request: NextRequest) {
       grant.objectKey,
       asAttachment ? { downloadName: grant.displayName ?? grant.objectKey.split("/").pop() ?? "file" } : undefined
     )
-    return NextResponse.json({ downloadUrl }, { headers: noStoreHeaders })
+    return gateJson("drive", { downloadUrl }, { headers: noStoreHeaders })
   } catch (error) {
     return handleError("download_url", error)
   }
-}
+})

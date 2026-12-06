@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { sessionSkills, setOrgToolset, setSessionPreset, setSessionToolset, toolLibrary } from "@/lib/services/ai-memory.service"
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -16,20 +17,20 @@ const SID = /^[0-9a-f-]{36}$/i
  *   PATCH { session, agent }       換工具組預設（日誌／專案；金流要開新對話）
  *   PATCH { group, on }            負責人逐組開關整個公司（組織設定 ai.toolsets.off）
  */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
     const session = request.nextUrl.searchParams.get("session")
     if (session) {
       if (!SID.test(session)) return aiError(404, "not_found", "找不到這個對話。")
-      return NextResponse.json(await sessionSkills(actor, session), { headers: aiNoStore })
+      return gateJson("ai.own", await sessionSkills(actor, session), { headers: aiNoStore })
     }
-    return NextResponse.json(await toolLibrary(actor), { headers: aiNoStore })
+    return gateJson("ai.own", await toolLibrary(actor), { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET toolsets", error)
   }
-}
+})
 
 export async function PATCH(request: NextRequest) {
   try {

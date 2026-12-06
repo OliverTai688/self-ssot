@@ -55,6 +55,11 @@ type Scenario = {
   /** 前端權限：在 runtime 閉包裡求值的運算式（可用 P、ISS、MS、DB、isOwner…） */
   fe: (ids: Ids) => string
   change: (ids: Ids) => Change[]
+  /**
+   * 前端要先載到的列（運算式）。可見性關卡（viewer-gate.ts）沒給這位檢視者的列，畫面上就沒有這一列、也沒有入口：
+   * 這時前端判定為「擋」，不再去呼叫權限函式（函式拿到 undefined 會丟錯）。
+   */
+  needs?: (ids: Ids) => string
   /** 只跑這些情境（預設全部） */
   only?: string[]
 }
@@ -67,10 +72,10 @@ const cycle = (id: string, projectId: string, budget: number, ordinal: number) =
 const SCENARIOS: Scenario[] = [
   { id: "project.rename", label: "改專案名稱", fe: (i) => `pmCanEditProject(P(${q(i.pid)}))`, change: (i) => [{ collection: "projects", id: i.pid, op: "update", after: { ...project(i.pid, "", ""), owner: undefined, t: `專案 ${i.pid} 改名 ${i.n}` } }] },
   { id: "issue.create", label: "在專案下新增自己的任務", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: (i) => [{ collection: "issues", id: `ISS-${i.n}-NEW`, op: "create", after: issue(`ISS-${i.n}-NEW`, i.pid, i.me) }] },
-  { id: "issue.update-other", label: "改負責人的任務狀態", fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss)}))`, change: (i) => [{ collection: "issues", id: i.iss, op: "update", after: issue(i.iss, i.pid, "yz", "Doing") }] },
-  { id: "issue.delete-other", label: "刪負責人的任務", fe: (i) => `pmdCanDelIssue(ISS(${q(i.iss)}))`, change: (i) => [{ collection: "issues", id: i.iss, op: "delete" }] },
-  { id: "milestone.edit", label: "改里程碑內容", fe: (i) => `pmdCanEditMs(MS(${q(i.ms)}))`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `里程碑改名 ${i.n}`) }] },
-  { id: "milestone.mark", label: "標記里程碑完成", fe: (i) => `pmdCanMarkMs(MS(${q(i.ms)}))`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`, "done") }] },
+  { id: "issue.update-other", label: "改負責人的任務狀態", needs: (i) => `!!ISS(${q(i.iss)})`, fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss)}))`, change: (i) => [{ collection: "issues", id: i.iss, op: "update", after: issue(i.iss, i.pid, "yz", "Doing") }] },
+  { id: "issue.delete-other", label: "刪負責人的任務", needs: (i) => `!!ISS(${q(i.iss)})`, fe: (i) => `pmdCanDelIssue(ISS(${q(i.iss)}))`, change: (i) => [{ collection: "issues", id: i.iss, op: "delete" }] },
+  { id: "milestone.edit", label: "改里程碑內容", needs: (i) => `!!MS(${q(i.ms)})`, fe: (i) => `pmdCanEditMs(MS(${q(i.ms)}))`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `里程碑改名 ${i.n}`) }] },
+  { id: "milestone.mark", label: "標記里程碑完成", needs: (i) => `!!MS(${q(i.ms)})`, fe: (i) => `pmdCanMarkMs(MS(${q(i.ms)}))`, change: (i) => [{ collection: "milestones", id: i.ms, op: "update", after: milestone(i.ms, i.pid, `探針里程碑 ${i.ms}`, "done") }] },
   { id: "phase.create", label: "新增階段", fe: (i) => `polishJoins(${q(i.pid)})`, change: (i) => [{ collection: "phases", id: `PH-${i.n}-NEW`, op: "create", after: { id: `PH-${i.n}-NEW`, projectId: i.pid, phase: "EXECUTION", label: "新階段", startOn: "2026-11-01", endOn: "2026-12-31" } }] },
   { id: "cycle.budget", label: "改期的預算", fe: (i) => `polishLeads(${q(i.pid)})`, change: (i) => [{ collection: "phaseCycles", id: i.cy, op: "update", after: cycle(i.cy, i.pid, 777, i.ord) }] },
   { id: "folder.create", label: "整理專案硬碟：新增團隊資料夾", fe: (i) => `polishFolderWritable({ projectId: ${q(i.pid)}, space: 'team' })`, change: (i) => [{ collection: "folders", id: `FLD-${i.n}-NEW`, op: "create", after: { id: `FLD-${i.n}-NEW`, projectId: i.pid, parentId: "", kind: "SHARED", visibility: "INTERNAL_ONLY", name: `資料夾 ${i.n}`, sortOrder: 10, isSystem: false, space: "team", author: i.me, note: "" } }] },
@@ -186,6 +191,10 @@ async function main() {
         const ids = idsFor.get(`${s.id}|${c.key}`)!
         const expr = s.fe(ids)
         try {
+          if (s.needs && !evalIn(s.needs(ids))) {
+            feVerdicts.set(`${s.id}|${c.key}`, { ok: false })
+            continue
+          }
           feVerdicts.set(`${s.id}|${c.key}`, { ok: !!evalIn(expr) })
         } catch (error) {
           feVerdicts.set(`${s.id}|${c.key}`, { ok: false, error: `${expr} → ${(error as Error).message}` })

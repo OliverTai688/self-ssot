@@ -13,6 +13,7 @@ import {
   finalizeProjectDriveAsset,
   resolveProjectDriveDownloadUrl,
 } from "@/lib/services/project-drive.service"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -155,7 +156,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 /** `GET ?projectId=…&key=…` → 短命（5 分鐘）下載網址 */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const actor = await resolveActor()
     if (isResponse(actor)) return actor
@@ -169,8 +170,8 @@ export async function GET(request: NextRequest) {
     if (!projectId) return errorResponse(400, "missing_project_id", "缺少專案代號。")
 
     const result = await resolveProjectDriveDownloadUrl(actor.profileId, projectId, objectKey)
-    return NextResponse.json(result, { headers: noStoreHeaders })
+    return gateJson("drive", result, { headers: noStoreHeaders })
   } catch (error) {
     return handleError("download_url", error)
   }
-}
+})

@@ -342,6 +342,189 @@ async function projectAccess(ctx: ApplyContext, projectId: string): Promise<Proj
 }
 
 /**
+ * 可見性集中關卡的寫入側（安全線第 39 輪）：沒參與（projectAccessLevel＝none）的成員，
+ * 對專案底下任何一列的寫入一律拒絕——讀取端（viewer-gate.ts）不給的列，寫入端也不收。
+ * 目標專案與既有列原本所在的專案都要看得到；訊息不帶專案或列的名稱。
+ * 專案還沒存在（同一批命令裡才建）交給各 apply 函式照原本的規則處理。
+ */
+const NOT_PARTICIPANT = "你沒有參與這個專案，不能在裡面寫入。"
+
+async function milestoneProjectId(milestoneId: string): Promise<string | null> {
+  const row = await q().projectMilestone.findUnique({ where: { id: milestoneId }, select: { phaseNode: { select: { projectId: true } } } })
+  return row?.phaseNode?.projectId ?? null
+}
+
+async function channelProjectId(channelId: string): Promise<string | null> {
+  const row = await q().projectChatChannel.findUnique({ where: { id: channelId }, select: { projectId: true } })
+  return row?.projectId ?? null
+}
+
+/** 一筆變更碰到的專案（資料庫主鍵）：既有列所在的、以及送來的列要掛的。 */
+const sameDay = (a: Date | null | undefined, b: Date | null | undefined) => (a ? a.getTime() : null) === (b ? b.getTime() : null)
+
+async function projectsTouchedBy(change: RowChange, ctx: ApplyContext): Promise<string[]> {
+  const actorKey = ctx.actorKey
+  const actorProfile = ctx.actors.get(ctx.actorKey) ?? null
+  const row = (change.after ?? {}) as Record<string, unknown>
+  // 被指定的人例外只給「更新既有列、而且授權欄位都沒動」：不能新增、刪除，不能改誰負責／誰參加／掛哪個專案（第 39 輪複驗 B1）
+  const isUpdate = change.op === "update"
+  const ref = (collection: PersistedCollection, value: unknown) => (str(value) ? resolveWorkbenchRowId(collection, str(value)!) : null)
+  const out: Array<string | null> = []
+  switch (change.collection) {
+    case "issues": {
+      const existing = await q().projectTask.findUnique({
+        where: { id: resolveWorkbenchRowId("issues", change.id) },
+        select: {
+          projectId: true, reviewerKey: true, ownerKey: true, milestoneId: true, objectiveId: true, kind: true, title: true,
+          priority: true, dueAt: true, completedAt: true, startedOn: true, sizeClass: true, blocker: true, expectation: true,
+          evidenceCount: true, relations: true, customFields: true, subtasks: true,
+        },
+      })
+      const target = ref("projects", row.p)
+      // 審核人是本人：只能送審核結果（reviewResult、reviewNote、reviewedAt、st）。負責人、審核人、專案、里程碑、
+      // 目標、種類、標題任一個有變，就照一般守門（沒參與＝拒），不能借審核把自己變成參與者。
+      const reviewOnly =
+        isUpdate &&
+        !!existing &&
+        !!existing.reviewerKey &&
+        existing.reviewerKey === actorKey &&
+        target === existing.projectId &&
+        (str(row.owner) ?? null) === (existing.ownerKey ?? null) &&
+        (str(row.reviewer) ?? null) === existing.reviewerKey &&
+        ref("milestones", row.msId) === (existing.milestoneId ?? null) &&
+        ref("objectives", row.objectiveId) === (existing.objectiveId ?? null) &&
+        toTaskKind(row.kind) === existing.kind &&
+        (str(row.t) ?? "（未命名）") === existing.title &&
+        // 其餘內容欄位也不能動（審核人只送審核結果與狀態）；換算方式與 applyIssue 相同
+        (Number.isFinite(Number(row.pri)) ? Math.trunc(Number(row.pri)) : 2) === existing.priority &&
+        sameDay(toDateOnly(row.due), existing.dueAt) &&
+        sameDay(toDateOnly(row.done), existing.completedAt) &&
+        sameDay(toDateOnly(row.started), existing.startedOn) &&
+        (str(row.size) ?? null) === (existing.sizeClass ?? (str(row.size) === "M" ? "M" : null)) && // 讀取端沒有大小時補 "M"
+        (str(row.blocker) ?? null) === (existing.blocker ?? null) &&
+        (str(row.exp) ?? null) === (existing.expectation ?? null) &&
+        (Number.isFinite(Number(row.ev)) ? Math.trunc(Number(row.ev)) : 0) === existing.evidenceCount &&
+        stableJson(toJson(row.rel, [])) === stableJson(existing.relations) &&
+        stableJson(toJson(row.cf, {})) === stableJson(existing.customFields) &&
+        stableJson(toJson(row.sub, [])) === stableJson(existing.subtasks)
+      if (reviewOnly) break
+      out.push(existing?.projectId ?? null, target)
+      break
+    }
+    case "threads": {
+      const existing = await q().operatingThread.findUnique({ where: { id: resolveWorkbenchRowId("threads", change.id) }, select: { projectId: true } })
+      out.push(existing?.projectId ?? null, ref("projects", row.p))
+      break
+    }
+    case "occasions": {
+      const existing = await q().occasion.findUnique({ where: { id: resolveWorkbenchRowId("occasions", change.id) }, select: { projectId: true, actorIds: true } })
+      // 與會者是本人：可以寫紀要、準備、注意事項；與會者名單與專案不能動（不能把別人加進來、不能搬專案），也不能刪
+      const sameActors = !!existing && [...toProfileIds(row.actorIds, ctx.actors)].sort().join(",") === [...existing.actorIds].sort().join(",")
+      if (isUpdate && existing && actorProfile && existing.actorIds.includes(actorProfile) && sameActors && "projectId" in row && ref("projects", row.projectId) === existing.projectId) break
+      out.push(existing?.projectId ?? null, ref("projects", row.projectId))
+      break
+    }
+    case "commitments": {
+      // 沒參與專案的承諾成員只拿到名稱與狀態（logs 被關卡拿掉）：不能寫，否則會把 logs 寫成空的。
+      // 承諾的負責人是本人：可以更新，但負責人與專案不能動、不能刪
+      const existing = await q().operatingCommitment.findUnique({ where: { id: resolveWorkbenchRowId("commitments", change.id) }, select: { projectId: true, ownerKey: true } })
+      if (isUpdate && existing && existing.ownerKey === actorKey && str(row.owner) === actorKey && "projectId" in row && ref("projects", row.projectId) === existing.projectId) break
+      out.push(existing?.projectId ?? null, ref("projects", row.projectId))
+      break
+    }
+    case "rhythms": {
+      // 節奏的負責人之一是本人：可以更新，但負責人名單與專案不能動、不能刪
+      const existing = await q().rhythm.findUnique({ where: { id: resolveWorkbenchRowId("rhythms", change.id) }, select: { projectId: true, ownerIds: true } })
+      const sameOwners = !!existing && [...toProfileIds(row.ownerIds, ctx.actors)].sort().join(",") === [...existing.ownerIds].sort().join(",")
+      if (isUpdate && existing && actorProfile && existing.ownerIds.includes(actorProfile) && sameOwners && "projectId" in row && ref("projects", row.projectId) === existing.projectId) break
+      out.push(existing?.projectId ?? null, ref("projects", row.projectId))
+      break
+    }
+    case "sessions": {
+      // 節奏場次（<rhythmId>|<日期>）跟著節奏：節奏的負責人之一是本人照放行（與讀取端 child-of:rhythms 一致），否則照專案守門
+      const rhythmRef = change.id.split("|")[0] ?? ""
+      const rhythm = rhythmRef ? await q().rhythm.findUnique({ where: { id: rowUuid("rhythms", rhythmRef) }, select: { projectId: true, ownerIds: true } }) : null
+      if (rhythm && actorProfile && rhythm.ownerIds.includes(actorProfile)) break
+      out.push(rhythm?.projectId ?? null)
+      break
+    }
+    case "docObjects": {
+      // 議題物件：既有列與送來的列掛的專案（agenda.projectId，或物件本身的 p／projectId）都要看得到；作者本人照放行（與讀取端 isAuthor 一致）
+      const existing = await q().operatingDocObject.findUnique({ where: { id: rowUuid("docObjects", change.id) }, select: { authorKey: true, payload: true } })
+      if (existing && existing.authorKey === actorKey) break
+      if (!existing && str(row.author) === actorKey) break // 自己新建：掛專案時 agendaWithProject 另外要求參與
+      const refsOf = (r: Record<string, unknown> | null | undefined) => {
+        const agenda = r?.agenda && typeof r.agenda === "object" ? (r.agenda as Record<string, unknown>) : {}
+        return [agenda.projectId, r?.p, r?.projectId].map((v) => ref("projects", v))
+      }
+      out.push(...refsOf((existing?.payload ?? null) as Record<string, unknown> | null), ...refsOf(row))
+      break
+    }
+    case "repos":
+      // Evidence Repo 以專案為鍵
+      out.push(resolveWorkbenchRowId("projects", change.id))
+      break
+    case "phases": {
+      const existing = await q().projectPhaseNode.findUnique({ where: { id: resolveWorkbenchRowId("phases", change.id) }, select: { projectId: true } })
+      out.push(existing?.projectId ?? null, ref("projects", row.projectId))
+      break
+    }
+    case "milestones":
+      out.push(await milestoneProjectId(resolveWorkbenchRowId("milestones", change.id)), ref("projects", row.projectId))
+      break
+    case "objectives": {
+      const existing = await q().projectObjective.findUnique({ where: { id: resolveWorkbenchRowId("objectives", change.id) }, select: { milestoneId: true } })
+      if (existing) out.push(await milestoneProjectId(existing.milestoneId))
+      const target = ref("milestones", row.milestoneId)
+      if (target) out.push(await milestoneProjectId(target))
+      break
+    }
+    case "phaseCycles": {
+      const existing = await q().projectPhaseCycle.findUnique({ where: { id: resolveWorkbenchRowId("phaseCycles", change.id) }, select: { projectId: true } })
+      out.push(existing?.projectId ?? null, ref("projects", row.projectId))
+      break
+    }
+    case "folders": {
+      const existing = await q().projectFolder.findUnique({ where: { id: resolveWorkbenchRowId("folders", change.id) }, select: { projectId: true } })
+      out.push(existing?.projectId ?? null, ref("projects", row.projectId))
+      break
+    }
+    case "chatChannels":
+      out.push(await channelProjectId(resolveWorkbenchRowId("chatChannels", change.id)), ref("projects", row.projectId))
+      break
+    case "chatMessages": {
+      const existing = await q().projectChatMessage.findUnique({ where: { id: resolveWorkbenchRowId("chatMessages", change.id) }, select: { projectId: true } })
+      out.push(existing?.projectId ?? null)
+      const channel = ref("chatChannels", row.channelId)
+      if (channel) out.push(await channelProjectId(channel))
+      break
+    }
+    case "objectComments": {
+      // 掛在專案上的備註由 applyComment 擋（看得到專案才能寫）；這裡補掛在任務、里程碑上的。
+      // 審核人在自己審核的那一筆任務上留備註（退回並留言）放行，只限那一筆。
+      const parent = str(row.parent)
+      if (!parent) break
+      const task = await q().projectTask.findUnique({ where: { id: resolveWorkbenchRowId("issues", parent) }, select: { projectId: true, reviewerKey: true } })
+      if (task && task.reviewerKey && task.reviewerKey === actorKey) break
+      if (task) out.push(task.projectId)
+      else out.push(await milestoneProjectId(resolveWorkbenchRowId("milestones", parent)))
+      break
+    }
+    default:
+      break
+  }
+  return [...new Set(out.filter((id): id is string => !!id))]
+}
+
+async function guardProjectMembership(change: RowChange, ctx: ApplyContext): Promise<void> {
+  if (isOwnerActor(ctx)) return
+  for (const projectId of await projectsTouchedBy(change, ctx)) {
+    const access = await projectAccess(ctx, projectId)
+    if (access.inWorkspace && !access.viewer) throw new ForbiddenChangeError(NOT_PARTICIPANT)
+  }
+}
+
+/**
  * 推導列（derivedFrom 有值，例如由合約條款產生的里程碑或活動）只能標記履行，不能改內容或刪除；
  * 成員也不能自己造一列推導列。與畫面的 opGuard() 同一條。
  */
@@ -3504,6 +3687,7 @@ export async function applyOperatingCommands(
             await assertJournalDeletesAreEmpty(command.changes, ctx)
             ctx.auditNotes = []
             for (const change of orderByDependency(command.changes)) {
+              await guardProjectMembership(change, ctx)
               await HANDLERS[change.collection]!(change, ctx)
             }
             // 紀錄與變更在同一個交易：套用失敗就兩者都不留，重試不會被冪等檢查擋下。

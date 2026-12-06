@@ -9,6 +9,7 @@ import {
   sanitizeTurnInput,
 } from "@/lib/services/operating-ai.service"
 import { aiError, aiHandleError, aiNoStore, isAiResponse, resolveAiActor } from "@/lib/services/operating-ai-route"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -18,16 +19,16 @@ export const maxDuration = 300
 type Ctx = { params: Promise<{ id: string }> }
 
 /** 讀一個對話的全部訊息。最後一則若還是 streaming，畫面會輪詢這條直到它結束。 */
-export async function GET(_request: NextRequest, ctx: Ctx) {
+export const GET = withViewerGate(async function GET(_request: NextRequest, ctx: Ctx) {
   try {
     const actor = await resolveAiActor()
     if (isAiResponse(actor)) return actor
     const { id } = await ctx.params
-    return NextResponse.json(await listMessages(actor, id), { headers: aiNoStore })
+    return gateJson("ai.session", await listMessages(actor, id), { headers: aiNoStore })
   } catch (error) {
     return aiHandleError("GET messages", error)
   }
-}
+})
 
 /**
  * 送出一則，回傳 SSE（text/event-stream）：

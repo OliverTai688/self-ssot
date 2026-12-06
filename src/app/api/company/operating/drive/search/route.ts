@@ -7,6 +7,7 @@ import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.serv
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
 import { searchProjectLibrary } from "@/lib/services/project-library-search.service"
 import { normalizeLibraryQuery } from "@/lib/ui-data/yuanzhan/library-search"
+import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -23,7 +24,7 @@ const fail = (status: number, code: string, error: string) => NextResponse.json(
  * 結果先過 canSeeAsset 那一條（project-library-search.service.ts）；看不到的檔不出現在結果、片段或 total 裡。
  * 錯誤訊息不帶查詢字串與檔名。
  */
-export async function GET(request: NextRequest) {
+export const GET = withViewerGate(async function GET(request: NextRequest) {
   try {
     const user = await requireUser()
     const seat = resolveYuanzhanSeat(user.email)
@@ -32,14 +33,14 @@ export async function GET(request: NextRequest) {
     const url = new URL(request.url)
     if (url.searchParams.has("workspaceId")) return fail(400, "workspace_id_not_accepted", "workspaceId 由伺服器解析，不接受前端指定。")
     const q = normalizeLibraryQuery(url.searchParams.get("q"))
-    if (q.length < 1) return NextResponse.json({ q: "", hits: [], total: 0, next: null }, { headers: noStore })
+    if (q.length < 1) return gateJson("drive", { q: "", hits: [], total: 0, next: null }, { headers: noStore })
     const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
     if (!workspaceId) return fail(404, "no_workspace", "找不到營運工作區。")
     const offset = Number(url.searchParams.get("offset") || 0)
-    return NextResponse.json(await searchProjectLibrary({ workspaceId, profileId: user.id, q, offset }), { headers: noStore })
+    return gateJson("drive", await searchProjectLibrary({ workspaceId, profileId: user.id, q, offset }), { headers: noStore })
   } catch (error) {
     if (error instanceof Error && error.message === "Unauthorized") return fail(401, "unauthenticated", "請先登入。")
     console.error("[api/company/operating/drive/search] GET failed:", error)
     return fail(500, "search_failed", "搜尋失敗，請再試一次。")
   }
-}
+})

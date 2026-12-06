@@ -5,6 +5,7 @@ import { createLoginPath } from "@/lib/auth/redirect"
 import { resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { findOperatingWorkspaceId, loadOperatingStore } from "@/lib/services/operating-store.service"
+import { wasPresented } from "@/lib/services/viewer-gate"
 import { OPERATING_WORKSPACE_SLUG, readOperatingVersion } from "@/lib/services/operating-commands.service"
 import { readUiDataMode } from "@/lib/config/ui-data-mode"
 import { operatingSettingsCatalog, loadOperatingSettings } from "@/lib/services/operating-settings.service"
@@ -68,6 +69,8 @@ export default async function OperatingPage() {
       storeVersion = await readOperatingVersion()
       const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
       store = workspaceId ? await loadOperatingStore(workspaceId, auth.user.id) : null
+      // 可見性集中關卡（第 39 輪）：送進瀏覽器的 store 一定要走過 presentStoreForViewer
+      if (store && !wasPresented(store)) throw new Error("store 沒有經過可見性關卡。")
     } catch (error) {
       // 不退回 showcase／empty：靜默降級會讓人以為資料是空的，而不是讀取失敗了。
       console.error("[operating] failed to load the operating store", error)
