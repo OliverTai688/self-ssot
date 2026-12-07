@@ -1872,7 +1872,17 @@ async function main() {
       const ycRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: YC }, select: { payload: true } })
       const ycSecs = ((ycRow?.payload ?? {}) as { secs?: Array<{ blocks?: unknown[] }> }).secs ?? []
       check("H50 · 非負責人、非被指派的成員送的結論段被忽略", mem.applied && (ycSecs[1]?.blocks ?? []).length === 0, JSON.stringify(ycSecs))
-      await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [LC, YC] } } })
+      // 被指派的成員送的結論段被忽略；成員自己指派自己被拒
+      const AC = `DOC-${J}-AC`
+      const mk3 = await run("yz", `rt-h50-mk3-${ts}`, [{ collection: "docObjects", id: AC, op: "create", after: ag(AC, "yz", "lily", [s0, s1("作者的結論")]) }])
+      const asg = await run("lily", `rt-h50-asg-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: ag(AC, "yz", "lily", [s0, s1("被指派者改的結論")], 1764900600000) }])
+      const acRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: AC }, select: { payload: true } })
+      const acSecs = ((acRow?.payload ?? {}) as { secs?: Array<{ blocks?: Array<{ text?: string }> }> }).secs ?? []
+      check("H50 · 被指派的成員送的結論段被忽略", mk3.applied && asg.applied && acSecs[1]?.blocks?.[0]?.text === "作者的結論", JSON.stringify(acSecs))
+      const self = await run("lily", `rt-h50-self-${ts}`, [{ collection: "docObjects", id: YC, op: "update", after: ag(YC, "yz", "lily", [s0, s1("")]) }])
+      const ycAfter = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: YC }, select: { payload: true } })
+      check("H50 · 成員不能把別人議題的負責人改成自己", !self.applied && self.rejected?.code === "forbidden" && ((ycAfter?.payload ?? {}) as { agenda?: { owner?: string } }).agenda?.owner === "yz", JSON.stringify(self.rejected ?? "applied"))
+      await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [LC, YC, AC] } } })
     }
     await db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: { in: [`CMT-${J}`, `CMT-${J}-L`, `CMT-${J}-L2`] } } })
     await db.operatingRequest.deleteMany({ where: { workspaceId, workbenchRef: `REQ-${J}` } })

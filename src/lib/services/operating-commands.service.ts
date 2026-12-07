@@ -2210,7 +2210,10 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     const dbSecs = Array.isArray(before.secs) ? [...(before.secs as unknown[])] : []
     const sentSecs = Array.isArray(row.secs) ? (row.secs as unknown[]) : []
     const agendaBefore = (before.agenda ?? {}) as Record<string, unknown>
-    const mayConclude = existingDoc.kind === "agenda" && (isOwnerActor(ctx) || (typeof agendaBefore.owner === "string" && agendaBefore.owner === ctx.actorKey))
+    // 只有公司負責人、而且是這次請求把議題結案（doneAt 從 0 變成非 0）時，才採用送來的結論段（與畫面 agCanClose 一致；第 50 輪複驗）
+    const agendaSent = (row.agenda && typeof row.agenda === "object" ? row.agenda : {}) as Record<string, unknown>
+    const closingNow = !Number(agendaBefore.doneAt) && Number(agendaSent.doneAt) > 0
+    const mayConclude = existingDoc.kind === "agenda" && isOwnerActor(ctx) && closingNow
     if (mayConclude && sentSecs.length > 1 && dbSecs.length >= 1) dbSecs[1] = sentSecs[1]
     row.secs = dbSecs
   }
@@ -2253,6 +2256,11 @@ async function agendaWithProject(
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const next = { ...(value as Record<string, unknown>) }
   const before = (((existingDoc?.payload ?? {}) as Record<string, unknown>).agenda ?? {}) as Record<string, unknown>
+  // 議題負責人只有建立者、現任負責人或公司負責人能改（比照畫面 agSetOwner；第 50 輪複驗）
+  if (existingDoc && "owner" in next && (next.owner ?? "") !== (before.owner ?? "")) {
+    const mayReassign = existingDoc.authorKey === ctx.actorKey || isOwnerActor(ctx) || (typeof before.owner === "string" && before.owner === ctx.actorKey)
+    if (!mayReassign) throw new ForbiddenChangeError("只有建立的人、目前的負責人或負責人可以改議題的負責人。")
+  }
   const prevRef = typeof before.projectId === "string" ? before.projectId : ""
   if (!("projectId" in next)) {
     if (prevRef) next.projectId = prevRef
