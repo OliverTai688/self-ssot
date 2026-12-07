@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-46 全域外殼延後項 G-15／G-17／G-19 — 2026-12-07
+- 結果：confirmDelete 呼叫端改 ifConfirm（含非 .gs-pop 選單錨點）、沒傳復原的 commit 自動產生復原、⌘Z 新增 changed_outside、診斷只認負責人席位、席位表讀取失敗只負責人保持登入。
+- 驗證：安全 PASS；畫面修正一次後 PASS；CI PASS。
+
 ### LOOP-35 AI 後半 A-14～A-18 — 2026-12-07
 - 結果：模組右側 AI 分段與接續；個人 AI 改存伺服器（新表 personal_ai_conversations／messages）、多對話、來源列與附件（金流不能附）、搬到伺服器；成員視角；已停止與「繼續」；手機版。
 - 驗證：安全第一次 PASS、畫面修正一次後 PASS，修正後安全複驗 PASS；CI PASS。
