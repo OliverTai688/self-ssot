@@ -3728,14 +3728,14 @@ async function main() {
         const yzRead = JSON.stringify((await ai.listMessages(yzA, yzS.id)).messages)
         check("AI-20 · 讀者看到的答案、引用、讀過的資料：金流數字遮掉、金流引用改「金流資料」", !lilyRead.includes("93,000") && lilyRead.includes("▇▇") && lilyRead.includes("金流資料") && lilyRead.includes("50%"), lilyRead.slice(0, 300))
         check("AI-20 · 建立者自己看原文", yzRead.includes("93,000"))
-        // 安全驗證第 20 輪：標題與第一個問題也照同一條遮（標題常是自動取第一個問題）
+        // 安全驗證第 20 輪：標題與第一個問題也照同一條遮（標題常是自動取第一個問題）；比對前拿掉帶時間戳的執行代號 R，避免代號剛好含 93 的誤報
         const titled = await session(yzA, { title: `${R} 柏翰 93,000 尾款` })
         await say(titled.id, yzA, 1, "user", "柏翰 NT$93,000 的付款怎麼排？")
         await say(titled.id, yzA, 2, "assistant", "分兩期。")
         await ai.setShared(yzA, titled.id, true, true, true)
         const lilyListed = (await ai.listSessions(lilyA)).find((x) => x.id === titled.id)
         const lilyMsgs = await ai.listMessages(lilyA, titled.id)
-        check("AI-20 · 讀者看到的對話標題與第一個問題也遮金額（清單、訊息頁都一樣）", !!lilyListed && !/93/.test(lilyListed.title + lilyListed.firstQuestion) && lilyListed.title.includes("▇▇") && !/93/.test(lilyMsgs.session.title), JSON.stringify({ t: lilyListed?.title, q: lilyListed?.firstQuestion, m: lilyMsgs.session.title }))
+        check("AI-20 · 讀者看到的對話標題與第一個問題也遮金額（清單、訊息頁都一樣）", !!lilyListed && !/93/.test((lilyListed.title + lilyListed.firstQuestion).split(R).join("")) && lilyListed.title.includes("▇▇") && !/93/.test(lilyMsgs.session.title.split(R).join("")), JSON.stringify({ t: lilyListed?.title, q: lilyListed?.firstQuestion, m: lilyMsgs.session.title }))
         const pm = ai.maskFinanceMessage({ id: "x", seq: 1, role: "assistant", text: "", pins: [], citations: [], steps: [], sentRefs: [], status: "done", error: "尾款 93,000 沒有完成", createdAt: "", mock: false, authorKey: "yz", modelLabel: null, proposals: [{ id: "p1", kind: "task", status: "pending", title: "追 93000 尾款", amount: 93000, fields: { amt: "93,000", n: 3 } } as never] })
         check("AI-20 · 提案卡的數值欄（三位數以上）與錯誤訊息也遮；id／kind／status 與小數字不動", !JSON.stringify(pm).includes("93") && (pm.proposals[0] as unknown as { fields: { n: number } }).fields.n === 3 && pm.proposals[0].id === "p1", JSON.stringify(pm))
         check("AI-20 · 建立者自己的清單看原標題", (await ai.listSessions(yzA)).find((x) => x.id === titled.id)?.title.includes("93,000") === true)
