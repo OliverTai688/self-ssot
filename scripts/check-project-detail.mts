@@ -236,8 +236,10 @@ check('B Esc 關閉檢查器（回到關聯面板）', !one('.pm-tk-side [data-p
 await click(tkRow('教育訓練簡報定稿'), 40)
 check('B 審核任務已退回：頂端寫退回原因＋重新送審', /已退回：/.test(text(one('.pm-tk-side [data-pmd-bar]'))) && !!one('.pm-tk-side [data-pmd-submit]'))
 await click(one('.pm-tk-side [data-pmd-del]'), 40)
-check('B 底部「刪除這個任務」：先確認', !!one('#modalWrap.on') && /刪除/.test(text(one('#modalWrap'))))
-await click(all('#modalWrap .btn.dgr').find((b) => text(b) === '刪除'), 40)
+// assert-change: Owner #66 刪除改用貼著按鈕的確認
+check('B 底部「刪除這個任務」：先確認（貼著按鈕的確認浮層、30 天內可還原，不是置中彈窗）', !!one('.gs-pop.if-confirm') && /刪除/.test(text(one('.gs-pop.if-confirm'))) && /30 天內可以從「紀錄」還原/.test(text(one('.gs-pop.if-confirm'))) && !one('#modalWrap.on'), text(one('.gs-pop.if-confirm')))
+// assert-change: Owner #66 刪除改用貼著按鈕的確認
+await click(one('.gs-pop.if-confirm [data-if-ok]'), 40)
 check('B 確認後刪除', !ISS('ISS-PM-3'))
 
 /* C. P-09 計劃 ------------------------------------------------------ */

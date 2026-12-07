@@ -211,6 +211,7 @@ export async function loadYuanzhanSeatSnapshot(): Promise<SeatState | null> {
   const ticket = beginYuanzhanSeatLoad()
   try {
     const state = await loadSeatState()
+    rememberTableOwners(state)
     setYuanzhanSeatSnapshot(effectiveSeats(state), state.fromTable ? "table" : "env", ticket)
     return state
   } catch (error) {
@@ -221,23 +222,46 @@ export async function loadYuanzhanSeatSnapshot(): Promise<SeatState | null> {
 }
 
 /**
+ * 第 46 輪：這個行程最後一次讀到的「表裡的負責人席位」（非共用帳號）。席位表讀取失敗時，
+ * 連同環境變數裡的負責人一起當作「仍可登入的負責人」。負責人席位畫面上不能停用、降級、改 email，
+ * 所以記住舊值不會放寬給別人。
+ */
+let lastKnownTableOwners = new Set<string>()
+
+function rememberTableOwners(state: SeatState): void {
+  if (!state.fromTable) return
+  lastKnownTableOwners = new Set(state.rows.filter((row) => row.status === "ACTIVE" && isOwnerSeatEntry(row)).map((row) => row.email.trim().toLowerCase()))
+}
+
+/** 席位表讀不到時，誰還算負責人：環境變數的負責人（非共用帳號），或這個行程上次讀到的表裡負責人。 */
+export function isOwnerDuringSeatOutage(email: string): boolean {
+  const normalized = email.trim().toLowerCase()
+  if (!normalized) return false
+  if (lastKnownTableOwners.has(normalized)) return true
+  return getYuanzhanSeatsFromEnv().some((seat) => isOwnerSeatEntry(seat) && seat.email === normalized)
+}
+
+/**
  * resolveCurrentUser 用：讀表、記下最近登入（同一人 10 分鐘內只寫一次），
  * 並回報這個登入者的席位是不是被停用（停用的人整個 Personal OS 都不再認得他）。
- * 讀表失敗不算停用 —— 不因為資料庫抖一下就把人登出。
+ * 第 46 輪：讀表失敗（不是缺表，例如欄位漂移、連線或權限錯誤）時只讓負責人保持登入，其他人回
+ * checkFailed —— 否則停用的人在讀表失敗期間又能用 /work（/work 只比 ownerId，席位擋不到）。
  */
-export async function refreshYuanzhanSeatsForRequest(user: { email: string } | null): Promise<{ disabled: boolean }> {
+export async function refreshYuanzhanSeatsForRequest(user: { email: string } | null): Promise<{ disabled: boolean; checkFailed: boolean }> {
   const state = await loadYuanzhanSeatSnapshot()
-  if (!user || !state || !state.fromTable) return { disabled: false }
+  if (!user) return { disabled: false, checkFailed: false }
+  if (!state) return { disabled: false, checkFailed: !isOwnerDuringSeatOutage(user.email) }
+  if (!state.fromTable) return { disabled: false, checkFailed: false }
   const email = user.email.trim().toLowerCase()
   const row = state.rows.find((candidate) => candidate.email === email)
-  if (!row) return { disabled: false }
+  if (!row) return { disabled: false, checkFailed: false }
   if (row.status === "DISABLED") {
     const owner = fallbackOwners(state).some((seat) => seat.email === email)
-    return { disabled: !owner }
+    return { disabled: !owner, checkFailed: false }
   }
-  if (!activeSeat(row)) return { disabled: false }
+  if (!activeSeat(row)) return { disabled: false, checkFailed: false }
   const cutoff = new Date(Date.now() - LAST_SEEN_THROTTLE_MS)
-  if (row.lastSeenAt && row.lastSeenAt > cutoff) return { disabled: false }
+  if (row.lastSeenAt && row.lastSeenAt > cutoff) return { disabled: false, checkFailed: false }
   await db.operatingSeat
     .updateMany({
       // 條件寫在 where 裡：同時進來的兩個請求只有一個會真的寫。
@@ -245,7 +269,7 @@ export async function refreshYuanzhanSeatsForRequest(user: { email: string } | n
       data: { lastSeenAt: new Date() },
     })
     .catch((error) => console.warn("[seats] 最近登入沒有記下：", error))
-  return { disabled: false }
+  return { disabled: false, checkFailed: false }
 }
 
 /* ------------------------------------------------------------------ */

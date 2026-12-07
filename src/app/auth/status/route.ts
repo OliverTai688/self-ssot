@@ -26,6 +26,8 @@ function getNextAction(status: AuthResolutionStatus | "auth_check_failed") {
       return "Create or link a Profile row with the verified Supabase email before Work access."
     case "seat_disabled":
       return "This seat was disabled by the owner; ask the owner to restore it in Settings › Organization › Members and seats."
+    case "seat_check_failed":
+      return "The seat table could not be read; only the owner stays signed in until it recovers. Retry shortly."
     case "auth_check_failed":
       return "Check database connectivity and auth runtime logs, then rerun /auth/status."
   }
@@ -59,7 +61,7 @@ export async function GET(request: Request) {
           nextAction: getNextAction(auth.status),
         },
         {
-          status: auth.status === "supabase_profile_missing" || auth.status === "seat_disabled" ? 403 : 401,
+          status: auth.status === "seat_check_failed" ? 503 : auth.status === "supabase_profile_missing" || auth.status === "seat_disabled" ? 403 : 401,
           headers: noStoreHeaders,
         }
       )

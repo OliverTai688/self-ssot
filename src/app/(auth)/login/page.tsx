@@ -143,6 +143,10 @@ function getStatusMessage(status: string | undefined, email: string | undefined)
     return "這個帳號的席位已被負責人停用；資料都還在，請負責人在 設定 › 組織 › 成員與席位 恢復。"
   }
 
+  if (status === "seat_check_failed") {
+    return "暫時無法確認席位，請稍後再試；資料都還在。"
+  }
+
   if (status === "mock_profile_missing") {
     return "開發 mock user 找不到對應 Profile，請先 seed 或調整 PERSONAL_OS_DEV_USER_EMAIL。"
   }

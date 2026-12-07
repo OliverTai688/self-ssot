@@ -18,7 +18,8 @@ import { createV5State } from "@/lib/ui-data/yuanzhan/v5-state"
  * 以及這份資料是真的（資料庫）還是合成的（fixtures）。數字跟工作台用同一條路算：
  * 同一份 createV5State（database 模式先讀 store），所以 Admin 看到的就是工作台載進來的東西。
  *
- * 只給負責人席位（含共用帳號）或 Profile 角色 OWNER；其他人回 null —— 筆數也是公司營運資訊。
+ * 只給負責人席位（含共用帳號）；其他人回 null —— 筆數也是公司營運資訊。
+ * 第 46 輪：拿掉 Profile 角色 OWNER 的旁路（沒有席位、或席位是成員，Profile 是 OWNER 也不給），與席位 API 同一個判斷。
  */
 export type OperatingDataSourceReport = {
   mode: string
@@ -33,7 +34,7 @@ export type OperatingDataSourceReport = {
 
 export async function loadOperatingDataSourceReport(user: AuthenticatedUser): Promise<OperatingDataSourceReport | null> {
   const seat = resolveYuanzhanSeat(user.email)
-  if (seat?.role !== "owner" && user.role !== "OWNER") return null
+  if (!seat || seat.role !== "owner") return null
 
   const settings = await loadOperatingSettings(user, seat)
   const configured = settings.org["org.dataMode"]

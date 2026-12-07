@@ -96,6 +96,14 @@ export function resolveWorkbenchRowId(collection: PersistedCollection, ref: stri
   return UUID_PATTERN.test(ref) ? ref.toLowerCase() : rowUuid(collection, ref)
 }
 
+/**
+ * 第 46 輪 G-15：復原守門比對列的 updated_at 時，要算出與處理器相同的主鍵。
+ * 資料夾用 resolveWorkbenchRowId（ROOT／INBOX 是伺服器建的 UUID），其餘處理器一律 rowUuid。
+ */
+export function undoRowKey(collection: string, id: string): string {
+  return collection === "folders" ? resolveWorkbenchRowId("folders", id) : rowUuid(collection as PersistedCollection, id)
+}
+
 /* ------------------------------------------------------------------ */
 /* workspace 與席位                                                    */
 /* ------------------------------------------------------------------ */

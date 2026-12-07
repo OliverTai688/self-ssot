@@ -264,10 +264,44 @@ async function main() {
     const goal2 = { ...goalAfter, id: gH2, t: "復原測試 " + gH2 }
     await send("lily", [{ clientRef: rH2c, op: "create", ent: "目標", label: gH2, changes: [{ collection: "goals", id: gH2, op: "create", after: goal2 }] }])
     await send("lily", [{ clientRef: rH2d, op: "delete", ent: "目標", label: gH2, changes: [{ collection: "goals", id: gH2, op: "delete" }] }])
-    await db.operatingGoal.updateMany({ where: { id: resolveWorkbenchRowId("goals", gH2), deletedAt: { not: null } }, data: { deletedById: owner.id } })
+    // 第 46 輪起復原也比對列的 updated_at（管線外寫入 → 不能復原）。這裡要測的是「還原規則」那一道，
+    // 所以用原始 SQL 只改刪除者、不推進 updated_at（Prisma 的 update 會推進），讓請求走到還原規則。
+    await db.$executeRaw`UPDATE operating_goals SET deleted_by_id = ${owner.id}::uuid WHERE id = ${resolveWorkbenchRowId("goals", gH2)}::uuid AND deleted_at IS NOT NULL`
     const uH2 = await send("lily", [{ clientRef: rUH2, op: "create", ent: "目標", label: "復原：" + gH2, undoOf: rH2d, changes: [{ collection: "goals", id: gH2, op: "create", after: goal2 }] }])
     const h2Row = await db.operatingGoal.findFirst({ where: { id: resolveWorkbenchRowId("goals", gH2), deletedAt: { not: null } }, select: { deletedById: true } })
     check("H1 不能藉復原復活別人刪的列：被拒、那一列仍是刪除狀態", !uH2.applied.includes(rUH2) && rejected(uH2, rUH2)?.code === "forbidden" && /找不到可以還原/.test(rejected(uH2, rUH2)?.message ?? "") && h2Row?.deletedById === owner.id, [uH2.rejected, h2Row])
+
+    /* U12 管線外改過同一列（第 46 輪：比對列的 updated_at） -------------- */
+    // 命令管線以外的寫入（雲端檔案、專案頁、時間軸……）不留命令紀錄；這裡直接寫資料表模擬。
+    const gO = goalId("U12-O"), rO = ref("U12-O")
+    await send("owner", [createGoal(rO, gO)])
+    await db.operatingGoal.update({ where: { id: resolveWorkbenchRowId("goals", gO) }, data: { progressPct: 66 } })
+    const stO = await undoSvc.undoStatuses({ workspaceId, profileId: owner.id, clientRefs: [rO] })
+    check("U12 管線外改過同一列：「剛剛做的事」寫不能復原與原因", stO[0]?.status === "changed_outside" && /別的地方/.test(stO[0]?.message || ""), stO)
+    const rUO = ref("U12-undoO")
+    const uO = await send("owner", [undoCreate(rUO, rO, gO)])
+    check("U12 管線外改過同一列：送出復原被拒，管線外寫的值還在", rejected(uO, rUO)?.code === "undo_refused" && /別的地方/.test(rejected(uO, rUO)?.message || "") && (await goalRow(gO))?.progressPct === 66, uO)
+    // 管線外改的是別一列：不影響這一筆
+    const gQ12 = goalId("U12-Q"), rQ12 = ref("U12-Q")
+    await send("owner", [createGoal(rQ12, gQ12)])
+    await db.operatingGoal.updateMany({ where: { id: resolveWorkbenchRowId("goals", gO) }, data: { progressPct: 67 } })
+    const stQ12 = await undoSvc.undoStatuses({ workspaceId, profileId: owner.id, clientRefs: [rQ12] })
+    check("U12 管線外改的是別一列：仍可以復原", stQ12[0]?.status === "ok", stQ12)
+    // 依序復原：較新的一筆（管線內）復原後再復原較早的：復原自己寫的 updated_at 由復原紀錄解釋，不算管線外
+    const rQ12b = ref("U12-Q2")
+    await send("owner", [updateGoal(rQ12b, gQ12, 42)])
+    const rUQ12b = ref("U12-undoQ2"), rUQ12 = ref("U12-undoQ")
+    const uQ12b = await send("owner", [{ ...updateGoal(rUQ12b, gQ12, 10), undoOf: rQ12b }])
+    const uQ12 = await send("owner", [undoCreate(rUQ12, rQ12, gQ12)])
+    check("U12 先復原較新的再復原較早的：兩筆都成功（復原本身寫的時間不算管線外）", uQ12b.applied.includes(rUQ12b) && uQ12.applied.includes(rUQ12) && !(await goalRow(gQ12)), [uQ12b.rejected, uQ12.rejected])
+    // 軟刪除後管線外又動到那一列（例如排程補欄位）：復原刪除也要擋
+    const gR = goalId("U12-R"), rR = ref("U12-R"), rRDel = ref("U12-R-del")
+    await send("owner", [createGoal(rR, gR)])
+    await send("owner", [{ clientRef: rRDel, op: "delete", ent: "目標", label: gR, changes: [{ collection: "goals", id: gR, op: "delete" }] }])
+    await db.$executeRaw`UPDATE operating_goals SET updated_at = now() + interval '1 second' WHERE id = ${resolveWorkbenchRowId("goals", gR)}::uuid`
+    const rURDel = ref("U12-undoRDel")
+    const uRDel = await send("owner", [{ ...createGoal(rURDel, gR), undoOf: rRDel, op: "create", label: "復原：" + gR }])
+    check("U12 已刪的列被管線外動過：復原刪除被拒、列沒有復活", rejected(uRDel, rURDel)?.code === "undo_refused" && !(await goalRow(gR)), uRDel)
 
     /* P1 個人設定變更紀錄 ---------------------------------------------- */
     const before = (await settingsSvc.loadOperatingSettings(owner, ownerSeat)).personalChanges.length

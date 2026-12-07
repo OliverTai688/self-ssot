@@ -1,0 +1,4 @@
+/* 第 46 輪 G-17：確認浮層的按鈕在手機上至少 32px 高（手指按得到）。顏色沿用共用元件，這裡只調尺寸。 */
+@media (max-width: 760px) {
+  .gs-pop.if-confirm .if-ca .btn { min-height: 32px; padding-top: 6px; padding-bottom: 6px; }
+}

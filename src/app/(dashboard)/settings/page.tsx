@@ -21,6 +21,7 @@ const statusLabels = {
   supabase_session_missing: "Session missing",
   supabase_profile_missing: "Profile missing",
   seat_disabled: "Seat disabled",
+  seat_check_failed: "Seat check failed",
 }
 
 function formatAuthMode(mode: "mock" | "supabase") {

@@ -11,7 +11,7 @@ const noStoreHeaders = { "Cache-Control": "private, no-store, max-age=0" }
 /**
  * 工作台資料來源（唯讀診斷，第 32 輪）。原本在 設定 › 組織 底部的 orgSourcesHtml。
  * Next 的 /admin 頁已整個導回工作台（next.config.ts RETIRED_ROUTE_PREFIXES），所以放在工作台
- * 設定 › 組織設定 › 系統診斷，資料走這支：只給負責人席位／OWNER，其他人 403。
+ * 設定 › 組織設定 › 系統診斷，資料走這支：只給負責人席位，其他人 403（第 46 輪拿掉 Profile 角色 OWNER 的旁路）。
  */
 export async function GET() {
   try {

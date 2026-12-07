@@ -328,6 +328,10 @@ async function main() {
     const ownerReport = await report.loadOperatingDataSourceReport({ id: owner.id, email: OWNER, role: "OWNER" })
     check("(k) 負責人看得到資料模式、fixture 版本、文件份數、專案／工作／帳本筆數、真假資料", Boolean(ownerReport && ownerReport.mode && ownerReport.fixtureVersion && [ownerReport.docs, ownerReport.projects, ownerReport.issues, ownerReport.txns].every((n) => typeof n === "number") && typeof ownerReport.synthetic === "boolean"), ownerReport)
     check("(k) 成員看不到（伺服器回 null）", (await report.loadOperatingDataSourceReport({ id: "00000000-0000-4000-8000-0000000000bb", email: NEWBIE, role: "PARTNER" })) === null)
+    // 第 46 輪：只認負責人席位，拿掉 Profile 角色 OWNER 的旁路
+    check("(k) 成員席位＋Profile 角色 OWNER：仍看不到", (await report.loadOperatingDataSourceReport({ id: "00000000-0000-4000-8000-0000000000bb", email: NEWBIE, role: "OWNER" })) === null)
+    check("(k) 沒有席位、Profile 角色 OWNER：看不到", (await report.loadOperatingDataSourceReport({ id: "00000000-0000-4000-8000-0000000000cc", email: "no-seat-owner@r46.test", role: "OWNER" })) === null)
+    check("(k) 共用帳號（負責人席位）看得到", Boolean(await report.loadOperatingDataSourceReport({ id: team.id, email: TEAM, role: "OWNER" })))
 
     /* (l) schema 漂移（欄位不存在，P2022）不算缺表：收緊，不退回環境變數 --------- */
     await db.$executeRawUnsafe('ALTER TABLE "operating_seats" RENAME COLUMN "last_seen_at" TO "last_seen_at_drift"')
@@ -336,11 +340,36 @@ async function main() {
       check("(l) 欄位漂移：席位解析不到（不退回環境變數）", actor.resolveYuanzhanSeat(OWNER) === null && actor.resolveYuanzhanSeat(LILY) === null)
       check("(l) 欄位漂移：登入白名單回讀取失敗", (await seats.findLoginAllowlistEntry(OWNER)).ok === false)
       check("(l) 欄位漂移：不會把人當成停用登出", (await seats.refreshYuanzhanSeatsForRequest(owner)).disabled === false)
+      // 第 46 輪：讀表失敗（非缺表）期間只有負責人保持登入；停用的人、成員、共用帳號一律先擋下。
+      check("(l) 欄位漂移：負責人的請求不標讀取失敗", (await seats.refreshYuanzhanSeatsForRequest(owner)).checkFailed === false)
+      check("(l) 欄位漂移：成員的請求標讀取失敗", (await seats.refreshYuanzhanSeatsForRequest({ email: NEWBIE })).checkFailed === true)
+      process.env.PERSONAL_OS_DEV_USER_EMAIL = LILY
+      const driftLily = await resolveCurrentUser()
+      check("(l) 欄位漂移：已停用的 Lily 拿不回登入（user=null、seat_check_failed）", driftLily.user === null && driftLily.status === "seat_check_failed", { status: driftLily.status })
+      check("(l) 欄位漂移：已停用的 Lily 用 /work 讀不到自己帶的專案", await work.getProjects().then(() => false, () => true))
+      const driftRename = await work.updateProject({ id: lilyProject.id, name: "漂移期間改名" } as never)
+      check("(l) 欄位漂移：已停用的 Lily 改不了 /work 的專案", !driftRename.success && (await db.project.findUnique({ where: { id: lilyProject.id }, select: { name: true } }))?.name !== "漂移期間改名", driftRename)
+      process.env.PERSONAL_OS_DEV_USER_EMAIL = NEWBIE
+      const driftNew = await resolveCurrentUser()
+      check("(l) 欄位漂移：在用的成員也先擋下（只有負責人保持登入）", driftNew.user === null && driftNew.status === "seat_check_failed", { status: driftNew.status })
+      process.env.PERSONAL_OS_DEV_USER_EMAIL = TEAM
+      const driftTeam = await resolveCurrentUser()
+      check("(l) 欄位漂移：共用帳號不算負責人，也先擋下", driftTeam.user === null && driftTeam.status === "seat_check_failed", { status: driftTeam.status })
+      process.env.PERSONAL_OS_DEV_USER_EMAIL = OWNER
+      const driftOwner = await resolveCurrentUser()
+      check("(l) 欄位漂移：負責人保持登入", driftOwner.user?.email === OWNER && driftOwner.status === "authenticated", { status: driftOwner.status })
     } finally {
       await db.$executeRawUnsafe('ALTER TABLE "operating_seats" RENAME COLUMN "last_seen_at_drift" TO "last_seen_at"')
     }
     await seats.loadYuanzhanSeatSnapshot()
     check("(l) 欄位修回來之後，下一次讀取就恢復", actor.resolveYuanzhanSeat(OWNER)?.role === "owner")
+    process.env.PERSONAL_OS_DEV_USER_EMAIL = NEWBIE
+    const healedNew = await resolveCurrentUser()
+    check("(l) 欄位修回來之後：在用的成員下一次請求就回來", healedNew.user?.email === NEWBIE && healedNew.status === "authenticated", { status: healedNew.status })
+    process.env.PERSONAL_OS_DEV_USER_EMAIL = LILY
+    const healedLily = await resolveCurrentUser()
+    check("(l) 欄位修回來之後：停用的 Lily 仍是 seat_disabled", healedLily.user === null && healedLily.status === "seat_disabled", { status: healedLily.status })
+    process.env.PERSONAL_OS_DEV_USER_EMAIL = OWNER
 
     /* (h) 表裡沒有有效負責人席位：環境變數裡的負責人暫代 ---------------------- */
     await db.operatingSeat.update({ where: { id: ownerRow.id }, data: { actor: null } })

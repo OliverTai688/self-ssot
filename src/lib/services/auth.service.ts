@@ -36,6 +36,8 @@ export type AuthResolutionStatus =
   | "supabase_profile_missing"
   /** 第 32 輪：這個 email 的席位被負責人停用了。既有 session 也不再認得（與登入白名單一致）。 */
   | "seat_disabled"
+  /** 第 46 輪：席位表讀取失敗（不是缺表）。只有負責人保持登入，其他人先擋下、請稍後再試。 */
+  | "seat_check_failed"
 
 /**
  * Why a Google sign-in was refused. "not_allowed" is the intended boundary;
@@ -267,6 +269,11 @@ async function resolveCurrentUserUncached(): Promise<AuthResolution> {
   // 負責人席位不能停用，所以不會鎖到負責人；讀表失敗不算停用。
   if (resolution.user && seat.disabled) {
     return { ...resolution, status: "seat_disabled", user: null }
+  }
+  // 第 46 輪：讀表失敗（非缺表）期間只有負責人（環境變數或上次讀到的表裡負責人）保持登入；
+  // 其他人先當作沒登入，免得停用的人趁讀表失敗又能用 /work。
+  if (resolution.user && seat.checkFailed) {
+    return { ...resolution, status: "seat_check_failed", user: null }
   }
   return resolution
 }
