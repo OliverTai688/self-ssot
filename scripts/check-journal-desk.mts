@@ -24,7 +24,9 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
 import { OPERATING_SETTING_FIELDS, parseSettingValue } from '../src/lib/settings/operating-settings.catalog'
-import { settled, trackTimers, withFixedClock } from './runtime-test-wait'
+import { freezeClockAtNoon, settled, trackTimers, withFixedClock } from './runtime-test-wait'
+// 第 41 輪：「今天」分頁的內容依幾點而變（收工前 30 分只剩收工清單，after J-14）；固定在中午量，不依跑檢查的真實時間
+freezeClockAtNoon()
 
 // 穩定化：等待一律等「runtime 畫完」（短計時器跑完、DOM 不再變），不賭固定毫秒數；負載下也一樣。
 trackTimers()
@@ -278,7 +280,9 @@ r.workbench.destroy()
 
 /* D. 小提示 ---------------------------------------------------------- */
 // 收工設在 00:01：一定已經過了、而且示例資料沒有收工 —— 「還沒做的節奏」那一則穩定出現。
-r = await mount({ settings: { 'journal.rhythm': JSON.stringify({ close: { t: '00:01' } }) } })
+// assert-change: 第 41 輪（PLN-077 #66、after J-14）收工前 30 分自動換成的「收工」分頁只放收工清單；
+// 這一段量小提示，所以關掉「收工前 30 分提醒」（收工時間照樣已過，「還沒做的節奏」那一則照樣出現）
+r = await mount({ settings: { 'journal.rhythm': JSON.stringify({ close: { t: '00:01' }, remind: { on: false } }) } })
 win = r.root.ownerDocument.defaultView as unknown as Window & typeof globalThis
 docu = r.root.ownerDocument
 const fetchBefore = calls.length

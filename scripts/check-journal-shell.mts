@@ -28,6 +28,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
+import { freezeClockAtNoon } from './runtime-test-wait'
+// 第 41 輪：「今天」分頁的內容依幾點而變（收工前 30 分只剩收工清單，after J-14）；固定在中午量，不依跑檢查的真實時間
+freezeClockAtNoon()
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--runtime')
@@ -158,7 +161,8 @@ const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`
 r.workbench.navigate('journal', 1)
 await tick(60)
 check('A 分頁列收起，標題列是「日誌 › 回顧」', !!one('#tabs.js-hide') && text(one('.js-crumb')) === '› 回顧')
-check('A 日期列（第 6 輪 carry）：‹ 9/12 週六 › 📅', !!one('#jcDate .jc-dp-btn') && text(one('#jcDate b')).startsWith(md(DAY)))
+// assert-change: 第 41 輪（PLN-077 #66、after J-10～J-12）回顧／物件索引／團隊的標題列不放日期列；期間由篩選與「那天」預覽決定
+check('A 標題列沒有日期列（after J-10）：期間看篩選', !one('#jcDate') && !!one('[data-jr-span]'))
 check('A 視圖在標題列右邊：雙軌（預設）｜敘事流｜任務', all('[data-js-view]').map((b) => text(b)).join() === '雙軌,敘事流,任務' && one('[data-js-view="dual"]')?.classList.contains('on'))
 check('A 保存狀態在標題列（示範環境照實說原型模式）', /原型模式/.test(text(one('.js-hr .jr-sync'))))
 check('A 左樹：回顧亮起、物件索引帶數字、團隊、個人入口', !!one('.jd-tree [data-jd-tree="review"].on') && /\d+/.test(text(one('.jd-tree [data-jd-tree="index"] em'))) && !!one('.jd-tree [data-jd-tree="team"]') && !!one('.jd-tree [data-jd-tree="private"]'))
@@ -171,7 +175,8 @@ check('A 選中那一列（今天）有「到這一天」', !!one(`tr.jr-row.on[
 check('A 右側「那天」：唯讀預覽兩人', text(one('#jsSide .jd-stab.on')) === '那天' && /唯讀預覽/.test(text(one('#jsSide'))) && all('#jsSide [data-jr-pv]').length === 2)
 const ydDay = rows().map((tr) => tr.getAttribute('data-jr-day') || '').find((d) => d !== DAY && !/沒有寫.*沒有寫/.test(text(one(`tr.jr-row[data-jr-day="${d}"]`)))) || dayAdd(DAY, -1)
 await click(one(`tr.jr-row[data-jr-day="${ydDay}"]`))
-check('A 點一列：選中、日期列跟著換、右側換成那天', !!one(`tr.jr-row.on[data-jr-day="${ydDay}"]`) && text(one('#jcDate b')).startsWith(md(ydDay)) && text(one('#jsSide .js-src')).startsWith(md(ydDay)), [text(one('#jcDate b')), text(one('#jsSide .js-src'))])
+// assert-change: 第 41 輪（#66）這三頁沒有日期列；「跟著換」改看右側那天的預覽
+check('A 點一列：選中、右側換成那天', !!one(`tr.jr-row.on[data-jr-day="${ydDay}"]`) && !one('#jcDate') && text(one('#jsSide .js-src')).startsWith(md(ydDay)), [text(one('#jsSide .js-src'))])
 check('A 點列不離開回顧', text(one('.js-crumb')) === '› 回顧')
 await click(one('[data-jr-obj]'))
 check('A 有物件：只剩有物件的日子', rows().length > 0 && rows().length < 14 && rows().every((tr) => !!tr.querySelector('.jr-ob')), rows().length)

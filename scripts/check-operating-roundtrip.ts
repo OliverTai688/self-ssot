@@ -1875,7 +1875,8 @@ async function main() {
       // 被指派的成員送的結論段被忽略；成員自己指派自己被拒
       const AC = `DOC-${J}-AC`
       const mk3 = await run("yz", `rt-h50-mk3-${ts}`, [{ collection: "docObjects", id: AC, op: "create", after: ag(AC, "yz", "lily", [s0, s1("作者的結論")]) }])
-      const asg = await run("lily", `rt-h50-asg-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: ag(AC, "yz", "lily", [s0, s1("被指派者改的結論")], 1764900600000) }])
+      // assert-change: Owner r45-3（2026-12-07 第 45 輪新守門）被指派的人不能結案（與畫面 agCanClose 一致，結案被拒另見 H45）；這裡改送不結案的寫入，照舊驗結論段被忽略
+      const asg = await run("lily", `rt-h50-asg-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: ag(AC, "yz", "lily", [s0, s1("被指派者改的結論")]) }])
       const acRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: AC }, select: { payload: true } })
       const acSecs = ((acRow?.payload ?? {}) as { secs?: Array<{ blocks?: Array<{ text?: string }> }> }).secs ?? []
       check("H50 · 被指派的成員送的結論段被忽略", mk3.applied && asg.applied && acSecs[1]?.blocks?.[0]?.text === "作者的結論", JSON.stringify(acSecs))
@@ -2233,6 +2234,86 @@ async function main() {
     const backVerdict = back.find((n) => n.ts === "11:30:00")
     check("NOTE · the verdict note reads back with aiRef and verdict", backVerdict?.aiRef === noteId("ai", "11:00:00") && backVerdict?.verdict === "dismissed", JSON.stringify(backVerdict))
     await db.operatingComment.deleteMany({ where: { workspaceId, targetRef: `ISS-${N}` } })
+
+    // 第 41 輪安全驗證：任務（議題）的結案／重開／到期與畫面同一套權限；別人送 agenda:null 不能清掉 lineLink／負責人／結案狀態；
+    // lineLink 的日期要是真的那一天。日誌「正在做的事」連著任務時以任務為準，這一層同時守住「成員改別人任務 → 間接改到對方日誌那一行」。
+    {
+      const R = `R41-${ts}`
+      const agR = (id: string, agenda: Record<string, unknown>) => ({ id, type: "agenda", subType: "agenda", title: "R41 任務 " + id, titleAuto: false, author: "yz", day: "2026-12-07", space: "team", secs: [{ title: "內文", blocks: [] }, { title: "結論", blocks: [] }], agenda: { owner: "yz", due: "2026-12-10", bornDay: "2026-12-07", carried: [], doneAt: 0, watcher: "", msgs: [], files: [], fileIds: [], issueId: "", ...agenda } })
+      const agOf = async (id: string) => (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: id }, select: { payload: true } }))?.payload ?? {}) as { agenda?: Record<string, unknown> }).agenda ?? null
+      const A = `DOC-${R}-A`, B = `DOC-${R}-B`, C = `DOC-${R}-C`, D = `DOC-${R}-D`
+      const DONE = 1765000000000
+      const mk = await run("yz", `rt-r41-mk-${ts}`, [
+        { collection: "docObjects", id: A, op: "create", after: agR(A, { lineLink: { day: "2026-12-07", bid: "r41-line" } }) },
+        { collection: "docObjects", id: B, op: "create", after: agR(B, { owner: "lily" }) },
+        { collection: "docObjects", id: C, op: "create", after: agR(C, { doneAt: DONE, closedBy: "yz" }) },
+        { collection: "docObjects", id: D, op: "create", after: agR(D, { lineLink: { day: "2026-02-30", bid: "r41-bad-day" } }) },
+      ])
+      check("R41 setup: four tasks", mk.applied, JSON.stringify(mk.rejected ?? ""))
+      check("R41 · lineLink 的日期不是真的那一天（2026-02-30）就丟掉", !((await agOf(D)) ?? {}).lineLink, JSON.stringify(await agOf(D)))
+      const close = await run("lily", `rt-r41-close-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: agR(A, { lineLink: { day: "2026-12-07", bid: "r41-line" }, doneAt: Date.now(), closedBy: "lily" }) }])
+      check("R41 · 成員結案別人的任務被拒（同第 45 輪訊息），任務沒被結案", !close.applied && close.rejected?.code === "forbidden" && /只有建立的人或負責人可以結案/.test(close.rejected?.message ?? "") && !Number(((await agOf(A)) ?? {}).doneAt), JSON.stringify(close.rejected ?? "applied"))
+      const due = await run("lily", `rt-r41-due-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: agR(A, { lineLink: { day: "2026-12-07", bid: "r41-line" }, due: "2027-01-15", carried: ["2026-12-07"] }) }])
+      const aDue = (await agOf(A)) ?? {}
+      check("R41 · 成員改別人任務的到期日：照收但沿用資料庫值（到期與延期紀錄不動）", due.applied && aDue.due === "2026-12-10" && JSON.stringify(aDue.carried) === "[]", JSON.stringify([due.rejected ?? null, aDue.due, aDue.carried]))
+      const asgDue = await run("lily", `rt-r41-asgdue-${ts}`, [{ collection: "docObjects", id: B, op: "update", after: agR(B, { owner: "lily", due: "2027-01-15" }) }])
+      check("R41 · 被指派的人可以改自己任務的到期日", asgDue.applied && ((await agOf(B)) ?? {}).due === "2027-01-15", JSON.stringify(asgDue.rejected ?? (await agOf(B))))
+      const reopen = await run("lily", `rt-r41-reopen-${ts}`, [{ collection: "docObjects", id: C, op: "update", after: agR(C, { doneAt: 0, reopenOf: DONE, reopenedAt: Date.now() }) }])
+      check("R41 · 沒權限的成員送重開（就算帶重開標記）：照收、任務仍是結案", reopen.applied && Number(((await agOf(C)) ?? {}).doneAt) === DONE, JSON.stringify([reopen.rejected ?? null, await agOf(C)]))
+      const nul = await run("lily", `rt-r41-null-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: { ...agR(A, {}), agenda: null } as never }])
+      const aNull = (await agOf(A)) ?? {}
+      check("R41 · 別人送 agenda:null：lineLink、負責人、結案狀態都沿用資料庫值", nul.applied && (aNull.lineLink as { bid?: string } | undefined)?.bid === "r41-line" && aNull.owner === "yz" && !Number(aNull.doneAt), JSON.stringify([nul.rejected ?? null, aNull]))
+      const arr = await run("lily", `rt-r41-arr-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: { ...agR(A, {}), agenda: [] } as never }])
+      check("R41 · 別人送 agenda 陣列：一樣沿用資料庫值", arr.applied && ((((await agOf(A)) ?? {}).lineLink) as { bid?: string } | undefined)?.bid === "r41-line", JSON.stringify(arr.rejected ?? (await agOf(A))))
+      const own = await run("yz", `rt-r41-own-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: agR(A, { lineLink: { day: "2026-12-07", bid: "r41-line" }, doneAt: DONE + 1, closedBy: "yz" }) }])
+      check("R41 · 建立者可以結自己的任務", own.applied && Number(((await agOf(A)) ?? {}).doneAt) === DONE + 1, JSON.stringify(own.rejected ?? ""))
+      const stale = await run("yz", `rt-r41-stale-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: agR(A, { lineLink: { day: "2026-12-07", bid: "r41-line" }, doneAt: 0 }) }])
+      check("R41 · 建立者拿舊副本（doneAt 0、沒帶重開標記）：不算重開", stale.applied && Number(((await agOf(A)) ?? {}).doneAt) === DONE + 1, JSON.stringify(await agOf(A)))
+      const ro = await run("yz", `rt-r41-ro-${ts}`, [{ collection: "docObjects", id: A, op: "update", after: agR(A, { lineLink: { day: "2026-12-07", bid: "r41-line" }, doneAt: 0, reopenOf: DONE + 1, reopenedAt: Date.now() }) }])
+      check("R41 · 建立者按重新開啟（帶標記）：任務重開", ro.applied && !Number(((await agOf(A)) ?? {}).doneAt), JSON.stringify(ro.rejected ?? (await agOf(A))))
+      await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [A, B, C, D] } } })
+    }
+
+    // 第 41 輪畫面複驗 B2（Owner「日誌儲存不完整」）：兩個裝置幾乎同時存同一天（同一個版本號、同一個 baseHash，各自新增一行）。
+    // 只能有一筆成功；另一筆整批 409，照工作台的流程合併（補上伺服器有、本地沒有的行）、用伺服器現值重算 baseHash 再送 → 兩邊的行都在。
+    {
+      const { journalBlocksHash } = await import("../src/lib/services/journal-cas")
+      const svc = await import("../src/lib/services/operating-commands.service")
+      const DAY = "2031-03-04"
+      const b = (id: string, text: string) => ({ id, t: "p", ind: 0, text })
+      const base = [b("cas-0", "原本那一行")]
+      const seedJ = await run("yz", `rt-r41cas-seed-${ts}`, [{ collection: "journal", id: DAY, op: "update", after: { title: DAY, blocks: base } }])
+      check("R41 CAS setup: a journal day exists", seedJ.applied, JSON.stringify(seedJ.rejected ?? ""))
+      const h0 = journalBlocksHash(base)
+      const ver = version
+      const tabA = [...base, b("cas-a", "分頁 A 新增")]
+      const tabB = [{ ...base[0], text: "原本那一行（分頁 B 改）" }, b("cas-b", "分頁 B 新增")]
+      const send = (ref: string, blocks: unknown[], baseHash: string, v: number) =>
+        svc.applyOperatingCommands(user, seat, v, [{ clientRef: ref, op: "update", ent: "日誌", label: ref, changes: [{ collection: "journal", id: DAY, op: "update", after: { title: DAY, blocks }, baseHash } as never] }])
+      const both = await Promise.allSettled([send(`rt-r41cas-a-${ts}`, tabA, h0, ver), send(`rt-r41cas-b-${ts}`, tabB, h0, ver)])
+      const ok = both.filter((x) => x.status === "fulfilled" && x.value.applied.length === 1)
+      const conflict = both.filter((x) => x.status === "rejected" && x.reason instanceof svc.OperatingConflictError && x.reason.code === "journal_stale")
+      check("R41 CAS · 同時兩筆寫同一天：只有一筆成功，另一筆整批 409（不會兩筆都成功互相覆蓋）", ok.length === 1 && conflict.length === 1, JSON.stringify(both.map((x) => (x.status === "fulfilled" ? x.value : String((x as PromiseRejectedResult).reason)))))
+      const loser = both[0].status === "rejected" ? { ref: `rt-r41cas-a2-${ts}`, blocks: tabA } : { ref: `rt-r41cas-b2-${ts}`, blocks: tabB }
+      const row = async () => (await db.operatingJournalEntry.findFirst({ where: { workspaceId, authorId: yzProfile.id, onDate: new Date(`${DAY}T00:00:00.000Z`), visibility: "company" }, select: { blocks: true } }))?.blocks as Array<{ id: string; text: string }>
+      // 工作台的合併：伺服器有、本地沒有的行補進來；本地改過的行以本地為準（這裡兩邊改的是不同行）
+      const server = await row()
+      const merged = [...loser.blocks.map((x) => { const sv = server.find((y) => y.id === x.id); return sv && sv.text !== base.find((z) => z.id === x.id)?.text && x.text === base.find((z) => z.id === x.id)?.text ? sv : x })]
+      for (const sv of server) if (!merged.some((x) => x.id === sv.id)) merged.splice(server.indexOf(sv), 0, sv)
+      const ver2 = await svc.readOperatingVersion()
+      const resend = await send(loser.ref, merged, journalBlocksHash(server), ver2)
+      version = resend.version
+      const final = (await row()) ?? []
+      const texts = final.map((x) => x.text)
+      check("R41 CAS · 被擋的那一筆合併後重送成功，兩邊的新增與修改都在", resend.applied.length === 1 && texts.includes("分頁 A 新增") && texts.includes("分頁 B 新增") && texts.includes("原本那一行（分頁 B 改）"), JSON.stringify(texts))
+      const stale = await send(`rt-r41cas-stale-${ts}`, [b("cas-0", "拿舊版覆蓋")], h0, version).then((r) => r, (e) => e)
+      check("R41 CAS · 拿舊的 baseHash 再寫一次：409（code journal_stale），內容不變", stale instanceof svc.OperatingConflictError && stale.code === "journal_stale" && ((await row()) ?? []).some((x) => x.text === "分頁 A 新增"), String(stale))
+      const oldVer = await send(`rt-r41cas-oldver-${ts}`, final, journalBlocksHash(final), version - 1).then((r) => r, (e) => e)
+      check("R41 CAS · 全公司版本號落後（別的物件寫入造成）的 409 是 version_conflict，前端不計入日誌重試", oldVer instanceof svc.OperatingConflictError && oldVer.code === "version_conflict", String(oldVer?.code ?? oldVer))
+      const legacy = await run("yz", `rt-r41cas-legacy-${ts}`, [{ collection: "journal", id: DAY, op: "update", after: { title: DAY, blocks: final } }])
+      check("R41 CAS · 沒帶 baseHash 的舊寫法照舊可以寫（向後相容）", legacy.applied, JSON.stringify(legacy.rejected ?? ""))
+      await db.operatingJournalEntry.deleteMany({ where: { workspaceId, authorId: yzProfile.id, onDate: new Date(`${DAY}T00:00:00.000Z`) } })
+    }
 
     // 新版介面第 3 輪（P-07，Owner 決定 #7）：營運的節奏、承諾、活動與日誌的今日議題、議題物件可以掛到專案（可空 projectId）。
     // 存回讀回；只能掛到自己參與（可以整理）的專案；改不了那一列的人也改不了它屬於哪個專案；沒帶這個鍵不會把關聯清掉。

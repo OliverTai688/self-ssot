@@ -24,7 +24,9 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
-import { settled, trackTimers } from './runtime-test-wait'
+import { freezeClockAtNoon, settled, trackTimers } from './runtime-test-wait'
+// 第 41 輪：「今天」分頁的內容依幾點而變（收工前 30 分只剩收工清單，after J-14）；固定在中午量，不依跑檢查的真實時間
+freezeClockAtNoon()
 
 // 穩定化：等待一律等「runtime 畫完」（短計時器跑完、DOM 不再變），不賭固定毫秒數；負載下也一樣。
 trackTimers()

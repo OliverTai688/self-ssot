@@ -48,7 +48,7 @@ const CTXS: Ctx[] = [
 ]
 
 type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: unknown }
-type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string; rh: string; cm: string; doc: string }
+type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string; rh: string; cm: string; doc: string; ag: string }
 type Scenario = {
   id: string
   label: string
@@ -62,6 +62,11 @@ type Scenario = {
   needs?: (ids: Ids) => string
   /** 只跑這些情境（預設全部） */
   only?: string[]
+  /**
+   * 伺服器「照收但沿用資料庫值」的情境（第 41 輪：任務的重開、到期日）：命令被接受不代表改得動，
+   * 讀回資料庫判斷這一筆寫入有沒有真的生效；沒生效算「伺」拒（代碼 kept）。
+   */
+  effect?: (ids: Ids, agenda: (id: string) => Promise<Record<string, unknown>>) => Promise<boolean>
 }
 
 const project = (id: string, owner: string, t: string) => ({ id, t, client: "探針客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
@@ -74,6 +79,11 @@ const cycle = (id: string, projectId: string, budget: number, ordinal: number) =
 const rhythm = (id: string, projectId: string, ownerIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `探針節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=MONTHLY;BYDAY=+3FR", dtstart: "2026-11-01", projectId, ...extra })
 const commitment = (id: string, projectId: string, doc: string, logs: unknown[] = []) => ({ id, doc, clause: "C1", dir: "內部", t: `探針承諾 ${id}`, owner: "yz", st: "履行中", due: "每週", logs, projectId })
 const sourceDoc = (id: string, t: string) => ({ id, dir: "內部", t, clauses: [{ id: "C1", ref: "§1", text: `探針條文 ${id}` }] })
+
+/** 第 41 輪：任務（議題物件）。建立者一律是負責人席位 yz；「參與成員」那一欄把任務指派給 lily（被指派的人）。 */
+const AG_DONE = 1765000000000
+const agendaTask = (id: string, owner: string, extra: Record<string, unknown> = {}) => ({ id, type: "agenda", subType: "agenda", title: `探針任務 ${id}`, titleAuto: false, author: "yz", day: "2026-12-07", space: "team", secs: [{ title: "內文", blocks: [] }, { title: "結論", blocks: [] }], agenda: { owner, due: "2026-12-10", bornDay: "2026-12-07", carried: [], doneAt: 0, watcher: "", msgs: [], files: [], fileIds: [], issueId: "", ...extra } })
+const agOwnerOf = (i: Ids) => (i.ag.endsWith("-A") ? "lily" : "yz")
 
 const SCENARIOS: Scenario[] = [
   { id: "project.rename", label: "改專案名稱", fe: (i) => `pmCanEditProject(P(${q(i.pid)}))`, change: (i) => [{ collection: "projects", id: i.pid, op: "update", after: { ...project(i.pid, "", ""), owner: undefined, t: `專案 ${i.pid} 改名 ${i.n}` } }] },
@@ -107,10 +117,14 @@ const SCENARIOS: Scenario[] = [
   { id: "channel.delete", label: "刪負責人建的主題頻道", needs: (i) => `!!DB.chatChannels.find((c) => c.id === ${q(i.ch + "-T")})`, fe: (i) => `(() => { const c = DB.chatChannels.find((x) => x.id === ${q(i.ch + "-T")}); return !!c && c.kind !== 'MAIN' && (isOwner() || c.author === DB.me) })()`, change: (i) => [{ collection: "chatChannels", id: `${i.ch}-T`, op: "delete" }] },
   { id: "channel.edit-own", label: "改成員自己建的主題頻道名稱", needs: (i) => `!!DB.chatChannels.find((c) => c.id === ${q(i.ch + "-L")})`, fe: (i) => `pmtCanChannel(P(${q(i.pid)}), DB.chatChannels.find((c) => c.id === ${q(i.ch + "-L")}))`, change: (i) => [{ collection: "chatChannels", id: `${i.ch}-L`, op: "update", after: { ...channel(`${i.ch}-L`, i.pid, "lily"), name: `自己改名 ${i.n}` } }] },
   { id: "period.edit", label: "月結（建立／改月結檢查）", fe: () => `isOwner()`, change: (i) => [{ collection: "periods", id: i.period, op: "update", after: { st: "open", by: i.me, at: Date.now(), checklist: [{ t: TAG }], log: [], findings: [], snapshots: [], mailing: {}, vat: {}, reports: [] } }] },
+  // 第 41 輪：任務（議題物件）的結案、重開、改到期日；畫面規則 agCanClose／agReopen（agOwned 或負責人）／agSetDue（agOwned）
+  { id: "agenda.close", label: "結案負責人建立的任務", needs: (i) => `!!agFind(${q(i.ag)})`, fe: (i) => `agCanClose(agFind(${q(i.ag)}))`, change: (i) => [{ collection: "docObjects", id: i.ag, op: "update", after: agendaTask(i.ag, agOwnerOf(i), { doneAt: Date.now(), closedBy: i.me }) }], effect: async (i, agenda) => Number((await agenda(i.ag)).doneAt) > 0 },
+  { id: "agenda.reopen", label: "重新開啟已結案的任務", needs: (i) => `!!agFind(${q(i.ag)})`, fe: (i) => `(() => { const d = agFind(${q(i.ag)}); return agOwned(d) || isOwner() })()`, change: (i) => [{ collection: "docObjects", id: i.ag, op: "update", after: agendaTask(i.ag, agOwnerOf(i), { doneAt: 0, reopenOf: AG_DONE, reopenedAt: Date.now() }) }], effect: async (i, agenda) => !Number((await agenda(i.ag)).doneAt) },
+  { id: "agenda.due", label: "改任務的到期日", needs: (i) => `!!agFind(${q(i.ag)})`, fe: (i) => `agOwned(agFind(${q(i.ag)}))`, change: (i) => [{ collection: "docObjects", id: i.ag, op: "update", after: agendaTask(i.ag, agOwnerOf(i), { due: "2027-01-15" }) }], effect: async (i, agenda) => (await agenda(i.ag)).due === "2027-01-15" },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects"])
 
 function q(s: string) {
   return JSON.stringify(s)
@@ -172,7 +186,7 @@ async function main() {
         { collection: "projects", id: pid, op: "create", after: project(pid, flavor[0], `${k} ${flavor[1]}`) },
         ...(c.project === "A" ? [{ collection: "issues", id: `ISS-${k}-L`, op: "create" as const, after: issue(`ISS-${k}-L`, pid, "lily") }] : []),
       ])
-      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}`, rh: `RH-${k}`, cm: `CMT-${k}`, doc: `DOC-${k}` }
+      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}`, rh: `RH-${k}`, cm: `CMT-${k}`, doc: `DOC-${k}`, ag: `DOC-AG-${k}-${c.project}` }
       idsFor.set(`${s.id}|${c.key}`, ids)
       await seedOk("yz", `seed-${n}`, [
         { collection: "issues", id: ids.iss, op: "create", after: issue(ids.iss, pid, "yz") },
@@ -184,6 +198,7 @@ async function main() {
         { collection: "commitments", id: ids.cm, op: "create", after: commitment(ids.cm, pid, ids.doc) },
         { collection: "chatChannels", id: `${ids.ch}-T`, op: "create", after: channel(`${ids.ch}-T`, pid, "yz") },
         { collection: "chatChannels", id: `${ids.ch}-L`, op: "create", after: channel(`${ids.ch}-L`, pid, "lily") },
+        { collection: "docObjects", id: ids.ag, op: "create", after: agendaTask(ids.ag, agOwnerOf(ids), s.id === "agenda.reopen" ? { doneAt: AG_DONE, closedBy: "yz" } : {}) },
         // 解凍情境的 repo 一開始就是凍結的
         { collection: "repos", id: pid, op: "create", after: repo(s.id === "repo.unfreeze") },
       ])
@@ -235,17 +250,19 @@ async function main() {
   // ---- 伺服器：同一身分送出命令 ----
   type Row = { scenario: string; label: string; ctx: string; ctxLabel: string; fe: boolean; server: boolean; serverCode: string; serverMessage: string; feError?: string }
   const rows: Row[] = []
+  const readAgenda = async (id: string) => ((((await db.operatingDocObject.findFirst({ where: { workbenchRef: id }, select: { payload: true } }))?.payload ?? {}) as { agenda?: Record<string, unknown> }).agenda ?? {}) as Record<string, unknown>
   for (const s of SCENARIOS) {
     for (const c of CTXS) {
       const ids = idsFor.get(`${s.id}|${c.key}`)!
       const fe = feVerdicts.get(`${s.id}|${c.key}`)!
       const r = await send(c.actor, `${s.id}-${c.key}`, s.change(ids)).catch((e) => ({ applied: false, code: "throw", message: String(e) }))
+      if (r.applied && s.effect && !(await s.effect(ids, readAgenda))) Object.assign(r, { applied: false, code: "kept", message: "照收但沿用資料庫值（沒有生效）" })
       rows.push({ scenario: s.id, label: s.label, ctx: c.key, ctxLabel: c.label, fe: fe.ok, server: r.applied, serverCode: r.code, serverMessage: r.message, feError: fe.error })
     }
   }
 
   // ---- 報表 ----
-  const PERMISSION_CODES = new Set(["forbidden", "period_closed", ""])
+  const PERMISSION_CODES = new Set(["forbidden", "period_closed", "", "kept"])
   const broken = rows.filter((r) => r.feError || (!r.server && !PERMISSION_CODES.has(r.serverCode)))
   const mismatch = rows.filter((r) => !broken.includes(r) && r.fe !== r.server)
   console.log(`\n守門一致探針  代號 ${RUN}  情境 ${SCENARIOS.length} × 身分 ${CTXS.length}\n`)

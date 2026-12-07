@@ -19,6 +19,9 @@
  * 副檔名是 .mts：用了 top-level await（理由同 check-link-object.mts）。
  */
 import { mountAll } from './operating-runtime-harness'
+import { freezeClockAtNoon } from './runtime-test-wait'
+// 第 41 輪：日誌「今天」分頁的內容依幾點而變（收工前 30 分只剩收工清單，after J-14）；固定在中午量，不依跑檢查的真實時間
+freezeClockAtNoon()
 
 let pass = 0
 let fail = 0

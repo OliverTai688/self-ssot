@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof OperatingConflictError) {
       // 另一個席位先寫了。回傳現況版本，讓前端保留本地未送出的內容並顯示差異。
       return NextResponse.json(
-        { code: "version_conflict", version: error.version },
+        { code: error.code, version: error.version },
         { status: 409, headers: noStoreHeaders },
       )
     }

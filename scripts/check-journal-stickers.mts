@@ -16,6 +16,9 @@
 import type { YuanzhanSeat } from '../src/lib/auth/yuanzhan-actor'
 import { createV5State, operatingToday } from '../src/lib/ui-data/yuanzhan/v5-state'
 import { mountAll } from './operating-runtime-harness'
+import { freezeClockAtNoon } from './runtime-test-wait'
+// 第 41 輪：「今天」分頁的內容依幾點而變（收工前 30 分只剩收工清單，after J-14）；固定在中午量，不依跑檢查的真實時間
+freezeClockAtNoon()
 
 let pass = 0
 let fail = 0
@@ -169,7 +172,8 @@ type Block = { id: string; t: string; text?: string; stk?: { k: string; at: numb
   typeInto(lineOf(id2), '回覆客戶報價 /d')
   await tick(10)
   const listed = all('#summonList .summon-i').map((el) => text(el.querySelector('.kb'))).join()
-  check('打到 /d：選單列出完成與進行中兩張', listed === '/done,/doing', listed)
+  // assert-change: 第 41 輪（PLN-077 #66、after J-09 ②）/ 選單照 after 的順序：進行中在前、完成在後
+  check('打到 /d：選單列出進行中與完成兩張（after 順序）', listed === '/doing,/done', listed)
   typeInto(lineOf(id2), '回覆客戶報價 /doing ')
   await tick(20)
   check('/doing 加一個空白：那一行貼上進行中', stampSrc(id2) === DOING && text(lineOf(id2)) === '回覆客戶報價', stampSrc(id2))

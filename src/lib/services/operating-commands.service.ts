@@ -32,6 +32,7 @@ import {
   type PersistedCollection,
   type RowChange,
 } from "@/lib/ui-data/yuanzhan/operating-commands"
+import { JOURNAL_CAS_LOCK_NAMESPACE, JournalStaleError, journalBlocksHash } from "@/lib/services/journal-cas"
 
 /**
  * 一筆命令（使用者的一個動作）在一個資料庫交易裡套用：變更與稽核紀錄要嘛全部寫入、要嘛全部不寫。
@@ -55,7 +56,11 @@ const WORKSPACE_SLUG = OPERATING_WORKSPACE_SLUG
 
 export class OperatingWriteDisabledError extends Error {}
 export class OperatingConflictError extends Error {
-  constructor(readonly version: number) {
+  /** code：version_conflict＝全公司版本號前進了（別人寫了任何東西）；journal_stale＝日誌那一天被別處改過（第 41 輪 CAS）。 */
+  constructor(
+    readonly version: number,
+    readonly code: "version_conflict" | "journal_stale" = "version_conflict",
+  ) {
     super("operating version conflict")
   }
 }
@@ -1169,6 +1174,15 @@ async function applyJournalBook(change: RowChange, ctx: ApplyContext, visibility
   const data = {
     title: str(row.title),
     blocks: toJson(row.blocks, []),
+  }
+
+  // 第 41 輪：compare-and-set（見 journal-cas.ts）。帶了 baseHash 就在交易裡、拿著這個人這一天的鎖比對資料庫現值。
+  const baseHash = (change as RowChange & { baseHash?: unknown }).baseHash
+  if (typeof baseHash === "string") {
+    await q().$executeRaw`SELECT pg_advisory_xact_lock(${JOURNAL_CAS_LOCK_NAMESPACE}::int, hashtext(${`${ctx.workspaceId}|${ctx.profileId}|${change.id}|${visibility}`}))`
+    const current = await q().operatingJournalEntry.findUnique({ where: key, select: { blocks: true } })
+    const now = current ? journalBlocksHash(current.blocks) : ""
+    if (now !== baseHash) throw new JournalStaleError(change.id)
   }
 
   await q().operatingJournalEntry.upsert({
@@ -2421,9 +2435,18 @@ async function agendaWithProject(
   existingDoc: { authorKey: string | null; payload: unknown } | null,
   ctx: ApplyContext,
 ): Promise<Record<string, unknown> | null> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const beforeRaw = ((existingDoc?.payload ?? {}) as Record<string, unknown>).agenda
+  const isPlainAgenda = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+  // 既有議題的 agenda 不能被清掉（第 41 輪安全驗證 2；與第 45 輪 applyDocObject 同一條）：
+  // 沒帶、null、陣列、字串……一律換成資料庫現值，lineLink、負責人、結案狀態都不會因此消失。真要清除請刪除物件。
+  if (!isPlainAgenda(value)) {
+    if (!existingDoc || !isPlainAgenda(beforeRaw)) return null
+    value = { ...beforeRaw }
+  }
   const next = { ...(value as Record<string, unknown>) }
-  const before = (((existingDoc?.payload ?? {}) as Record<string, unknown>).agenda ?? {}) as Record<string, unknown>
+  const before = (isPlainAgenda(beforeRaw) ? beforeRaw : {}) as Record<string, unknown>
+  agendaStateGuard(next, before, existingDoc, ctx)
+  await agendaLineLink(next, before, existingDoc, ctx)
   // 議題負責人只有建立者、現任負責人或公司負責人能改（比照畫面 agSetOwner；第 50 輪複驗）
   if (existingDoc && "owner" in next && (next.owner ?? "") !== (before.owner ?? "")) {
     const mayReassign = existingDoc.authorKey === ctx.actorKey || isOwnerActor(ctx) || (typeof before.owner === "string" && before.owner === ctx.actorKey)
@@ -4160,6 +4183,12 @@ export async function applyOperatingCommands(
       // 讀回只屬於這一筆：在下一筆命令（或別人的寫入）之前讀，讀完再確認這段時間沒有別的命令碰過同一列，碰過就只記動作。
       if (readBackId) await recordReadBack(workspaceId, readBackId)
     } catch (error) {
+      // 第 41 輪：日誌那一天在這一頁上次看到之後被別處改過（compare-and-set 不一致）。整批回 409：
+      // 前面已經套用的命令照常算數（clientRef 冪等，重送不會重放），這一筆與之後的都不套用，工作台合併後重送。
+      if (error instanceof JournalStaleError) {
+        const next = applied.length ? await bumpVersion(user.id, current) : current
+        throw new OperatingConflictError(next, "journal_stale")
+      }
       // 復原被守門擋下是預期中的結果（不是故障）：不記錯誤，只回原因。
       if (error instanceof UndoRefusedError) {
         rejected.push({ clientRef: command.clientRef, code: "undo_refused", message: error.message })
@@ -4529,3 +4558,88 @@ export async function undoRowsOutsideMembership(user: AuthenticatedUser, seat: Y
   return false
 }
 
+
+/**
+ * 第 41 輪：日誌「正在做的事」轉成任務時，任務記著它從哪一行來（payload.agenda.lineLink = { day, bid }）。
+ *   - 只有建立的人能設或改；別人送來的沿用資料庫現值（不能把別人的任務接到自己的行，也不能拆掉）。
+ *   - 只收 { day, bid } 兩個欄位：不讓原文或其他欄位跟著連結進到公司物件。
+ *   - 指向建立者私人日誌（個人空間）裡的行一律丟掉：私人日誌的行不轉任務（畫面上不出現這個動作，伺服器再擋）。
+ */
+async function agendaLineLink(
+  next: Record<string, unknown>,
+  before: Record<string, unknown>,
+  existingDoc: { authorKey: string | null } | null,
+  ctx: ApplyContext,
+): Promise<void> {
+  const prev = before.lineLink && typeof before.lineLink === "object" ? (before.lineLink as Record<string, unknown>) : null
+  const creator = !existingDoc || existingDoc.authorKey === ctx.actorKey
+  if (!("lineLink" in next) || !creator) {
+    if (prev) next.lineLink = prev
+    else delete next.lineLink
+    return
+  }
+  const raw = next.lineLink && typeof next.lineLink === "object" ? (next.lineLink as Record<string, unknown>) : null
+  const day = raw && typeof raw.day === "string" ? raw.day.slice(0, 10) : ""
+  const bid = raw && typeof raw.bid === "string" ? raw.bid.slice(0, 80) : ""
+  const onDate = toDateOnly(day)
+  // 日期要是真的那一天（2026-13-45、2026-02-30 之類的丟掉）
+  if (!onDate || Number.isNaN(onDate.getTime()) || onDate.toISOString().slice(0, 10) !== day || !bid) {
+    delete next.lineLink
+    return
+  }
+  if (prev && prev.day === day && prev.bid === bid) {
+    next.lineLink = { day, bid }
+    return
+  }
+  const privatePage = await q().operatingJournalEntry.findFirst({
+    where: { workspaceId: ctx.workspaceId, authorId: ctx.profileId, onDate, visibility: "private" },
+    select: { blocks: true },
+  })
+  const inPrivate = Array.isArray(privatePage?.blocks) && (privatePage.blocks as unknown[]).some((b) => !!b && typeof b === "object" && (b as Record<string, unknown>).id === bid)
+  if (inPrivate) delete next.lineLink
+  else next.lineLink = { day, bid }
+}
+
+/** 與第 45 輪 applyDocObject 的拒絕訊息一致（45 上 main 後以那邊為準，這裡的同一條判斷會變成不動作）。 */
+const AGENDA_CLOSE_DENIED_R41 = "只有建立的人或負責人可以結案這個議題；其他人請在議題裡「提出結論」。"
+
+/**
+ * 第 41 輪安全驗證 1：議題（任務）的結案、重開、到期日，與畫面同一套權限（agCanClose／agReopen／agSetDue）。
+ *   - 結案（doneAt 0 → 非 0）：建立者或公司負責人；其他人送了一律拒絕（同第 45 輪，訊息相同）。
+ *   - 重開（doneAt 非 0 → 0）：建立者、目前被指派的負責人或公司負責人，而且帶明確意圖（reopenOf／reopenedAt／⌘Z）；
+ *     其他的（多半是還沒收到「已結案」的舊副本）結案狀態沿用資料庫值，其他欄位照常寫入，不拒絕。
+ *   - 到期日（due，連同延期紀錄 carried）：建立者、目前被指派的負責人或公司負責人；其他人送來的沿用資料庫值。
+ *   沒帶這些欄位的寫入視為不動。日誌「正在做的事」連著任務時以任務狀態為準，所以這一層同時守住
+ *   「成員打 API 改別人任務 → 間接改到對方日誌那一行」這條路。
+ */
+function agendaStateGuard(
+  next: Record<string, unknown>,
+  before: Record<string, unknown>,
+  existingDoc: { authorKey: string | null } | null,
+  ctx: ApplyContext,
+): void {
+  if (!existingDoc) return
+  const creator = existingDoc.authorKey === ctx.actorKey
+  const assignee = typeof before.owner === "string" && before.owner !== "" && before.owner === ctx.actorKey
+  const mayManage = creator || assignee || isOwnerActor(ctx)
+  const keep = (keys: string[]) => {
+    for (const k of keys) {
+      if (k in before) next[k] = before[k]
+      else delete next[k]
+    }
+  }
+  if (!("doneAt" in next)) keep(["doneAt"])
+  const doneBefore = Number(before.doneAt) || 0
+  const doneNow = Number(next.doneAt) || 0
+  if (!doneBefore && doneNow && !creator && !isOwnerActor(ctx)) throw new ForbiddenChangeError(AGENDA_CLOSE_DENIED_R41)
+  if (doneBefore && !doneNow) {
+    // 重開要「有權限＋明確意圖」（同第 45 輪）：畫面按「重新開啟」時帶 reopenOf（＝看到的那一次結案時間）或比結案晚的 reopenedAt，
+    // 或是通過復原守門的 ⌘Z（第 45 輪加的 ctx.undoing）。只是還沒收到「已結案」的舊副本，結案狀態沿用資料庫值。
+    const intent = (ctx as { undoing?: boolean }).undoing === true || Number(next.reopenOf) === doneBefore || Number(next.reopenedAt) > doneBefore
+    if (!(mayManage && intent)) keep(["doneAt", "closedBy", "concBy", "concAt"])
+  }
+  if (!("due" in next)) keep(["due"])
+  const dueChanged = String(next.due ?? "") !== String(before.due ?? "")
+  const carriedChanged = JSON.stringify(next.carried ?? []) !== JSON.stringify(before.carried ?? [])
+  if ((dueChanged || carriedChanged) && !mayManage) keep(["due", "carried"])
+}

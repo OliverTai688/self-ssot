@@ -96,3 +96,25 @@ export async function withFixedClock<T>(hhmm: string, fn: () => Promise<T>): Pro
     globalThis.Date = RealDate
   }
 }
+
+/**
+ * 第 41 輪：日誌「今天」分頁在收工前 30 分會自動換成只有收工清單的「收工」分頁（after J-14），
+ * 所以畫面內容依跑檢查的真實時間而變。整支檢查要看「今天」分頁時，在掛載前呼叫一次，
+ * 把「現在」固定在今天中午（日期不變；之後的 withFixedClock 仍然可以再換成別的時刻）。
+ */
+export function freezeClockAtNoon(): void {
+  const RealDate = globalThis.Date
+  const noon = new RealDate()
+  noon.setHours(12, 0, 0, 0)
+  const offset = noon.getTime() - RealDate.now()
+  class NoonDate extends RealDate {
+    constructor(...args: unknown[]) {
+      if (args.length) super(...(args as [number]))
+      else super(RealDate.now() + offset)
+    }
+    static now() {
+      return RealDate.now() + offset
+    }
+  }
+  globalThis.Date = NoonDate as unknown as DateConstructor
+}

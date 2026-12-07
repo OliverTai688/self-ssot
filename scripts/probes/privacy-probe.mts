@@ -107,6 +107,7 @@ const KINDS: Record<string, string> = {
   SITVTEAM: "團隊自評的原始回答（第 44 輪 #71：只給全隊分布，原文不出）",
   SITVMS: "負責人的里程碑回顧原文與待確認觀察（第 44 輪 #69）",
   MEDIAPX: "成員沒參與的節奏紀錄上的錄音（第 44 輪 #68：檔名與 object_key）",
+  PRIVDOING: "負責人私人日誌裡正在做的一行（第 41 輪：轉任務也不帶原文、不留連結）",
 }
 
 /**
@@ -249,6 +250,16 @@ async function main() {
     update: { value: false },
   })
   await seed("journal", [{ collection: "privateJournal", id: journalDay, op: "create", after: { title: MARK("JOURNAL"), blocks: [{ id: `${TAG}-b1`, type: "p", text: MARK("JOURNAL") }] } }])
+  // 第 41 輪：私人日誌裡「正在做」的一行，加上一張想連回那一行的任務（原文夾在 lineLink 裡送）。
+  // 私人那一行的原文（PRIVDOING）在成員看得到的任何地方都不能出現；伺服器要丟掉指向私人日誌的 lineLink。任務本身是公司物件。
+  await seed("privdoing", [{ collection: "privateJournal", id: journalDay, op: "update", after: { title: MARK("JOURNAL"), blocks: [{ id: `${TAG}-b1`, type: "p", text: MARK("JOURNAL") }, { id: `${TAG}-pd`, t: "p", ind: 0, text: MARK("PRIVDOING"), stk: { k: "doing", at: Date.now(), by: "yz", task: `DOC-${TAG}-PDTASK` } }] } }])
+  await seed("privdoingtask", [{ collection: "docObjects", id: `DOC-${TAG}-PDTASK`, op: "create", after: { id: `DOC-${TAG}-PDTASK`, type: "agenda", subType: "agenda", title: CTRL("PDTASK"), titleAuto: false, space: "team", author: "yz", day: journalDay, secs: [{ title: "內文", blocks: [{ id: `${TAG}-pt1`, t: "p", ind: 0, text: CTRL("PDTASK") }] }, { title: "結論", blocks: [] }], agenda: { owner: "yz", due: "", bornDay: journalDay, carried: [], doneAt: 0, msgs: [], files: [], fileIds: [], issueId: "", lineLink: { day: journalDay, bid: `${TAG}-pd`, text: MARK("PRIVDOING") } } } }])
+  {
+    const pd = await db.operatingDocObject.findFirst({ where: { workbenchRef: `DOC-${TAG}-PDTASK` }, select: { payload: true } })
+    const link = ((pd?.payload as { agenda?: { lineLink?: unknown } } | null)?.agenda ?? {}).lineLink
+    if (!pd) seedErrors.push("privdoingtask: 任務沒有寫進資料庫")
+    else if (link) seedErrors.push("privdoingtask: 指向私人日誌的 lineLink 沒有被伺服器丟掉")
+  }
   await seed("period", [{ collection: "periods", id: periodId, op: "create", after: { st: "open", by: "yz", at: Date.now(), checklist: [{ t: MARK("PERIOD"), done: false }], log: [], findings: [{ t: MARK("PERIOD") }], snapshots: [], mailing: { note: MARK("PERIOD") }, vat: { note: MARK("PERIOD") }, reports: [{ id: "RPT-PROBE", kind: "bank", range: `${periodId.slice(0, 4)} Q${Math.ceil(Number(periodId.slice(5)) / 3)}`, text: MARK("PERIOD"), approvedAt: 0, approvedBy: "" }] } }]) // 第 34 輪：伺服器開始驗報告形狀（F-24），植入一份合法的草稿，標記放在說明裡
   const at = new Date(Date.now() + 30 * 86400_000).toISOString()
   await seed("reminders", [

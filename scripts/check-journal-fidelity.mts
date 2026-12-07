@@ -21,6 +21,9 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mountAll } from './operating-runtime-harness'
+import { freezeClockAtNoon } from './runtime-test-wait'
+// 第 41 輪：「今天」分頁的內容依幾點而變（收工前 30 分只剩收工清單，after J-14）；固定在中午量，不依跑檢查的真實時間
+freezeClockAtNoon()
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--runtime')

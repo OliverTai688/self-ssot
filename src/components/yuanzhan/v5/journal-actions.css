@@ -1,0 +1,67 @@
+
+/* ── 第 41 輪（D 線）日誌動作：把手選單、正在做的事列內動作、空行提示、去重 ───────────── */
+/* J-a 選單（gsOpenPop 的一種）：一欄、圖示＋中文、右側單鍵或子選單箭頭；危險項最後、紅字 */
+.gs-pop.jrn-menu{width:232px;padding:6px;border-radius:12px}
+.jrn-mh{padding:6px 10px 4px;color:var(--text-3,#626b77);font-size:12px}
+.jrn-mi{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 10px;border:0;border-radius:8px;background:transparent;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.jrn-mi:hover,.jrn-mi:focus-visible,.jrn-mi:focus{outline:0;background:var(--hover-overlay,rgba(255,255,255,.035))}
+.jrn-mi>svg:first-child{flex:none;color:var(--text-2,#99a2af)}
+.jrn-mi .jrn-ml{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jrn-mi em{font-style:normal;color:var(--text-3,#626b77);font-size:12px}
+.jrn-mi kbd{font-family:var(--sans);font-size:11px;color:var(--text-3,#626b77)}
+.jrn-mi>svg:last-child:not(:first-child){flex:none;color:var(--text-3,#626b77)}
+.jrn-mi.on{color:var(--pri,#6cb6ff)}
+.jrn-mi.on>svg:first-child{color:var(--pri,#6cb6ff)}
+.jrn-mi.danger,.jrn-mi.danger>svg:first-child{color:var(--danger,#ef8a82)}
+.jrn-mi.jrn-back{color:var(--text-2,#99a2af)}
+.jrn-noi{display:inline-block;width:14px;flex:none}
+.jrn-sep{height:1px;margin:4px 8px;background:var(--border,#232931)}
+/* J-f 手機：同一份清單變成底部動作表（觸控高度 44） */
+.gs-pop.jrn-menu.jrn-sheet{left:0!important;right:0;bottom:0;top:auto!important;width:100%;max-width:100%;box-sizing:border-box;border-radius:16px 16px 0 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+.jrn-sheet .jrn-mi{min-height:44px;font-size:14.5px}
+.jrn-sheet .jrn-mi kbd{display:none}
+.eb-h:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px;border-radius:4px}
+.eb.jrn-press,.jrn-doing.jrn-press{transform:scale(.985);transition:transform .2s}
+.eb-h[aria-expanded="true"]{color:var(--pri,#6cb6ff)}
+
+/* J-b 空行提示：只有游標所在的空行顯示；範本段落各自的短提示（Standup 的「昨天做了什麼」…）照舊 */
+.eb-tx[data-ph^="寫點什麼…"]:empty:not(:focus)::before{content:none}
+
+/* J-c 同一頁同一個檔案／連結的第二張以後不畫 */
+.eb[data-jrn-dup],[data-jrn-dup]{display:none!important}
+
+/* J-d 正在做的事：列 hover／聚焦露出三顆；觸控常駐 */
+.jrn-doing{position:relative;display:flex;align-items:stretch;border-radius:10px}
+.jrn-doing>.jo-doing{flex:1;min-width:0}
+.jrn-acts{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;gap:2px;opacity:0;pointer-events:none;transition:opacity .12s}
+.jrn-doing:hover>.jo-doing,.jrn-doing:focus-within>.jo-doing{padding-right:88px}
+.jrn-doing:hover>.jo-doing>:last-child,.jrn-doing:focus-within>.jo-doing>:last-child{visibility:hidden}
+.jrn-doing:hover .jrn-acts,.jrn-doing:focus-within .jrn-acts{opacity:1;pointer-events:auto}
+.jrn-act{display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-2,#99a2af);cursor:pointer}
+.jrn-act:hover,.jrn-act:focus-visible{outline:0;background:var(--hover-overlay,rgba(255,255,255,.035));color:var(--text,#e9ecf1)}
+.jrn-act[data-jrn-act="done"]:hover{color:var(--ok,#5ec27a)}
+.jo-doing-x em.jrn-stale{color:var(--warn,#e0b25a)}
+@media (hover:none){
+  .jrn-acts{position:static;transform:none;opacity:1;pointer-events:auto;align-self:center}
+  .jrn-doing:hover>.jo-doing,.jrn-doing:focus-within>.jo-doing{padding-right:0}
+  .jrn-doing:hover>.jo-doing>:last-child,.jrn-doing:focus-within>.jo-doing>:last-child{visibility:visible}
+  .jrn-act{width:40px;height:40px}
+}
+
+/* J-i 今天分頁的三個數字：不要隔線（after J-01／J-02） */
+.jd-side .jc-stats{border-top:0;border-bottom:0}
+.jd-side .jc-stats div+div{border-left:0;padding-left:2px}
+
+/* J-j 小提示卡：主按鈕一顆；「跳到那一行」「稍後提醒」是 link 級，沒有外框 */
+.jd-tip-a [data-jd-tip-jump],.jd-tip-a [data-jd-tip-later]{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--pri,#6cb6ff);padding-left:6px;padding-right:6px}
+.jd-tip-a [data-jd-tip-later]{color:var(--text-2,#99a2af)}
+
+/* J-h 1180 以下（同事欄收起）：別人問我的請求不另起紫色大卡，掛在畫布上成一行＋膠囊，回覆列縮在下面 */
+@media (max-width:1199px){
+  .rq-in.jf-in{background:transparent;border-radius:0;padding:2px 0;margin:4px 0}
+  .rq-in.jf-in .rq-thread{padding:0 0 0 22px}
+}
+
+/* 日誌 CAS：另一個裝置也在寫這一天（連續 3 次以上自動合併時）——一行提示，不是卡片 */
+.jrn-cas-note{display:flex;align-items:center;gap:6px;padding:2px 0 8px;color:var(--text-3,#626b77);font-size:12.5px}
+.jrn-cas-note svg{flex:none;color:var(--pri,#6cb6ff)}

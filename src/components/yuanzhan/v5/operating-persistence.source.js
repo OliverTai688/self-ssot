@@ -37,6 +37,8 @@ let OP_TOUCH_TIMER = null;
 let OP_READY = null;
 /** 連續撞版本幾次了。成功送出一次才歸零；用來決定下一次重試要等多久。 */
 let OP_CONFLICT_RETRY = 0;
+/** 最近一次 409 的原因（version_conflict／journal_stale，第 41 輪）：日誌那邊只對 journal_stale 計數。 */
+let OP_LAST_409 = '';
 let OP_RESYNC_PENDING = false;
 /** 伺服器以權限或月結拒絕了這一批：送完之後把那幾列換回伺服器上的內容。 */
 let OP_ROLLBACK_PENDING = false;
@@ -393,7 +395,8 @@ async function opFlush() {
     });
 
     if (res.status === 409) {
-      await res.json().catch(() => ({}));
+      const conflict = await res.json().catch(() => ({}));
+      OP_LAST_409 = (conflict && conflict.code) || 'version_conflict';
       // 佇列刻意不清空：裡面是還沒被接受的編輯，丟掉等於替使用者放棄他剛打的字。
       //
       // 409 只代表「整個公司的版本號」前進了 —— 版本號是全公司共用一個，對方每一次

@@ -412,6 +412,9 @@ function agReopen(id) {
   if (!agOwned(d) && !isOwner()) return deny();
   const st = agState(d);
   commit('update', '議題物件', docObjectName(d), () => {
+    // 第 45 輪：重開要帶明確意圖（重開的是哪一次結案＋什麼時候），伺服器才不會把沒收到結案的舊副本當成重開
+    st.reopenOf = st.doneAt;
+    st.reopenedAt = Date.now();
     st.doneAt = 0;
     st.concLog.push({ act: 'reopen', by: DB.me, at: Date.now() });
     d.updatedAt = Date.now();
