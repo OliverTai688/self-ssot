@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-49b 全站小元件第二段 — 2026-12-08
+- 結果：C-07 刪除確認收斂、C-17 objChanged 同步、C-18 evidenceSlot、C-19 訪談提案膠囊、左樹重複入口、觸控 token、第 41 輪動作登記、日誌 AI 刪除貼按鈕。
+- 驗證：安全 PASS；畫面修正一次後 PASS；CI PASS。
+
 ### LOOP-45 訊號／AI 延後項 — 2026-12-08
 - 結果：訊號截字修正；maskFinanceNumbers 繞法；closedNotice（只建立者可讀、重開撤回）；agendaStateGuard 正數語意與意圖重開；私人議題只限建立者；notice.prefs；S-b～S-e；S-07 容器寬度切版。
 - 驗證：安全、畫面各修正數次（含 Owner 准許破例一次）後 PASS；CI PASS。
