@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-45 訊號／AI 延後項 — 2026-12-08
+- 結果：訊號截字修正；maskFinanceNumbers 繞法；closedNotice（只建立者可讀、重開撤回）；agendaStateGuard 正數語意與意圖重開；私人議題只限建立者；notice.prefs；S-b～S-e；S-07 容器寬度切版。
+- 驗證：安全、畫面各修正數次（含 Owner 准許破例一次）後 PASS；CI PASS。
+
 ### LOOP-41 日誌延後項＋Owner 日誌回報 — 2026-12-08
 - 結果：J-a 把手選單、J-b 空行提示、J-c 膠囊去重、J-d 正在做的事一鍵操作與任務雙向同步、J-f 手機長按、J-g～J-j；日誌寫入 compare-and-set（journal-cas.ts，advisory lock 41001）＋三方合併＋JRN_SEEN；agendaStateGuard。
 - 驗證：安全、畫面各修正後 PASS；CI PASS。
