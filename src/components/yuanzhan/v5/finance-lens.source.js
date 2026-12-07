@@ -38,20 +38,39 @@ const FL_TOL = 1;
 const FL_FACTS = {
   'bonus.amount': { kind: 'bonus', key: 'amount', label: '專案獎金' },
   'budget.projectBudget': { kind: 'budget', key: 'projectBudget', label: '專案預算' },
-  'budget.period': { kind: 'budget', key: 'period', label: '本期預算' }
+  'budget.period': { kind: 'budget', key: 'period', label: '本期預算' },
+  // 第 43 輪（Owner #65／#67）：報價、驗收的確認值只有負責人看得到（伺服器 store 不給成員）
+  'quote.subtotal': { kind: 'quote', key: 'subtotal', label: '報價（未稅）' },
+  'acceptance.amount': { kind: 'acceptance', key: 'amount', label: '驗收金額' }
 };
 const FL_KINDS = {
   bonus: { label: '獎金單', fields: [['base', '獎金基數'], ['rate', '分配比例（%）'], ['amount', '獎金'], ['note', '說明']], seat: true },
-  budget: { label: '預算單', fields: [['projectBudget', '專案預算'], ['labor', '人力'], ['outsource', '外包'], ['misc', '雜支上限'], ['period', '本期預算']], seat: false }
+  budget: { label: '預算單', fields: [['projectBudget', '專案預算'], ['labor', '人力'], ['outsource', '外包'], ['misc', '雜支上限'], ['period', '本期預算']], seat: false },
+  quote: { label: '報價單', fields: [['subtotal', '未稅總價'], ['tax', '營業稅（5%）'], ['total', '含稅總價'], ['deposit', '簽約款'], ['final', '驗收款'], ['terms', '付款條件']], seat: false },
+  acceptance: { label: '驗收單', fields: [['acceptedOn', '驗收日期'], ['result', '驗收結果'], ['amount', '驗收金額'], ['note', '說明']], seat: false, item: true }
 };
+/** 系統試算（與伺服器 confirmation-system-values.ts 同規則）：報價＝專案合約未稅總額；驗收＝這個里程碑的期款合計。 */
+function flContractTotal(pid) { const cs = (DB.contracts || []).filter(c => c.p === pid); return cs.length ? cs.reduce((a, c) => a + (Number(c.total) || 0), 0) : null; }
+function flMsTerms(pid, ms) { const cs = new Set((DB.contracts || []).filter(c => c.p === pid).map(c => c.id)); return (DB.terms || []).filter(t => cs.has(t.c) && t.ms === ms); }
+function flMsTermSum(pid, ms) { const ts = flMsTerms(pid, ms); return ts.length ? ts.reduce((a, t) => a + (Number(t.amount) || 0), 0) : null; }
+function flSysOf(a, f) {
+  if (f === 'bonus.amount') return P(a.p)?.owner === a.seat ? bonus(a.p) : null;
+  if (f === 'budget.projectBudget') return Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null;
+  if (f === 'quote.subtotal') return flContractTotal(a.p);
+  if (f === 'acceptance.amount') return a.item ? flMsTermSum(a.p, a.item) : null;
+  return null;
+}
+const flMsOf = id => ccMilestones().find(m => m.id === id) || null;
+/** 部分確認（Owner #64）：這一版已確認的欄位（伺服器給 ck；本機剛確認的也算）。 */
+function flDone(a) { return new Set([...(a.ck || [])]); }
 const flFactOf = (kind, key) => Object.keys(FL_FACTS).find(f => FL_FACTS[f].kind === kind && FL_FACTS[f].key === key) || '';
 function flWithin(a, b, pct) { const d = Math.abs(a - b); return d <= 1 || d <= Math.abs(b) * pct / 100; }
-function flActive(f, p, seat, period) {
-  const hits = (DB.facts || []).filter(x => x && !x.sup && x.f === f && x.p === p && (seat == null || (x.seat || '') === (seat || '')) && (!period || x.period === period));
+function flActive(f, p, seat, period, item) {
+  const hits = (DB.facts || []).filter(x => x && !x.sup && x.f === f && x.p === p && (seat == null || (x.seat || '') === (seat || '')) && (item == null || (x.item || '') === (item || '')) && (!period || x.period === period));
   return hits.sort((a, b) => (a.period === b.period ? String(b.at || '').localeCompare(String(a.at || '')) : String(b.period).localeCompare(String(a.period))))[0] || null;
 }
-function flEff(f, p, seat, period, system) {
-  const fact = flActive(f, p, seat, period);
+function flEff(f, p, seat, period, system, item) {
+  const fact = flActive(f, p, seat, period, item);
   const sys = system == null || !isFinite(system) ? null : Math.round(system);
   if (fact) {
     const diff = sys == null ? null : fact.value - sys;
@@ -411,10 +430,12 @@ function flConfirmPanel(a) {
   const kind = FL_KINDS[a.kind];
   const fields = (a.ext && a.ext.fields) || [];
   const locked = cfLocked(a.period);
-  const canConfirm = a.st === 'extracted' && a.ext && a.ext.method !== 'draft';
+  const canConfirm = (a.st === 'extracted' || a.st === 'partial') && a.ext && a.ext.method !== 'draft';
   const mine = a.file && a.file.by === DB.me;
-  const sysOf = f => (f === 'bonus.amount' ? (P(a.p)?.owner === a.seat ? bonus(a.p) : null) : f === 'budget.projectBudget' ? (Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null) : null);
+  const done = flDone(a);
+  const sysOf = f => flSysOf(a, f);
   const rowHtml = fx => {
+    if (done.has(fx.key)) return `<div class="fl-cf-r on" data-fl-field="${esc(fx.key)}" data-fl-done><label class="fl-cf-h"><input type="checkbox" checked disabled aria-label="${esc(fx.label)} 已確認"><span>${esc(fx.label)}</span><b>${typeof fx.value === 'number' ? nt(fx.value) : esc(String(fx.value == null ? '—' : fx.value))}</b></label><div class="fl-cf-m"><span class="fl-src ok">已確認</span></div></div>`;
     const f = flFactOf(a.kind, fx.key);
     const sys = f ? sysOf(f) : null;
     const how = fx.method === 'sdt' ? '內容控制項讀回' : fx.method === 'ai' ? `AI · p.${fx.page || '?'}` : '草稿';
@@ -426,8 +447,9 @@ function flConfirmPanel(a) {
     return `<div class="fl-cf-r${cf.ticks[fx.key] ? ' on' : ''}" data-fl-field="${esc(fx.key)}"><label class="fl-cf-h"><input type="checkbox" ${cf.ticks[fx.key] ? 'checked' : ''} ${canConfirm && !locked ? '' : 'disabled'} aria-label="確認 ${esc(fx.label)}" ${bind('change', (event, el) => { cf.ticks[fx.key] = el.checked; render(); })}><span>${esc(fx.label)}</span><b>${typeof fx.value === 'number' ? nt(fx.value) : esc(String(fx.value == null ? '—' : fx.value))}</b></label>
       <div class="fl-cf-m"><span class="fl-src ${fx.method === 'ai' ? 'ai' : 'sys'}">${esc(how)}</span>${quote}${diff}</div>${canConfirm ? `${choose ? `<div class="fl-cf-c">${choose}</div>` : ''}${man}` : ''}</div>`;
   };
-  const ticked = fields.filter(fx => cf.ticks[fx.key]).length;
-  const status = a.st === 'in_review' ? `審閱中：AI 草稿送來的值（v0），要先在 Word 定稿、上傳後才能確認。` : a.st === 'confirmed' ? `已確認 v${a.confirmedV}${a.self ? '（自核）' : ''}；上傳新版本會再進入待確認，已確認的值不會被自動改掉。` : '';
+  const ticked = fields.filter(fx => cf.ticks[fx.key] && !done.has(fx.key)).length;
+  const left = fields.filter(fx => !done.has(fx.key)).length;
+  const status = a.st === 'in_review' ? `審閱中：AI 草稿送來的值（v0），要先在 Word 定稿、上傳後才能確認。` : a.st === 'confirmed' ? `已確認 v${a.confirmedV}${a.self ? '（自核）' : ''}；上傳新版本會再進入待確認，已確認的值不會被自動改掉。` : a.st === 'partial' ? `部分確認：${fields.length - left} / ${fields.length} 欄已確認，其餘欄位確認完才標「已確認」。` : '';
   const history = factHistoryHtml(a);
   return `<div class="fl-cf" data-fl-confirm="${esc(a.id)}"><button type="button" class="link fl-back" ${bind('click', () => { S.fl.cf = null; render(); })}>← 確認文件</button>
     <h4 class="fl-it">${esc(a.file ? a.file.name : a.title)}</h4>
@@ -435,9 +457,9 @@ function flConfirmPanel(a) {
     ${status ? `<div class="fl-note">${esc(status)}</div>` : ''}
     ${fields.map(rowHtml).join('')}
     ${canConfirm && !locked ? `${mine ? `<label class="fl-self"><input type="checkbox" data-fl-self ${cf.self ? 'checked' : ''} ${bind('change', (event, el) => { cf.self = el.checked; render(); })}> 自核（這份是我上傳的，由我自己確認）</label>` : ''}
-      <div class="fl-row"><button type="button" class="btn sm pri" data-fl-doconfirm ${ticked === fields.length && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} 確認 ${fields.length} 欄</button>
-      <span class="fl-cmp-s">${ticked} / ${fields.length} 欄已勾</span></div><div class="fl-note">有「文件值／採用試算／人工值」的欄位確認後寫進確認層；其他欄只核對</div>` : ''}
-    <div class="fl-row">${a.st !== 'voided' ? `<button type="button" class="btn sm" ${bind('click', () => flGenerate(a.kind, a.p, a.seat, a.period, a.id))}>${svg('download', 12)} 下載 Word</button><label class="btn sm fl-upl">${svg('upload', 12)} 上傳新版本<input type="file" accept=".docx" hidden ${bind('change', (event, el) => { const f = el.files && el.files[0]; el.value = ''; if (f) flUpload({ kind: a.kind, p: a.p, seat: a.seat, period: a.period, ref: a.id }, f); })}></label>` : ''}</div>
+      <div class="fl-row"><button type="button" class="btn sm pri" data-fl-doconfirm ${ticked > 0 && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} 確認 ${ticked} 欄</button>
+      <span class="fl-cmp-s">${ticked} / ${left} 欄已勾</span></div><div class="fl-note">有「文件值／採用試算／人工值」的欄位確認後寫進確認層；其他欄只核對</div>` : ''}
+    <div class="fl-row">${a.st !== 'voided' ? `<button type="button" class="btn sm" ${bind('click', () => flGenerate(a.kind, a.p, a.seat, a.period, a.id, a.item))}>${svg('download', 12)} 下載 Word</button><label class="btn sm fl-upl">${svg('upload', 12)} 上傳新版本<input type="file" accept=".docx" hidden ${bind('change', (event, el) => { const f = el.files && el.files[0]; el.value = ''; if (f) flUpload({ kind: a.kind, p: a.p, seat: a.seat, item: a.item, period: a.period, ref: a.id }, f); })}></label>` : ''}</div>
     ${history}</div>`;
 }
 /** 確認歷程：被取代的值也列出來（誰、何時、來源、取代）。 */
@@ -453,18 +475,22 @@ function flConfirm(ref) {
   const cf = S.fl.cf;
   if (!a || !cf || cf.ref !== ref) return;
   if (cfLocked(a.period)) return toast(cfMonthLabel(a.period) + ' 已結帳，不能確認');
-  if (a.st !== 'extracted' || !a.ext || a.ext.method === 'draft') return toast('要先上傳定稿、讀回欄位');
+  if ((a.st !== 'extracted' && a.st !== 'partial') || !a.ext || a.ext.method === 'draft') return toast('要先上傳定稿、讀回欄位');
   const fields = a.ext.fields || [];
-  if (fields.some(fx => !cf.ticks[fx.key])) return toast('每一欄都要勾過才能確認');
+  const done = flDone(a);
+  // 部分確認（Owner #64）：勾幾欄確認幾欄；已確認的欄位不再送
+  const picked = fields.filter(fx => cf.ticks[fx.key] && !done.has(fx.key));
+  if (!picked.length) return toast('先勾要確認的欄位');
   const mine = a.file && a.file.by === DB.me;
   if (mine && !cf.self) return toast('這份是你上傳的：自己確認要勾「自核」');
   const at = new Date().toISOString();
   const facts = [];
-  for (const fx of fields) {
+  const plain = [];
+  for (const fx of picked) {
     const f = flFactOf(a.kind, fx.key);
-    if (!f) continue;
+    if (!f) { plain.push(fx.key); continue; }
     const src = cf.src[fx.key] || 'doc';
-    const sys = f === 'bonus.amount' ? (P(a.p)?.owner === a.seat ? bonus(a.p) : null) : f === 'budget.projectBudget' ? (Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null) : null;
+    const sys = flSysOf(a, f);
     let value = fx.value, note = '';
     if (src === 'sys') { if (sys == null) return toast(`${fx.label} 沒有系統試算`); value = sys; }
     if (src === 'manual') {
@@ -474,20 +500,24 @@ function flConfirm(ref) {
       if (!isFinite(value) || value < 0) return toast(`${fx.label} 的人工值要是 0 以上的數字`);
       if (note.length < 2) return toast(`${fx.label} 的人工值要寫原因`);
     }
-    if (typeof value !== 'number' || !isFinite(value)) continue;
-    facts.push({ id: nid('CF'), f, p: a.p, seat: a.seat || '', period: a.period, value: Math.round(value), src: src === 'doc' ? 'artifact' : src === 'sys' ? 'system' : 'manual', label: src === 'doc' ? `${FL_KINDS[a.kind].label} v${a.v}` : src === 'sys' ? '採用系統試算' : '人工', a: a.id, v: a.v, method: src === 'doc' ? fx.method : '', sys, by: DB.me, at, self: mine ? true : !!cf.self, note, sup: '' });
+    if (typeof value !== 'number' || !isFinite(value)) return toast(`${fx.label} 讀到的不是數字：改用人工值並寫原因`);
+    facts.push({ id: nid('CF'), f, p: a.p, seat: a.seat || '', item: a.item || '', period: a.period, value: Math.round(value), src: src === 'doc' ? 'artifact' : src === 'sys' ? 'system' : 'manual', label: src === 'doc' ? `${FL_KINDS[a.kind].label} v${a.v}` : src === 'sys' ? '採用系統試算' : '人工', a: a.id, v: a.v, method: src === 'doc' ? fx.method : '', sys, by: DB.me, at, self: mine ? true : !!cf.self, note, sup: '' });
   }
-  if (!facts.length) return toast('這份文件沒有要進確認層的值');
-  const before = { st: a.st, confirmedV: a.confirmedV, confirmedBy: a.confirmedBy, confirmedAt: a.confirmedAt, self: a.self };
+  const before = { st: a.st, confirmedV: a.confirmedV, confirmedBy: a.confirmedBy, confirmedAt: a.confirmedAt, self: a.self, ck: a.ck, confirmReq: a.confirmReq, history: a.history };
   const supd = [];
+  const all = fields.every(fx => done.has(fx.key) || picked.includes(fx));
   S.fl.cf = null;
-  commit('create', '確認值', `${a.title} · ${facts.length} 欄${facts.some(x => x.self) ? ' · 自核' : ''}`, () => {
+  commit(facts.length ? 'create' : 'update', facts.length ? '確認值' : '確認文件', `${a.title} · 確認 ${picked.length} 欄${mine || cf.self ? ' · 自核' : ''}`, () => {
     facts.forEach(x => {
-      (DB.facts || []).filter(o => !o.sup && o.f === x.f && o.p === x.p && (o.seat || '') === x.seat && o.period === x.period).forEach(o => { o.sup = at; supd.push(o); });
+      (DB.facts || []).filter(o => !o.sup && o.f === x.f && o.p === x.p && (o.seat || '') === x.seat && (o.item || '') === x.item && o.period === x.period).forEach(o => { o.sup = at; supd.push(o); });
       DB.facts.push(x);
     });
-    Object.assign(a, { st: 'confirmed', confirmedV: a.v, confirmedBy: DB.me, confirmedAt: at, self: a.self || facts.some(x => x.self) });
-    return [`確認層寫入 ${facts.length} 欄：${facts.map(x => FL_FACTS[x.f].label + ' ' + nt(x.value)).join('、')}`, '專案財務、薪資試算改讀確認值'];
+    // 不進確認層的欄位：交給伺服器記在文件歷程（confirmReq；伺服器重算部分確認／已確認）
+    if (plain.length) a.confirmReq = { v: a.v, keys: plain, self: mine ? true : !!cf.self };
+    a.ck = [...done, ...picked.map(fx => fx.key)];
+    a.history = [...(a.history || []), { at, by: DB.me, status: all ? 'confirmed' : 'partial', versionSeq: a.v, keys: picked.map(fx => fx.key), note: `確認 ${picked.length} 欄` }];
+    Object.assign(a, all ? { st: 'confirmed', confirmedV: a.v, confirmedBy: DB.me, confirmedAt: at } : { st: 'partial' }, { self: a.self || mine || !!cf.self });
+    return [facts.length ? `確認層寫入 ${facts.length} 欄：${facts.map(x => FL_FACTS[x.f].label + ' ' + nt(x.value)).join('、')}` : `核對 ${plain.length} 欄（不進確認層）`, all ? '全部欄位確認完：這份文件標「已確認」' : `部分確認：還有 ${fields.length - a.ck.length} 欄`];
   }, () => { DB.facts = DB.facts.filter(x => !facts.includes(x)); supd.forEach(o => { o.sup = ''; }); Object.assign(a, before); });
 }
 /* ---------- 產生 Word／上傳定稿（伺服器做；預覽模式不打伺服器） ---------- */
@@ -499,11 +529,13 @@ function flGenerateFor() {
   const docs = flArtsFor(who, m);
   flGenerate('bonus', pid, who, m, docs[0] ? docs[0].id : '');
 }
-async function flGenerate(kind, p, seat, period, ref) {
+async function flGenerate(kind, p, seat, period, ref, item) {
   if (!isOwner()) return deny();
   if (!OP_LIVE) return toast('預覽模式不產生檔案；資料庫模式會下載系統預設範本（已填好知道的數字）');
+  if (FL_KINDS[kind] && FL_KINDS[kind].item && !item) return toast('驗收單要先選里程碑');
   const q = new URLSearchParams({ kind, project: p, period });
   if (seat) q.set('seat', seat);
+  if (item) q.set('item', item);
   if (ref) q.set('ref', ref);
   try {
     const res = await fetch('/api/company/operating/artifacts?' + q.toString());
@@ -529,6 +561,8 @@ async function flUpload(t, file) {
   fd.append('file', file);
   fd.append('kind', t.kind); fd.append('project', t.p); fd.append('period', t.period);
   if (t.seat) fd.append('seat', t.seat);
+  if (t.item) fd.append('item', t.item);
+  if (FL_KINDS[t.kind] && FL_KINDS[t.kind].item && !t.item) return toast('驗收單要先選里程碑');
   if (t.ref) fd.append('ref', t.ref);
   fd.append('clientRef', 'art-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
   toast('上傳中…');

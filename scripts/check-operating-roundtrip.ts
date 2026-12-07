@@ -2750,7 +2750,8 @@ async function main() {
         const genText = new PizZip(gen.bytes).file("word/document.xml")!.asText()
         check("R15 · 產生獎金單：Word 檔、系統試算 48,000 已填（可分配毛利 96,000 × 50%）、欄位包在內容控制項", gen.fileName.endsWith(".docx") && genText.includes("48,000") && genText.includes('w:val="yz:amount"') && genText.includes(PB), gen.fileName)
         check("R15 · 成員不能產生（不透露有沒有這個專案）", (await codeOf(() => art.generateArtifact(lilyActor, { kind: "bonus", project: PB, seat: "lily", period: M }))) === "forbidden")
-        check("R15 · 清單外的文件類型被拒", (await codeOf(() => art.generateArtifact(yzActor, { kind: "quote", project: PB, period: M }))) === "input")
+        // assert-change: Owner #65 報價單、驗收單加入確認文件；清單外的類型改用 invoice 驗（仍然被拒）
+        check("R15 · 清單外的文件類型被拒", (await codeOf(() => art.generateArtifact(yzActor, { kind: "invoice", project: PB, period: M }))) === "input")
 
         // 上傳定稿：Owner 在 Word 把獎金改成 52,000
         const target = art.parseTarget({ kind: "bonus", project: PB, seat: "lily", period: M })
@@ -2808,7 +2809,9 @@ async function main() {
         check("R15 · 清單外的確認欄位被拒", !fUnknown.applied)
         const fClosed = await run("yz", `rt-r15-f-closed-${ts}`, [{ collection: "facts", id: `CF-${R}-C`, op: "create", after: { id: `CF-${R}-C`, f: "budget.projectBudget", p: PB, period: MC, value: 300000, src: "manual", note: "測試", self: true } }])
         check("R15 · 已結帳月份不能確認", !fClosed.applied && fClosed.rejected?.code === "period_closed", JSON.stringify(fClosed.rejected))
-        const f1 = await run("yz", `rt-r15-f1-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: fact(`CF-${R}-1`, { self: true, sys: 1 }) }])
+        // 第 43 輪（Owner #64 部分確認）：這一版讀回的其他欄位一起確認（不進確認層的欄位走 artifacts 的 confirmReq），全部確認完才是 confirmed
+        const otherKeys = up.fields.map((f) => f.key).filter((k) => k !== "amount")
+        const f1 = await run("yz", `rt-r15-f1-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: fact(`CF-${R}-1`, { self: true, sys: 1 }) }, ...(otherKeys.length ? [{ collection: "artifacts" as const, id: up.refCode, op: "update" as const, after: { id: up.refCode, confirmReq: { v: 1, keys: otherKeys, self: true } } }] : [])])
         const c1 = await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-1` } })
         const a1 = await db.artifact.findFirst({ where: { workspaceId, refCode: up.refCode } })
         check("R15 · 負責人自核確認 52,000：寫入確認層、標自核、系統試算快照由伺服器算（48,000，不採用送來的 1）", f1.applied && c1?.value === 52000 && c1.selfReviewed && c1.systemValueAtConfirm === 48000 && c1.sourceKind === "artifact" && c1.method === "sdt" && c1.visibility === "subject", JSON.stringify(c1))
@@ -2866,8 +2869,10 @@ async function main() {
         const hrow = handed.artifactRef ? await db.artifact.findFirst({ where: { workspaceId, refCode: handed.artifactRef }, include: { extractions: true } }) : null
         const hf = (hrow?.extractions[0]?.fields ?? []) as Array<Record<string, unknown>>
         check("R15 · AI 草稿送去確認：建一份預算單（審閱中、v0、讀回 method=draft、保留頁碼與引句），重送同一份不重複建立", handed.adapter === "confirmation-layer" && /^BG-/.test(handed.artifactRef ?? "") && again.artifactRef === handed.artifactRef && hrow?.status === "in_review" && hrow.versionSeq === 0 && hf.find((f) => f.key === "projectBudget")?.page === 2 && hf.every((f) => f.method === "draft"), JSON.stringify({ handed, hf }))
-        const quoteHand = await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId.replace(/.$/, "9"), workspaceId, ownerKey: "yz", template: "quote", title: "報價", version: 1, fields: [], subjectType: "project", subjectRef: PB })
-        check("R15 · 報價單沒有確認層類型：照舊停在審閱中（artifactRef null）", quoteHand.artifactRef === null)
+        const quoteHand = await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId.replace("-4000-8000-", "-4000-8001-"), workspaceId, ownerKey: "yz", template: "quote", title: "報價", version: 1, fields: [{ key: "subtotal", value: 300000, source: { kind: "ai", label: "AI" } }], subjectType: "project", subjectRef: PB })
+        await sync()
+        // assert-change: Owner #65 報價單加入確認層：AI 草稿送來的報價單也建一份審閱中的確認文件（QT-…）；驗收單要選里程碑，草稿沒有 → 照舊停在審閱中
+        check("R15 · 報價單草稿進確認層（審閱中）；驗收單草稿沒有里程碑 → 照舊停在審閱中（artifactRef null）", /^QT-/.test(quoteHand.artifactRef ?? "") && (await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId.replace("-4000-8000-", "-4000-8002-"), workspaceId, ownerKey: "yz", template: "acceptance", title: "驗收", version: 1, fields: [], subjectType: "project", subjectRef: PB })).artifactRef === null, JSON.stringify(quoteHand))
         const fDraft = await run("yz", `rt-r15-f-draft-${ts}`, [{ collection: "facts", id: `CF-${R}-D`, op: "create", after: { id: `CF-${R}-D`, f: "budget.projectBudget", p: PB, period: hrow?.period ?? M, value: 350000, src: "artifact", a: handed.artifactRef, v: 0, self: true } }])
         check("R15 · 草稿的值不能直接確認（要先上傳定稿讀回）", !fDraft.applied, JSON.stringify(fDraft.rejected))
         const handoffSrc = fs.readFileSync("src/lib/ai/doc-drafts/confirmation-handoff.ts", "utf8")
@@ -3009,7 +3014,9 @@ async function main() {
         // 另一份同一把鑰匙、已確認的文件（例如 AI 草稿送來、之前確認過的那份）
         const older = await db.artifact.create({ data: { workspaceId, refCode: `BS-${M}-9${String(ts).slice(-2)}`, kind: "bonus", subjectType: "project", subjectRef: PB, seatKey: "lily", period: M, title: "R34 舊的一份", status: "confirmed", versionSeq: 1, confirmedVersionSeq: 1, confirmedBy: "yz", createdBy: "yz", history: [] } })
         const amount2 = Number((up2.fields.find((f) => f.key === "amount") ?? {}).value)
-        const fOk = await run("yz", `rt-r34-f-ok-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: { id: `CF-${R}-1`, f: "bonus.amount", p: PB, seat: "lily", period: M, value: amount2, src: "artifact", a: up1.refCode, v: 2, self: true } }])
+        // 第 43 輪（Owner #64 部分確認）：這一版讀回的其他欄位一起確認，全部確認完才是 confirmed（才取代另一份）
+        const others2 = up2.fields.map((f) => f.key).filter((k) => k !== "amount")
+        const fOk = await run("yz", `rt-r34-f-ok-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: { id: `CF-${R}-1`, f: "bonus.amount", p: PB, seat: "lily", period: M, value: amount2, src: "artifact", a: up1.refCode, v: 2, self: true } }, ...(others2.length ? [{ collection: "artifacts" as const, id: up1.refCode, op: "update" as const, after: { id: up1.refCode, confirmReq: { v: 2, keys: others2, self: true } } }] : [])])
         const olderAfter = await db.artifact.findUnique({ where: { id: older.id } })
         const newer = await db.artifact.findFirst({ where: { workspaceId, refCode: up1.refCode } })
         const confirmedCount = await db.artifact.count({ where: { workspaceId, kind: "bonus", subjectRef: PB, seatKey: "lily", period: M, status: "confirmed" } })
@@ -3046,6 +3053,284 @@ async function main() {
         await db.operatingPeriod.deleteMany({ where: { workspaceId, period: { in: QM } } })
         await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: `T-${R}-1` } })
         await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PB } } }).catch(() => {})
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+    }
+
+    // R43（新版介面第 43 輪 · Owner #64／#65／#66／#67；RES-048 ART-2／ART-6；第 15、34 輪 carry）：
+    //   部分確認（勾幾欄確認幾欄、全部確認完才已確認、只有一份已確認）、報價單與驗收單（item_ref＝里程碑、只對照）、
+    //   定稿原檔存保險庫（成員只下載自己獎金那一份）、AI 抽取呼叫前預留帳（帳本一列＝一次呼叫）、雲端轉 PDF、
+    //   AI 草稿交接擋已結帳月份、費用列用 id 讀回 404、完整帳號規則再收緊、請求內文邊讀邊數。全程不呼叫外部模型、不連雲端。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const art = await import("../src/lib/services/operating-artifacts.service")
+      const { readOperatingVersion, applyOperatingCommands: apply43 } = await import("../src/lib/services/operating-commands.service")
+      const sync = async () => { version = await readOperatingVersion() }
+      const PizZip = (await import("pizzip")).default
+      const R = `R43-${ts}`
+      const PB = `PRJ-${R}-B` // lily 帶的專案
+      const MS = `MS-${R}-1`
+      const MS2 = `MS-${R}-2` // 另一個專案的里程碑
+      const PO = `PRJ-${R}-O`
+      const CT = `CT-${R}`
+      const M = "2031-10"
+      const yzActor = { user, seat }
+      const lilyActor = { user: lilyUser, seat: lilySeat }
+      const g43 = globalThis as { __yzArtifactExtractModel?: unknown; __yzReportPdfConverter?: unknown }
+      const codeOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) {
+          return error instanceof art.ArtifactForbiddenError ? "forbidden" : error instanceof art.ArtifactInputError ? "input" : error instanceof art.ArtifactStateError ? "state" : error instanceof art.ArtifactNotFoundError ? "not_found" : error instanceof art.PeriodClosedError ? "period_closed" : "other:" + String(error)
+        }
+      }
+      const tweak = (buf: Buffer, fn: (xml: string) => string) => {
+        const z = new PizZip(buf)
+        z.file("word/document.xml", fn(z.file("word/document.xml")!.asText()))
+        return z.generate({ type: "nodebuffer" }) as Buffer
+      }
+      const strip = (buf: Buffer, fn: (xml: string) => string = (x) => x) => tweak(buf, (x) => fn(x.replace(/<w:sdt>[\s\S]*?<w:sdtContent>([\s\S]*?)<\/w:sdtContent><\/w:sdt>/g, "$1")))
+      const ledgerRows = () => db.operatingAiDraft.findMany({ where: { workspaceId, kind: art.ARTIFACT_EXTRACT_LEDGER_KIND, title: { contains: PB } }, orderBy: { createdAt: "asc" } })
+      try {
+        const setup = await run("yz", `rt-r43-setup-${ts}`, [
+          { collection: "projects", id: PB, op: "create", after: { id: PB, t: "R43 柏翰", client: "測試", owner: "lily", status: "進行中", type: "顧問", repo: "—", start: "2031-01-01", rate: 50, cap: 50, budget: 320000 } },
+          { collection: "projects", id: PO, op: "create", after: { id: PO, t: "R43 別的專案", client: "測試", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2031-01-01" } },
+          { collection: "issues", id: `ISS-${R}-L`, op: "create", after: { id: `ISS-${R}-L`, t: "R43 工作", p: PB, owner: "lily", st: "Todo", pri: 2, size: "M", rel: [], cf: {}, sub: [] } },
+          { collection: "txns", id: `T-${R}-1`, op: "create", after: { id: `T-${R}-1`, d: "2031-10-05", t: "R43 收入", p: PB, cat: "收入", amt: 210000, pass: false, v: [], files: [], note: "" } },
+          { collection: "phases", id: `PH-${R}-1`, op: "create", after: { id: `PH-${R}-1`, projectId: PB, phase: "EXECUTION", label: "R43 執行", startOn: "2031-09-01", endOn: "2031-12-31" } },
+          { collection: "phases", id: `PH-${R}-2`, op: "create", after: { id: `PH-${R}-2`, projectId: PO, phase: "EXECUTION", label: "R43 別的", startOn: "2031-09-01", endOn: "2031-12-31" } },
+          { collection: "milestones", id: MS, op: "create", after: { id: MS, projectId: PB, title: "R43 驗收會議", dueOn: "2031-10-20", accept: "", state: "open", bonus: 0 } },
+          { collection: "milestones", id: MS2, op: "create", after: { id: MS2, projectId: PO, title: "R43 別的里程碑", dueOn: "2031-10-20", accept: "", state: "open", bonus: 0 } },
+          { collection: "contracts", id: CT, op: "create", after: { id: CT, p: PB, total: 300000, termsDays: 30, clause: "§9.1", signedOn: "2031-01-01" } },
+          { collection: "terms", id: `TM-${R}-1`, op: "create", after: { id: `TM-${R}-1`, c: CT, seq: 1, label: "驗收款", amount: 100000, pct: 33, trigger: "milestone", ms: MS, expectedOn: "2031-11-10", invoicedOn: "", settledOn: "", txn: "", dunning: [] } },
+        ])
+        check("R43 setup: project, milestone, contract and a milestone term", setup.applied, JSON.stringify(setup.rejected ?? ""))
+
+        /* ── #64 部分確認 ── */
+        const target = art.parseTarget({ kind: "bonus", project: PB, seat: "lily", period: M })
+        const gen = await art.generateArtifact(yzActor, { kind: "bonus", project: PB, seat: "lily", period: M })
+        extraRefs.push(`rt-r43-up1-${ts}`, `rt-r43-up2-${ts}`)
+        const up1 = await art.uploadArtifactFinal(yzActor, { target, fileName: "獎金單_R43_v1.docx", bytes: gen.bytes, clientRef: `rt-r43-up1-${ts}` })
+        await sync()
+        const keys1 = up1.fields.map((f) => f.key)
+        check("R43 setup: 獎金單 v1 讀回（內容控制項）含獎金與其他欄位", up1.method === "sdt" && keys1.includes("amount") && keys1.length >= 2, JSON.stringify(keys1))
+        const older = await db.artifact.create({ data: { workspaceId, refCode: `BS-${M}-9${String(ts).slice(-2)}`, kind: "bonus", subjectType: "project", subjectRef: PB, seatKey: "lily", period: M, title: "R43 舊的一份", status: "confirmed", versionSeq: 1, confirmedVersionSeq: 1, confirmedBy: "yz", createdBy: "yz", history: [] } })
+        const amount1 = Number(up1.fields.find((f) => f.key === "amount")?.value)
+        const pf = await run("yz", `rt-r43-pf-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "create", after: { id: `CF-${R}-1`, f: "bonus.amount", p: PB, seat: "lily", period: M, value: amount1, src: "artifact", a: up1.refCode, v: 1, self: true } }])
+        const a1 = await db.artifact.findFirst({ where: { workspaceId, refCode: up1.refCode } })
+        const h1 = (a1?.history ?? []) as Array<Record<string, unknown>>
+        check("R43 · 只確認 1 欄：確認層寫進那一欄；文件標「部分確認」（partial），不算已確認、不取代另一份已確認", pf.applied && a1?.status === "partial" && a1.confirmedVersionSeq === null && JSON.stringify(h1.at(-1)?.keys) === JSON.stringify(["amount"]) && (await db.artifact.findUnique({ where: { id: older.id } }))?.status === "confirmed", JSON.stringify({ st: a1?.status, h: h1.at(-1), rej: pf.rejected }))
+        const rest = keys1.filter((k) => k !== "amount")
+        const req = (keys: string[], extra: Record<string, unknown> = {}) => [{ collection: "artifacts", id: up1.refCode, op: "update" as const, after: { id: up1.refCode, confirmReq: { v: 1, keys, self: true, ...extra } } }]
+        const rFact = await run("yz", `rt-r43-req-fact-${ts}`, req(["amount", rest[0]]))
+        const rUnknown = await run("yz", `rt-r43-req-unk-${ts}`, req(["nope"]))
+        const rLily = await run("lily", `rt-r43-req-lily-${ts}`, req([rest[0]]))
+        const rNoSelf = await run("yz", `rt-r43-req-noself-${ts}`, req([rest[0]], { self: false }))
+        check("R43 · 確認其他欄位：塞確認層欄位、清單外欄位、成員、上傳者沒勾自核 都被拒；文件不變", !rFact.applied && !rUnknown.applied && !rLily.applied && rLily.rejected?.code === "forbidden" && !rNoSelf.applied && (await db.artifact.findFirst({ where: { id: a1!.id } }))?.status === "partial", JSON.stringify([rFact.rejected?.message, rUnknown.rejected?.message, rLily.rejected?.message, rNoSelf.rejected?.message]))
+        const rHalf = rest.length > 1 ? await run("yz", `rt-r43-req-half-${ts}`, req([rest[0]])) : { applied: true }
+        const aHalf = await db.artifact.findFirst({ where: { id: a1!.id } })
+        check("R43 · 再確認一部分：仍是部分確認", rHalf.applied && (rest.length === 1 || aHalf?.status === "partial"), JSON.stringify(aHalf?.status))
+        const rAll = await run("yz", `rt-r43-req-all-${ts}`, req(rest))
+        const aAll = await db.artifact.findFirst({ where: { id: a1!.id } })
+        const olderAfter = await db.artifact.findUnique({ where: { id: older.id } })
+        check("R43 · 全部欄位確認完：標「已確認」（記下版本與人、自核）；同一對象同一期間的另一份改標被新版取代", rAll.applied && aAll?.status === "confirmed" && aAll.confirmedVersionSeq === 1 && aAll.confirmedBy === "yz" && aAll.selfReviewed && olderAfter?.status === "superseded" && olderAfter.supersededById === aAll.id, JSON.stringify({ st: aAll?.status, o: olderAfter?.status, rej: rAll.rejected }))
+        const rReplay = await run("yz", `rt-r43-req-replay-${ts}`, req(rest))
+        const hCount = ((await db.artifact.findFirst({ where: { id: a1!.id } }))?.history as unknown[]).length
+        check("R43 · 同一批欄位重送（畫面又帶到同一列）：不寫也不擋，歷程不多一筆", rReplay.applied && hCount === ((aAll?.history as unknown[]) ?? []).length)
+        // 新版本：部分確認可以退回；舊版本的確認請求被拒
+        const v2bytes = tweak(gen.bytes, (x) => x.replace(/(<w:t[^>]*>)([^<]*?)(<\/w:t>)/, "$1$2 $3"))
+        const up2 = await art.uploadArtifactFinal(yzActor, { target, fileName: "獎金單_R43_v2.docx", bytes: v2bytes, clientRef: `rt-r43-up2-${ts}` })
+        await sync()
+        const pf2 = await run("yz", `rt-r43-pf2-${ts}`, [{ collection: "facts", id: `CF-${R}-2`, op: "create", after: { id: `CF-${R}-2`, f: "bonus.amount", p: PB, seat: "lily", period: M, value: amount1, src: "artifact", a: up1.refCode, v: 2, self: true } }])
+        const rStale = await run("yz", `rt-r43-req-stale-${ts}`, [{ collection: "artifacts", id: up1.refCode, op: "update", after: { id: up1.refCode, confirmReq: { v: 1, keys: ["zzz"], self: true } } }])
+        const ret = await run("yz", `rt-r43-ret-${ts}`, [{ collection: "artifacts", id: up1.refCode, op: "update", after: { id: up1.refCode, st: "returned", returnReason: "其他欄位要改" } }])
+        const aRet = await db.artifact.findFirst({ where: { id: a1!.id } })
+        const fact2 = await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-2` } })
+        check("R43 · 新版本部分確認後可以退回修改（已確認的欄位留在確認層）；對舊版本的確認請求被拒", up2.versionSeq === 2 && pf2.applied && !rStale.applied && ret.applied && aRet?.status === "returned" && fact2 !== null && fact2.supersededAt === null, JSON.stringify({ pf2: pf2.rejected, st: rStale.rejected?.message, ret: ret.rejected?.message, a: aRet?.status }))
+
+        /* ── 定稿原檔存保險庫（第 15 輪 carry） ── */
+        const ex1 = await db.artifactExtraction.findFirst({ where: { artifactId: a1!.id, versionSeq: 1 } })
+        const asset1 = ex1?.assetId ? await db.operatingAsset.findUnique({ where: { id: ex1.assetId } }) : null
+        check("R43 · 每一版定稿原檔進保險庫：OperatingAsset（status=vault、origin=artifact、作者負責人、個人空間）、內容雜湊等於上傳的檔", !!asset1 && asset1.status === "vault" && asset1.origin === "artifact" && asset1.space === "personal" && asset1.authorKey === "yz" && asset1.contentHash === ex1!.fileSha256 && (await db.artifact.findUnique({ where: { id: a1!.id } }))?.assetId === (await db.artifactExtraction.findFirst({ where: { artifactId: a1!.id, versionSeq: 2 } }))?.assetId, JSON.stringify(asset1 && { st: asset1.status, o: asset1.origin }))
+        const yzStore43 = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>
+        check("R43 · 保險庫的原檔不進物件索引（負責人 store 的 assets 也沒有）", !(yzStore43.assets ?? []).some((x) => String(x.ref ?? x.id ?? "").includes("ARTF") || x.name === "獎金單_R43_v1.docx"))
+        const own = await art.readArtifactOriginal(yzActor, { ref: up1.refCode, v: 1 })
+        check("R43 · 負責人下載 v1 原檔：位元組和上傳的一樣", own.bytes.equals(gen.bytes) && own.fileName === "獎金單_R43_v1.docx")
+        const lilyGets = await codeOf(() => art.readArtifactOriginal(lilyActor, { ref: up1.refCode, v: 2 }))
+        const lilyOwn = await art.readArtifactOriginal(lilyActor, { ref: up1.refCode }).then((x) => x.bytes.equals(v2bytes) || x.bytes.equals(gen.bytes)).catch(() => false)
+        check("R43 · 成員只能下載自己獎金確認值指向的那一份（版本由確認值決定）", lilyOwn === true && (lilyGets === "ok" || lilyGets === "not_found"), JSON.stringify({ lilyGets, lilyOwn }))
+
+        /* ── #65 報價單 ── */
+        const qTarget = art.parseTarget({ kind: "quote", project: PB, period: M })
+        const qGen = await art.generateArtifact(yzActor, { kind: "quote", project: PB, period: M })
+        const qText = new PizZip(qGen.bytes).file("word/document.xml")!.asText()
+        check("R43 · 報價單範本：預填合約未稅總額 300,000、內容控制項包住未稅總價", qText.includes("300,000") && qText.includes('w:val="yz:subtotal"') && qGen.fileName.startsWith("報價單_"), qGen.fileName)
+        extraRefs.push(`rt-r43-qup-${ts}`)
+        const qUp = await art.uploadArtifactFinal(yzActor, { target: qTarget, fileName: "報價單_R43.docx", bytes: tweak(qGen.bytes, (x) => x.replace("300,000", "320,000")), clientRef: `rt-r43-qup-${ts}` })
+        await sync()
+        const qf = await run("yz", `rt-r43-qf-${ts}`, [{ collection: "facts", id: `CF-${R}-Q`, op: "create", after: { id: `CF-${R}-Q`, f: "quote.subtotal", p: PB, period: M, value: 320000, src: "artifact", a: qUp.refCode, v: 1, self: true } }])
+        const qRow = await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-Q` } })
+        const ctRow = await db.operatingContract.findFirst({ where: { workspaceId, workbenchRef: CT } })
+        check("R43 · 報價（未稅）確認 320,000：確認層記下合約總額 300,000 當對照、只有負責人可見；合約總額不被改", /^QT-/.test(qUp.refCode) && qf.applied && qRow?.value === 320000 && qRow.systemValueAtConfirm === 300000 && qRow.visibility === "owner" && ctRow?.totalAmount === 300000, JSON.stringify({ q: qf.rejected, r: qRow && { v: qRow.value, s: qRow.systemValueAtConfirm, vis: qRow.visibility } }))
+        const qLily = await run("lily", `rt-r43-qf-lily-${ts}`, [{ collection: "facts", id: `CF-${R}-QL`, op: "create", after: { id: `CF-${R}-QL`, f: "quote.subtotal", p: PB, period: M, value: 1, src: "manual", note: "成員", self: true } }])
+        check("R43 · 成員不能確認報價", !qLily.applied && qLily.rejected?.code === "forbidden")
+
+        /* ── #65 驗收單（item_ref＝里程碑） ── */
+        check("R43 · 驗收單沒選里程碑、選了別的專案的里程碑：拒收", (await codeOf(async () => art.parseTarget({ kind: "acceptance", project: PB, period: M }))) === "input" && (await codeOf(() => art.generateArtifact(yzActor, { kind: "acceptance", project: PB, item: MS2, period: M }))) === "input")
+        const aTarget = art.parseTarget({ kind: "acceptance", project: PB, item: MS, period: M })
+        const aGen = await art.generateArtifact(yzActor, { kind: "acceptance", project: PB, item: MS, period: M })
+        const aText = new PizZip(aGen.bytes).file("word/document.xml")!.asText()
+        check("R43 · 驗收單範本：里程碑寫進文件資訊、預填期款 100,000", aText.includes('w:val="yz:meta.item"') && aText.includes(MS) && aText.includes("100,000"))
+        const wrongItem = art.parseTarget({ kind: "acceptance", project: PB, item: `MS-${R}-9`, period: M })
+        check("R43 · 傳錯檔（範本裡的里程碑和選的不一樣）被拒", (await codeOf(() => art.uploadArtifactFinal(yzActor, { target: wrongItem, fileName: "驗收單.docx", bytes: aGen.bytes, clientRef: `rt-r43-aup-wrong-${ts}` }))) === "input")
+        extraRefs.push(`rt-r43-aup-${ts}`)
+        const aUp = await art.uploadArtifactFinal(yzActor, { target: aTarget, fileName: "驗收單_R43.docx", bytes: tweak(aGen.bytes, (x) => x.replace("100,000", "90,000")), clientRef: `rt-r43-aup-${ts}` })
+        await sync()
+        const aArt = await db.artifact.findFirst({ where: { workspaceId, refCode: aUp.refCode } })
+        const afNoItem = await run("yz", `rt-r43-af-noitem-${ts}`, [{ collection: "facts", id: `CF-${R}-A0`, op: "create", after: { id: `CF-${R}-A0`, f: "acceptance.amount", p: PB, period: M, value: 90000, src: "artifact", a: aUp.refCode, v: 1, self: true } }])
+        const afOther = await run("yz", `rt-r43-af-other-${ts}`, [{ collection: "facts", id: `CF-${R}-A1`, op: "create", after: { id: `CF-${R}-A1`, f: "acceptance.amount", p: PB, item: MS2, period: M, value: 90000, src: "artifact", a: aUp.refCode, v: 1, self: true } }])
+        const af = await run("yz", `rt-r43-af-${ts}`, [{ collection: "facts", id: `CF-${R}-A`, op: "create", after: { id: `CF-${R}-A`, f: "acceptance.amount", p: PB, item: MS, period: M, value: 90000, src: "artifact", a: aUp.refCode, v: 1, self: true } }])
+        const aRow = await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-A` } })
+        const msRow = await db.projectMilestone.findFirst({ where: { workbenchRef: MS } })
+        const tmRow = await db.operatingContractTerm.findFirst({ where: { workspaceId, workbenchRef: `TM-${R}-1` } })
+        check("R43 · 驗收金額：沒指定里程碑、指定別的專案的里程碑都被拒；確認 90,000 記下 item_ref 與期款 100,000 對照；里程碑與期款都不被改", aArt?.itemRef === MS && !afNoItem.applied && !afOther.applied && af.applied && aRow?.itemRef === MS && aRow.systemValueAtConfirm === 100000 && aRow.visibility === "owner" && msRow?.status !== "COMPLETED" && tmRow?.amount === 100000 && tmRow.status === "pending", JSON.stringify({ n: afNoItem.rejected?.message, o: afOther.rejected?.message, a: af.rejected, r: aRow && { i: aRow.itemRef, s: aRow.systemValueAtConfirm } }))
+        const aAfter = await db.artifact.findFirst({ where: { workspaceId, refCode: aUp.refCode } })
+        check("R43 · 驗收單只確認了金額：部分確認（日期、結果等其他欄位還沒確認）", aAfter?.status === "partial" || aUp.fields.length === 1, JSON.stringify({ st: aAfter?.status, n: aUp.fields.length }))
+        {
+          const base = await readOperatingVersion()
+          const mk = (id: string, value: number) => ({ clientRef: `rt-r43-par-${id}-${ts}`, op: "create" as const, ent: "R43", label: id, changes: [{ collection: "facts" as const, id, op: "create" as const, after: { id, f: "acceptance.amount", p: PB, item: MS, period: M, value, src: "manual", note: "並行測試 " + id, self: true } }] })
+          extraRefs.push(`rt-r43-par-CF-${R}-P1-${ts}`, `rt-r43-par-CF-${R}-P2-${ts}`)
+          await Promise.allSettled([apply43(user, seat, base, [mk(`CF-${R}-P1`, 91000)] as never), apply43(user, seat, base, [mk(`CF-${R}-P2`, 92000)] as never)])
+          await sync()
+          const active = await db.confirmedFact.findMany({ where: { workspaceId, field: "acceptance.amount", subjectRef: PB, itemRef: MS, period: M, supersededAt: null } })
+          check("R43 · 並行確認同一個里程碑的驗收金額：之後有效值恰好 1 筆（鎖的鑰匙含 item_ref）", active.length === 1, JSON.stringify(active.map((f) => f.value)))
+        }
+        const lilyStore43 = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>
+        const lilyFacts = (lilyStore43.facts ?? []) as Array<Record<string, unknown>>
+        check("R43 · 成員讀回：報價、驗收的確認值不出伺服器；自己的獎金照舊", !lilyFacts.some((f) => String(f.f).startsWith("quote.") || String(f.f).startsWith("acceptance.")) && (lilyStore43.artifacts ?? []).length === 0, JSON.stringify(lilyFacts.map((f) => f.f)))
+        const yzFacts43 = ((await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>).facts ?? []
+        check("R43 · 負責人讀回：驗收金額帶里程碑（item）", yzFacts43.some((f) => f.f === "acceptance.amount" && f.item === MS && f.p === PB))
+        check("R43 · 成員不能下載報價單、驗收單、別人的原檔（一律當作不存在）", (await codeOf(() => art.readArtifactOriginal(lilyActor, { ref: qUp.refCode }))) === "not_found" && (await codeOf(() => art.readArtifactOriginal(lilyActor, { ref: aUp.refCode }))) === "not_found" && (await codeOf(() => art.readArtifactOriginal(lilyActor, { ref: "BS-2099-01-001" }))) === "not_found")
+
+        /* ── AI 抽取呼叫前預留帳（第 15 輪 carry：並發漏記） ── */
+        let calls = 0
+        g43.__yzArtifactExtractModel = async (input: { text: string }) => {
+          calls += 1
+          await new Promise((r) => setTimeout(r, 30))
+          const hit = input.text.match(/獎金\s*([\d,]+)/)
+          if (input.text.includes("NOFIELDS")) return { data: { fields: [] }, tokens: { input: 40000, output: 1000, cacheRead: 0, cacheWrite: 0 } }
+          if (input.text.includes("THROW")) throw new Error("model down")
+          return { data: { fields: hit ? [{ key: "amount", value: hit[1].replace(/,/g, ""), page: 1, quote: "獎金 " + hit[1], confidence: "medium" }] : [] }, tokens: { input: 40000, output: 1000, cacheRead: 0, cacheWrite: 0 } }
+        }
+        const usageActor = { profileId: user.id, seatKey: "yz", workspaceId }
+        const { usageSummary } = await import("../src/lib/services/operating-ai.service")
+        const spent0 = (await usageSummary(usageActor as never)).spentUsd as number
+        const led0 = (await ledgerRows()).length
+        const cTarget = art.parseTarget({ kind: "bonus", project: PB, seat: "lily", period: "2031-11" })
+        const cGen = await art.generateArtifact(yzActor, { kind: "bonus", project: PB, seat: "lily", period: "2031-11" })
+        const docs = [61000, 62000, 63000].map((n) => strip(cGen.bytes, (x) => x.replace(/獎金<\/w:t>/, `獎金 ${n.toLocaleString("en-US")}</w:t>`)))
+        extraRefs.push(...[0, 1, 2].map((i) => `rt-r43-cc${i}-${ts}`))
+        const outs = await Promise.allSettled(docs.map((b, i) => art.uploadArtifactFinal(yzActor, { target: cTarget, fileName: `獎金單_並發${i}.docx`, bytes: b, clientRef: `rt-r43-cc${i}-${ts}` })))
+        await sync()
+        const led1 = await ledgerRows()
+        const newRows = led1.slice(led0)
+        const costs = newRows.map((r) => Number(((r.usage as Array<Record<string, unknown>>)[0] ?? {}).costMicroUsd) || 0)
+        check("R43 · 並發 3 個需要 AI 抽取的上傳：模型呼叫 3 次＝帳本 3 列，每列都有實際費用（沒有一次呼叫不留帳）", calls === 3 && newRows.length === 3 && costs.every((c) => c > 0) && newRows.every((r) => !(r.usage as Array<Record<string, unknown>>)[0]?.reserved), JSON.stringify({ calls, rows: newRows.length, costs, outs: outs.map((o) => o.status) }))
+        const exts = await db.artifactExtraction.findMany({ where: { artifact: { workspaceId, subjectRef: PB, period: "2031-11" }, method: "ai" }, select: { usage: true } })
+        const ledgered = exts.filter((e) => (e.usage as Array<Record<string, unknown>>).some((u) => typeof u.ledger === "string"))
+        const spent1 = (await usageSummary(usageActor as never)).spentUsd as number
+        const expect = costs.reduce((a, b) => a + b, 0) / 1_000_000
+        check("R43 · 抽取紀錄指向帳本那一列（ledger），月用量只算一次（不重複）", ledgered.length === exts.length && exts.length >= 1 && Math.abs(spent1 - spent0 - expect) < 0.02, JSON.stringify({ exts: exts.length, ledgered: ledgered.length, spent0, spent1, expect }))
+        const callsBefore = calls
+        const noFields = strip(cGen.bytes, (x) => x.replace(/獎金<\/w:t>/, "NOFIELDS</w:t>"))
+        const nf = await codeOf(() => art.uploadArtifactFinal(yzActor, { target: cTarget, fileName: "沒有欄位.docx", bytes: noFields, clientRef: `rt-r43-nf-${ts}` }))
+        const thr = strip(cGen.bytes, (x) => x.replace(/獎金<\/w:t>/, "THROW</w:t>"))
+        const th = await codeOf(() => art.uploadArtifactFinal(yzActor, { target: cTarget, fileName: "模型失敗.docx", bytes: thr, clientRef: `rt-r43-th-${ts}` }))
+        const led2 = (await ledgerRows()).slice(led1.length)
+        check("R43 · 模型回了但讀不到欄位（400）、模型呼叫失敗：兩次呼叫各留一列帳（失敗的保留預留額）", nf === "input" && th.startsWith("other") && calls - callsBefore === 2 && led2.length === 2 && led2.some((r) => (r.usage as Array<Record<string, unknown>>)[0]?.failed === true && Number((r.usage as Array<Record<string, unknown>>)[0]?.costMicroUsd) > 0), JSON.stringify({ nf, th, rows: led2.length }))
+        const { getDraft } = await import("../src/lib/services/operating-ai-drafts.service")
+        const { AiNotFoundError } = await import("../src/lib/services/operating-ai.service")
+        const viaId = await getDraft({ profileId: user.id, seatKey: "yz", workspaceId } as never, newRows[0].id).then(() => "found", (e) => (e instanceof AiNotFoundError ? "not_found" : "other:" + String(e)))
+        check("R43 · 用 id 讀費用列：當作找不到（404），不是 500", viaId === "not_found", viaId)
+        delete g43.__yzArtifactExtractModel
+
+        /* ── AI 草稿交接擋已結帳月份 ── */
+        {
+          const { CONFIRMATION_LAYER_ADAPTER } = await import("../src/lib/services/artifact-confirmation-adapter")
+          const tm = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7)
+          const had = await db.operatingPeriod.findFirst({ where: { workspaceId, period: tm } })
+          if (had) await db.operatingPeriod.update({ where: { id: had.id }, data: { status: "closed" } })
+          else await db.operatingPeriod.create({ data: { workspaceId, period: tm, status: "closed" } as never })
+          const draftId = "00000000-0000-4000-8043-" + String(ts).slice(-12).padStart(12, "0")
+          const res = await CONFIRMATION_LAYER_ADAPTER.accept({ id: draftId, workspaceId, ownerKey: "yz", template: "budget", title: "R43 預算單", version: 1, fields: [{ key: "projectBudget", value: 1 }], subjectType: "project", subjectRef: PB }).then(() => "created", (e) => String((e as Error).message))
+          const made = await db.artifact.count({ where: { workspaceId, sourceDraftId: draftId } })
+          if (had) await db.operatingPeriod.update({ where: { id: had.id }, data: { status: had.status } })
+          else await db.operatingPeriod.deleteMany({ where: { workspaceId, period: tm } })
+          check("R43 · AI 草稿送去確認：當月已結帳就不建確認文件（回明確錯誤，草稿不變）", /已結帳/.test(res) && made === 0, res)
+        }
+
+        /* ── ART-6 雲端轉 PDF ── */
+        {
+          const pdfSvc = await import("../src/lib/services/report-pdf.service")
+          const QM = "2031-12"
+          await db.operatingPeriod.create({ data: { workspaceId, period: QM, status: "open", reports: [{ id: `RPT-${R}-OK`, kind: "bank", range: "2031 Q4", approvedAt: 1, approvedBy: "yz" }, { id: `RPT-${R}-DRAFT`, kind: "bank", range: "2031 Q4", approvedAt: 0 }] } as never })
+          let sent = ""
+          g43.__yzReportPdfConverter = { async convertHtmlToPdf(input: { name: string; html: string }) { sent = input.html; return { pdf: Buffer.from("%PDF-1.4 fake"), tempId: "tmp", trashed: true } } }
+          const html = "<html><body>資金與營運報告</body></html>"
+          const ok = await pdfSvc.exportReportPdf({ user, seat }, { host: QM, id: `RPT-${R}-OK`, html })
+          const errOf = async (fn: () => Promise<unknown>) => { try { await fn(); return "ok" } catch (e) { return e instanceof pdfSvc.ReportPdfForbiddenError ? "forbidden" : e instanceof pdfSvc.ReportPdfInputError ? "input" : e instanceof pdfSvc.DriveUnavailableError ? "drive" : "other" } }
+          const draft = await errOf(() => pdfSvc.exportReportPdf({ user, seat }, { host: QM, id: `RPT-${R}-DRAFT`, html }))
+          const member = await errOf(() => pdfSvc.exportReportPdf({ user: lilyUser, seat: lilySeat }, { host: QM, id: `RPT-${R}-OK`, html }))
+          const missing = await errOf(() => pdfSvc.exportReportPdf({ user, seat }, { host: QM, id: "RPT-NOPE", html }))
+          g43.__yzReportPdfConverter = { async convertHtmlToPdf() { throw new Error("drive down") } }
+          const down = await errOf(() => pdfSvc.exportReportPdf({ user, seat }, { host: QM, id: `RPT-${R}-OK`, html }))
+          delete g43.__yzReportPdfConverter
+          const audit = await db.operatingCommandLog.findFirst({ where: { workspaceId, entity: "對外報告", label: { contains: "雲端轉 PDF" } }, orderBy: { createdAt: "desc" } })
+          await db.operatingPeriod.deleteMany({ where: { workspaceId, period: QM } })
+          check("R43 · 雲端轉 PDF：核准版轉成 PDF 回給負責人（只下載）、稽核記一筆；草稿、成員、不存在的報告被拒；雲端不可用回明確錯誤（畫面退回列印）", ok.pdf.subarray(0, 5).toString() === "%PDF-" && sent === html && ok.trashed && draft === "forbidden" && member === "forbidden" && missing === "input" && down === "drive" && /只下載、不寄出、不分享/.test(audit?.detail ?? ""), JSON.stringify({ draft, member, missing, down }))
+        }
+
+        /* ── 完整帳號規則再收緊（NFKC → 刪 \p{Cf} → 中文數字） ── */
+        {
+          const ACC = `ACC-${R}`
+          const tricks = ["玉山 1​2​3​4​5​6​7​8", "玉山 12​​​​34​​​​56​​​​78", "玉山 一二三四五六七八", "玉山 壹貳參肆伍陸柒捌", "玉山 〇八一二三四五", "玉山 1⁠234-5﻿678"]
+          const leaked: string[] = []
+          for (const [i, t] of tricks.entries()) {
+            const r = await run("yz", `rt-r43-acc-${i}-${ts}`, [{ collection: "accounts", id: ACC, op: "create", after: { id: ACC, name: t, kind: "bank", opening: 1000, asOf: "2031-10-01" } }])
+            if (r.applied) leaked.push(JSON.stringify(t))
+          }
+          const okAcc = await run("yz", `rt-r43-acc-ok-${ts}`, [{ collection: "accounts", id: ACC, op: "create", after: { id: ACC, name: "第一銀行​ 活存 ****9012", kind: "bank", opening: 1000, asOf: "2031-10-01" } }])
+          const row = await db.operatingCashAccount.findFirst({ where: { workspaceId, workbenchRef: ACC } })
+          await db.operatingCashAccount.deleteMany({ where: { workspaceId, workbenchRef: ACC } })
+          check("R43 · 零寬字元夾在數字中間、中文數字連串都算完整帳號：被拒、不進 DB；正常名稱可存、零寬字元被刪掉", leaked.length === 0 && okAcc.applied && row?.name === "第一銀行 活存 ****9012", JSON.stringify({ leaked, ok: okAcc.rejected?.message, name: row?.name }))
+        }
+
+        /* ── 請求內文邊讀邊數（formData 先驗大小，第 15 輪 carry） ── */
+        {
+          const { readCapped } = await import("../src/lib/http/read-capped")
+          const chunk = new Uint8Array(64 * 1024)
+          let sentChunks = 0
+          const stream = new ReadableStream<Uint8Array>({ pull(c) { sentChunks += 1; if (sentChunks > 1000) c.close(); else c.enqueue(chunk) } })
+          const big = new Request("http://local/upload", { method: "POST", body: stream, duplex: "half" } as RequestInit)
+          const out = await readCapped(big, 2 * 1024 * 1024)
+          const small = await readCapped(new Request("http://local/upload", { method: "POST", body: "abc" }), 2 * 1024 * 1024)
+          check("R43 · 沒有 content-length 的大請求：讀到上限就停（不讀完 64 MB）；小請求照常", out === "too_large" && sentChunks < 60 && small !== "too_large" && new TextDecoder().decode(small as Uint8Array) === "abc", JSON.stringify({ out: typeof out, sentChunks }))
+        }
+      } finally {
+        delete g43.__yzArtifactExtractModel
+        delete g43.__yzReportPdfConverter
+        const arts = await db.artifact.findMany({ where: { workspaceId, subjectRef: PB }, select: { id: true, assetId: true } })
+        const exAssets = await db.artifactExtraction.findMany({ where: { artifactId: { in: arts.map((a) => a.id) } }, select: { assetId: true } })
+        await db.artifactExtraction.deleteMany({ where: { artifactId: { in: arts.map((a) => a.id) } } })
+        await db.artifact.deleteMany({ where: { id: { in: arts.map((a) => a.id) } } })
+        const assetIds = [...new Set([...arts.map((a) => a.assetId), ...exAssets.map((e) => e.assetId)].filter((x): x is string => !!x))]
+        if (assetIds.length) await db.operatingAsset.deleteMany({ where: { id: { in: assetIds }, origin: "artifact" } })
+        await db.confirmedFact.deleteMany({ where: { workspaceId, subjectRef: PB } })
+        await db.operatingAiDraft.deleteMany({ where: { workspaceId, kind: art.ARTIFACT_EXTRACT_LEDGER_KIND, title: { contains: PB } } })
+        await db.operatingContractTerm.deleteMany({ where: { workspaceId, workbenchRef: `TM-${R}-1` } })
+        await db.operatingContract.deleteMany({ where: { workspaceId, workbenchRef: CT } })
+        await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: `T-${R}-1` } })
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: { in: [PB, PO] } } } }).catch(() => {})
         if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
         else process.env.JOURNAL_AI_PROVIDER = providerBefore
       }

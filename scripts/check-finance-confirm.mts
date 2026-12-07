@@ -241,6 +241,16 @@ async function main() {
     const uiSrc = fs.readFileSync('src/components/yuanzhan/v5/finance-confirm.source.js', 'utf8')
     const pat = String.raw`/\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){4,}/u`
     check('A 帳號規則：伺服器與畫面是同一條（先 NFKC）', srvSrc.includes('CASH_ACCOUNT_FULL_NUMBER = ' + pat) && uiSrc.includes('FCF_ACCOUNT_FULL_NUMBER = ' + pat) && srvSrc.includes('normalize("NFKC")') && uiSrc.includes("normalize('NFKC')"), pat)
+    // 第 43 輪（第 34 輪複驗 carry）：零寬字元夾在數字中間、中文數字連串，畫面也擋（伺服器同一條，roundtrip R43 驗）
+    const tricks43 = ['玉山 1\u200b2\u200b3\u200b4\u200b5\u200b6\u200b7\u200b8', '玉山 12\u200b\u200b\u200b\u200b34\u200b\u200b\u200b\u200b56\u200b\u200b\u200b\u200b78', '玉山 一二三四五六七八', '玉山 壹貳參肆伍陸柒捌', '玉山 〇八一二三四五', '玉山 1\u2060234-5\ufeff678']
+    const leaked43: string[] = []
+    for (const t of tricks43) {
+      fetchLog.length = 0
+      await m.edit(m.one('table[data-ssot-tbl="fcfAcct"] td[data-col="name"] .tc-v'), t)
+      if (commands().some((c) => c.collection === 'accounts') || JSON.stringify(m.db().accounts).includes(t)) leaked43.push(JSON.stringify(t))
+    }
+    check('A 零寬字元與中文數字連串也算完整帳號：畫面不存、不送', leaked43.length === 0, leaked43)
+    check('A 帳號規則：判定前兩邊都刪 \\p{Cf}、換中文數字（同一張對照表）', srvSrc.includes('.replace(/\\p{Cf}/gu, "")') && uiSrc.includes(".replace(/\\p{Cf}/gu, '')") && srvSrc.includes('壹: "1"') && uiSrc.includes("'壹': '1'") && srvSrc.includes('isFullAccountNumber = (name: string) => CASH_ACCOUNT_FULL_NUMBER.test(accountDigitsView(name))') && uiSrc.includes('FCF_ACCOUNT_FULL_NUMBER.test(fcfAccountDigits(name))'))
     await m.click(m.one('[data-fcf-seg="cSide:why"]'))
     check('A 右側「說明」：兩顆燈為什麼分開看', /兩顆燈為什麼分開看/.test(m.text('[data-fcf-side="why"]')) && /帳戶燈/.test(m.text('[data-fcf-side="why"]')))
     // 換頁回來資料還在
@@ -324,7 +334,8 @@ async function main() {
     check('C 文件值 vs 系統試算並列（獎金 52,000）', /52,000/.test(m.text('[data-fcf-field="amount"]')))
     await m.hover(m.one('[data-fcf-field="rate"] [data-fcf-quote]'))
     check('C hover AI 讀的欄：原文引句＋第 2 頁', /本季獎金率調整為 12%/.test(m.tip()) && /第 2 頁/.test(m.tip()), m.tip())
-    check('C 沒勾完不能確認（還有 1 欄沒勾）', (m.one('[data-fcf-confirm]') as HTMLButtonElement | null)?.disabled === true && /還有 1 欄沒勾/.test(m.text('[data-fcf-side="cf"]')))
+    // assert-change: Owner #64 部分確認：勾幾欄確認幾欄，不再要求每欄都勾完；按鈕寫勾了幾欄、旁邊寫還有幾欄沒勾
+    check('C 沒勾完也能確認勾了的（確認 3 欄・還有 1 欄沒勾）', /確認 3 欄/.test(m.text('[data-fcf-confirm]')) && /還有 1 欄沒勾/.test(m.text('[data-fcf-side="cf"]')), m.text('[data-fcf-side="cf"]').slice(0, 200))
     // 跨物件綁定：勾了 rate 換到另一列，再回來不帶著勾選；確認寫回原本那份
     const t1 = cb('rate'); if (t1) { t1.checked = true; t1.dispatchEvent(new dom.window.Event('change')) }
     await tick(10)
@@ -449,6 +460,142 @@ async function main() {
     const m = await mount(OWNER, store())
     const src = (await import('node:fs')).readFileSync(new URL(runtimePath, import.meta.url).pathname.startsWith('/') ? new URL(runtimePath, import.meta.url) : runtimePath, 'utf8') as string
     check('E 原型寫死的「獎金單 BS-2026-09-003」連動與抽屜都改讀確認文件', !src.includes("peek('bonus','PRJ-2026-004')") && !/sub: 'BS-2026-09-003 · 附件二'/.test(src.slice(src.lastIndexOf('DRAWERS.bonus'))))
+    m.wb.destroy()
+  }
+
+
+  /* ── G. 第 43 輪（Owner #64／#65／#67；RES-048 ART-6）：部分確認、報價單與驗收單、雲端轉 PDF ── */
+  {
+    // #64 部分確認：只勾內容控制項讀回的 3 欄（不勾 AI 讀的比例）→ 確認 3 欄 → 「部分確認」；再勾剩下 1 欄 → 「已確認」
+    fetchLog.length = 0
+    const m = await mount(OWNER, store())
+    await m.money(); await m.node('docs')
+    const cb = (k: string) => m.one(`[data-fcf-field="${k}"] input[type="checkbox"]`) as HTMLInputElement | null
+    const self = m.one('[data-fl-self]') as HTMLInputElement | null
+    if (self) { self.checked = true; self.dispatchEvent(new dom.window.Event('change')) }
+    await tick(10)
+    check('G 勾 3 欄（AI 讀的沒勾）：主按鈕「確認 3 欄」可以按', /確認 3 欄/.test(m.text('[data-fcf-confirm]')) && (m.one('[data-fcf-confirm]') as HTMLButtonElement | null)?.disabled === false && cb('rate')?.checked === false)
+    await m.click(m.one('[data-fcf-confirm]'), 60)
+    await tick(200)
+    const facts1 = commands().filter((c) => c.collection === 'facts' && c.op === 'create')
+    const art1 = commands().find((c) => c.collection === 'artifacts' && c.op === 'update')
+    const req1 = ((art1?.after as Row)?.confirmReq || {}) as Row
+    check('G 確認 3 欄 → 確認層只寫勾了的那一欄（獎金 52,000），其他兩欄交給伺服器記在文件歷程（confirmReq）', facts1.length === 1 && (facts1[0].after as Row).value === 52000 && req1.v === 3 && JSON.stringify([...(req1.keys as string[] || [])].sort()) === JSON.stringify(['base', 'note']) && req1.self === true, { facts1: facts1.map((c) => (c.after as Row).f), req1 })
+    const stOf = (k: string) => m.text(`table[data-ssot-tbl="fcfDocs"] tr[data-ssot-key="${k}"] td[data-col="st"]`)
+    await m.node('company'); await m.node('docs')
+    check('G 沒勾完：那一版標「部分確認」（不是已確認）；換頁回來還在', stOf(`BS-${M}-001@3`) === '部分確認', stOf(`BS-${M}-001@3`))
+    check('G 部分確認的文件：已確認的 3 欄打勾鎖住、標「已確認」；剩下 1 欄可勾', m.all('[data-fcf-done]').length === 3 && (m.one('[data-fcf-field="amount"] input') as HTMLInputElement | null)?.disabled === true && cb('rate')?.disabled === false && /部分確認：3 \/ 4 欄已確認/.test(m.text('[data-fcf-side="cf"]')), m.text('[data-fcf-side="cf"]').slice(0, 240))
+    check('G 生命：部分確認仍停在「已抽出」（全部確認完才到「已確認」）', flat(m.one('[data-fcf-life] .fcf-step.now')) === '已抽出')
+    const r = cb('rate'); if (r) { r.checked = true; r.dispatchEvent(new dom.window.Event('change')) }
+    const self2 = m.one('[data-fl-self]') as HTMLInputElement | null
+    if (self2) { self2.checked = true; self2.dispatchEvent(new dom.window.Event('change')) }
+    await tick(10)
+    check('G 再勾剩下 1 欄：「確認 1 欄」', /確認 1 欄/.test(m.text('[data-fcf-confirm]')))
+    fetchLog.length = 0
+    await m.click(m.one('[data-fcf-confirm]'), 60)
+    await tick(200)
+    const art2 = commands().find((c) => c.collection === 'artifacts' && c.op === 'update')
+    check('G 第二次只送剩下那一欄（rate），不重送已確認的欄、不再寫確認值', JSON.stringify(((art2?.after as Row)?.confirmReq as Row)?.keys) === JSON.stringify(['rate']) && !commands().some((c) => c.collection === 'facts'), art2 && (art2.after as Row).confirmReq)
+    await m.node('company'); await m.node('docs')
+    check('G 全部欄位確認完：標「已確認」', stOf(`BS-${M}-001@3`) === '已確認', stOf(`BS-${M}-001@3`))
+    m.wb.destroy()
+  }
+  {
+    // #65 報價單、驗收單：產生範本選單四種、驗收單要選里程碑；P-19 右側四種都有；只顯示對照與差額
+    const s43 = store()
+    s43.milestones = [{ id: 'MS-C43', projectId: P, title: '驗收會議', state: 'open', dueOn: M + '-20' }]
+    s43.terms = (s43.terms as Row[]).map((t) => (t.id === 'TM-2' ? { ...t, ms: 'MS-C43' } : t))
+    ;(s43.artifacts as Row[]).push(
+      { id: `QT-${M}-001`, kind: 'quote', p: P, seat: '', item: '', period: M, title: '柏翰 報價單', st: 'confirmed', v: 2, ck: ['subtotal', 'tax', 'total', 'deposit', 'final', 'terms'], files: [2],
+        file: { name: '報價單_柏翰_v2.docx', sha: 'q2', bytes: 1, at: M + '-02T07:00:00.000Z', by: 'yz' },
+        ext: { v: 2, method: 'sdt', fields: [{ key: 'subtotal', label: '未稅總價', value: 320000, method: 'sdt' }] }, confirmedV: 2, confirmedBy: 'yz', confirmedAt: M + '-02T08:00:00.000Z', self: true, history: [] },
+      { id: `AC-${M}-001`, kind: 'acceptance', p: P, seat: '', item: 'MS-C43', period: M, title: '柏翰 驗收單', st: 'partial', v: 1, ck: ['amount'], files: [1],
+        file: { name: '驗收單_柏翰_v1.docx', sha: 'a1', bytes: 1, at: M + '-12T07:00:00.000Z', by: 'yz' },
+        ext: { v: 1, method: 'sdt', fields: [{ key: 'acceptedOn', label: '驗收日期', value: M + '-12', method: 'sdt' }, { key: 'result', label: '驗收結果', value: '通過', method: 'sdt' }, { key: 'amount', label: '驗收金額', value: 90000, method: 'sdt' }] }, confirmedV: null, self: false, history: [{ at: M + '-12T08:00:00.000Z', by: 'yz', status: 'partial', versionSeq: 1, keys: ['amount'], note: '' }] },
+    )
+    ;(s43.facts as Row[]).push(
+      { id: 'CF-Q', f: 'quote.subtotal', p: P, seat: '', item: '', period: M, value: 320000, src: 'artifact', label: '報價單 v2', a: `QT-${M}-001`, v: 2, method: 'sdt', sys: 300000, by: 'yz', at: M + '-02T08:00:00.000Z', self: true, note: '', sup: '' },
+      { id: 'CF-A', f: 'acceptance.amount', p: P, seat: '', item: 'MS-C43', period: M, value: 90000, src: 'artifact', label: '驗收單 v1', a: `AC-${M}-001`, v: 1, method: 'sdt', sys: 100000, by: 'yz', at: M + '-12T08:00:00.000Z', self: true, note: '', sup: '' },
+    )
+    fetchLog.length = 0
+    const m = await mount(OWNER, s43)
+    await m.money(); await m.node('docs')
+    await m.click(m.one('[data-fcf-gen]'))
+    const kinds = m.all('select[data-fcf-pick="kind"] option').map((o) => flat(o))
+    check('G 產生範本：四種（獎金單、預算單、報價單、驗收單）', kinds.join('|') === '獎金單|預算單|報價單|驗收單', kinds)
+    const kindSel = m.one('select[data-fcf-pick="kind"]') as HTMLSelectElement | null
+    if (kindSel) { kindSel.value = 'acceptance'; kindSel.dispatchEvent(new dom.window.Event('change', { bubbles: true })) }
+    await tick(15)
+    const pSel = m.one('select[data-fcf-pick="p"]') as HTMLSelectElement | null
+    if (pSel) { pSel.value = P; pSel.dispatchEvent(new dom.window.Event('change', { bubbles: true })) }
+    await tick(15)
+    check('G 驗收單：要選里程碑（列出這個專案的里程碑）', m.all('select[data-fcf-pick="item"] option').map((o) => flat(o)).join('|') === '驗收會議')
+    const subj = m.text(`table[data-ssot-tbl="fcfDocs"] tr[data-ssot-key="AC-${M}-001@1"] td[data-col="subj"]`)
+    check('G 確認文件表：驗收單的對象寫出里程碑；狀態「部分確認」', /驗收會議/.test(subj) && m.text(`table[data-ssot-tbl="fcfDocs"] tr[data-ssot-key="AC-${M}-001@1"] td[data-col="st"]`) === '部分確認', subj)
+    check('G 報價單期間寫「整案」', m.text(`table[data-ssot-tbl="fcfDocs"] tr[data-ssot-key="QT-${M}-001@2"] td[data-col="period"]`) === '整案')
+    await m.click(m.one(`table[data-ssot-tbl="fcfDocs"] tr[data-ssot-key="QT-${M}-001@2"]`))
+    await m.click(m.one('[data-fcf-seg="dSide:ver"]'))
+    check('G 版本分頁：有原檔的版本可以下載（v2）', !!m.one('[data-fcf-orig="2"]'))
+    fetchLog.length = 0
+    await m.click(m.one('[data-fcf-orig="2"]'), 40)
+    check('G 下載原檔走 /artifacts/file（帶文件代號與版本）', fetchLog.some((x) => x.url.includes('/api/company/operating/artifacts/file?') && x.url.includes(`ref=QT-${M}-001`) && x.url.includes('v=2')), fetchLog.map((x) => x.url))
+    // P-19
+    ;(m.wb as unknown as { navigate(wb: string, tab?: number): void }).navigate('project', 0)
+    await tick(30)
+    await m.click(m.all('#tabs .tab').find((b) => flat(b).startsWith('財務')), 40)
+    const cell = (label: string, col: string) => { const tr = m.all('table[data-ssot-tbl="fcfLayer"] tr.ssot-r').find((r) => flat(r.querySelector('td[data-col="l"]')) === label); return flat(tr?.querySelector(`td[data-col="${col}"]`)) }
+    const side = m.text('[data-fcf-side="docs"]')
+    check('G P-19 右側四種都有：預算單、報價單、獎金單、驗收單', /預算單 ·/.test(side) && /報價單 · 整案/.test(side) && /獎金單 ·/.test(side) && /驗收單 · .*驗收會議/.test(side), side.slice(0, 300))
+    check('G 報價（未稅）：已確認 320,000、對照合約總額 300,000、差 +20,000、來源報價單 v2', /已確認 320,000/.test(cell('報價（未稅）', 'eff')) && /300,000/.test(cell('報價（未稅）', 'sys')) && cell('報價（未稅）', 'diff') === '+20,000' && /報價單 v2/.test(cell('報價（未稅）', 'src')), [cell('報價（未稅）', 'eff'), cell('報價（未稅）', 'diff')])
+    await m.hover(m.all('table[data-ssot-tbl="fcfLayer"] tr.ssot-r').find((tr) => flat(tr.querySelector('td[data-col="l"]')) === '報價（未稅）')?.querySelector('td[data-col="diff"] .fcf-diff'))
+    check('G 報價差額 hover：也對照已確認預算（60,000）', /對已確認預算 60,000/.test(m.tip()), m.tip())
+    check('G 驗收 · 驗收會議：已確認 90,000、期款 100,000、差 −10,000、里程碑未完成標出（不自動改里程碑）', /已確認 90,000/.test(cell('驗收 · 驗收會議', 'eff')) && /里程碑未完成/.test(cell('驗收 · 驗收會議', 'eff')) && /100,000/.test(cell('驗收 · 驗收會議', 'sys')) && /-10,000|−10,000/.test(cell('驗收 · 驗收會議', 'diff')), [cell('驗收 · 驗收會議', 'eff'), cell('驗收 · 驗收會議', 'diff')])
+    const db = m.db() as Record<string, Row[]>
+    check('G 只顯示對照：合約總額、期款金額、里程碑狀態都沒被改', (db.contracts || []).find((c) => c.id === 'CT-1')?.total === 300000 && (db.terms || []).find((t) => t.id === 'TM-2')?.amount === 100000 && (db.milestones || []).find((x) => x.id === 'MS-C43')?.state === 'open')
+    check('G 沒有任何寫入命令（只是看對照）', !commands().length, commands().map((c) => c.collection))
+    m.wb.destroy()
+  }
+  {
+    // 報價、驗收的確認值成員看不到：成員畫面不出現報價／驗收字樣（伺服器 store 本來就不給，這裡驗畫面不從別處拼出來）
+    const m = await mount(MEMBER, { ...store(), artifacts: [], facts: [] })
+    await m.money()
+    check('G 成員：沒有報價單、驗收單、確認文件入口', !/報價單|驗收單/.test(m.text('#inner')) && !m.one('[data-cf-node="docs"]'))
+    m.wb.destroy()
+  }
+  {
+    // ART-6 雲端轉 PDF：成功 → 下載 PDF、標「公司雲端轉檔、只下載」；503 → 退回瀏覽器列印並標示；都不寄出
+    const prev = store()
+    ;((prev.periods as Row[]).find((x) => x.id === PREV_Q[2])!.reports as Row[])[0].approvedAt = Date.UTC(2026, 0, 2)
+    const m = await mount(OWNER, prev)
+    await m.money(); await m.node('report')
+    await m.click(m.one(`tr[data-ssot-key$="RPT-BANK-PREV"]`))
+    const g = globalThis as unknown as { fetch: unknown }
+    const orig = g.fetch
+    const pdfCalls: Row[] = []
+    let mode: 'ok' | 'down' = 'ok'
+    g.fetch = (url: string, init?: { body?: string }) => {
+      fetchLog.push({ url: String(url), body: String(init?.body || '') })
+      if (String(url).includes('/api/company/operating/reports/pdf')) {
+        pdfCalls.push(JSON.parse(String(init?.body || '{}')))
+        if (mode === 'down') return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ code: 'drive_unavailable', error: '雲端轉檔不可用，改用瀏覽器列印。' }) })
+        const blob = new dom.window.Blob(['%PDF-1.4 test'], { type: 'application/pdf' })
+        return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(blob), headers: { get: (k: string) => (k === 'X-Temp-Trashed' ? '1' : k === 'Content-Disposition' ? "attachment; filename*=UTF-8''%E9%8A%80%E8%A1%8C%E7%89%88.pdf" : null) } })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ version: 0, applied: [], rejected: [] }) })
+    }
+    lastBlob = null
+    await m.click(m.one('[data-fcf-export]'), 60)
+    await tick(100)
+    check('G 匯出 PDF：送核准版的 HTML 給雲端轉檔（帶報告代號與期間）', pdfCalls.length === 1 && pdfCalls[0].id === 'RPT-BANK-PREV' && pdfCalls[0].host === PREV_Q[2] && /資金與營運報告/.test(String(pdfCalls[0].html)) && !/尚未核准/.test(String(pdfCalls[0].html)), pdfCalls.map((x) => ({ id: x.id, host: x.host })))
+    const got = await blobText(lastBlob)
+    check('G 雲端轉檔成功：下載 PDF、標「公司雲端轉檔、只下載到這台電腦」', got.startsWith('%PDF') && m.one('[data-fcf-pdfvia="drive"]') !== null, got.slice(0, 10))
+    mode = 'down'; lastBlob = null
+    await m.click(m.one('[data-fcf-export]'), 60)
+    await tick(100)
+    const opened = await blobText(lastBlob)
+    check('G 雲端不可用（503）：退回瀏覽器列印（開核准版 HTML）並在預覽下方標示', /資金與營運報告/.test(opened) && /雲端轉檔不可用/.test(m.text('[data-fcf-pdfvia="print"]')), m.text('[data-fcf-side="pre"]').slice(-160))
+    check('G 匯出不寄出、不分享：沒有寄信或通知請求', !fetchLog.some((x) => /mail|send|line|notify|share|permission/i.test(x.url)), fetchLog.map((x) => x.url))
+    g.fetch = orig
     m.wb.destroy()
   }
 

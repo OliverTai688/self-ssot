@@ -204,8 +204,32 @@ function attachConfirmationShowcase(d: FinanceData) {
       ] },
       confirmedV: null, confirmedBy: '', confirmedAt: '', self: false, draft: false, voidReason: '', createdAt: '2026-09-09T09:00:00.000Z',
       history: [{ at: '2026-09-11T15:20:00.000Z', by: 'yz', status: 'extracted', versionSeq: 3, note: 'sdt 4 欄' }] },
+    // 第 43 輪（Owner #65）：P-19 after 圖右側四種——報價單 v2 已確認、驗收單 v1 已上傳（部分確認：金額確認了，日期與結果還沒）
+    { id: 'QT-2026-09-001', kind: 'quote', p: 'PRJ-2026-004', seat: '', item: '', period: '2026-09', title: '柏翰 · Google Workspace 導入 · 報價單', st: 'confirmed', v: 2, ck: ['subtotal', 'tax', 'total', 'deposit', 'final', 'terms'], files: [],
+      file: { name: '報價單_回簽_v2.docx', sha: '', bytes: 20480, at: '2026-09-02T09:20:00.000Z', by: 'yz' },
+      ext: { v: 2, method: 'sdt', at: '2026-09-02T09:20:00.000Z', by: 'yz', fields: [
+        { key: 'subtotal', label: '未稅總價', value: 300000, method: 'sdt', quote: '300,000', confidence: 'high' },
+        { key: 'tax', label: '營業稅（5%）', value: 15000, method: 'sdt', quote: '15,000', confidence: 'high' },
+        { key: 'total', label: '含稅總價', value: 315000, method: 'sdt', quote: '315,000', confidence: 'high' },
+        { key: 'deposit', label: '簽約款', value: 126000, method: 'sdt', quote: '126,000', confidence: 'high' },
+        { key: 'final', label: '驗收款', value: 189000, method: 'sdt', quote: '189,000', confidence: 'high' },
+        { key: 'terms', label: '付款條件', value: '簽約 40%、驗收 60%，月結 30 天', method: 'sdt', quote: '簽約 40%、驗收 60%', confidence: 'high' },
+      ] },
+      confirmedV: 2, confirmedBy: 'yz', confirmedAt: '2026-09-02T10:00:00.000Z', self: true, draft: false, voidReason: '', createdAt: '2026-09-01T09:00:00.000Z',
+      history: [{ at: '2026-09-02T10:00:00.000Z', by: 'yz', status: 'confirmed', versionSeq: 2, keys: ['subtotal', 'tax', 'total', 'deposit', 'final', 'terms'], note: '報價（未稅） 300000 · 自核' }] },
+    { id: 'AC-2026-09-001', kind: 'acceptance', p: 'PRJ-2026-004', seat: '', item: 'MS-PRJ-2026-004-D3', period: '2026-09', title: '柏翰 · Google Workspace 導入 · 驗收單', st: 'partial', v: 1, ck: ['amount'], files: [],
+      file: { name: '驗收單_柏翰_v1.docx', sha: '', bytes: 18432, at: '2026-09-12T09:20:00.000Z', by: 'yz' },
+      ext: { v: 1, method: 'sdt', at: '2026-09-12T09:20:00.000Z', by: 'yz', fields: [
+        { key: 'acceptedOn', label: '驗收日期', value: '2026-09-12', method: 'sdt', quote: '2026-09-12', confidence: 'high' },
+        { key: 'result', label: '驗收結果', value: '有條件通過', method: 'sdt', quote: '有條件通過', confidence: 'high' },
+        { key: 'amount', label: '驗收金額', value: 75600, method: 'sdt', quote: '75,600', confidence: 'high' },
+      ] },
+      confirmedV: null, confirmedBy: '', confirmedAt: '', self: true, draft: false, voidReason: '', createdAt: '2026-09-12T09:00:00.000Z',
+      history: [{ at: '2026-09-12T09:30:00.000Z', by: 'yz', status: 'partial', versionSeq: 1, keys: ['amount'], note: '驗收金額 75600（1/3 欄）' }] },
   ]
   d.facts = [
+    { id: 'CF-DEMO-002', f: 'quote.subtotal', p: 'PRJ-2026-004', seat: '', item: '', period: '2026-09', value: 300000, src: 'artifact', label: '報價單_回簽 v2', a: 'QT-2026-09-001', v: 2, method: 'sdt', sys: null, by: 'yz', at: '2026-09-02T10:00:00.000Z', self: true, note: '', sup: '' },
+    { id: 'CF-DEMO-003', f: 'acceptance.amount', p: 'PRJ-2026-004', seat: '', item: 'MS-PRJ-2026-004-D3', period: '2026-09', value: 75600, src: 'artifact', label: '驗收單 v1', a: 'AC-2026-09-001', v: 1, method: 'sdt', sys: null, by: 'yz', at: '2026-09-12T09:30:00.000Z', self: true, note: '', sup: '' },
     { id: 'CF-DEMO-001', f: 'budget.projectBudget', p: 'PRJ-2026-004', seat: '', period: '2026-09', value: 120000, src: 'artifact', label: '預算單 v2', a: 'BG-2026-09-001', v: 2, method: 'sdt', sys: 90000, by: 'yz', at: '2026-09-03T11:00:00.000Z', self: true, note: '', sup: '' },
   ]
   const ms = (id: string, bonus: number, done = false) => { const m = (d.milestones ?? []).find((x) => x.id === id); if (m) { m.bonus = bonus; if (done) m.state = 'done' } }

@@ -4,7 +4,8 @@
  * 畫面（v5 runtime 的 finance-confirm.source.js 有一份同規則的 JS）、伺服器（operating-artifacts.service.ts、
  * operating-commands.service.ts 的 applyConfirmedFact）、檢查腳本共用這一份規則：
  *
- *   - 兩種確認文件（獎金單、預算單）有哪些欄位、哪幾欄確認後寫進確認層
+ *   - 四種確認文件（獎金單、預算單；第 43 輪加報價單、驗收單 · Owner #65／#67）有哪些欄位、哪幾欄確認後寫進確認層
+ *   - 部分確認（第 43 輪 · Owner #64）：勾幾欄確認幾欄，全部欄位都確認完才算「已確認」，之前是「部分確認」
  *   - 讀取規則：最新一筆未被取代的確認值 → 系統試算（標「試算」）→ 沒有資料；差額小於容差只顯示確認值；
  *     確認後系統試算又變了 → 「確認後有變動」（絕不自動改確認值）
  *   - Word 內容控制項（w:sdt）讀回：範本產生時每一欄包在 tag = yz:<key> 的內容控制項裡，上傳定稿後確定性讀回
@@ -16,7 +17,7 @@
 
 import { DOC_TEMPLATES, toMoney } from "@/lib/ai/doc-drafts/templates"
 
-export type ArtifactKind = "bonus" | "budget"
+export type ArtifactKind = "bonus" | "budget" | "quote" | "acceptance"
 
 export type ArtifactFieldDef = {
   key: string
@@ -26,12 +27,18 @@ export type ArtifactFieldDef = {
   fact?: FactField
 }
 
-export type FactField = "bonus.amount" | "budget.projectBudget" | "budget.period"
+export type FactField = "bonus.amount" | "budget.projectBudget" | "budget.period" | "quote.subtotal" | "acceptance.amount"
 
-export const FACT_FIELDS: Record<FactField, { kind: ArtifactKind; key: string; label: string; visibility: "subject" | "participants" }> = {
+/**
+ * visibility：subject＝負責人＋對象本人；participants＝參與專案的人；owner＝只有負責人。
+ * 報價、驗收的確認值只有負責人（Owner #67 Q3）：成員 store 對 bonus./budget. 以外一律不給（operating-store-scope.ts）。
+ */
+export const FACT_FIELDS: Record<FactField, { kind: ArtifactKind; key: string; label: string; visibility: "subject" | "participants" | "owner" }> = {
   "bonus.amount": { kind: "bonus", key: "amount", label: "專案獎金", visibility: "subject" },
   "budget.projectBudget": { kind: "budget", key: "projectBudget", label: "專案預算", visibility: "participants" },
   "budget.period": { kind: "budget", key: "period", label: "本期預算", visibility: "participants" },
+  "quote.subtotal": { kind: "quote", key: "subtotal", label: "報價（未稅）", visibility: "owner" },
+  "acceptance.amount": { kind: "acceptance", key: "amount", label: "驗收金額", visibility: "owner" },
 }
 
 export function isFactField(value: unknown): value is FactField {
@@ -41,24 +48,74 @@ export function isFactField(value: unknown): value is FactField {
 const factOf = (kind: ArtifactKind, key: string): FactField | undefined =>
   (Object.keys(FACT_FIELDS) as FactField[]).find((f) => FACT_FIELDS[f].kind === kind && FACT_FIELDS[f].key === key)
 
-/** 欄位沿用 AI 文件草稿的範本（templates.ts），草稿送來確認層時 key 一對一。 */
-export const ARTIFACT_KINDS: Record<ArtifactKind, { label: string; prefix: string; needsSeat: boolean; fields: ArtifactFieldDef[] }> = {
+const fromTemplate = (kind: "bonus" | "budget" | "quote"): ArtifactFieldDef[] =>
+  DOC_TEMPLATES[kind].fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...(factOf(kind, f.key) ? { fact: factOf(kind, f.key) } : {}) }))
+
+/** 驗收單（第 43 輪 · Owner #67 Q2）：AI 文件草稿沒有這種範本，欄位定在這裡。里程碑是對象細項（item_ref），不是欄位。 */
+const ACCEPTANCE_FIELDS: ArtifactFieldDef[] = [
+  { key: "acceptedOn", label: "驗收日期", type: "text" },
+  { key: "result", label: "驗收結果", type: "text" },
+  { key: "amount", label: "驗收金額", type: "money", fact: "acceptance.amount" },
+  { key: "note", label: "說明", type: "text" },
+]
+
+/**
+ * 欄位沿用 AI 文件草稿的範本（templates.ts），草稿送來確認層時 key 一對一。
+ * needsSeat：獎金單要選是誰的（seat_key）；needsItem：驗收單要選是哪個里程碑（item_ref，Owner #67）。
+ */
+export const ARTIFACT_KINDS: Record<ArtifactKind, { label: string; prefix: string; needsSeat: boolean; needsItem?: boolean; fields: ArtifactFieldDef[] }> = {
   bonus: {
     label: "獎金單",
     prefix: "BS",
     needsSeat: true,
-    fields: DOC_TEMPLATES.bonus.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...(factOf("bonus", f.key) ? { fact: factOf("bonus", f.key) } : {}) })),
+    fields: fromTemplate("bonus"),
   },
   budget: {
     label: "預算單",
     prefix: "BG",
     needsSeat: false,
-    fields: DOC_TEMPLATES.budget.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, ...(factOf("budget", f.key) ? { fact: factOf("budget", f.key) } : {}) })),
+    fields: fromTemplate("budget"),
+  },
+  quote: {
+    label: "報價單",
+    prefix: "QT",
+    needsSeat: false,
+    fields: fromTemplate("quote"),
+  },
+  acceptance: {
+    label: "驗收單",
+    prefix: "AC",
+    needsSeat: false,
+    needsItem: true,
+    fields: ACCEPTANCE_FIELDS,
   },
 }
 
+/** 里程碑代號（驗收單的 item_ref）：只收工作台的代號格式，不收自由文字。 */
+export const isItemRef = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{2,80}$/.test(value)
+
+/**
+ * 部分確認（Owner #64）：這一版有哪些欄位已經確認。伺服器每次確認都在 history 追加一筆
+ * { status: "partial"|"confirmed", versionSeq, keys: [...] }；把同一版的 keys 合起來就是答案（只追加、可追）。
+ */
+export function confirmedKeysOf(history: unknown, versionSeq: number): string[] {
+  const out = new Set<string>()
+  for (const h of Array.isArray(history) ? (history as Array<Record<string, unknown>>) : []) {
+    if (!h || Number(h.versionSeq) !== versionSeq || !Array.isArray(h.keys)) continue
+    if (h.status !== "partial" && h.status !== "confirmed") continue
+    for (const k of h.keys) if (typeof k === "string") out.add(k)
+  }
+  return [...out]
+}
+
+/** 這一版讀回的欄位是不是全部確認完（全部才標「已確認」，之前是「部分確認」）。 */
+export function allFieldsConfirmed(fieldKeys: string[], confirmed: string[]): boolean {
+  const done = new Set(confirmed)
+  return fieldKeys.length > 0 && fieldKeys.every((k) => done.has(k))
+}
+
 export function isArtifactKind(value: unknown): value is ArtifactKind {
-  return value === "bonus" || value === "budget"
+  return value === "bonus" || value === "budget" || value === "quote" || value === "acceptance"
 }
 
 export const isPeriod = (value: unknown): value is string => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
@@ -72,6 +129,8 @@ export type FactRow = {
   f: string
   p: string
   seat?: string | null
+  /** 對象細項（驗收單的里程碑；第 43 輪） */
+  item?: string | null
   period: string
   value: number
   src: "artifact" | "manual" | "system"
@@ -107,9 +166,10 @@ export function withinTolerance(a: number, b: number, pct = DEFAULT_TOLERANCE_PC
   return d <= 1 || d <= (Math.abs(b) * pct) / 100
 }
 
-export function activeFact(facts: FactRow[], q: { f: string; p: string; seat?: string | null; period?: string | null }): FactRow | null {
+export function activeFact(facts: FactRow[], q: { f: string; p: string; seat?: string | null; item?: string | null; period?: string | null }): FactRow | null {
   const hits = facts.filter(
-    (x) => x && !x.sup && x.f === q.f && x.p === q.p && (q.seat == null || (x.seat ?? null) === q.seat) && (!q.period || x.period === q.period),
+    (x) =>
+      x && !x.sup && x.f === q.f && x.p === q.p && (q.seat == null || (x.seat ?? null) === q.seat) && (q.item == null || (x.item || null) === q.item) && (!q.period || x.period === q.period),
   )
   if (!hits.length) return null
   return hits.sort((a, b) => (a.period === b.period ? String(b.at ?? "").localeCompare(String(a.at ?? "")) : b.period.localeCompare(a.period)))[0]
@@ -117,7 +177,7 @@ export function activeFact(facts: FactRow[], q: { f: string; p: string; seat?: s
 
 export function effectiveValue(
   facts: FactRow[],
-  q: { f: string; p: string; seat?: string | null; period?: string | null },
+  q: { f: string; p: string; seat?: string | null; item?: string | null; period?: string | null },
   system: number | null,
   tolerancePct = DEFAULT_TOLERANCE_PCT,
 ): Effective {
@@ -132,9 +192,9 @@ export function effectiveValue(
 }
 
 /** 同一把鑰匙（欄位、對象、對象人、期間）的確認歷程，新的在前：被取代的值也留著，可追。 */
-export function factHistory(facts: FactRow[], q: { f: string; p: string; seat?: string | null; period: string }): FactRow[] {
+export function factHistory(facts: FactRow[], q: { f: string; p: string; seat?: string | null; item?: string | null; period: string }): FactRow[] {
   return facts
-    .filter((x) => x.f === q.f && x.p === q.p && (x.seat ?? null) === (q.seat ?? null) && x.period === q.period)
+    .filter((x) => x.f === q.f && x.p === q.p && (x.seat ?? null) === (q.seat ?? null) && (x.item || null) === (q.item ?? null) && x.period === q.period)
     .sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")))
 }
 
@@ -283,9 +343,9 @@ export function fieldsFromControls(kind: ArtifactKind, controls: ContentControl[
 }
 
 /** 範本的文件資訊（類型、專案、對象人、期間）也包在內容控制項裡；上傳時用來擋「傳錯檔」。 */
-export function metaFromControls(controls: ContentControl[]): { kind?: string; project?: string; seat?: string; period?: string } {
+export function metaFromControls(controls: ContentControl[]): { kind?: string; project?: string; seat?: string; item?: string; period?: string } {
   const get = (k: string) => controls.find((c) => c.tag === "meta." + k)?.text.trim() || undefined
-  return { kind: get("kind"), project: get("project"), seat: get("seat"), period: get("period") }
+  return { kind: get("kind"), project: get("project"), seat: get("seat"), item: get("item"), period: get("period") }
 }
 
 /**
@@ -337,7 +397,9 @@ export function normalizeAiFields(kind: ArtifactKind, raw: unknown): ExtractedFi
   })
 }
 
-/** 確認文件代號：BS-2026-09-003。序號由呼叫端算（同類型、同期間的下一號）。 */
+/** 確認文件代號：BS-2026-09-003（獎金單）、BG-（預算單）、QT-（報價單）、AC-（驗收單）。序號由呼叫端算（同類型、同期間的下一號）。 */
+export const ARTIFACT_REF_RE = /^(BS|BG|QT|AC)-\d{4}-\d{2}-\d{3}$/
+
 export function artifactRefCode(kind: ArtifactKind, period: string, seq: number): string {
   return `${ARTIFACT_KINDS[kind].prefix}-${period}-${String(seq).padStart(3, "0")}`
 }

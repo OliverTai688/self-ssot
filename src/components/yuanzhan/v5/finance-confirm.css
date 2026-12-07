@@ -164,3 +164,8 @@
   .fcf-lv b{font-size:26px}
 }
 .fcf-paper td:first-child,.fcf-paper th:first-child{white-space:nowrap}
+/* 第 43 輪：雲端轉檔不可用改用瀏覽器列印的標示；部分確認已確認的欄位；里程碑選單空狀態；不能用的上傳鈕 */
+.fcf-insp .fl-note.warn{color:var(--warn,#f0b429)}
+.fcf-cft tr.fcf-done td{color:var(--text-2,var(--text,#c9d1d9))}
+.fl-upl.off{opacity:.5;pointer-events:none}
+.fcf-cmp th .link{display:inline-flex;align-items:center;gap:3px;font:inherit}

@@ -47,6 +47,8 @@ export const RESPONSE_GATE = {
   audit: "owner_only",
   /** 確認文件（Word）：generateArtifact 只給負責人（operating-artifacts.service.ts） */
   artifact: "owner_only（operating-artifacts.service.ts）",
+  /** 確認文件定稿原檔（第 43 輪）：負責人每一版；成員只有自己獎金確認值指向的那一份那一版（readArtifactOriginal） */
+  "artifact.file": "readArtifactOriginal（負責人／成員只限自己獎金那一列）",
   /** 專案硬碟、雲端資料夾、文件庫搜尋、下載簽網址：每次查參與等級與 canSeeAsset（project-drive／asset-project-access） */
   drive: "projectAccessLevel + canSeeAsset（每次查資料庫）",
   /** 「剛剛做的事」能不能復原（第 25 輪 G-15）：只回答登入者自己的命令，別人的一律「找不到」；不含任何列（operating-undo.service.ts） */

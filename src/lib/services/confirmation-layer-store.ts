@@ -1,6 +1,7 @@
 import "server-only"
 
 import { db } from "@/lib/db"
+import { confirmedKeysOf } from "@/lib/finance/confirmation-layer"
 
 /**
  * 確認層讀回工作台的形狀（第 15 輪；RES-048 §5.1 讀取規則在 confirmation-layer.ts）。
@@ -29,6 +30,8 @@ export async function loadConfirmationLayer(workspaceId: string): Promise<{ arti
         kind: a.kind,
         p: a.subjectRef,
         seat: a.seatKey ?? "",
+        // 驗收單的里程碑（第 43 輪 · Owner #67）
+        item: a.itemRef ?? "",
         period: a.period,
         title: a.title,
         st: a.status,
@@ -39,6 +42,10 @@ export async function loadConfirmationLayer(workspaceId: string): Promise<{ arti
         confirmedBy: a.confirmedBy ?? "",
         confirmedAt: a.confirmedAt?.toISOString() ?? "",
         self: a.selfReviewed,
+        // 這一版已確認的欄位（部分確認，第 43 輪 · Owner #64）
+        ck: confirmedKeysOf(a.history, a.versionSeq),
+        // 每一版有沒有存進保險庫的原檔（負責人可下載）
+        files: a.extractions.filter((x) => x.assetId).map((x) => x.versionSeq),
         versions: a.extractions.map((x) => ({ v: x.versionSeq, method: x.method, fields: Array.isArray(x.fields) ? x.fields : [], at: x.createdAt.toISOString(), by: x.createdBy })),
         supersededBy: a.supersededById ? (refById.get(a.supersededById) ?? "") : "",
         draft: a.sourceDraftId ? true : false,
@@ -54,6 +61,7 @@ export async function loadConfirmationLayer(workspaceId: string): Promise<{ arti
         f: f.field,
         p: f.subjectRef,
         seat: f.seatKey ?? "",
+        item: f.itemRef ?? "",
         period: f.period,
         value: f.value,
         src: f.sourceKind,

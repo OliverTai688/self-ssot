@@ -49,6 +49,7 @@ function templateDocumentXml(kind: ArtifactKind): string {
     ["kind", "文件類型", "{m_kind}"],
     ["project", "專案代號", "{m_project}"],
     ...(def.needsSeat ? [["seat", "對象", "{m_seat}"]] : []),
+    ...(def.needsItem ? [["item", "里程碑", "{m_item}"]] : []),
     ["period", "期間", "{m_period}"],
   ]
   const rows = def.fields
@@ -89,6 +90,8 @@ export type RenderInput = {
   title: string
   project: string
   seat?: string | null
+  /** 驗收單的里程碑代號（第 43 輪） */
+  item?: string | null
   period: string
   /** 欄位 key → 值（數字欄會加千分位）；沒有就留空讓人填 */
   values: Record<string, number | string | null | undefined>
@@ -105,6 +108,7 @@ export function renderArtifactDocx(input: RenderInput): Buffer {
     m_title: input.title,
     m_project: input.project,
     m_seat: input.seat ?? "",
+    m_item: input.item ?? "",
     m_period: input.period,
     m_template: String(TEMPLATE_VERSION),
     m_generated: (input.generatedAt ?? new Date()).toISOString().slice(0, 10),

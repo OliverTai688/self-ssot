@@ -2884,7 +2884,19 @@ async function termDunning(id: string, next: unknown, ctx: ApplyContext): Promis
  * （空白、/、_、-、–、* 都算）。畫面（finance-confirm.source.js 的 FCF_ACCOUNT_FULL_NUMBER）是同一條。
  */
 export const CASH_ACCOUNT_FULL_NUMBER = /\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){4,}/u
-export const isFullAccountNumber = (name: string) => CASH_ACCOUNT_FULL_NUMBER.test(name.normalize("NFKC"))
+/**
+ * 判定前的整理（第 43 輪 · 第 34 輪複驗 carry）：NFKC → 刪掉 \p{Cf}（零寬空白、零寬連字等格式字元，
+ * 畫面上看不到、卻能把數字隔開）→ 中文數字（〇零一…九、壹貳參…玖）換成阿拉伯數字，連串的中文數字也算帳號。
+ * 畫面（finance-confirm.source.js 的 fcfAccountDigits）是同一條；scripts/check-finance-confirm.mts 用同一組樣本比對兩邊。
+ */
+export const CASH_ACCOUNT_CN_DIGITS: Record<string, string> = {
+  〇: "0", 零: "0", 一: "1", 壹: "1", 二: "2", 貳: "2", 贰: "2", 三: "3", 參: "3", 叁: "3", 四: "4", 肆: "4",
+  五: "5", 伍: "5", 六: "6", 陸: "6", 陆: "6", 七: "7", 柒: "7", 八: "8", 捌: "8", 九: "9", 玖: "9",
+}
+const CASH_ACCOUNT_CN_DIGIT_RE = new RegExp("[" + Object.keys(CASH_ACCOUNT_CN_DIGITS).join("") + "]", "gu")
+export const accountDigitsView = (name: string) =>
+  String(name ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(CASH_ACCOUNT_CN_DIGIT_RE, (ch) => CASH_ACCOUNT_CN_DIGITS[ch] ?? ch)
+export const isFullAccountNumber = (name: string) => CASH_ACCOUNT_FULL_NUMBER.test(accountDigitsView(name))
 const CASH_ACCOUNT_KINDS = new Set(["bank", "cash"])
 
 /**
@@ -2892,8 +2904,9 @@ const CASH_ACCOUNT_KINDS = new Set(["bank", "cash"])
  * 交易內的 advisory lock，交易結束自動放開；不需要 migration。確認、退回、作廢、上傳定稿都先拿這把鎖，
  * 並行的兩個確認就不會各自以為「之前沒有確認值」而留下兩筆有效值。
  */
-export async function lockConfirmationKey(client: Prisma.TransactionClient, key: { workspaceId: string; kind: string; subjectRef: string; seatKey: string | null; period: string }) {
-  const k = [key.workspaceId, key.kind, key.subjectRef, key.seatKey ?? "", key.period].join(":")
+export async function lockConfirmationKey(client: Prisma.TransactionClient, key: { workspaceId: string; kind: string; subjectRef: string; seatKey: string | null; itemRef?: string | null; period: string }) {
+  // 驗收單的里程碑（item_ref，第 43 輪 · Owner #67）也是鑰匙的一部分；其他類型沒有細項，鎖的字串和第 34 輪一樣
+  const k = [key.workspaceId, key.kind, key.subjectRef, key.seatKey ?? "", key.period, ...(key.itemRef ? [key.itemRef] : [])].join(":")
   await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${k}))::text AS locked`
 }
 
@@ -2909,7 +2922,8 @@ async function applyCashAccount(change: RowChange, ctx: ApplyContext): Promise<v
   if (!openingAsOf) throw new Error("cash account requires an opening date")
   // F-23（第 34 輪 · preflight B5）：帳戶只存名稱與末四碼，不存完整帳號。
   // 名稱裡連續 5 個以上數字（含中間夾空白或 -）就當成完整帳號拒收；末四碼寫成「****1234」。
-  const accountName = str(row.name) ?? "（未命名帳戶）"
+  // 存進去的名稱也先刪掉格式字元（零寬字元不進 DB）
+  const accountName = (str(row.name) ?? "（未命名帳戶）").normalize("NFKC").replace(/\p{Cf}/gu, "").trim() || "（未命名帳戶）"
   if (isFullAccountNumber(accountName)) throw new ForbiddenChangeError("帳戶只記名稱與末四碼（例如「玉山 活存 ****1234」），不要存完整帳號。")
   if (accountName.length > 60) throw new ForbiddenChangeError("帳戶名稱太長（60 字內）。")
   const accountKind = str(row.kind) ?? "bank"
@@ -3450,9 +3464,57 @@ async function syncChannelCounters(channelId: string): Promise<void> {
 //   - facts：逐欄確認（只新增）。值要等於那一版讀回的值（文件抽取）、等於伺服器算的系統試算（採用試算），
 //     或是人工值（要寫原因）。成員一律拒收；已結帳月份拒收；上傳的人自己確認要標「自核」。
 //     同一把鑰匙之前的確認值只補 supersededAt／supersededById，值不改（可追）。
-//   - artifacts：作廢（要寫原因）。其餘欄位由伺服器維護，送來的不採用。
+//   - artifacts：作廢（要寫原因）、退回修改（要寫原因）、確認「不進確認層的欄位」（confirmReq，第 43 輪 · Owner #64）。
+//     其餘欄位由伺服器維護，送來的不採用。
+//
+// 部分確認（第 43 輪 · Owner #64）：勾幾欄確認幾欄。進確認層的欄位走 facts（一欄一列確認值），其他欄位走 artifacts 的
+// confirmReq；兩條都在 history 追加 { status, versionSeq, keys }。這一版讀回的欄位全部確認完才標「已確認」（同一對象
+// 同一期間的另一份已確認改標被取代），之前標「部分確認」（partial）。
 
-const ARTIFACT_STATUSES_CONFIRMABLE = new Set(["extracted", "confirmed"])
+const ARTIFACT_STATUSES_CONFIRMABLE = new Set(["extracted", "partial", "confirmed"])
+
+/** 記下這一版又確認了哪幾欄，重算文件狀態（部分確認／已確認）。呼叫前已拿到同一把鑰匙的鎖。 */
+async function markArtifactKeys(artifactId: string, versionSeq: number, keys: string[], ctx: ApplyContext, selfReviewed: boolean, note: string): Promise<void> {
+  const { confirmedKeysOf, allFieldsConfirmed } = await import("@/lib/finance/confirmation-layer")
+  const artifact = await q().artifact.findUnique({ where: { id: artifactId } })
+  if (!artifact || artifact.versionSeq !== versionSeq) return
+  const extraction = await q().artifactExtraction.findFirst({ where: { artifactId, versionSeq } })
+  const fieldKeys = (Array.isArray(extraction?.fields) ? (extraction!.fields as Array<Record<string, unknown>>) : []).map((f) => String(f?.key ?? "")).filter(Boolean)
+  const history = Array.isArray(artifact.history) ? (artifact.history as unknown[]) : []
+  const before = confirmedKeysOf(history, versionSeq)
+  const fresh = keys.filter((k) => fieldKeys.includes(k) && !before.includes(k))
+  if (!fresh.length && artifact.status !== "extracted" && artifact.status !== "partial") return
+  const done = [...before, ...fresh]
+  const complete = allFieldsConfirmed(fieldKeys, done)
+  const at = new Date()
+  const status = complete ? "confirmed" : "partial"
+  if (complete) {
+    // F-25（第 34 輪）：同一對象同一期間只會有一份「已確認」——另一份確認過的改標被新版取代
+    const others = await q().artifact.findMany({
+      where: { workspaceId: ctx.workspaceId, kind: artifact.kind, subjectRef: artifact.subjectRef, seatKey: artifact.seatKey, itemRef: artifact.itemRef, period: artifact.period, status: "confirmed", id: { not: artifact.id } },
+    })
+    for (const other of others) {
+      const h = Array.isArray(other.history) ? (other.history as unknown[]) : []
+      await q().artifact.update({
+        where: { id: other.id },
+        data: {
+          status: "superseded",
+          supersededById: artifact.id,
+          history: [...h, { at: at.toISOString(), by: ctx.actorKey, status: "superseded", versionSeq: other.versionSeq, note: `被 ${artifact.refCode} v${versionSeq} 取代` }] as Prisma.InputJsonValue,
+        },
+      })
+    }
+  }
+  await q().artifact.update({
+    where: { id: artifactId },
+    data: {
+      status,
+      ...(complete ? { confirmedVersionSeq: versionSeq, confirmedBy: ctx.actorKey, confirmedAt: at } : {}),
+      selfReviewed: artifact.selfReviewed || selfReviewed,
+      history: [...history, { at: at.toISOString(), by: ctx.actorKey, status, versionSeq, keys: fresh, note: `${note}${complete ? "" : `（${done.length}/${fieldKeys.length} 欄）`}${selfReviewed ? " · 自核" : ""}` }] as Prisma.InputJsonValue,
+    },
+  })
+}
 
 async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<void> {
   const existing = await q().artifact.findFirst({ where: { workspaceId: ctx.workspaceId, refCode: change.id } })
@@ -3463,9 +3525,10 @@ async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<v
   if (change.op === "delete") throw new ForbiddenChangeError("確認文件不能刪除；要作廢請寫原因。")
   if (!existing) throw new ForbiddenChangeError("確認文件要從「上傳定稿」或 AI 草稿送來，不能直接建立。")
   const row0 = (change.after ?? {}) as Record<string, unknown>
-  if ((row0.st === "voided" && existing.status !== "voided") || (row0.st === "returned" && existing.status !== "returned")) {
-    // 退回／作廢和確認走同一把鎖；拿到鎖之後重讀一次狀態（第 34 輪安全修正 B2）
-    await lockConfirmationKey(q(), { workspaceId: ctx.workspaceId, kind: existing.kind, subjectRef: existing.subjectRef, seatKey: existing.seatKey, period: existing.period })
+  const req = row0.confirmReq && typeof row0.confirmReq === "object" ? (row0.confirmReq as Record<string, unknown>) : null
+  if ((row0.st === "voided" && existing.status !== "voided") || (row0.st === "returned" && existing.status !== "returned") || req) {
+    // 退回／作廢／確認和確認值走同一把鎖；拿到鎖之後重讀一次狀態（第 34 輪安全修正 B2）
+    await lockConfirmationKey(q(), { workspaceId: ctx.workspaceId, kind: existing.kind, subjectRef: existing.subjectRef, seatKey: existing.seatKey, itemRef: existing.itemRef, period: existing.period })
     const fresh = await q().artifact.findFirst({ where: { id: existing.id } })
     if (fresh) Object.assign(existing, fresh)
   }
@@ -3486,8 +3549,9 @@ async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<v
     })
     ctx.auditNotes?.push(`作廢 ${existing.refCode}`)
   } else if (row.st === "returned" && existing.status !== "returned") {
-    // F-25（第 34 輪）：退回修改——讀回的這一版不採用，等下一次定稿上傳。只能退回「已抽出、還沒確認」的那一版，要寫原因。
-    if (existing.status !== "extracted") throw new ForbiddenChangeError("只有已抽出、還沒確認的那一版可以退回修改。")
+    // F-25（第 34 輪）：退回修改——讀回的這一版不採用，等下一次定稿上傳。只能退回「已抽出、還沒全部確認」的那一版，要寫原因。
+    // 部分確認（第 43 輪）的那一版也能退回：已確認的欄位留在確認層，其餘欄位等下一版。
+    if (existing.status !== "extracted" && existing.status !== "partial") throw new ForbiddenChangeError("只有已抽出、還沒全部確認的那一版可以退回修改。")
     const reason = cleanAuditText(row.returnReason, 200)
     if (reason.length < 2) throw new ForbiddenChangeError("退回修改要寫原因。")
     const locked = closedPeriodSet(await closedPeriodsOf(ctx), existing.period)
@@ -3501,8 +3565,42 @@ async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<v
       },
     })
     ctx.auditNotes?.push(`退回修改 ${existing.refCode} v${existing.versionSeq}`)
+  } else if (req && row.st !== "voided" && row.st !== "returned") {
+    await applyArtifactConfirmReq(existing, req, ctx)
   }
   // 其餘欄位（狀態、版本、確認人）由伺服器維護：不採用送來的值
+}
+
+/**
+ * 確認「不進確認層的欄位」（部分確認，第 43 輪 · Owner #64）：confirmReq = { v, keys, self }。
+ * 只收這一版讀回裡有、而且不是確認層欄位的 key（確認層欄位要走 facts，帶值與來源）；已確認過的 key 重送是無作用（可重放）。
+ */
+async function applyArtifactConfirmReq(existing: { id: string; refCode: string; kind: string; period: string; status: string; versionSeq: number; uploadedBy: string | null; history: Prisma.JsonValue }, req: Record<string, unknown>, ctx: ApplyContext): Promise<void> {
+  const { ARTIFACT_KINDS, confirmedKeysOf, isArtifactKind } = await import("@/lib/finance/confirmation-layer")
+  const v = typeof req.v === "number" ? req.v : NaN
+  const keys = Array.isArray(req.keys) ? [...new Set(req.keys.filter((k): k is string => typeof k === "string").slice(0, 40))] : []
+  if (!keys.length) return
+  // 重放（例如畫面又帶到同一列）：那一版這幾欄都已經確認過 → 不寫也不擋
+  const already = confirmedKeysOf(existing.history, v)
+  if (keys.every((k) => already.includes(k))) return
+  if (v !== existing.versionSeq) throw new ForbiddenChangeError("文件已經有新版本，請對新版本確認。")
+  if (!ARTIFACT_STATUSES_CONFIRMABLE.has(existing.status)) throw new ForbiddenChangeError("要先上傳定稿、讀回欄位，才能確認。")
+  const locked = closedPeriodSet(await closedPeriodsOf(ctx), existing.period)
+  if (locked) throw new PeriodClosedError(locked)
+  if (!isArtifactKind(existing.kind)) throw new ForbiddenChangeError("不認得這種確認文件。")
+  const extraction = await q().artifactExtraction.findFirst({ where: { artifactId: existing.id, versionSeq: v } })
+  if (!extraction || extraction.method === "draft") throw new ForbiddenChangeError("草稿的值不能直接確認：要先上傳定稿讀回。")
+  const fieldKeys = (Array.isArray(extraction.fields) ? (extraction.fields as Array<Record<string, unknown>>) : []).map((f) => String(f?.key ?? ""))
+  const defs = ARTIFACT_KINDS[existing.kind].fields
+  for (const k of keys) {
+    if (!fieldKeys.includes(k)) throw new ForbiddenChangeError("這一版沒有讀到這個欄位。")
+    if (defs.find((d) => d.key === k)?.fact) throw new ForbiddenChangeError("進確認層的欄位要用確認值確認（帶值與來源）。")
+  }
+  // maker-checker（RES-048 Q2）：上傳的人自己確認要標「自核」
+  const selfReviewed = existing.uploadedBy === ctx.actorKey
+  if (selfReviewed && req.self !== true) throw new ForbiddenChangeError("上傳定稿的人自己確認時要勾「自核」。")
+  await markArtifactKeys(existing.id, v, keys, ctx, selfReviewed, `核對 ${keys.length} 欄`)
+  ctx.auditNotes?.push(`核對 ${existing.refCode} v${v}：${keys.join("、")}`)
 }
 
 function closedPeriodSet(closed: Set<string>, period: string): string | null {
@@ -3523,8 +3621,8 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   }
   if (!isOwnerActor(ctx)) throw new ForbiddenChangeError("只有負責人能確認獎金與預算。")
   const row = (change.after ?? {}) as Record<string, unknown>
-  const { FACT_FIELDS, isFactField, isPeriod, ARTIFACT_KINDS } = await import("@/lib/finance/confirmation-layer")
-  const { findWorkbenchProject, systemValueOf } = await import("@/lib/services/confirmation-system-values")
+  const { FACT_FIELDS, isFactField, isPeriod, ARTIFACT_KINDS, isItemRef } = await import("@/lib/finance/confirmation-layer")
+  const { findWorkbenchProject, findProjectMilestone, systemValueOf } = await import("@/lib/services/confirmation-system-values")
   const field = row.f
   if (!isFactField(field)) throw new ForbiddenChangeError("不認得這個確認欄位。")
   const period = row.period
@@ -3539,11 +3637,17 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   if (ARTIFACT_KINDS[def.kind].needsSeat && (!seatKey || !getYuanzhanSeats().some((seat) => seat.actor === seatKey))) {
     throw new ForbiddenChangeError("獎金要指定是誰的。")
   }
+  // 驗收金額要指定是哪個里程碑（第 43 輪 · Owner #67：item_ref，不挪用 seat_key）
+  let itemRef: string | null = null
+  if (ARTIFACT_KINDS[def.kind].needsItem) {
+    itemRef = str(row.item)
+    if (!isItemRef(itemRef) || !(await findProjectMilestone(q(), project, itemRef))) throw new ForbiddenChangeError("驗收金額要指定這個專案的里程碑。")
+  }
   // 同一把鑰匙排隊之後才讀文件狀態與之前的確認值（第 34 輪安全修正 B2）
-  await lockConfirmationKey(q(), { workspaceId: ctx.workspaceId, kind: def.kind, subjectRef, seatKey, period })
+  await lockConfirmationKey(q(), { workspaceId: ctx.workspaceId, kind: def.kind, subjectRef, seatKey, itemRef, period })
   const value = typeof row.value === "number" && Number.isInteger(row.value) ? row.value : NaN
   if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000) throw new ForbiddenChangeError("確認值要是 0 以上的整數。")
-  const system = await systemValueOf(q(), ctx.workspaceId, field, project, seatKey)
+  const system = await systemValueOf(q(), ctx.workspaceId, field, project, seatKey, itemRef)
   const src = row.src
   let sourceId: string | null = null
   let versionSeq: number | null = null
@@ -3555,7 +3659,7 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   if (src === "artifact") {
     const artifact = await q().artifact.findFirst({ where: { workspaceId: ctx.workspaceId, refCode: str(row.a) ?? "" } })
     if (!artifact || artifact.status === "voided" || artifact.status === "superseded") throw new ForbiddenChangeError("這份確認文件不能確認（不存在或已作廢）。")
-    if (artifact.kind !== def.kind || artifact.subjectRef !== subjectRef || artifact.period !== period || (artifact.seatKey ?? null) !== (seatKey ?? null)) {
+    if (artifact.kind !== def.kind || artifact.subjectRef !== subjectRef || artifact.period !== period || (artifact.seatKey ?? null) !== (seatKey ?? null) || (artifact.itemRef ?? null) !== itemRef) {
       throw new ForbiddenChangeError("確認值的對象和確認文件不一致。")
     }
     if (!ARTIFACT_STATUSES_CONFIRMABLE.has(artifact.status)) throw new ForbiddenChangeError("要先上傳定稿、讀回欄位，才能確認。")
@@ -3588,8 +3692,23 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   } else {
     throw new ForbiddenChangeError("確認值的來源只能是文件、系統試算或人工。")
   }
+  // 在一份文件裡逐欄確認時改用試算或人工值（第 43 輪 · 部分確認）：那一欄仍算「這份文件的這一欄確認過了」。
+  // 文件要對得上、可確認、是最新一版；對不上就拒收（不靜默略過）。
+  let linkedArtifact: { id: string; versionSeq: number } | null = null
+  if (src !== "artifact" && str(row.a)) {
+    const artifact = await q().artifact.findFirst({ where: { workspaceId: ctx.workspaceId, refCode: str(row.a) ?? "" } })
+    if (!artifact || artifact.kind !== def.kind || artifact.subjectRef !== subjectRef || artifact.period !== period || (artifact.seatKey ?? null) !== (seatKey ?? null) || (artifact.itemRef ?? null) !== itemRef) {
+      throw new ForbiddenChangeError("確認值的對象和確認文件不一致。")
+    }
+    if (!ARTIFACT_STATUSES_CONFIRMABLE.has(artifact.status)) throw new ForbiddenChangeError("這份確認文件不能確認（不存在、已作廢或還沒讀回）。")
+    const v = typeof row.v === "number" ? row.v : artifact.versionSeq
+    if (v !== artifact.versionSeq) throw new ForbiddenChangeError("文件已經有新版本，請對新版本確認。")
+    // 上傳的人自己用試算／人工值確認那一欄：照第 15 輪的規則不擋，但一律標「自核」
+    if (artifact.uploadedBy === ctx.actorKey) selfReviewed = true
+    linkedArtifact = { id: artifact.id, versionSeq: v }
+  }
   const previous = await q().confirmedFact.findMany({
-    where: { workspaceId: ctx.workspaceId, field, subjectRef, seatKey, period, supersededAt: null },
+    where: { workspaceId: ctx.workspaceId, field, subjectRef, seatKey, itemRef, period, supersededAt: null },
     select: { id: true },
   })
   await q().confirmedFact.create({
@@ -3600,6 +3719,7 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
       subjectType: "project",
       subjectRef,
       seatKey,
+      itemRef,
       period,
       field,
       value,
@@ -3623,39 +3743,10 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
       data: { supersededAt: new Date(), supersededById: id },
     })
   }
-  if (sourceId) {
-    const artifact = await q().artifact.findUnique({ where: { id: sourceId } })
-    if (artifact) {
-      // F-25（第 34 輪）：同一對象同一期間只會有一份「已確認」——另一份（例如 AI 草稿送來的那份）確認過的改標被新版取代
-      const others = await q().artifact.findMany({
-        where: { workspaceId: ctx.workspaceId, kind: artifact.kind, subjectRef: artifact.subjectRef, seatKey: artifact.seatKey, period: artifact.period, status: "confirmed", id: { not: artifact.id } },
-      })
-      for (const other of others) {
-        const h = Array.isArray(other.history) ? (other.history as unknown[]) : []
-        await q().artifact.update({
-          where: { id: other.id },
-          data: {
-            status: "superseded",
-            supersededById: artifact.id,
-            history: [...h, { at: new Date().toISOString(), by: ctx.actorKey, status: "superseded", versionSeq: other.versionSeq, note: `被 ${artifact.refCode} v${versionSeq} 取代` }] as Prisma.InputJsonValue,
-          },
-        })
-      }
-      const history = Array.isArray(artifact.history) ? (artifact.history as unknown[]) : []
-      await q().artifact.update({
-        where: { id: sourceId },
-        data: {
-          status: "confirmed",
-          confirmedVersionSeq: versionSeq,
-          confirmedBy: ctx.actorKey,
-          confirmedAt: new Date(),
-          selfReviewed: artifact.selfReviewed || selfReviewed,
-          history: [...history, { at: new Date().toISOString(), by: ctx.actorKey, status: "confirmed", versionSeq, note: `${def.label} ${value}${selfReviewed ? " · 自核" : ""}` }] as Prisma.InputJsonValue,
-        },
-      })
-    }
-  }
-  ctx.auditNotes?.push(`${def.label} ${subjectRef}${seatKey ? " · " + seatKey : ""} ${period} = ${value}（${sourceLabel}${selfReviewed ? "，自核" : ""}${previous.length ? "，取代前一筆" : ""}）`)
+  // 這份文件的這一欄確認過了（部分確認，第 43 輪 · Owner #64）：全部欄位確認完才標「已確認」
+  if (sourceId && versionSeq != null) await markArtifactKeys(sourceId, versionSeq, [def.key], ctx, selfReviewed, `${def.label} ${value}`)
+  else if (linkedArtifact) await markArtifactKeys(linkedArtifact.id, linkedArtifact.versionSeq, [def.key], ctx, selfReviewed, `${def.label} ${value}（${sourceLabel}）`)
+  ctx.auditNotes?.push(`${def.label} ${subjectRef}${seatKey ? " · " + seatKey : ""}${itemRef ? " · " + itemRef : ""} ${period} = ${value}（${sourceLabel}${selfReviewed ? "，自核" : ""}${previous.length ? "，取代前一筆" : ""}）`)
 }
 
 const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: ApplyContext) => Promise<void>>> = {

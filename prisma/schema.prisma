@@ -3731,6 +3731,8 @@ model Artifact {
   subjectRef          String    @map("subject_ref")
   /// 獎金單的對象人（席位代號）；預算單為 null
   seatKey             String?   @map("seat_key")
+  /// 對象細項（第 43 輪 · Owner #67）：驗收單＝里程碑代號（MS-…）；其他類型為 null
+  itemRef             String?   @map("item_ref")
   /// YYYY-MM
   period              String
   title               String
@@ -3773,6 +3775,8 @@ model ArtifactExtraction {
   artifact    Artifact @relation(fields: [artifactId], references: [id], onDelete: Restrict)
   versionSeq  Int      @map("version_seq")
   fileSha256  String?  @map("file_sha256")
+  /// 這一版定稿原檔在 R2 保險庫的 OperatingAsset（第 43 輪；草稿與舊列為 null）
+  assetId     String?  @map("asset_id") @db.Uuid
   method      String
   /// [{ key, label, value, method, page?, quote?, locator?, confidence? }]
   fields      Json     @default("[]")
@@ -3795,6 +3799,8 @@ model ConfirmedFact {
   subjectRef           String    @map("subject_ref")
   /// 獎金類的對象人；成員只讀得到 seatKey 是自己的那一列
   seatKey              String?   @map("seat_key")
+  /// 對象細項（第 43 輪 · Owner #67）：驗收金額＝里程碑代號；其他欄位為 null
+  itemRef              String?   @map("item_ref")
   period               String
   /// bonus.amount、budget.projectBudget…
   field                String

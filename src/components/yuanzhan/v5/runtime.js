@@ -58164,6 +58164,17 @@ const FL_FACTS = {
     kind: 'budget',
     key: 'period',
     label: '本期預算'
+  },
+  // 第 43 輪（Owner #65／#67）：報價、驗收的確認值只有負責人看得到（伺服器 store 不給成員）
+  'quote.subtotal': {
+    kind: 'quote',
+    key: 'subtotal',
+    label: '報價（未稅）'
+  },
+  'acceptance.amount': {
+    kind: 'acceptance',
+    key: 'amount',
+    label: '驗收金額'
   }
 };
 const FL_KINDS = {
@@ -58176,19 +58187,55 @@ const FL_KINDS = {
     label: '預算單',
     fields: [['projectBudget', '專案預算'], ['labor', '人力'], ['outsource', '外包'], ['misc', '雜支上限'], ['period', '本期預算']],
     seat: false
+  },
+  quote: {
+    label: '報價單',
+    fields: [['subtotal', '未稅總價'], ['tax', '營業稅（5%）'], ['total', '含稅總價'], ['deposit', '簽約款'], ['final', '驗收款'], ['terms', '付款條件']],
+    seat: false
+  },
+  acceptance: {
+    label: '驗收單',
+    fields: [['acceptedOn', '驗收日期'], ['result', '驗收結果'], ['amount', '驗收金額'], ['note', '說明']],
+    seat: false,
+    item: true
   }
 };
+/** 系統試算（與伺服器 confirmation-system-values.ts 同規則）：報價＝專案合約未稅總額；驗收＝這個里程碑的期款合計。 */
+function flContractTotal(pid) {
+  const cs = (DB.contracts || []).filter(c => c.p === pid);
+  return cs.length ? cs.reduce((a, c) => a + (Number(c.total) || 0), 0) : null;
+}
+function flMsTerms(pid, ms) {
+  const cs = new Set((DB.contracts || []).filter(c => c.p === pid).map(c => c.id));
+  return (DB.terms || []).filter(t => cs.has(t.c) && t.ms === ms);
+}
+function flMsTermSum(pid, ms) {
+  const ts = flMsTerms(pid, ms);
+  return ts.length ? ts.reduce((a, t) => a + (Number(t.amount) || 0), 0) : null;
+}
+function flSysOf(a, f) {
+  if (f === 'bonus.amount') return P(a.p)?.owner === a.seat ? bonus(a.p) : null;
+  if (f === 'budget.projectBudget') return Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null;
+  if (f === 'quote.subtotal') return flContractTotal(a.p);
+  if (f === 'acceptance.amount') return a.item ? flMsTermSum(a.p, a.item) : null;
+  return null;
+}
+const flMsOf = id => ccMilestones().find(m => m.id === id) || null;
+/** 部分確認（Owner #64）：這一版已確認的欄位（伺服器給 ck；本機剛確認的也算）。 */
+function flDone(a) {
+  return new Set([...(a.ck || [])]);
+}
 const flFactOf = (kind, key) => Object.keys(FL_FACTS).find(f => FL_FACTS[f].kind === kind && FL_FACTS[f].key === key) || '';
 function flWithin(a, b, pct) {
   const d = Math.abs(a - b);
   return d <= 1 || d <= Math.abs(b) * pct / 100;
 }
-function flActive(f, p, seat, period) {
-  const hits = (DB.facts || []).filter(x => x && !x.sup && x.f === f && x.p === p && (seat == null || (x.seat || '') === (seat || '')) && (!period || x.period === period));
+function flActive(f, p, seat, period, item) {
+  const hits = (DB.facts || []).filter(x => x && !x.sup && x.f === f && x.p === p && (seat == null || (x.seat || '') === (seat || '')) && (item == null || (x.item || '') === (item || '')) && (!period || x.period === period));
   return hits.sort((a, b) => a.period === b.period ? String(b.at || '').localeCompare(String(a.at || '')) : String(b.period).localeCompare(String(a.period)))[0] || null;
 }
-function flEff(f, p, seat, period, system) {
-  const fact = flActive(f, p, seat, period);
+function flEff(f, p, seat, period, system, item) {
+  const fact = flActive(f, p, seat, period, item);
   const sys = system == null || !isFinite(system) ? null : Math.round(system);
   if (fact) {
     const diff = sys == null ? null : fact.value - sys;
@@ -58915,10 +58962,12 @@ function flConfirmPanel(a) {
   const kind = FL_KINDS[a.kind];
   const fields = a.ext && a.ext.fields || [];
   const locked = cfLocked(a.period);
-  const canConfirm = a.st === 'extracted' && a.ext && a.ext.method !== 'draft';
+  const canConfirm = (a.st === 'extracted' || a.st === 'partial') && a.ext && a.ext.method !== 'draft';
   const mine = a.file && a.file.by === DB.me;
-  const sysOf = f => f === 'bonus.amount' ? P(a.p)?.owner === a.seat ? bonus(a.p) : null : f === 'budget.projectBudget' ? Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null : null;
+  const done = flDone(a);
+  const sysOf = f => flSysOf(a, f);
   const rowHtml = fx => {
+    if (done.has(fx.key)) return `<div class="fl-cf-r on" data-fl-field="${esc(fx.key)}" data-fl-done><label class="fl-cf-h"><input type="checkbox" checked disabled aria-label="${esc(fx.label)} 已確認"><span>${esc(fx.label)}</span><b>${typeof fx.value === 'number' ? nt(fx.value) : esc(String(fx.value == null ? '—' : fx.value))}</b></label><div class="fl-cf-m"><span class="fl-src ok">已確認</span></div></div>`;
     const f = flFactOf(a.kind, fx.key);
     const sys = f ? sysOf(f) : null;
     const how = fx.method === 'sdt' ? '內容控制項讀回' : fx.method === 'ai' ? `AI · p.${fx.page || '?'}` : '草稿';
@@ -58946,8 +58995,9 @@ function flConfirmPanel(a) {
     })}><span>${esc(fx.label)}</span><b>${typeof fx.value === 'number' ? nt(fx.value) : esc(String(fx.value == null ? '—' : fx.value))}</b></label>
       <div class="fl-cf-m"><span class="fl-src ${fx.method === 'ai' ? 'ai' : 'sys'}">${esc(how)}</span>${quote}${diff}</div>${canConfirm ? `${choose ? `<div class="fl-cf-c">${choose}</div>` : ''}${man}` : ''}</div>`;
   };
-  const ticked = fields.filter(fx => cf.ticks[fx.key]).length;
-  const status = a.st === 'in_review' ? `審閱中：AI 草稿送來的值（v0），要先在 Word 定稿、上傳後才能確認。` : a.st === 'confirmed' ? `已確認 v${a.confirmedV}${a.self ? '（自核）' : ''}；上傳新版本會再進入待確認，已確認的值不會被自動改掉。` : '';
+  const ticked = fields.filter(fx => cf.ticks[fx.key] && !done.has(fx.key)).length;
+  const left = fields.filter(fx => !done.has(fx.key)).length;
+  const status = a.st === 'in_review' ? `審閱中：AI 草稿送來的值（v0），要先在 Word 定稿、上傳後才能確認。` : a.st === 'confirmed' ? `已確認 v${a.confirmedV}${a.self ? '（自核）' : ''}；上傳新版本會再進入待確認，已確認的值不會被自動改掉。` : a.st === 'partial' ? `部分確認：${fields.length - left} / ${fields.length} 欄已確認，其餘欄位確認完才標「已確認」。` : '';
   const history = factHistoryHtml(a);
   return `<div class="fl-cf" data-fl-confirm="${esc(a.id)}"><button type="button" class="link fl-back" ${bind('click', () => {
     S.fl.cf = null;
@@ -58961,15 +59011,16 @@ function flConfirmPanel(a) {
     cf.self = el.checked;
     render();
   })}> 自核（這份是我上傳的，由我自己確認）</label>` : ''}
-      <div class="fl-row"><button type="button" class="btn sm pri" data-fl-doconfirm ${ticked === fields.length && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} 確認 ${fields.length} 欄</button>
-      <span class="fl-cmp-s">${ticked} / ${fields.length} 欄已勾</span></div><div class="fl-note">有「文件值／採用試算／人工值」的欄位確認後寫進確認層；其他欄只核對</div>` : ''}
-    <div class="fl-row">${a.st !== 'voided' ? `<button type="button" class="btn sm" ${bind('click', () => flGenerate(a.kind, a.p, a.seat, a.period, a.id))}>${svg('download', 12)} 下載 Word</button><label class="btn sm fl-upl">${svg('upload', 12)} 上傳新版本<input type="file" accept=".docx" hidden ${bind('change', (event, el) => {
+      <div class="fl-row"><button type="button" class="btn sm pri" data-fl-doconfirm ${ticked > 0 && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} 確認 ${ticked} 欄</button>
+      <span class="fl-cmp-s">${ticked} / ${left} 欄已勾</span></div><div class="fl-note">有「文件值／採用試算／人工值」的欄位確認後寫進確認層；其他欄只核對</div>` : ''}
+    <div class="fl-row">${a.st !== 'voided' ? `<button type="button" class="btn sm" ${bind('click', () => flGenerate(a.kind, a.p, a.seat, a.period, a.id, a.item))}>${svg('download', 12)} 下載 Word</button><label class="btn sm fl-upl">${svg('upload', 12)} 上傳新版本<input type="file" accept=".docx" hidden ${bind('change', (event, el) => {
     const f = el.files && el.files[0];
     el.value = '';
     if (f) flUpload({
       kind: a.kind,
       p: a.p,
       seat: a.seat,
+      item: a.item,
       period: a.period,
       ref: a.id
     }, f);
@@ -58989,18 +59040,25 @@ function flConfirm(ref) {
   const cf = S.fl.cf;
   if (!a || !cf || cf.ref !== ref) return;
   if (cfLocked(a.period)) return toast(cfMonthLabel(a.period) + ' 已結帳，不能確認');
-  if (a.st !== 'extracted' || !a.ext || a.ext.method === 'draft') return toast('要先上傳定稿、讀回欄位');
+  if (a.st !== 'extracted' && a.st !== 'partial' || !a.ext || a.ext.method === 'draft') return toast('要先上傳定稿、讀回欄位');
   const fields = a.ext.fields || [];
-  if (fields.some(fx => !cf.ticks[fx.key])) return toast('每一欄都要勾過才能確認');
+  const done = flDone(a);
+  // 部分確認（Owner #64）：勾幾欄確認幾欄；已確認的欄位不再送
+  const picked = fields.filter(fx => cf.ticks[fx.key] && !done.has(fx.key));
+  if (!picked.length) return toast('先勾要確認的欄位');
   const mine = a.file && a.file.by === DB.me;
   if (mine && !cf.self) return toast('這份是你上傳的：自己確認要勾「自核」');
   const at = new Date().toISOString();
   const facts = [];
-  for (const fx of fields) {
+  const plain = [];
+  for (const fx of picked) {
     const f = flFactOf(a.kind, fx.key);
-    if (!f) continue;
+    if (!f) {
+      plain.push(fx.key);
+      continue;
+    }
     const src = cf.src[fx.key] || 'doc';
-    const sys = f === 'bonus.amount' ? P(a.p)?.owner === a.seat ? bonus(a.p) : null : f === 'budget.projectBudget' ? Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null : null;
+    const sys = flSysOf(a, f);
     let value = fx.value,
       note = '';
     if (src === 'sys') {
@@ -59014,12 +59072,13 @@ function flConfirm(ref) {
       if (!isFinite(value) || value < 0) return toast(`${fx.label} 的人工值要是 0 以上的數字`);
       if (note.length < 2) return toast(`${fx.label} 的人工值要寫原因`);
     }
-    if (typeof value !== 'number' || !isFinite(value)) continue;
+    if (typeof value !== 'number' || !isFinite(value)) return toast(`${fx.label} 讀到的不是數字：改用人工值並寫原因`);
     facts.push({
       id: nid('CF'),
       f,
       p: a.p,
       seat: a.seat || '',
+      item: a.item || '',
       period: a.period,
       value: Math.round(value),
       src: src === 'doc' ? 'artifact' : src === 'sys' ? 'system' : 'manual',
@@ -59035,32 +59094,53 @@ function flConfirm(ref) {
       sup: ''
     });
   }
-  if (!facts.length) return toast('這份文件沒有要進確認層的值');
   const before = {
     st: a.st,
     confirmedV: a.confirmedV,
     confirmedBy: a.confirmedBy,
     confirmedAt: a.confirmedAt,
-    self: a.self
+    self: a.self,
+    ck: a.ck,
+    confirmReq: a.confirmReq,
+    history: a.history
   };
   const supd = [];
+  const all = fields.every(fx => done.has(fx.key) || picked.includes(fx));
   S.fl.cf = null;
-  commit('create', '確認值', `${a.title} · ${facts.length} 欄${facts.some(x => x.self) ? ' · 自核' : ''}`, () => {
+  commit(facts.length ? 'create' : 'update', facts.length ? '確認值' : '確認文件', `${a.title} · 確認 ${picked.length} 欄${mine || cf.self ? ' · 自核' : ''}`, () => {
     facts.forEach(x => {
-      (DB.facts || []).filter(o => !o.sup && o.f === x.f && o.p === x.p && (o.seat || '') === x.seat && o.period === x.period).forEach(o => {
+      (DB.facts || []).filter(o => !o.sup && o.f === x.f && o.p === x.p && (o.seat || '') === x.seat && (o.item || '') === x.item && o.period === x.period).forEach(o => {
         o.sup = at;
         supd.push(o);
       });
       DB.facts.push(x);
     });
-    Object.assign(a, {
+    // 不進確認層的欄位：交給伺服器記在文件歷程（confirmReq；伺服器重算部分確認／已確認）
+    if (plain.length) a.confirmReq = {
+      v: a.v,
+      keys: plain,
+      self: mine ? true : !!cf.self
+    };
+    a.ck = [...done, ...picked.map(fx => fx.key)];
+    a.history = [...(a.history || []), {
+      at,
+      by: DB.me,
+      status: all ? 'confirmed' : 'partial',
+      versionSeq: a.v,
+      keys: picked.map(fx => fx.key),
+      note: `確認 ${picked.length} 欄`
+    }];
+    Object.assign(a, all ? {
       st: 'confirmed',
       confirmedV: a.v,
       confirmedBy: DB.me,
-      confirmedAt: at,
-      self: a.self || facts.some(x => x.self)
+      confirmedAt: at
+    } : {
+      st: 'partial'
+    }, {
+      self: a.self || mine || !!cf.self
     });
-    return [`確認層寫入 ${facts.length} 欄：${facts.map(x => FL_FACTS[x.f].label + ' ' + nt(x.value)).join('、')}`, '專案財務、薪資試算改讀確認值'];
+    return [facts.length ? `確認層寫入 ${facts.length} 欄：${facts.map(x => FL_FACTS[x.f].label + ' ' + nt(x.value)).join('、')}` : `核對 ${plain.length} 欄（不進確認層）`, all ? '全部欄位確認完：這份文件標「已確認」' : `部分確認：還有 ${fields.length - a.ck.length} 欄`];
   }, () => {
     DB.facts = DB.facts.filter(x => !facts.includes(x));
     supd.forEach(o => {
@@ -59078,15 +59158,17 @@ function flGenerateFor() {
   const docs = flArtsFor(who, m);
   flGenerate('bonus', pid, who, m, docs[0] ? docs[0].id : '');
 }
-async function flGenerate(kind, p, seat, period, ref) {
+async function flGenerate(kind, p, seat, period, ref, item) {
   if (!isOwner()) return deny();
   if (!OP_LIVE) return toast('預覽模式不產生檔案；資料庫模式會下載系統預設範本（已填好知道的數字）');
+  if (FL_KINDS[kind] && FL_KINDS[kind].item && !item) return toast('驗收單要先選里程碑');
   const q = new URLSearchParams({
     kind,
     project: p,
     period
   });
   if (seat) q.set('seat', seat);
+  if (item) q.set('item', item);
   if (ref) q.set('ref', ref);
   try {
     const res = await fetch('/api/company/operating/artifacts?' + q.toString());
@@ -59123,6 +59205,8 @@ async function flUpload(t, file) {
   fd.append('project', t.p);
   fd.append('period', t.period);
   if (t.seat) fd.append('seat', t.seat);
+  if (t.item) fd.append('item', t.item);
+  if (FL_KINDS[t.kind] && FL_KINDS[t.kind].item && !t.item) return toast('驗收單要先選里程碑');
   if (t.ref) fd.append('ref', t.ref);
   fd.append('clientRef', 'art-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
   toast('上傳中…');
@@ -69517,12 +69601,42 @@ const fcfMd = iso => iso ? Number(String(iso).slice(5, 7)) + '/' + String(iso).s
 const fcfDay = d => d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(5, 10).replace('-', '–') : '';
 /** 完整帳號的樣子：與伺服器 CASH_ACCOUNT_FULL_NUMBER 同一條（先 NFKC，任何數字系統連續 5 個以上、每處最多夾 3 個分隔）。 */
 const FCF_ACCOUNT_FULL_NUMBER = /\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){4,}/u;
+/** 判定前的整理：與伺服器 accountDigitsView 同一條（NFKC → 刪 \p{Cf} 零寬字元 → 中文數字換阿拉伯數字；第 43 輪）。 */
+const FCF_CN_DIGITS = {
+  '〇': '0',
+  '零': '0',
+  '一': '1',
+  '壹': '1',
+  '二': '2',
+  '貳': '2',
+  '贰': '2',
+  '三': '3',
+  '參': '3',
+  '叁': '3',
+  '四': '4',
+  '肆': '4',
+  '五': '5',
+  '伍': '5',
+  '六': '6',
+  '陸': '6',
+  '陆': '6',
+  '七': '7',
+  '柒': '7',
+  '八': '8',
+  '捌': '8',
+  '九': '9',
+  '玖': '9'
+};
+const FCF_CN_DIGIT_RE = new RegExp('[' + Object.keys(FCF_CN_DIGITS).join('') + ']', 'gu');
+function fcfAccountDigits(name) {
+  return String(name || '').normalize('NFKC').replace(/\p{Cf}/gu, '').replace(FCF_CN_DIGIT_RE, ch => FCF_CN_DIGITS[ch] || ch);
+}
 function fcfFullAccount(name) {
-  return FCF_ACCOUNT_FULL_NUMBER.test(String(name || '').normalize('NFKC'));
+  return FCF_ACCOUNT_FULL_NUMBER.test(fcfAccountDigits(name));
 }
 /** 完整帳號不出現在畫面：符合上面那條的整段只留末四碼（伺服器也拒收完整帳號）。 */
 function fcfMask(name) {
-  const s = String(name || '').normalize('NFKC');
+  const s = fcfAccountDigits(name);
   return s.replace(new RegExp(FCF_ACCOUNT_FULL_NUMBER.source, 'gu'), m => '****' + m.replace(/\P{Nd}/gu, '').slice(-4));
 }
 function fcfSeg(key, opts, label) {
@@ -69562,7 +69676,7 @@ if (cfWb) cfWb.tabs = CF_TABS.map(t => t[1]);
       k: 'docs',
       label: '確認文件',
       owner: true,
-      n: () => isOwner() ? (DB.artifacts || []).filter(a => a.st === 'extracted').length : 0
+      n: () => isOwner() ? (DB.artifacts || []).filter(a => a.st === 'extracted' || a.st === 'partial').length : 0
     });
   }
 }
@@ -70144,8 +70258,10 @@ function fcfReportSide(sel) {
       <div class="fl-note">PDF 只在這台電腦下載，不會寄給銀行或政府</div>`);
   }
   const busy = S.fcf.rBusy === sel.key;
-  const btn = r.approvedAt ? `<button type="button" class="btn sm" data-fcf-export ${bind('click', () => fcfExport(sel))}>${svg('download', 12)} 匯出 PDF</button>` : `<button type="button" class="btn sm pri" data-fcf-approve ${busy || sel.missing.length ? 'disabled' : ''} ${bind('click', () => fcfApproveExport(sel))}>${svg('check', 12)} ${busy ? '核准中…' : '核准並匯出 PDF'}</button>`;
-  return fcfSide('預覽', 'pre', `${seg}${fcfPaper(r)}
+  const btn = r.approvedAt ? `<button type="button" class="btn sm" data-fcf-export ${busy ? 'disabled' : ''} ${bind('click', () => fcfExport(sel))}>${svg('download', 12)} ${busy ? '轉檔中…' : '匯出 PDF'}</button>` : `<button type="button" class="btn sm pri" data-fcf-approve ${busy || sel.missing.length ? 'disabled' : ''} ${bind('click', () => fcfApproveExport(sel))}>${svg('check', 12)} ${busy ? '核准中…' : '核准並匯出 PDF'}</button>`;
+  const via = S.fcf.pdfVia && S.fcf.pdfVia.key === sel.key ? S.fcf.pdfVia : null;
+  const viaNote = via ? `<div class="fl-note${via.how === 'print' ? ' warn' : ''}" data-fcf-pdfvia="${via.how}">${via.how === 'print' ? `雲端轉檔不可用（${esc(via.why || '')}），這次改用瀏覽器列印` : `PDF 由公司雲端轉檔、只下載到這台電腦${via.trashed ? '' : '；暫存文件沒能移到垃圾桶'}`}</div>` : '';
+  return fcfSide('預覽', 'pre', `${seg}${fcfPaper(r)}${viaNote}
     <div class="fl-note">${r.approvedAt ? '已核准：數字取核准當下的快照，不再變' : sel.missing.length ? `缺 ${sel.missing.map(m => Number(m.slice(5)) + ' 月').join('、')}封帳快照：先到月結封帳，才能核准` : '草稿只能預覽；按核准後產生 PDF（數字取快照，不再變）'}</div>
     <div class="fl-row">${btn}</div>`);
 }
@@ -70238,11 +70354,70 @@ async function fcfApproveExport(sel) {
   if (!ok || !now || !now.approvedAt) return toast('沒有核准成功：伺服器沒有接受（看上方的保存狀態），所以沒有匯出');
   fcfExport(fcfReportRow(now));
 }
-function fcfExport(sel) {
+/**
+ * 匯出 PDF（RES-048 ART-6 · Owner #67 Q4）：資料庫模式先用公司既有的 Google 雲端連線轉 PDF，直接下載到這台電腦
+ * （暫存文件建在連線帳號自己的雲端、不分享、轉完移到垃圾桶）；連線不可用就退回瀏覽器列印，並在預覽下方標示。
+ * 只下載、不寄出、不分享。
+ */
+async function fcfExport(sel) {
   if (!isOwner()) return deny();
   if (!sel.r.approvedAt) return toast('草稿只能預覽，核准之後才能匯出');
-  finOpenHtml(finExternalHtml(sel.r));
-  toast('已開啟核准版報告：在瀏覽器選「列印 → 另存為 PDF」下載；不會寄給任何人');
+  const html = finExternalHtml(sel.r);
+  const print = why => {
+    S.fcf.pdfVia = {
+      key: sel.key,
+      how: 'print',
+      why
+    };
+    render();
+    finOpenHtml(html);
+    toast('雲端轉檔不可用，改用瀏覽器列印：在新分頁選「列印 → 另存為 PDF」；不會寄給任何人');
+  };
+  if (!OP_LIVE) return print('預覽模式不連雲端');
+  S.fcf.rBusy = sel.key;
+  render();
+  try {
+    const res = await fetch('/api/company/operating/reports/pdf', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        host: sel.r.host,
+        id: sel.r.id,
+        html
+      })
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      S.fcf.rBusy = '';
+      return res.status === 503 ? print('雲端連線不可用') : toast(esc(j.error || '匯出失敗'));
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const name = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || 'report.pdf');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.rel = 'noopener';
+    root.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    const trashed = res.headers.get('X-Temp-Trashed') === '1';
+    S.fcf.pdfVia = {
+      key: sel.key,
+      how: 'drive',
+      trashed
+    };
+    S.fcf.rBusy = '';
+    render();
+    toast(`已下載 ${esc(name)}（雲端轉檔${trashed ? '，暫存已移到垃圾桶' : '；暫存沒能移到垃圾桶，檔名有 [暫存·PDF匯出]'}）；不會寄給任何人`);
+  } catch {
+    S.fcf.rBusy = '';
+    print('雲端連線不可用');
+  }
 }
 finReportView = fcfReportView;
 
@@ -70253,6 +70428,10 @@ const FCF_ST = {
   pending: {
     label: '待確認',
     tone: 'warn'
+  },
+  partial: {
+    label: '部分確認',
+    tone: 'pri'
   },
   confirmed: {
     label: '已確認',
@@ -70286,7 +70465,7 @@ function fcfVersionRows() {
       let st;
       const returnedAt = hist.some(h => h.status === 'returned' && Number(h.versionSeq) === v);
       if (v === (a.v || 0)) {
-        st = a.st === 'voided' ? 'voided' : a.st === 'superseded' ? 'superseded' : a.st === 'confirmed' ? 'confirmed' : a.st === 'extracted' ? 'pending' : a.st === 'returned' ? 'returned' : 'editing';
+        st = a.st === 'voided' ? 'voided' : a.st === 'superseded' ? 'superseded' : a.st === 'confirmed' ? 'confirmed' : a.st === 'extracted' ? 'pending' : a.st === 'partial' ? 'partial' : a.st === 'returned' ? 'returned' : 'editing';
       } else if (a.confirmedV === v && a.st !== 'confirmed') st = a.st === 'voided' || a.st === 'superseded' ? a.st : 'confirmed';else st = returnedAt ? 'returned' : 'superseded';
       out.push({
         key: a.id + '@' + v,
@@ -70300,6 +70479,7 @@ function fcfVersionRows() {
   });
   const order = {
     pending: 0,
+    partial: 0,
     editing: 1,
     returned: 2,
     confirmed: 3,
@@ -70308,10 +70488,10 @@ function fcfVersionRows() {
   };
   return out.sort((x, y) => String(y.a.period).localeCompare(String(x.a.period)) || order[x.st] - order[y.st] || y.v - x.v);
 }
-const fcfSubject = a => `${fbProjShort(a.p)}${a.seat ? ' · ' + fcfName(a.seat) : ''}`;
-const fcfPeriodLabel = a => a.kind === 'budget' ? '整案' : cfMonthLabel(a.period).replace(' 年 ', ' 年 ');
+const fcfSubject = a => `${fbProjShort(a.p)}${a.seat ? ' · ' + fcfName(a.seat) : ''}${a.item ? ' · ' + ((flMsOf(a.item) || {}).title || a.item) : ''}`;
+const fcfPeriodLabel = a => a.kind === 'budget' || a.kind === 'quote' ? '整案' : cfMonthLabel(a.period).replace(' 年 ', ' 年 ');
 function fcfLifeIdx(st) {
-  return st === 'editing' || st === 'returned' ? 1 : st === 'pending' ? 3 : st === 'confirmed' ? 4 : st === 'superseded' ? 5 : 0;
+  return st === 'editing' || st === 'returned' ? 1 : st === 'pending' || st === 'partial' ? 3 : st === 'confirmed' ? 4 : st === 'superseded' ? 5 : 0;
 }
 function fcfLife(row) {
   const at = row ? fcfLifeIdx(row.st) : -1;
@@ -70322,8 +70502,9 @@ function fcfLife(row) {
 function fcfCf(a) {
   if (!S.fl.cf || S.fl.cf.ref !== a.id) {
     const ticks = {};
+    const done = flDone(a);
     (a.ext && a.ext.fields || []).forEach(fx => {
-      if (fx.method === 'sdt') ticks[fx.key] = true;
+      if (fx.method === 'sdt' && !done.has(fx.key)) ticks[fx.key] = true;
     });
     S.fl.cf = {
       ref: a.id,
@@ -70336,7 +70517,7 @@ function fcfCf(a) {
   return S.fl.cf;
 }
 function fcfSysOf(a, f) {
-  return f === 'bonus.amount' ? P(a.p)?.owner === a.seat ? bonus(a.p) : null : f === 'budget.projectBudget' ? Number(P(a.p)?.budget) > 0 ? Number(P(a.p).budget) : null : null;
+  return flSysOf(a, f);
 }
 /** 逐欄確認：欄位｜文件值｜系統試算｜讀法；AI 讀的欄 hover 看頁碼與原文。 */
 function fcfConfirmPanel(a, opts) {
@@ -70344,8 +70525,9 @@ function fcfConfirmPanel(a, opts) {
   const cf = fcfCf(a);
   const fields = a.ext && a.ext.fields || [];
   const locked = cfLocked(a.period);
-  const canConfirm = a.st === 'extracted' && a.ext && a.ext.method !== 'draft' && !locked;
+  const canConfirm = (a.st === 'extracted' || a.st === 'partial') && a.ext && a.ext.method !== 'draft' && !locked;
   const mine = a.file && a.file.by === DB.me;
+  const done = flDone(a);
   const rows = fields.map(fx => {
     const f = flFactOf(a.kind, fx.key);
     const sys = f ? fcfSysOf(a, f) : null;
@@ -70353,7 +70535,8 @@ function fcfConfirmPanel(a, opts) {
     const off = f && sys != null && isNum && !flWithin(fx.value, sys, FL_TOL);
     const how = fx.method === 'sdt' ? '<span class="fl-src sys">內容控制項</span>' : fx.method === 'ai' ? `<span class="fl-src ai" tabindex="0" data-fcf-quote ${flTip(`<b>原文</b><div>「${esc(fx.quote || '（沒有引句）')}」</div><div class="fl-tip-s">第 ${esc(String(fx.page || '?'))} 頁 · AI 讀的，位置不畫框（#49）</div>`)}>AI · 附原文</span>` : '<span class="fl-src none">草稿</span>';
     const src = cf.src[fx.key] || 'doc';
-    const choose = canConfirm && f ? `<div class="fcf-srcs"><span class="ssot-seg fl-srcseg" role="radiogroup" aria-label="${esc(fx.label)} 用哪個值">${[['doc', '文件值'], ...(sys != null ? [['sys', '採用試算']] : []), ['manual', '人工值']].map(([k, nm]) => `<button type="button" role="radio" aria-checked="${src === k}" class="${src === k ? 'on' : ''}" data-fl-src="${esc(fx.key)}:${k}" ${bind('click', () => {
+    const isDone = done.has(fx.key);
+    const choose = canConfirm && f && !isDone ? `<div class="fcf-srcs"><span class="ssot-seg fl-srcseg" role="radiogroup" aria-label="${esc(fx.label)} 用哪個值">${[['doc', '文件值'], ...(sys != null ? [['sys', '採用試算']] : []), ['manual', '人工值']].map(([k, nm]) => `<button type="button" role="radio" aria-checked="${src === k}" class="${src === k ? 'on' : ''}" data-fl-src="${esc(fx.key)}:${k}" ${bind('click', () => {
       cf.src[fx.key] = k;
       render();
     })}>${nm}</button>`).join('')}</span>${src === 'manual' ? `<input type="text" inputmode="numeric" aria-label="${esc(fx.label)} 人工值" placeholder="金額" value="${esc(cf.manual[fx.key]?.value || '')}" ${bind('change', (event, el) => {
@@ -70367,6 +70550,9 @@ function fcfConfirmPanel(a, opts) {
         note: el.value
       };
     })}>` : ''}</div>` : '';
+    // 部分確認（Owner #64）：這一版已確認的欄位打勾、鎖住，讀法欄標「已確認」
+    if (isDone) return `<tr class="on fcf-done${off ? ' off' : ''}" data-fcf-field="${esc(fx.key)}" data-fcf-done><td><input type="checkbox" checked disabled aria-label="${esc(fx.label)} 已確認"></td>
+      <td>${esc(fx.label)}</td><td class="${isNum ? 'num' : 'txt'}"><b>${isNum ? nt(fx.value) : esc(String(fx.value == null ? '—' : fx.value))}</b></td><td class="num ${off ? 'warn' : 'ssot-dim'}">${sys != null ? nt(sys) : '—'}</td><td><span class="fl-src ok">已確認</span></td></tr>`;
     return `<tr class="${cf.ticks[fx.key] ? 'on' : ''}${off ? ' off' : ''}" data-fcf-field="${esc(fx.key)}"><td><input type="checkbox" ${cf.ticks[fx.key] ? 'checked' : ''} ${canConfirm ? '' : 'disabled'} aria-label="確認 ${esc(fx.label)}" ${bind('change', (event, el) => {
       cf.ticks[fx.key] = el.checked;
       render();
@@ -70378,16 +70564,16 @@ function fcfConfirmPanel(a, opts) {
     const s = f ? fcfSysOf(a, f) : null;
     return f && s != null && typeof fx.value === 'number' && !flWithin(fx.value, s, FL_TOL);
   });
-  const ticked = fields.filter(fx => cf.ticks[fx.key]).length;
+  const ticked = fields.filter(fx => cf.ticks[fx.key] && !done.has(fx.key)).length;
   const by = a.file ? `${fcfMd(a.file.at)} ${fcfName(a.file.by)}上傳 · ` : '';
-  const status = a.st === 'in_review' ? '審閱中：AI 草稿送來的值（v0），要先在 Word 定稿、上傳後才能確認。' : a.st === 'returned' ? '已退回修改：等下一版定稿上傳。' : a.st === 'confirmed' ? `已確認 v${a.confirmedV}${a.self ? '（自核）' : ''}；上傳新版本會再進入待確認，已確認的值不會被自動改掉。` : a.st === 'voided' ? `已作廢：${a.voidReason || ''}` : a.st === 'superseded' ? `已被 ${a.supersededBy || '新版'} 取代` : locked ? cfMonthLabel(a.period) + ' 已結帳，不能確認' : '';
-  const need = fields.length - ticked;
+  const status = a.st === 'in_review' ? '審閱中：AI 草稿送來的值（v0），要先在 Word 定稿、上傳後才能確認。' : a.st === 'returned' ? '已退回修改：等下一版定稿上傳。' : a.st === 'partial' ? `部分確認：${done.size} / ${fields.length} 欄已確認，其餘欄位確認完才標「已確認」。` : a.st === 'confirmed' ? `已確認 v${a.confirmedV}${a.self ? '（自核）' : ''}；上傳新版本會再進入待確認，已確認的值不會被自動改掉。` : a.st === 'voided' ? `已作廢：${a.voidReason || ''}` : a.st === 'superseded' ? `已被 ${a.supersededBy || '新版'} 取代` : locked ? cfMonthLabel(a.period) + ' 已結帳，不能確認' : '';
+  const need = fields.filter(fx => !done.has(fx.key)).length - ticked;
   const actions = canConfirm ? `${mine ? `<label class="fl-self"><input type="checkbox" data-fl-self ${cf.self ? 'checked' : ''} ${bind('change', (event, el) => {
     cf.self = el.checked;
     render();
   })}> 自核（這份是我上傳的，由我自己確認）</label>` : ''}
-    <div class="fl-row"><button type="button" class="btn sm pri" data-fcf-confirm ${need === 0 && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} ${esc(o.confirmLabel || `確認 ${ticked} 欄`)}</button>
-      <button type="button" class="btn sm" data-fcf-return ${bind('click', (event, el) => fcfReturnPop(el, a))}>退回修改</button>${need ? `<span class="fl-cmp-s">還有 ${need} 欄沒勾</span>` : ''}</div>` : '';
+    <div class="fl-row"><button type="button" class="btn sm pri" data-fcf-confirm ${ticked > 0 && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} ${esc(o.confirmLabel || `確認 ${ticked} 欄`)}</button>
+      <button type="button" class="btn sm" data-fcf-return ${bind('click', (event, el) => fcfReturnPop(el, a))}>退回修改</button>${need ? `<span class="fl-cmp-s">還有 ${need} 欄沒勾（勾幾欄確認幾欄）</span>` : ''}</div>` : '';
   return `<div class="fcf-cf" data-fl-confirm="${esc(a.id)}">${o.noTitle ? '' : `<h4 class="fl-it">${esc(a.file ? a.file.name : a.title)}</h4>`}
     <div class="fl-is">${o.noTitle && a.file ? esc(a.file.name) + ' · ' : ''}${esc(by)}抽出 ${fields.length} 欄${a.file && a.file.sha ? ' · 雜湊已鎖' : ''} · ${esc(a.id)} v${a.v}</div>
     ${status ? `<div class="fl-note">${esc(status)}</div>` : ''}
@@ -70396,13 +70582,14 @@ function fcfConfirmPanel(a, opts) {
     <div class="fl-note">確認後：人事、專案金流、月結異常改讀確認值；系統試算保留在旁邊供比對，差額不同步改寫。</div>
     ${actions}
     <div class="fl-note">金額類：上傳的人自己確認會標「自核」</div>
-    ${a.st !== 'voided' && a.st !== 'superseded' ? `<div class="fl-row fcf-more-row"><button type="button" class="link" data-fcf-dl ${bind('click', () => flGenerate(a.kind, a.p, a.seat, a.period, a.id))}>${svg('download', 12)} ${esc(o.dlLabel || '下載 Word')}</button><label class="link fl-upl">${svg('upload', 12)} 上傳新版本<input type="file" accept=".docx" hidden ${bind('change', (event, el) => {
+    ${a.st !== 'voided' && a.st !== 'superseded' ? `<div class="fl-row fcf-more-row"><button type="button" class="link" data-fcf-dl ${bind('click', () => flGenerate(a.kind, a.p, a.seat, a.period, a.id, a.item))}>${svg('download', 12)} ${esc(o.dlLabel || '下載 Word')}</button><label class="link fl-upl">${svg('upload', 12)} 上傳新版本<input type="file" accept=".docx" hidden ${bind('change', (event, el) => {
     const f = el.files && el.files[0];
     el.value = '';
     if (f) flUpload({
       kind: a.kind,
       p: a.p,
       seat: a.seat,
+      item: a.item,
       period: a.period,
       ref: a.id
     }, f);
@@ -70479,7 +70666,10 @@ function fcfVersionsPanel(a) {
     const f = x && (x.fields || []).find(y => y.key === k);
     return f ? typeof f.value === 'number' ? nt(f.value) : String(f.value) : '—';
   };
-  const cmp = cur ? `<table class="fcf-cft fcf-cmp" aria-label="版本比較"><thead><tr><th>欄位</th>${prev ? `<th class="num">v${prev.v}</th>` : ''}<th class="num">v${cur.v}</th></tr></thead><tbody>${keys.map(([k, lb]) => {
+  // 每一版的定稿原檔存在保險庫（第 43 輪）：表頭的版本號可以下載那一版原檔
+  const has = new Set(a.files || []);
+  const vh = x => has.has(x.v) ? `<button type="button" class="link" data-fcf-orig="${esc(String(x.v))}" title="下載 v${x.v} 定稿原檔" ${bind('click', () => fcfOriginal(a, x.v))}>v${x.v} ${svg('download', 11)}</button>` : 'v' + x.v;
+  const cmp = cur ? `<table class="fcf-cft fcf-cmp" aria-label="版本比較"><thead><tr><th>欄位</th>${prev ? `<th class="num">${vh(prev)}</th>` : ''}<th class="num">${vh(cur)}</th></tr></thead><tbody>${keys.map(([k, lb]) => {
     const a1 = prev ? val(prev, k) : null,
       b1 = val(cur, k);
     return `<tr class="${prev && a1 !== b1 ? 'off' : ''}"><td>${esc(lb)}</td>${prev ? `<td class="num ssot-dim">${esc(a1)}</td>` : ''}<td class="num"><b>${esc(b1)}</b></td></tr>`;
@@ -70488,7 +70678,38 @@ function fcfVersionsPanel(a) {
   return `<h4 class="fl-it">${esc(a.title)}</h4><div class="fl-is">${esc(a.id)} · ${vs.length} 版讀回${prev ? ` · 比較 v${prev.v} 與 v${cur.v}` : ''}</div>${cmp}
     ${hist ? `<h4 class="fl-h4">狀態紀錄（只追加）</h4><div class="fl-hist">${hist}</div>` : ''}${factHistoryHtml(a)}`;
 }
+/** 下載定稿原檔（保險庫）：負責人每一版；成員只有自己獎金那一份（伺服器再擋，其他一律 404）。 */
+async function fcfOriginal(a, v) {
+  if (!OP_LIVE) return toast('預覽模式沒有定稿原檔；資料庫模式可下載每一版上傳的原檔');
+  const q = new URLSearchParams({
+    ref: a.id || a
+  });
+  if (v) q.set('v', String(v));
+  try {
+    const res = await fetch('/api/company/operating/artifacts/file?' + q.toString());
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      return toast(esc(j.error || '找不到這份文件'));
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const name = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || 'artifact.docx');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.rel = 'noopener';
+    root.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast(`已下載 ${esc(name)}`);
+  } catch {
+    toast('下載失敗，請重試');
+  }
+}
 const FCF_HIST = {
+  partial: '部分確認',
   extracted: '已抽出',
   confirmed: '已確認',
   returned: '退回修改',
@@ -70503,49 +70724,57 @@ function fcfDocsSide(row) {
   if (!row.cur) return fcfSide('逐欄確認', 'cf', `${seg}<h4 class="fl-it">${esc(row.a.id)} v${row.v}</h4><div class="fl-note">這是舊的一版（${esc(FCF_ST[row.st].label)}），只能在「版本」看；確認一律對最新一版。</div>`);
   return fcfSide('逐欄確認', 'cf', seg + fcfConfirmPanel(row.a));
 }
-/** 產生範本／上傳定稿：先選是哪一份（類型、專案、對象、期間）。 */
-function fcfDocPop(anchor, mode) {
+/** 產生範本／上傳定稿：先選是哪一份（類型、專案、對象或里程碑、期間）。四種：獎金單、預算單、報價單、驗收單（Owner #65）。 */
+function fcfDocPop(anchor, mode, preset) {
   if (!isOwner()) return deny();
   const t = S.fcf.pick = Object.assign({
     kind: 'bonus',
     p: (DB.projects[0] || {}).id || '',
     seat: '',
+    item: '',
     period: cfMonth()
-  }, S.fcf.pick || {});
+  }, S.fcf.pick || {}, preset || {});
   const seats = Object.keys(DB.people || {});
   if (!t.seat) t.seat = (P(t.p) || {}).owner || seats[0] || '';
+  const mss = ccMilestones().filter(m => m.projectId === t.p);
+  if (t.kind === 'acceptance' && !mss.some(m => m.id === t.item)) t.item = (mss[0] || {}).id || '';
   const sel = (k, opts, lb) => `<label class="fcf-pl"><span>${esc(lb)}</span><select aria-label="${esc(lb)}" data-fcf-pick="${k}" ${bind('change', (event, el) => {
     t[k] = el.value;
     if (k === 'p' && t.kind === 'bonus') t.seat = (P(el.value) || {}).owner || t.seat;
+    if (k === 'p') t.item = '';
     fcfDocPop(anchor, mode);
   })}>${opts.map(([v, nm]) => `<option value="${esc(v)}" ${String(v) === String(t[k]) ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>`;
   const months = [cfMonth(), frMonthAdd(cfMonth(), -1), frMonthAdd(cfMonth(), 1)];
-  const body = sel('kind', [['bonus', '獎金單'], ['budget', '預算單']], '類型') + sel('p', DB.projects.map(p => [p.id, p.t]), '專案') + (t.kind === 'bonus' ? sel('seat', seats.map(k => [k, fcfName(k)]), '對象') : '') + sel('period', months.map(m => [m, cfMonthLabel(m)]), '期間');
-  const go = mode === 'gen' ? `<button type="button" class="btn sm pri" data-fcf-gen-go ${bind('click', () => {
+  const body = sel('kind', Object.entries(FL_KINDS).map(([k, d]) => [k, d.label]), '類型') + sel('p', DB.projects.map(p => [p.id, p.t]), '專案') + (t.kind === 'bonus' ? sel('seat', seats.map(k => [k, fcfName(k)]), '對象') : '') + (t.kind === 'acceptance' ? mss.length ? sel('item', mss.map(m => [m.id, m.title]), '里程碑') : '<div class="fl-note" data-fcf-noms>這個專案還沒有里程碑：先在專案計畫建立里程碑。</div>' : '') + sel('period', months.map(m => [m, cfMonthLabel(m)]), '期間');
+  const pick = () => ({
+    kind: t.kind,
+    p: t.p,
+    seat: t.kind === 'bonus' ? t.seat : '',
+    item: t.kind === 'acceptance' ? t.item : '',
+    period: t.period
+  });
+  const blocked = t.kind === 'acceptance' && !t.item;
+  const go = mode === 'gen' ? `<button type="button" class="btn sm pri" data-fcf-gen-go ${blocked ? 'disabled' : ''} ${bind('click', () => {
     fbPopClose();
-    const ex = (DB.artifacts || []).find(a => a.kind === t.kind && a.p === t.p && (a.seat || '') === (t.kind === 'bonus' ? t.seat : '') && a.period === t.period && a.st !== 'voided' && a.st !== 'superseded');
-    flGenerate(t.kind, t.p, t.kind === 'bonus' ? t.seat : '', t.period, ex ? ex.id : '');
-  })}>${svg('download', 12)} 下載 Word（已填好知道的數字）</button>` : `<label class="btn sm pri fl-upl" data-fcf-up-go>${svg('upload', 12)} 選定稿（.docx）<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden ${bind('change', (event, el) => {
+    const x = pick();
+    const ex = (DB.artifacts || []).find(a => a.kind === x.kind && a.p === x.p && (a.seat || '') === x.seat && (a.item || '') === x.item && a.period === x.period && a.st !== 'voided' && a.st !== 'superseded');
+    flGenerate(x.kind, x.p, x.seat, x.period, ex ? ex.id : '', x.item);
+  })}>${svg('download', 12)} 下載 Word（已填好知道的數字）</button>` : `<label class="btn sm pri fl-upl${blocked ? ' off' : ''}" data-fcf-up-go>${svg('upload', 12)} 選定稿（.docx）<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden ${blocked ? 'disabled' : ''} ${bind('change', (event, el) => {
     const f = el.files && el.files[0];
     el.value = '';
     fbPopClose();
-    if (f) flUpload({
-      kind: t.kind,
-      p: t.p,
-      seat: t.kind === 'bonus' ? t.seat : '',
-      period: t.period
-    }, f);
+    if (f) flUpload(pick(), f);
   })}></label>`;
   fbPopOpen(anchor, `<div class="fb-pop-h">${mode === 'gen' ? '產生範本' : '上傳定稿'}</div><div class="fcf-picks">${body}</div><div class="fl-row">${go}</div>`, 300);
 }
 function fcfDocsView() {
   const rows = fcfVersionRows();
-  const pend = (DB.artifacts || []).filter(a => a.st === 'extracted').length;
-  if (!rows.some(r => r.key === S.fcf.dSel)) S.fcf.dSel = (rows.find(r => r.st === 'pending') || rows[0] || {}).key || '';
+  const pend = (DB.artifacts || []).filter(a => a.st === 'extracted' || a.st === 'partial').length;
+  if (!rows.some(r => r.key === S.fcf.dSel)) S.fcf.dSel = (rows.find(r => r.st === 'pending' || r.st === 'partial') || rows[0] || {}).key || '';
   const sel = rows.find(r => r.key === S.fcf.dSel) || null;
   const acts = `<button type="button" class="btn sm" data-fcf-gen ${bind('click', (event, el) => fcfDocPop(el, 'gen'))}>產生範本</button><button type="button" class="btn sm" data-fcf-up ${bind('click', (event, el) => fcfDocPop(el, 'up'))}>上傳定稿</button>` + fcfSeg('dView', [['table', '表格'], ['time', '時間軸']], '視圖');
-  const head = fcfHead('獎金單、預算單：確認過的文件才是事實', pend ? `確認文件 · ${pend} 份待你確認` : '確認文件', acts);
-  if (!rows.length) return fcfPage('docs', head + cfEmpty('還沒有確認文件', '按「產生範本」下載系統預設的獎金單或預算單，在 Word 改好後「上傳定稿」，再逐欄確認。', '') + fcfLife(null), '');
+  const head = fcfHead('獎金單、預算單、報價單、驗收單：確認過的文件才是事實', pend ? `確認文件 · ${pend} 份待你確認` : '確認文件', acts);
+  if (!rows.length) return fcfPage('docs', head + cfEmpty('還沒有確認文件', '按「產生範本」下載系統預設的獎金單、預算單、報價單或驗收單，在 Word 改好後「上傳定稿」，再逐欄確認。', '') + fcfLife(null), '');
   if (S.fcf.dView === 'time') {
     const ev = [];
     (DB.artifacts || []).forEach(a => (a.history || []).forEach(h => ev.push({
@@ -70617,7 +70846,7 @@ DRAWERS.bonus = id => {
     title: p ? '專案獎金 · ' + p.t : '專案獎金',
     sub: docs.length ? docs.map(a => a.id + ' v' + a.v).join('、') : '還沒有獎金單',
     body: `<div class="fields">${eff ? fld('專案獎金', `${nt(eff.value || 0)} ${eff.source === 'confirmed' ? '<span class="fl-src ok">已確認</span>' : eff.source === 'system' ? '<span class="fl-src sys">試算（獎金單待確認）</span>' : '<span class="fl-src none">沒有資料</span>'}`) : ''}
-      ${isOwner() ? docs.map(a => fld(a.id, `${esc(FCF_ST[a.st === 'extracted' ? 'pending' : a.st === 'confirmed' ? 'confirmed' : a.st === 'returned' ? 'returned' : a.st === 'superseded' ? 'superseded' : 'editing'].label)} · v${a.v}`)).join('') : ''}</div>`,
+      ${isOwner() ? docs.map(a => fld(a.id, `${esc(FCF_ST[a.st === 'extracted' ? 'pending' : a.st === 'partial' ? 'partial' : a.st === 'confirmed' ? 'confirmed' : a.st === 'returned' ? 'returned' : a.st === 'superseded' ? 'superseded' : 'editing'].label)} · v${a.v}`)).join('') : ''}</div>`,
     foot: isOwner() ? `<button class="btn pri" ${bind('click', () => {
       closeDrawer(true);
       const a = docs[0];
@@ -70748,7 +70977,10 @@ function fcfMyPaySection(m) {
     ms,
     total
   } = row;
-  const bonusCell = x.src === 'confirmed' ? `<b class="fl-num">${nt(x.value)}</b> <span class="fl-src ok">已確認${x.conf && x.conf.self ? ' · 自核' : ''}</span>` : x.ps.length ? `<b class="fl-num">${nt(x.value)}</b> <b>試算（獎金單待確認）</b>` : '<span class="fl-src none">沒有資料</span>';
+  const bonusCell = x.src === 'confirmed' ? `<b class="fl-num">${nt(x.value)}</b> <span class="fl-src ok">已確認${x.conf && x.conf.self ? ' · 自核' : ''}</span>${x.conf && x.conf.src === 'artifact' && x.conf.a ? ` <button type="button" class="link" data-fcf-myorig aria-label="下載我的獎金單原檔" title="下載我的獎金單原檔" ${bind('click', event => {
+    event.stopPropagation();
+    fcfOriginal(x.conf.a, x.conf.v);
+  })}>${svg('download', 12)}</button>` : ''}` : x.ps.length ? `<b class="fl-num">${nt(x.value)}</b> <b>試算（獎金單待確認）</b>` : '<span class="fl-src none">沒有資料</span>';
   const tip = x.src === 'confirmed' ? `以確認的獎金單為準（${esc(x.conf && x.conf.label || '')}）` : '還沒有確認的獎金單：系統數字只是參考，確認後改顯示確認值';
   const table = ssotTable({
     id: 'flPeople',
@@ -70947,10 +71179,46 @@ function fcfProjRows(p) {
       sys: real.length ? sys : null,
       pend: pa,
       waitDoc: e.source !== 'confirmed',
-      src: e.source === 'confirmed' ? e.fact.label : doc ? `獎金單 v${doc.v} ${FCF_ST[doc.st === 'extracted' ? 'pending' : doc.st === 'returned' ? 'returned' : doc.st === 'confirmed' ? 'confirmed' : 'editing'].label}` : '還沒有獎金單',
+      src: e.source === 'confirmed' ? e.fact.label : doc ? `獎金單 v${doc.v} ${FCF_ST[doc.st === 'extracted' ? 'pending' : doc.st === 'partial' ? 'partial' : doc.st === 'returned' ? 'returned' : doc.st === 'confirmed' ? 'confirmed' : 'editing'].label}` : '還沒有獎金單',
       doc
     });
   }
+  // 第 43 輪（Owner #65／#67）：報價單、驗收單的確認值只拿來對照（合約總額、已確認預算、里程碑與期款），只顯示差額、不改其他資料
+  const live = a => a.st !== 'voided' && a.st !== 'superseded';
+  const docLabel = d => `${FL_KINDS[d.kind].label} v${d.v} ${FCF_ST[d.st === 'extracted' ? 'pending' : d.st === 'partial' ? 'partial' : d.st === 'returned' ? 'returned' : d.st === 'confirmed' ? 'confirmed' : 'editing'].label}`;
+  const sysQ = flContractTotal(id);
+  const qe = flEff('quote.subtotal', id, null, null, sysQ);
+  const qdoc = (DB.artifacts || []).find(a => a.kind === 'quote' && a.p === id && live(a));
+  if (qe.source !== 'none' || qdoc) {
+    rows.push({
+      key: 'quote',
+      label: '報價（未稅）',
+      eff: qe,
+      sys: sysQ,
+      sysWhat: '合約未稅總額',
+      budgetCmp: be.source === 'confirmed' ? be.value : null,
+      doc: qdoc,
+      src: qe.source === 'confirmed' ? qe.fact.label : qdoc ? docLabel(qdoc) : '合約總額'
+    });
+  }
+  ccMilestones().filter(ms => ms.projectId === id).forEach(ms => {
+    const terms = flMsTerms(id, ms.id);
+    const sysA = terms.length ? terms.reduce((x, t) => x + (Number(t.amount) || 0), 0) : null;
+    const ae = flEff('acceptance.amount', id, null, null, sysA, ms.id);
+    const adoc = (DB.artifacts || []).find(a => a.kind === 'acceptance' && a.p === id && a.item === ms.id && live(a));
+    if (!terms.length && !adoc && ae.source !== 'confirmed') return;
+    rows.push({
+      key: 'acc:' + ms.id,
+      label: '驗收 · ' + ms.title,
+      eff: ae,
+      sys: sysA,
+      sysWhat: '這個里程碑的期款',
+      ms,
+      terms,
+      doc: adoc,
+      src: ae.source === 'confirmed' ? ae.fact.label : adoc ? docLabel(adoc) : `期款 ${terms.length} 期`
+    });
+  });
   return rows;
 }
 function fcfRowKind(r) {
@@ -70972,18 +71240,21 @@ function fcfProjLayer(p) {
   const effCell = r => {
     if (r.pass != null) return `<span class="ssot-dim">${nt(r.pass)} 不計入</span>`;
     const e = r.eff;
-    if (e.source === 'confirmed') return `<span class="fl-src ok" tabindex="0" ${flTip(`${esc(e.fact.label || '')} · ${esc(fcfName(e.fact.by))} ${fcfMd(e.fact.at)} 確認${e.fact.self ? '（自核）' : ''}`)}>已確認</span> <b class="fl-num">${nt(e.value)}</b>${e.drift ? ' <span class="fl-src warn">確認後有變動</span>' : ''}`;
+    // 驗收：里程碑還沒完成卻已確認驗收金額 → 列內標出（只對照，不自動改里程碑）
+    const msWarn = r.ms && r.ms.state !== 'done' && e.source === 'confirmed' ? ' <span class="fl-src warn" data-fcf-msopen>里程碑未完成</span>' : '';
+    if (e.source === 'confirmed') return `<span class="fl-src ok" tabindex="0" ${flTip(`${esc(e.fact.label || '')} · ${esc(fcfName(e.fact.by))} ${fcfMd(e.fact.at)} 確認${e.fact.self ? '（自核）' : ''}`)}>已確認</span> <b class="fl-num">${nt(e.value)}</b>${e.drift ? ' <span class="fl-src warn">確認後有變動</span>' : ''}${msWarn}`;
     if (e.source === 'system') return `<span class="fl-src sys">試算</span> <span class="fl-num">${nt(e.value)}</span>`;
     return `<span class="fl-src none">沒有資料</span>${r.waitDoc ? ' <span>等獎金單</span>' : ''}`;
   };
   const diffCell = r => {
     if (r.pass != null || r.eff.source !== 'confirmed' || r.sys == null) return '<span class="ssot-dim">—</span>';
     const d = r.eff.value - r.sys;
-    return flWithin(r.eff.value, r.sys, FL_TOL) ? '<span class="ssot-dim">—</span>' : `<span class="fcf-diff" tabindex="0" ${flTip(`確認值 ${nt(r.eff.value)} − 試算 ${nt(r.sys)}（${esc(r.key === 'budget' ? '專案設定的預算' : '帳本算的')}）`)}>${flSigned(d)}</span>`;
+    const extra = r.budgetCmp != null ? `<div class="fl-tip-s">對已確認預算 ${nt(r.budgetCmp)}：${flSigned(r.eff.value - r.budgetCmp)}</div>` : r.terms ? `<div class="fl-tip-s">期款：${r.terms.map(t => `${esc(t.label || '')} ${nt(t.amount)}（${t.st === 'settled' ? '已收' : t.st === 'invoiced' ? '已開票' : '未開票'}）`).join('、') || '沒有'}；里程碑${r.ms && r.ms.state === 'done' ? '已完成' : '未完成'}</div>` : '';
+    return flWithin(r.eff.value, r.sys, FL_TOL) ? extra ? `<span class="ssot-dim" tabindex="0" ${flTip(extra)}>—</span>` : '<span class="ssot-dim">—</span>' : `<span class="fcf-diff" tabindex="0" ${flTip(`確認值 ${nt(r.eff.value)} − 試算 ${nt(r.sys)}（${esc(r.sysWhat || (r.key === 'budget' ? '專案設定的預算' : '帳本算的'))}）${extra}`)}>${flSigned(d)}</span>`;
   };
   const srcCell = r => {
-    if (r.key === 'budget' || r.key === 'bonus') {
-      const a = r.eff.source === 'confirmed' ? (DB.artifacts || []).find(x => x.id === r.eff.fact.a) : r.pend || r.doc;
+    if (r.key === 'budget' || r.key === 'bonus' || r.key === 'quote' || String(r.key).startsWith('acc:')) {
+      const a = r.eff.source === 'confirmed' ? (DB.artifacts || []).find(x => x.id === r.eff.fact.a) || r.doc : r.pend || r.doc;
       if (a) return `<button type="button" class="link" data-fcf-srcdoc="${esc(a.id)}" ${bind('click', event => {
         event.stopPropagation();
         S.fcf.pDoc = a.id;
@@ -71093,14 +71364,19 @@ function fcfProjSide(p) {
   const seg = fcfSeg('pSide', [['docs', '確認文件'], ['notes', '備註'], ['ai', svg('sparkles', 12) + ' AI']], '右側面板');
   if (S.fcf.pSide === 'notes') return fcfSide('備註', 'notes', seg + (typeof pmdOvNotes === 'function' ? pmdOvNotes(p, 50) : ''));
   if (S.fcf.pSide === 'ai') return fcfSide('AI', 'ai', seg + (typeof fxFinAiSide === 'function' ? fxFinAiSide() : ''));
-  const docs = (DB.artifacts || []).filter(a => a.p === p.id && a.st !== 'voided');
-  if (!docs.some(a => a.id === S.fcf.pDoc)) S.fcf.pDoc = (docs.find(a => a.st === 'extracted') || {}).id || '';
+  // P-19 右側：預算單、報價單、獎金單、驗收單四種都列（Owner #65）；還沒有的那一種給「產生範本」入口
+  const ORDER = ['budget', 'quote', 'bonus', 'acceptance'];
+  const docs = (DB.artifacts || []).filter(a => a.p === p.id && a.st !== 'voided').sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind) || String(y.period).localeCompare(String(x.period)));
+  if (!docs.some(a => a.id === S.fcf.pDoc)) S.fcf.pDoc = (docs.find(a => a.st === 'extracted' || a.st === 'partial') || {}).id || '';
   const stOf = a => a.st === 'confirmed' ? {
     label: `v${a.confirmedV} 已確認`,
     tone: 'ok'
   } : a.st === 'extracted' ? {
     label: `v${a.v} 審核中`,
     tone: 'warn'
+  } : a.st === 'partial' ? {
+    label: `v${a.v} 部分確認`,
+    tone: 'pri'
   } : a.st === 'returned' ? {
     label: `v${a.v} 退回修改`,
     tone: 'muted'
@@ -71111,16 +71387,28 @@ function fcfProjSide(p) {
     label: a.file ? '定稿已上傳' : `v${a.v} 修改中`,
     tone: 'pri'
   };
-  const list = docs.length ? docs.map(a => {
-    const s = stOf(a);
-    return `<button type="button" class="fcf-dl${a.id === S.fcf.pDoc ? ' on' : ''}" data-fcf-pdoc="${esc(a.id)}" ${bind('click', () => {
-      S.fcf.pDoc = a.id === S.fcf.pDoc ? '' : a.id;
-      render();
-    })}>${svg('file', 14)}<span>${esc(FL_KINDS[a.kind].label)} · ${esc(a.kind === 'bonus' ? (a.period || '').replace('-', '–') : '整案')}${a.seat ? ' · ' + esc(fcfName(a.seat)) : ''}</span><em class="ssot-st ${s.tone}">${esc(s.label)}</em></button>`;
-  }).join('') : '<div class="ssot-empty">還沒有確認文件（預算單、獎金單）。</div>';
+  const sub = a => (a.kind === 'bonus' || a.kind === 'acceptance' ? (a.period || '').replace('-', '–') : '整案') + (a.seat ? ' · ' + fcfName(a.seat) : '') + (a.item ? ' · ' + ((flMsOf(a.item) || {}).title || a.item) : '');
+  const list = ORDER.map(k => {
+    const mine = docs.filter(a => a.kind === k);
+    if (!mine.length) return `<button type="button" class="fcf-dl" data-fcf-pnew="${k}" ${bind('click', (event, el) => fcfDocPop(el, 'gen', {
+      kind: k,
+      p: p.id
+    }))}>${svg('file', 14)}<span>${esc(FL_KINDS[k].label)}</span><em class="ssot-st muted">還沒有 · 產生範本</em></button>`;
+    return mine.map(a => {
+      const st = stOf(a);
+      return `<button type="button" class="fcf-dl${a.id === S.fcf.pDoc ? ' on' : ''}" data-fcf-pdoc="${esc(a.id)}" ${bind('click', () => {
+        S.fcf.pDoc = a.id === S.fcf.pDoc ? '' : a.id;
+        render();
+      })}>${svg('file', 14)}<span>${esc(FL_KINDS[a.kind].label)} · ${esc(sub(a))}</span><em class="ssot-st ${st.tone}">${esc(st.label)}</em></button>`;
+    }).join('');
+  }).join('');
   const a = docs.find(x => x.id === S.fcf.pDoc);
-  const up = `<div class="fl-row"><button type="button" class="link" ${bind('click', () => flGenerate('budget', p.id, '', cfMonth(), (docs.find(x => x.kind === 'budget') || {}).id || ''))}>${svg('download', 12)} 預算單範本</button>${p.owner ? `<button type="button" class="link" ${bind('click', () => flGenerate('bonus', p.id, p.owner, cfMonth(), (docs.find(x => x.kind === 'bonus' && x.period === cfMonth()) || {}).id || ''))}>${svg('download', 12)} 獎金單範本</button>` : ''}</div>`;
-  const detail = a ? `<h4 class="fl-h4">${esc(FL_KINDS[a.kind].label)} · ${esc(a.kind === 'bonus' ? a.period.replace('-', '–') : '整案')} · v${a.v}</h4><div class="fl-is">逐欄確認：抽取值 vs 系統試算</div>${fcfConfirmPanel(a, {
+  const up = `<div class="fl-row"><button type="button" class="link" data-fcf-pgen ${bind('click', (event, el) => fcfDocPop(el, 'gen', {
+    p: p.id
+  }))}>${svg('download', 12)} 產生範本</button><button type="button" class="link" data-fcf-pup ${bind('click', (event, el) => fcfDocPop(el, 'up', {
+    p: p.id
+  }))}>${svg('upload', 12)} 上傳定稿</button></div>`;
+  const detail = a ? `<h4 class="fl-h4">${esc(FL_KINDS[a.kind].label)} · ${esc(sub(a))} · v${a.v}</h4><div class="fl-is">逐欄確認：抽取值 vs 系統試算</div>${fcfConfirmPanel(a, {
     confirmLabel: '確認並寫入確認層',
     dlLabel: '下載範本（已預填專案與帳本數字）',
     noTitle: true

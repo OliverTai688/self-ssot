@@ -96,6 +96,17 @@ export interface DriveOrganizerApi {
   createUploadSession(input: { name: string; parentId: string; mimeType: string; size: number; origin: string }): Promise<string>
 }
 
+/**
+ * 雲端轉 PDF（第 43 輪 · RES-048 ART-6 · Owner #67 Q4）：把核准版報告（HTML）上傳成連線帳號「我的雲端硬碟」裡的
+ * 一份暫存 Google 文件（檔名前綴「[暫存·PDF匯出]」、不放進任何共用資料夾、不建任何權限＝不分享），匯出 PDF，
+ * 再把暫存文件移到垃圾桶（不永久刪除；Google 30 天後自動清）。刻意沒有 delete／permissions。
+ */
+export interface DriveConvertApi {
+  convertHtmlToPdf(input: { name: string; html: string }): Promise<{ pdf: Buffer; tempId: string; trashed: boolean }>
+}
+
+export const PDF_TEMP_PREFIX = "[暫存·PDF匯出]"
+
 export class DriveApiError extends Error {
   constructor(
     public readonly status: number,
@@ -190,7 +201,7 @@ export function createGoogleDriveApi(input: {
   clientId: string
   clientSecret: string
   refreshToken: string
-}): DriveApi & DriveOrganizerApi {
+}): DriveApi & DriveOrganizerApi & DriveConvertApi {
   let cached: { accessToken: string; expiresAt: number } | null = null
 
   async function token(): Promise<string> {
@@ -384,6 +395,40 @@ export function createGoogleDriveApi(input: {
       if (input.description !== undefined) body.description = input.description
       if (input.appProperties) body.appProperties = input.appProperties
       return (await call("/files/" + encodeURIComponent(input.id), { ...shared, fields: FILE_FIELDS }, "json", { method: "PATCH", body })) as DriveFileMeta
+    },
+    async convertHtmlToPdf(input) {
+      const boundary = "yz-" + Math.random().toString(36).slice(2)
+      const meta = JSON.stringify({ name: (PDF_TEMP_PREFIX + " " + input.name).slice(0, 200), mimeType: "application/vnd.google-apps.document" })
+      const body = Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n`, "utf8"),
+        Buffer.from(input.html, "utf8"),
+        Buffer.from(`\r\n--${boundary}--`, "utf8"),
+      ])
+      // 不帶 parents：建在連線帳號自己的「我的雲端硬碟」；不重試（第一次可能其實成功了，重試會多一份暫存）
+      const created = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + (await token()), "Content-Type": `multipart/related; boundary=${boundary}` },
+        body,
+      })
+      if (!created.ok) {
+        const err = (await created.json().catch(() => ({}))) as { error?: { errors?: { reason?: string }[] } }
+        throw new DriveApiError(created.status, err.error?.errors?.[0]?.reason ?? "convert_upload_failed")
+      }
+      const tempId = ((await created.json()) as { id?: string }).id ?? ""
+      if (!tempId) throw new DriveApiError(502, "convert_no_id")
+      // 匯出成功與否都把暫存移到垃圾桶；移不動就回報 trashed=false，畫面註明留下一份暫存
+      const trash = () =>
+        call("/files/" + encodeURIComponent(tempId), { fields: "id,trashed" }, "json", { method: "PATCH", body: { trashed: true } })
+          .then(() => true)
+          .catch(() => false)
+      let pdf: Buffer
+      try {
+        pdf = (await call("/files/" + encodeURIComponent(tempId) + "/export", { mimeType: "application/pdf" }, "bytes")) as Buffer
+      } catch (error) {
+        await trash()
+        throw error
+      }
+      return { pdf, tempId, trashed: await trash() }
     },
     async moveItem(input) {
       return (await call(
