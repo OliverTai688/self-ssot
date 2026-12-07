@@ -65,22 +65,50 @@ function ucPickAnchor() {
   const r = UC.hist[0].rect;
   if (!r) return null;
   // 按鈕已經不在了：用點擊當下的位置當錨點（不會落到左上角）。
-  return { getBoundingClientRect: () => r, closest: () => null, setAttribute() {}, removeAttribute() {}, isConnected: true, ucGhost: true };
+  return ucGhost(r);
 }
+/** 沒有實體按鈕時的錨點（點擊當下的位置、或固定的位置）。gsOpenPop 的「點外面就關」會問 contains，一併補上。 */
+function ucGhost(r) {
+  return { getBoundingClientRect: () => r, closest: () => null, contains: () => false, setAttribute() {}, removeAttribute() {}, isConnected: true, ucGhost: true };
+}
+/**
+ * 第 49b 輪（C-07）：找不到剛按的那顆按鈕（鍵盤快捷、程式呼叫）也不再退回置中彈窗。
+ * 依序貼著：目前焦點所在的那個元素（鍵盤操作時就是那一列或那顆按鈕）→ 開著的檢查器標題列 → 中間面板上緣。
+ */
+function ucFallbackAnchor() {
+  const a = (shadow && shadow.activeElement) || null;
+  if (a && a !== root && root.contains(a) && !a.closest(UC_TRANSIENT) && ucVisible(a)) return a;
+  for (const sel of ['#drawer.on .dr-head', '#drawer.on .gs-ihead', '.ssot-insp .ssot-insp-crumb', '#inner .om-head', '#inner']) {
+    const el = root.querySelector(sel);
+    if (el && ucVisible(el)) return el;
+  }
+  const vw = (doc.defaultView && doc.defaultView.innerWidth) || 1440;
+  const x = Math.round(vw / 2);
+  return ucGhost({ left: x - 160, right: x + 160, top: 56, bottom: 64, width: 320, height: 8 });
+}
+/* 刪掉的東西能不能從「已刪除」（設定 › 我的設定）還原：整列刪除的（任務、里程碑、活動、交易……）可以；
+   只是某一列裡的一項（交付標準、履行紀錄、證據庫裡的檔案）或沒有存進資料庫的舊時間線事件不行，
+   那幾種寫「10 分鐘內可以按「復原」」（剛剛做的事的期限），不寫做不到的 30 天。 */
+const UC_SUB_WHAT = new Set(['交付標準', '履行紀錄', '檔案', '事件']);
+const UC_SUB_TITLE = new Set(['刪除這筆紀錄']);
+/* AI 對話不在營運的「已刪除」裡、也沒有「復原」：只寫它自己那一句（內容保存在系統裡），不寫還原期限。 */
+const UC_NOLINE_WHAT = new Set(['對話']);
+const UC_RESTORE_LINE = '30 天內可以從「紀錄」還原。';
+const UC_UNDO_LINE = '10 分鐘內可以按「復原」。';
 
 const ucText = html => String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
 const ucBaseConfirmDelete = confirmDelete;
 confirmDelete = function (what, name, ripple, onOk) {
-  const anchor = ucPickAnchor();
-  if (!anchor || typeof ifConfirm !== 'function' || typeof gsOpenPop !== 'function') return ucBaseConfirmDelete(what, name, ripple, onOk);
+  if (typeof ifConfirm !== 'function' || typeof gsOpenPop !== 'function') return ucBaseConfirmDelete(what, name, ripple, onOk);
+  const anchor = ucPickAnchor() || ucFallbackAnchor();
   let note = ucText(ripple);
   // 階段刪除：資料庫模式下伺服器把底下的里程碑移到專案的「執行」階段（沒有就建一個），不是「未分階段」。
   if (what === '階段' && ucLive()) note = '底下的里程碑不會被刪除，會移到這個專案的「執行」階段。';
   _pendingOk = onOk;
   ifConfirm(anchor, {
     title: `刪除「${ucText(name)}」？`,
-    body: `${note ? esc(note) + '<br>' : ''}<span class="ssot-dim">30 天內可以從「紀錄」還原。</span>`,
+    body: UC_NOLINE_WHAT.has(what) ? esc(note) : `${note ? esc(note) + '<br>' : ''}<span class="ssot-dim">${UC_SUB_WHAT.has(what) ? UC_UNDO_LINE : UC_RESTORE_LINE}</span>`,
     bodyHtml: true,
     verb: '刪除',
     cls: 'uc-del',
@@ -106,6 +134,91 @@ function ucKeepAnchorVisible(anchor) {
   if (y + h > vh - 8) y = a.top - h - 6 >= 8 ? a.top - h - 6 : Math.max(8, vh - h - 8);
   el.style.left = Math.round(x) + 'px';
   el.style.top = Math.round(y) + 'px';
+}
+
+/* 第 49b 輪（C-07）：其他還在用別種確認的刪除也收進同一個浮層。 */
+/* 營運檢查器 ⋯ 裡的「刪除活動」「刪除節奏」與承諾的「刪除這筆紀錄」原本是 ssotStatusPop 的「刪除／取消」兩個選項；
+   形狀固定（第一個 v='del' 紅色、第二個 v='' 取消、標題以「刪除」開頭），認得出來就改走 ifConfirm，
+   onPick('del') 照舊由原本的程式執行（權限、commit 都不變）。 */
+if (typeof ssotStatusPop === 'function') {
+  const ucBaseStatusPop = ssotStatusPop;
+  ssotStatusPop = function (anchor, cfg) {
+    const o = (cfg && cfg.options) || [];
+    const del = o.length === 2 && o[0].v === 'del' && o[0].tone === 'danger' && o[1].v === '' && /^刪除/.test((cfg && cfg.title) || '');
+    if (!del || !anchor || typeof ifConfirm !== 'function' || typeof gsOpenPop !== 'function') return ucBaseStatusPop.apply(this, arguments);
+    const line = UC_SUB_TITLE.has(cfg.title) ? UC_UNDO_LINE : UC_RESTORE_LINE;
+    ifConfirm(anchor, {
+      title: cfg.title + '？',
+      body: `${o[0].hint ? esc(o[0].hint) + '<br>' : ''}<span class="ssot-dim">${line}</span>`,
+      bodyHtml: true,
+      verb: '刪除',
+      cls: 'uc-del',
+      onConfirm: () => cfg.onPick && cfg.onPick('del')
+    });
+    ucKeepAnchorVisible(anchor);
+  };
+}
+/* 打字確認（只有不可逆的才要）找不到按鈕時同樣貼著焦點或檢查器，不開置中彈窗。 */
+if (typeof typeToConfirm === 'function') {
+  const ucBaseTypeToConfirm = typeToConfirm;
+  typeToConfirm = function (title, desc, word, onOk) {
+    if (IF.lastClick && IF.lastClick.isConnected) return ucBaseTypeToConfirm.apply(this, arguments);
+    if (typeof ifConfirm !== 'function' || typeof gsOpenPop !== 'function') return ucBaseTypeToConfirm.apply(this, arguments);
+    _pendingOk = onOk;
+    ifConfirm(ucFallbackAnchor(), { title, body: desc, word, verb: '確認', onConfirm: () => runPending() });
+  };
+}
+/* 文案裡的「紀錄」就是入口：點了到 設定 › 我的設定 › 已刪除（30 天內你能還原的列）。不另加說明字。 */
+if (typeof ifConfirm === 'function') {
+  const ucBaseIfConfirm = ifConfirm;
+  ifConfirm = function (anchor, o) {
+    const out = ucBaseIfConfirm.apply(this, arguments);
+    ucTrashLink(o);
+    return out;
+  };
+}
+function ucTrashLink(o) {
+  const cb = root.querySelector('.gs-pop.if-confirm .if-cb');
+  if (!cb || cb.querySelector('[data-uc-trash]') || typeof openSettings !== 'function') return;
+  const walker = doc.createTreeWalker(cb, 4);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const i = n.nodeValue.indexOf('天內可以從「紀錄」還原');
+    if (i < 0) continue;
+    const at = n.nodeValue.indexOf('紀錄', i);
+    const tail = n.splitText(at);
+    tail.nodeValue = tail.nodeValue.slice(2);
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = 'btn link uc-trash';
+    b.dataset.ucTrash = '';
+    b.textContent = '紀錄';
+    b.setAttribute('aria-label', '紀錄：打開「已刪除」');
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      if (typeof gsClosePop === 'function') gsClosePop();
+      if (typeof IF !== 'undefined') IF.conf = null;
+      _pendingOk = null;
+      if (o && o.onCancel) o.onCancel();
+      openSettings('trash');
+    });
+    tail.parentNode.insertBefore(b, tail);
+    return;
+  }
+}
+/* 文件物件（議題、Standup…）的刪除原本是瀏覽器原生的 confirm()（置中）：改走同一個 confirmDelete。 */
+if (typeof deleteDocObject === 'function') {
+  const ucBaseDeleteDoc = deleteDocObject;
+  deleteDocObject = function (id) {
+    const target = (DB.docObjects || []).find(d => d.id === id);
+    if (!target || (typeof docWritable === 'function' && !docWritable(target))) return ucBaseDeleteDoc.apply(this, arguments);
+    // 已經在浮層確認過了：原本的刪除照跑，那一句原生 confirm() 這一次直接回「是」（不改原本的刪除程式）。
+    const hosts = [...new Set([doc.defaultView, globalThis].filter(Boolean))];
+    confirmDelete(target.type === 'agenda' ? '議題' : '物件', target.title || '未命名', '日誌中的卡片也將一併移除。', () => {
+      const saved = hosts.map(h => h.confirm);
+      hosts.forEach(h => (h.confirm = () => true));
+      try { ucBaseDeleteDoc(id); } finally { hosts.forEach((h, i) => (h.confirm = saved[i])); }
+    });
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,6 +315,9 @@ commit = function (op, ent, label, apply, undoFn) {
     console.error('[undo-coverage] diff failed', err);
     ctx.changes = [];
   }
+  // 第 49b 輪：跨模組「這筆變了」（ui-actions 的 objChanged）沿用這一次比出來的列，不再整份序列化一次。
+  UC.seq = (UC.seq || 0) + 1;
+  UC.lastChanges = ctx.changes;
   // 沒有碰到任何可以換回去的列（例如只改了日誌、或只是畫面狀態）：不給「復原」。
   if (!ctx.changes.length) ucDropUndo(auto);
   return out;

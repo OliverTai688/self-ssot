@@ -472,9 +472,11 @@ function uiActionsFor(host, o) {
   const opt = o || {};
   if (!host || !host.getAttribute) return false;
   const ty = host.getAttribute('data-obj-ty');
-  const id = host.getAttribute('data-obj-id');
+  const id = host.getAttribute('data-obj-id') || host.getAttribute('data-obj-ref');
   const obj = UI_ACTIONS.resolve(ty, id, host);
   if (!obj) return false;
+  // 自己有呈現方式的型別（日誌：與行首把手同一個小選單）：清單仍是登記的那一份，只是畫法交給它
+  if (UA.reg[ty] && UA.reg[ty].open) return !!UA.reg[ty].open(host, opt, obj);
   let sel = [obj];
   const tr = host.closest && host.closest('tr');
   const tbl = tr && tr.closest('table');
@@ -501,31 +503,48 @@ function uiActionsFor(host, o) {
   }
   return !!uiMenu(opt.anchor || host, items, { at: opt.at, title, obj, ctx, trigger: opt.trigger || host, sheet: opt.sheet });
 }
-const uaHostOf = t => (t && t.closest ? t.closest('[data-obj-ty][data-obj-id]') : null);
-function uaHasTextSel(host) {
+const uaHostOf = t => (t && t.closest ? t.closest('[data-obj-ty][data-obj-id], [data-obj-ty][data-obj-ref]') : null);
+/**
+ * 「選了文字」只算按右鍵之前就已經選好的那一段，而且右鍵按在那一段上（第 49b 輪畫面驗證）。
+ * macOS 的 Chrome 在文字上按右鍵會先把游標下那個字選起來；用 contextmenu 當下的選取判斷，
+ * 會讓所有可選取的文字（專案對話的訊息、備註）永遠只開原生選單。所以在按下（mousedown，capture）時先記下當時的選取。
+ */
+function uaSelSnap() {
   try {
     const s = selection();
     const txt = s ? String(s.toString ? s.toString() : s) : '';
-    if (!txt.trim() || !s.rangeCount) return false;
-    const r = s.getRangeAt(0);
-    return host.contains(r.commonAncestorContainer);
+    if (!txt.trim() || !s.rangeCount) return null;
+    return s.getRangeAt(0).cloneRange();
   } catch {
-    return false;
+    return null;
   }
 }
-// 右鍵：貼游標開。輸入框、日誌編輯區、按住 Shift、選了文字 → 原生選單。
+root.addEventListener('mousedown', e => { if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { UA.preSel = uaSelSnap(); UA.preSelAt = Date.now(); } }, { capture: true, signal: controller.signal });
+function uaHasTextSel(host, e) {
+  // 沒有記到 mousedown（鍵盤選單鍵、程式觸發）：照當下的選取判斷
+  const fresh = Date.now() - (UA.preSelAt || 0) < 1500;
+  const r = fresh ? UA.preSel : uaSelSnap();
+  if (!r || !host.contains(r.commonAncestorContainer)) return false;
+  if (!e || (!e.clientX && !e.clientY) || !r.getClientRects) return true;
+  try {
+    return [...r.getClientRects()].some(b => e.clientX >= b.left - 2 && e.clientX <= b.right + 2 && e.clientY >= b.top - 2 && e.clientY <= b.bottom + 2);
+  } catch {
+    return true;
+  }
+}
+// 右鍵：貼游標開。輸入框、日誌編輯區、按住 Shift、按在先前已選好的文字上 → 原生選單。
 root.addEventListener(
   'contextmenu',
   e => {
     if (Date.now() - UA.kbAt < 500 || Date.now() - UA.lpAt < 900) {
       // 鍵盤（Shift+F10）或長按已經開了同一份選單：不再開原生的
-      if (uaMenuOpen()) e.preventDefault();
+      if (uaMenuOpen() || root.querySelector('.gs-pop.jrn-menu')) e.preventDefault();
       return;
     }
     const t = e.target;
     if (e.shiftKey || uaNative(t)) return;
     const host = uaHostOf(t);
-    if (!host || uaHasTextSel(host)) return;
+    if (!host || uaHasTextSel(host, e)) return;
     const kb = !e.clientX && !e.clientY;
     const r = host.getBoundingClientRect ? host.getBoundingClientRect() : null;
     const at = kb && r ? { x: r.right - 8, y: r.bottom } : { x: e.clientX, y: e.clientY };
@@ -608,7 +627,8 @@ root.addEventListener(
   e => {
     if (e.pointerType !== 'touch') return;
     const host = uaHostOf(e.target);
-    if (!host || uaNative(e.target) || (e.target.closest && e.target.closest('button, a, input, select, label'))) return;
+    const lpDef = host && UA.reg[host.getAttribute('data-obj-ty')];
+    if (!host || (lpDef && lpDef.lpOk ? !lpDef.lpOk(e.target) : uaNative(e.target) || (e.target.closest && e.target.closest('button, a, input, select, label')))) return;
     uaLpCancel();
     host.classList.add('ui-lp');
     UA.lp = {
@@ -1621,3 +1641,379 @@ root.addEventListener(
     }, 0),
   { signal: controller.signal }
 );
+
+/* ==================================================================
+   第 49b 輪 · 跨模組「這筆變了」（C-17 · principles U6）
+     objChanged(ty, id, { src })   commit 成功、併回伺服器現況（另一個席位／分頁）時自動發；別的模組也可以自己發。
+     OBJ_SYNC.on(fn)               訂閱；fn(items) 一個畫面幀只叫一次，items＝[{ ty, id, collection, src }]
+     root 上同時發 'yz:objchanged'（detail.items），給不在同一個閉包裡的程式。
+   規則：只讀畫面已經拿到的資料（伺服器依權限給的），不會因為事件去伺服器多拿任何一筆；
+   聽的人不得 commit（發送中再發的事件一律丟掉），所以不會循環；同一幀合併，內容沒變的元素不重畫。
+   內建的聽眾：開著的檢查器（抽屜）、日誌行裡的物件卡、日誌右側「正在做的事」（另一個席位寫入、你正在打字時）。
+   同一個人開兩個分頁：存檔成功後用 BroadcastChannel 只傳「版本號」，另一個分頁立刻照平常的路徑去伺服器對版本（不用等輪詢、不用重新整理）。
+   ================================================================== */
+const OSY = { q: new Map(), t: 0, subs: [], emitting: false, seq: 0, bc: null, from: null };
+const OSY_TY = { issues: 'issue', milestones: 'milestone', rhythms: 'rhythm', sessions: 'rhythm', occasions: 'occasion', commitments: 'commitment', projects: 'project', requests: 'request', txns: 'txn', reimb: 'reimb', docObjects: 'doc_object', files: 'asset', links: 'link', decisions: 'decision', threads: 'thread', phases: 'phase', phaseCycles: 'cycle', journal: 'journal', privateJournal: 'journal', todayIssues: 'todayIssue', dayLogs: 'dayLog', objectComments: 'note', lineComments: 'comment', journalComments: 'comment', chatMessages: 'message', chatChannels: 'channel', folders: 'folder', finRhythms: 'finrhythm', finRuns: 'finrhythm', contracts: 'contract', terms: 'term', invoices: 'invoice', intake: 'intake', bank: 'bank' };
+const OBJ_SYNC = {
+  on(fn) {
+    OSY.subs.push(fn);
+    return () => (OSY.subs = OSY.subs.filter(f => f !== fn));
+  },
+  emit: (ty, id, info) => objChanged(ty, id, info)
+};
+function objChanged(ty, id, info) {
+  if (!ty || OSY.emitting) return;
+  const i = info || {};
+  const key = ty + '\u0000' + (id || '*');
+  if (!OSY.q.has(key)) OSY.q.set(key, { ty, id: id || '*', collection: i.collection || '', src: i.src || 'local' });
+  if (OSY.t) return;
+  const w = doc.defaultView;
+  const raf = w && typeof w.requestAnimationFrame === 'function' ? f => w.requestAnimationFrame(f) : f => setTimeout(f, 16);
+  OSY.t = raf(osyFlush) || 1;
+}
+function osyFlush() {
+  OSY.t = 0;
+  if (!OSY.q.size || !root.isConnected) return OSY.q.clear();
+  const items = [...OSY.q.values()];
+  OSY.q.clear();
+  OSY.emitting = true;
+  try {
+    for (const fn of OSY.subs) {
+      try {
+        fn(items);
+      } catch (err) {
+        console.warn('[obj-sync] listener', err);
+      }
+    }
+    try {
+      const Ev = doc.defaultView && doc.defaultView.CustomEvent;
+      if (Ev) root.dispatchEvent(new Ev('yz:objchanged', { detail: { items } }));
+    } catch {}
+  } finally {
+    OSY.emitting = false;
+  }
+}
+function osyFromChanges(changes, src) {
+  for (const c of changes || []) objChanged(OSY_TY[c.collection] || c.collection, c.id, { collection: c.collection, src });
+}
+/** 這一筆 commit 碰到了哪些列。資料庫模式比存檔管線的基準線（不另外序列化整份資料）；示範站沿用 undo-coverage 剛比出來的。 */
+const osyBaseCommit = commit;
+commit = function (op, ent, label, apply, undoFn) {
+  if (OSY.emitting) return osyBaseCommit.apply(this, arguments);
+  const live = typeof OP_LIVE !== 'undefined' && !!OP_LIVE;
+  const before = live ? OP_BASELINE : null;
+  const ucSeq = typeof UC !== 'undefined' ? UC.seq || 0 : 0;
+  OSY.from = UA_LAST_SURFACE();
+  const out = osyBaseCommit.apply(this, arguments);
+  try {
+    if (live && before && OP_BASELINE && OP_BASELINE !== before) osyFromChanges(diffCollections(before, OP_BASELINE), 'local');
+    else if (typeof UC !== 'undefined' && (UC.seq || 0) !== ucSeq && UC.lastChanges) osyFromChanges(UC.lastChanges, 'local');
+    else objChanged('*', '*', { src: 'local' });
+  } catch (err) {
+    console.warn('[obj-sync] diff', err);
+  }
+  return out;
+};
+/** 這次寫入是從哪裡按的：抽屜裡按的，抽屜自己已經重畫過，聽眾就不再畫一次（不閃）。 */
+function UA_LAST_SURFACE() {
+  const h = typeof UC !== 'undefined' && UC.hist && UC.hist[0];
+  const el = (h && Date.now() - h.at < 1500 && h.el) || (shadow && shadow.activeElement) || null;
+  return el && el.closest && el.closest('#drawer') ? 'drawer' : '';
+}
+/* 併回伺服器現況（另一個席位或分頁寫的）：比合併前後的基準線，發 src='remote'。 */
+if (typeof opMergeRemoteOnce === 'function') {
+  const osyBaseMerge = opMergeRemoteOnce;
+  opMergeRemoteOnce = async function () {
+    const before = typeof OP_BASELINE !== 'undefined' ? OP_BASELINE : null;
+    const out = await osyBaseMerge.apply(this, arguments);
+    try {
+      if (before && OP_BASELINE && OP_BASELINE !== before) {
+        OSY.from = '';
+        osyFromChanges(diffCollections(before, OP_BASELINE), 'remote');
+      }
+    } catch (err) {
+      console.warn('[obj-sync] merge diff', err);
+    }
+    return out;
+  };
+}
+/* 同一個人另一個分頁：存檔成功（版本前進）就廣播版本號；收到比自己新的就照平常的路徑對一次版本。 */
+if (typeof OP_LIVE !== 'undefined' && OP_LIVE && typeof opFlush === 'function') {
+  try {
+    const BC = doc.defaultView && doc.defaultView.BroadcastChannel;
+    if (BC) {
+      OSY.bc = new BC('yz-operating-sync');
+      OSY.bc.onmessage = e => {
+        const v = e && e.data && typeof e.data.v === 'number' ? e.data.v : 0;
+        if (!v || v <= OP_VERSION || OP_SENDING) return;
+        if (typeof opCheckRemoteVersion === 'function') opCheckRemoteVersion();
+      };
+      if (controller.signal) controller.signal.addEventListener('abort', () => { try { OSY.bc.close(); } catch {} });
+      const osyBaseFlush = opFlush;
+      opFlush = async function () {
+        const v0 = OP_VERSION;
+        const out = await osyBaseFlush.apply(this, arguments);
+        try {
+          if (OP_VERSION > v0 && OSY.bc) OSY.bc.postMessage({ v: OP_VERSION });
+        } catch {}
+        return out;
+      };
+    }
+  } catch {}
+}
+
+/* ---------- 內建聽眾 ---------- */
+OSY.sigs = new Map();
+/** 抽屜看的那一筆目前的內容（只讀畫面已有的資料）。 */
+function osySig(id) {
+  const get = [typeof ISS === 'function' && ISS, typeof TX === 'function' && TX, typeof P === 'function' && P, typeof MS === 'function' && MS, typeof OCC === 'function' && OCC, typeof RH === 'function' && RH, typeof CMT === 'function' && CMT, typeof EVT === 'function' && EVT].filter(Boolean);
+  for (const f of get) {
+    try {
+      const o = f(id);
+      if (o && typeof o === 'object') return JSON.stringify(o);
+    } catch {}
+  }
+  return '';
+}
+if (typeof openDrawer === 'function') {
+  const osyBaseOpenDrawer = openDrawer;
+  openDrawer = function (type, id) {
+    const out = osyBaseOpenDrawer.apply(this, arguments);
+    if (id) OSY.sigs.set(id, osySig(id));
+    return out;
+  };
+}
+const osyTyping = () => {
+  const a = shadow && shadow.activeElement;
+  return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || ''));
+};
+OBJ_SYNC.on(items => {
+  // ① 開著的檢查器（抽屜，日誌裡停靠在右側的也是它）：看的那一筆變了、而且不是在抽屜裡改的、焦點不在抽屜裡 → 就地重畫、保留捲動位置。
+  const dr = root.querySelector('#drawer.on');
+  const top = typeof S !== 'undefined' && S.stack && S.stack.length ? S.stack[S.stack.length - 1] : null;
+  const from = OSY.from;
+  OSY.from = null;
+  // 只知道「有寫入、不知道哪一列」（'*'）時，比這一筆的內容有沒有變，沒變就不重畫（不閃）。
+  const sig = top && top.id ? osySig(top.id) : '';
+  const prev = top && top.id ? OSY.sigs.get(top.id) : undefined;
+  if (top && top.id) OSY.sigs.set(top.id, sig);
+  const hit = top && top.id && (items.some(x => x.id === top.id) || (items.some(x => x.id === '*') && prev !== undefined && prev !== sig));
+  if (dr && hit && from !== 'drawer' && !dr.contains(shadow && shadow.activeElement) && typeof paintDrawer === 'function') {
+    const body = dr.querySelector('#drBody');
+    const y = body ? body.scrollTop : 0;
+    paintDrawer();
+    const b2 = dr.querySelector('#drBody');
+    if (b2) b2.scrollTop = y;
+  }
+  // ② 日誌：另一個席位寫進來、你正在打字（整頁暫不重畫）時，物件卡與右側「正在做的事」先就地更新。
+  if (!items.some(x => x.src === 'remote') || typeof S === 'undefined' || S.wb !== 'journal' || !osyTyping()) return;
+  const ids = new Set(items.map(x => x.id));
+  root.querySelectorAll('.jd-canvas .eb[data-t="obj"][data-id]').forEach(eb => {
+    if (eb.contains(shadow.activeElement)) return;
+    const bid = eb.getAttribute('data-id');
+    const peer = eb.closest('#jcPeer');
+    const who = peer ? peer.getAttribute('data-author') : DB.me;
+    const book = typeof journals !== 'undefined' && journals.team ? journals.team : null;
+    const b = book && book[who] && book[who][S.jday] ? (book[who][S.jday].blocks || []).find(x => x.id === bid) : null;
+    if (!b || !b.obj || !(ids.has(b.obj.rid) || ids.has('*')) || typeof objHtml !== 'function') return;
+    const tmp = doc.createElement('div');
+    tmp.innerHTML = objHtml(b);
+    const fresh = [...tmp.children];
+    const old = [...eb.children].slice(-fresh.length);
+    if (!fresh.length || old.length !== fresh.length) return;
+    if (old.map(e => e.textContent).join('\u0000') === fresh.map(e => e.textContent).join('\u0000')) return;
+    old.forEach((e, i) => e.replaceWith(fresh[i]));
+  });
+  const doing = root.querySelector('#stkDoing');
+  if (doing && !doing.contains(shadow.activeElement) && typeof jdPaintSide === 'function' && items.some(x => x.ty === 'journal' || x.ty === 'issue' || x.id === '*')) {
+    try {
+      jdPaintSide();
+    } catch {}
+  }
+});
+
+/* ==================================================================
+   第 49b 輪 · 佐證上傳位 evidenceSlot（C-18 · #73 · principles U8）
+   上傳 → 讀回（檔案抽出的文字第一段）→ 附出處（檔名 · 第 1 段，點了開原文）。
+   第 42 輪 pm-after 的同名元件收編到這裡（同一組參數，資料端沿用專案硬碟的上傳）：
+     evidenceSlot({ key, label, files:[asset], can, project, folderId, match(name)→bool, hint, attrs, upload(files) })
+   files 只來自伺服器依權限給的那一份；別人私人空間的檔不列（連檔名都不出現）。can 只決定有沒有上傳位，
+   上傳一律走伺服器（專案硬碟的守門）。
+   ================================================================== */
+I.file ??= '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>';
+const evParas = text =>
+  String(text || '')
+    .split(/\n\s*\n|\r?\n/)
+    .map(s => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+const evCut = (s, n) => (typeof pmCut === 'function' ? pmCut(s, n) : String(s || '').length > n ? String(s).slice(0, n - 1) + '…' : String(s || ''));
+const evSeen = a => !!a && !(a.space === 'personal' && a.author && a.author !== DB.me);
+function evidenceSlot(cfg) {
+  const files = (cfg.files || []).filter(evSeen);
+  const can = !!cfg.can && (!!cfg.upload || !!(cfg.project && cfg.folderId));
+  const read = a => {
+    const first = evParas(a.text)[0] || '';
+    return first
+      ? `<q class="pma-ev-q" title="${esc(a.name + ' · 第 1 段')}">${esc(evCut(first, 60))}</q><em class="pma-ev-s">${svg('file', 11)}${esc(evCut(a.name, 22))} · 第 1 段</em>`
+      : `<em class="pma-ev-s">${svg('file', 11)}${esc(evCut(a.name, 22))} · 文字抽出後在這裡讀回</em>`;
+  };
+  const up = can && files.length ? `<button type="button" class="pma-ev-up" data-ev-up="${esc(cfg.key)}" title="${esc(cfg.hint || '上傳到這一格')}" ${bind('click', () => evidencePick(cfg))}>${svg('upload', 12)}再上傳</button>` : '';
+  const empty = can
+    ? `<button type="button" class="pma-ev-none pmt-kit-drop" title="${esc(cfg.hint || '或點一下選檔')}" ${bind('click', () => evidencePick(cfg))}>拖檔到這格</button>`
+    : '<span class="ssot-dim pma-ev-none">還沒有</span>';
+  return `<div class="pma-ev${files.length ? ' has' : ''}" data-ev-slot="${esc(cfg.key)}" data-obj-ty="evidence" data-obj-id="${esc(cfg.key)}" ${cfg.attrs || ''} ${can ? evidenceDrop(cfg) : ''}>
+    <div class="pma-ev-h">${svg(files.length ? 'check' : 'upload', 13)}<b>${esc(cfg.label)}</b>${up}</div>
+    ${files.map(a => `<button type="button" class="pma-ev-f" data-ev-file="${esc(a.id)}" ${bind('click', () => (typeof pmAssetDrawer === 'function' ? pmAssetDrawer(a.id) : openDrawer('asset', a.id)))}>${read(a)}</button>`).join('') || empty}
+  </div>`;
+}
+/** 上傳時檔名不像這一格（例如「0911.m4a」放進「摘要」）：前面補格名，之後依檔名歸位。 */
+function evidenceName(cfg, file) {
+  if (!cfg.match || cfg.match(file.name)) return file;
+  try {
+    return new File([file], cfg.label + '_' + file.name, { type: file.type, lastModified: file.lastModified });
+  } catch {
+    return file;
+  }
+}
+function evidenceDrop(cfg) {
+  return `${bind('dragover', event => {
+    event.preventDefault();
+    event.currentTarget.classList.add('drag');
+  })} ${bind('dragleave', event => event.currentTarget.classList.remove('drag'))} ${bind('drop', event => {
+    event.preventDefault();
+    event.currentTarget.classList.remove('drag');
+    const files = event.dataTransfer && event.dataTransfer.files ? [...event.dataTransfer.files] : [];
+    if (files.length) evidenceUpload(cfg, files);
+  })}`;
+}
+function evidencePick(cfg) {
+  const input = doc.createElement('input');
+  input.type = 'file';
+  input.setAttribute('aria-label', '選擇要上傳到「' + cfg.label + '」的檔案');
+  input.style.display = 'none';
+  root.append(input);
+  input.onchange = () => {
+    const files = [...(input.files || [])];
+    input.remove();
+    if (files.length) evidenceUpload(cfg, files);
+  };
+  input.click();
+}
+async function evidenceUpload(cfg, files) {
+  if (!cfg.can) return deny();
+  const named = files.map(f => evidenceName(cfg, f));
+  let done = [];
+  if (cfg.upload) done = (await cfg.upload(named)) || [];
+  else if (cfg.project && cfg.folderId && typeof pmUploadFiles === 'function') done = await pmUploadFiles(cfg.project, cfg.folderId, named);
+  else return;
+  if (!active) return;
+  if (done.length) toast(`已上傳 <b>${done.length}</b> 個檔案到「${esc(cfg.label)}」` + (OP_LIVE ? '' : '　<span style="color:var(--text-3)">· 預覽模式不保存</span>'));
+  render();
+}
+
+/* ==================================================================
+   第 49b 輪 · 訪談提案膠囊（C-19 · #73／#74 · principles U7）
+   營運檢查器：任務的「卡點」、里程碑的「風險」旁，有實況訪談給你的待確認建議時才出現一顆膠囊
+   「訪談 W37 第 2 題 · 待你確認」；點了到右側「實況」那一則建議（套用／修改／不要都在那裡，伺服器寫）。
+   資料只讀第 44 輪 /status-interview 已經回給「本人」的建議（伺服器只給本人的），沒有就不顯示。
+   ================================================================== */
+const SITV_PILL_KIND = { task: ['task_blocker', 'tk:'], milestone: ['milestone_risk', 'ms:'] };
+function sitvPillFor(r) {
+  const k = r && SITV_PILL_KIND[r.kind];
+  if (!k || typeof sitvData !== 'function' || typeof SITV === 'undefined') return null;
+  if (OP_LIVE && !SITV.loaded) return null; // 還沒讀過就不為了膠囊另外去讀（實況面板讀到之後會重畫）
+  const d = sitvData();
+  if (!d || !d.me || d.me.seat !== DB.me) return null;
+  return (d.me.suggestions || []).find(x => x.state === 'pending' && x.kind === k[0] && x.targetRef === k[1] + r.id) || null;
+}
+function sitvPillLabel(x) {
+  const src = (x && x.source) || {};
+  const lb = String(src.label || '實況訪談').replace(/^實況/, '').replace(/\s*·\s*/g, ' ');
+  return lb + ' · 待你確認';
+}
+function sitvPillHtml(r) {
+  const x = sitvPillFor(r);
+  if (!x) return '';
+  return `<button type="button" class="ui-itv" data-ui-itv="${esc(x.id)}" ${bind('click', () => sitvPillOpen(x.id))}>${svg('sparkles', 12)}<span>${esc(sitvPillLabel(x))}</span></button>`;
+}
+function sitvPillOpen(id) {
+  SITV.tab = 'live';
+  SITV.view = isOwner() ? 'mine' : '';
+  render();
+  setTimeout(() => {
+    const card = root.querySelector('[data-sitv-sug="' + CSS.escape(id) + '"]');
+    if (!card) return;
+    if (card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
+    const ta = card.querySelector('textarea');
+    if (ta) ta.focus();
+  }, 30);
+}
+if (typeof omInspector === 'function') {
+  const uaItvBaseInspector = omInspector;
+  omInspector = function (r) {
+    const html = uaItvBaseInspector.apply(this, arguments);
+    if (!r || !SITV_PILL_KIND[r.kind] || html.indexOf('ssot-kv') < 0) return html;
+    const pill = sitvPillHtml(r);
+    if (!pill) return html;
+    if (r.kind === 'task') {
+      const at = html.indexOf('<dt>卡點</dt><dd>');
+      if (at < 0) return html;
+      const end = html.indexOf('</dd>', at);
+      return end < 0 ? html : html.slice(0, end) + pill + html.slice(end);
+    }
+    // 里程碑原本沒有「風險」欄：有建議時才多一列
+    const end = html.indexOf('</dl>');
+    return end < 0 ? html : html.slice(0, end) + `<dt>風險</dt><dd>${pill}</dd>` + html.slice(end);
+  };
+}
+
+/* ==================================================================
+   第 41 輪日誌的動作登記（第 49b 輪 · principles §2.1）
+   日誌行 block、物件膠囊 chip、正在做的事 doing：清單就是 journal-actions 的 jrnBlockUiDef()／jrnChipUiDef()／jrnDoingUiDef()，
+   右鍵、Shift+F10／選單鍵、手機長按一律由這裡的委派打開（journal-actions 不再自己攔，免得開兩次）；
+   畫法用日誌自己的小選單（與行首把手同一個），日誌編輯區（contenteditable）仍保留原生右鍵。
+   ================================================================== */
+/** 把日誌的項目（{ id:'sep' } 分組、can()/run()/sub() 不帶參數）轉成 UI_ACTIONS 的格式（組號 g、sep:true）。 */
+function uaJrnItems(list) {
+  const out = [];
+  let g = 1;
+  for (const x of list || []) {
+    if (!x) continue;
+    if (x.id === 'sep') { g = Math.min(3, g + 1); continue; }
+    out.push({
+      id: x.id,
+      label: x.label,
+      icon: x.icon,
+      key: x.key,
+      star: !!x.star,
+      danger: !!x.danger,
+      g: x.danger ? 4 : g,
+      can: x.can ? () => { try { return !!x.can(); } catch { return false; } } : undefined,
+      run: x.run ? () => x.run() : undefined,
+      sub: x.sub ? () => uaJrnItems(typeof x.sub === 'function' ? x.sub() : x.sub) : undefined
+    });
+  }
+  return out;
+}
+if (typeof jrnBlockUiDef === 'function' && typeof jrnOpenFor === 'function') {
+  const uaJrnLpOk = t => !(t && t.closest && t.closest('button:not(.jo-doing), a, input, textarea, .stk'));
+  const uaJrnReg = (ty, name, mk) => {
+    const fn = mk();
+    UI_ACTIONS.register(ty, {
+      name,
+      title: () => '',
+      resolve: (id, el) => (el && S.wb === 'journal' ? jrnObjFor(el) : null),
+      actions: (o, ctx) => uaJrnItems(fn(o, ctx || {})),
+      lpOk: uaJrnLpOk,
+      open: (host, opt) => {
+        const out = jrnOpenFor(host, { at: opt.at, anchor: opt.anchor, sheet: opt.sheet });
+        // 長按開的：放開手指之後補發的滑鼠事件不再打開文件頁（journal-actions 的 touchend 依這個起算）
+        if (out && opt.sheet) JRN.lpFired = Date.now();
+        return out;
+      }
+    });
+  };
+  uaJrnReg('block', '日誌行', jrnBlockUiDef);
+  uaJrnReg('chip', '物件', jrnChipUiDef);
+  uaJrnReg('doing', '正在做的事', jrnDoingUiDef);
+}

@@ -138,7 +138,12 @@ function kit(r: Mounted) {
   await tick(60)
   await click(rail('專案'), 80)
   await click(one('#gsTree [data-pm-tree="index"]'), 80)
-  check('B 專案總表的內部／外部承諾補在左樹「頁面」', all('#gsTree .gs-tx .om-ti').map((b) => text(b)).join('|') === '內部承諾|外部承諾', all('#gsTree .gs-tx .om-ti').map((b) => text(b)))
+  // assert-change: Owner #72 照 after 拿掉重複入口——左樹已有「承諾」，「頁面·內部承諾／外部承諾」不再補；內部／外部承諾仍從「承諾」那一頁的分頁列到得了
+  check('B 專案總表的左樹不再重複列內部／外部承諾（左樹已有「承諾」）', !all('#gsTree .gs-tx .om-ti').some((b) => /^(內部|外部)承諾$/.test(text(b))) && !!one('#gsTree [data-pm-tree="commit"]'), all('#gsTree .gs-tx .om-ti').map((b) => text(b)))
+  await click(one('#gsTree [data-pm-tree="commit"]'), 80)
+  check('B 左樹「承諾」→ 分頁列有內部承諾與外部承諾（入口還在）', ['內部承諾', '外部承諾'].every((l) => all('#tabs .tab').some((t) => text(t) === l)), all('#tabs .tab').map((t) => text(t)))
+  await click(rail('專案'), 80)
+  await click(one('#gsTree [data-pm-tree="index"]'), 80)
   r.workbench.navigate('money', 0)
   await tick(80)
   // 第 13 輪起金流有自己的樹（finance-books，root.__navTree.money）：外框把它搬進左樹欄，四面是樹上的四組。

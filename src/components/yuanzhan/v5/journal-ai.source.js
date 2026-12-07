@@ -135,8 +135,12 @@ function jaRenameDone(id, value) {
   const t = String(value || '').trim();
   if (t && t !== (jaSession(id) || {}).title) jaPatch(id, { title: t }); else render();
 }
-async function jaDelete(id) {
-  if (!confirm('刪除這個對話？刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉。')) return;
+// 第 49b 輪：刪除對話改走全站同一個貼著按鈕的確認（confirmDelete → ifConfirm），不再用瀏覽器原生 confirm()（置中）
+function jaDelete(id) {
+  const s = jaSession(id) || {};
+  confirmDelete('對話', s.title || '未命名的對話', '刪除後清單裡看不到，但內容會保存在系統裡，不會被清掉。', () => jaDeleteNow(id));
+}
+async function jaDeleteNow(id) {
   try {
     await jaFetch(JA_API + '/' + encodeURIComponent(id), { method: 'DELETE' });
     JA.sessions = (JA.sessions || []).filter(s => s.id !== id);

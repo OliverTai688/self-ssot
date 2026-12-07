@@ -256,7 +256,9 @@ function gsPaintTree() {
     own.querySelector('.gs-tx')?.remove();
     const names = [...own.querySelectorAll('.om-ti, .om-th')].map(gsLabel);
     // 日誌的左樹本身就是完整的入口（今天／回顧／物件索引／團隊、私人空間的那一套），不補。
-    const extra = S.wb === 'journal' ? [] : entries.filter(e => !names.some(n => n && (n === e.label || n.includes(e.label))));
+    let extra = S.wb === 'journal' ? [] : entries.filter(e => !names.some(n => n && (n === e.label || n.includes(e.label))));
+    // 第 49b 輪（P-01，Owner #72）：專案左樹已經有「承諾」（點進去分頁列就是內部／外部承諾），「頁面」不再重複列。
+    if (own.querySelector('[data-pm-tree="commit"]')) extra = extra.filter(e => !/^(內部|外部)承諾$/.test(e.label));
     if (extra.length) {
       const wrap = doc.createElement('div');
       wrap.className = 'gs-tx';

@@ -225,7 +225,10 @@ await openTab(root, '營運', 0)
   const beforeDel = workbench.snapshot().occasions.length
   delBtn!.click()
   await tick()
-  ;(root.querySelector('#ssotPop .ssot-po[data-v="del"]') as HTMLElement | null)?.click()
+  // assert-change: 第 49b 輪 C-07 營運「刪除活動」從狀態浮層的「刪除／取消」兩個選項改成貼著 ⋯ 的確認浮層（與全站刪除一致，寫「30 天內可以從「紀錄」還原」）
+  const conf = root.querySelector('.gs-pop.if-confirm')
+  assert(conf && /刪除活動/.test(conf.textContent || '') && /30 天內可以從「紀錄」還原/.test(conf.textContent || '') && !root.querySelector('#ssotPopWrap.on') && !root.querySelector('#modalWrap.on'), '刪除活動要先貼著按鈕確認（30 天內可以從「紀錄」還原）：' + (conf ? conf.textContent : '沒有確認浮層'))
+  ;(conf!.querySelector('[data-if-ok]') as HTMLElement).click()
   await tick()
   assert.equal(workbench.snapshot().occasions.length, beforeDel - 1, '刪除沒有生效')
 }

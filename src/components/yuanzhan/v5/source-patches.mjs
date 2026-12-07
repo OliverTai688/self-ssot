@@ -159,5 +159,7 @@ export function patchSource(source) {
  // 新版介面第 34 輪（B 線 · docx P-19／F-25；RES-048 ART-4）：交易抽屜的「連動 · 獎金單 BS-2026-09-003」是寫死的，
  // 改讀確認文件（finance-confirm.source.js 的 fcfTxnBonusLink；只有負責人、沒有獎金單就不顯示）。
  rep("${t.p==='PRJ-2026-004'?fld('連動',`<span class=\"lnk\" onclick=\"peek('bonus','PRJ-2026-004')\">獎金單 BS-2026-09-003</span>`):''}", "${fcfTxnBonusLink(t)}");
+ // 第 49b 輪（C-07）：刪除確認的退路彈窗（只在沒有外殼時才會出現）文案與浮層一致：30 天內從「紀錄」還原。
+ rep('刪除後可在通知列按「復原」還原。', '30 天內可以從「紀錄」還原。');
  return source;
 }

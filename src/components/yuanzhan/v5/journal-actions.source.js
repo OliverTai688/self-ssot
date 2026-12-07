@@ -11,9 +11,8 @@
    J-e／J-f 右鍵與長按：膠囊、正在做的事、今天誕生的物件列右鍵開同一份清單；日誌編輯區（contenteditable）
        保留瀏覽器原生右鍵；手機長按一行（500ms、移動 < 8px）開底部動作表。
    動作清單照 principles §2.1 的格式：jrnBlockUiDef()、jrnChipUiDef()、jrnDoingUiDef() 各回傳 (obj, ctx) => [...]；
-   元素帶 data-obj-ty／data-obj-id。49a 的 UI_ACTIONS 上 main 後只要：
-     UI_ACTIONS.register('block', jrnBlockUiDef()); UI_ACTIONS.register('chip', jrnChipUiDef()); UI_ACTIONS.register('doing', jrnDoingUiDef());
-   在那之前，把手與右鍵用這裡的 jrnMenu（建在 gsOpenPop 上）呈現同一份清單。
+   元素帶 data-obj-ty／data-obj-id。第 49b 輪起三份清單登記在 UI_ACTIONS（ui-actions.source.js 尾端），右鍵、Shift+F10、
+   長按都走共用委派；畫法仍是這裡的 jrnMenu（建在 gsOpenPop 上，與行首把手同一個小選單）。
    ───────────────────────────────────────────────────────────────────────── */
 const JRN = { lp: null, lpFired: 0, lpUntil: 0, anchor: null, returnTo: null, stack: [] };
 const JRN_TURN = [['p', '內文'], ['h1', '標題 1'], ['h2', '標題 2'], ['h3', '標題 3'], ['bullet', '項目'], ['todo', '待辦'], ['quote', '引言'], ['code', '程式碼'], ['divider', '分隔線']];
@@ -509,22 +508,9 @@ root.addEventListener('mousedown', e => {
 /* ------------------------------------------------------------------ */
 /* J-e 右鍵、鍵盤（Shift+F10／選單鍵）、J-f 手機長按                     */
 /* ------------------------------------------------------------------ */
-function jrnTargetOf(t) {
-  if (!t || !t.closest || S.wb !== 'journal') return null;
-  const el = t.closest('[data-obj-ty]');
-  if (!el || !root.contains(el)) return null;
-  return el;
-}
-root.addEventListener('contextmenu', e => {
-  if (e.shiftKey) return;
-  const t = e.composedPath ? e.composedPath()[0] : e.target;
-  // 日誌編輯區（打字的地方）保留瀏覽器原生右鍵：拼字、貼上、輸入法都在那裡
-  if (t && t.closest && (t.closest('[contenteditable="true"]') || t.closest('input, textarea'))) return;
-  const el = jrnTargetOf(t);
-  if (!el) return;
-  e.preventDefault();
-  jrnOpenFor(el, { at: { x: e.clientX, y: e.clientY } });
-}, { signal: controller.signal });
+/* 右鍵、聚焦列的 Shift+F10／選單鍵、手機長按：第 49b 輪起由 ui-actions 的共用委派打開（UI_ACTIONS 登記 block／chip／doing，
+   清單就是下面這三份 jrn*UiDef）。這裡只留共用委派管不到的一種：游標在日誌行的文字裡按 Shift+F10（那裡是 contenteditable，
+   共用委派刻意不碰），開那一行的選單、關掉後游標回到原處。日誌編輯區的右鍵仍是瀏覽器原生的。 */
 /* 行首把手可以用鍵盤：Tab 到把手，Enter 或空白鍵開同一份選單 */
 root.addEventListener('keydown', e => {
   if ((e.key !== 'Enter' && e.key !== ' ') || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -539,40 +525,16 @@ root.addEventListener('keydown', e => {
 root.addEventListener('keydown', e => {
   if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) || e.isComposing) return;
   const a = shadow.activeElement;
-  if (!a || (a.isContentEditable && !a.closest('.jd-side'))) {
-    // 游標在日誌行裡：開那一行的選單（不攔截原生右鍵，只接鍵盤）
-    const line = a && a.closest && a.closest('[data-obj-ty="block"]');
-    if (!line) return;
-    e.preventDefault();
-    let off = 0;
-    try { off = caretOff(a); } catch { off = 0; }
-    return jrnOpenFor(line, { anchor: line.querySelector('.eb-h') || line, returnTo: { el: a, id: line.getAttribute('data-id'), off } });
-  }
-  const el = jrnTargetOf(a);
-  if (!el) return;
+  const editing = !!a && (a.isContentEditable || !!(a.closest && a.closest('[contenteditable="true"]')));
+  if (!editing || a.closest('.jd-side')) return;
+  // 游標在日誌行裡：開那一行的選單（不攔截原生右鍵，只接鍵盤）
+  const line = a.closest && a.closest('[data-obj-ty="block"]');
+  if (!line) return;
   e.preventDefault();
-  jrnOpenFor(el, { anchor: a });
+  let off = 0;
+  try { off = caretOff(a); } catch { off = 0; }
+  return jrnOpenFor(line, { anchor: line.querySelector('.eb-h') || line, returnTo: { el: a, id: line.getAttribute('data-id'), off } });
 }, { signal: controller.signal });
-root.addEventListener('touchstart', e => {
-  const t = e.composedPath ? e.composedPath()[0] : e.target;
-  const el = jrnTargetOf(t);
-  if (!el || e.touches.length !== 1 || (t.closest && t.closest('button:not(.jo-doing), a, input, textarea, .stk'))) return;
-  const p = e.touches[0];
-  clearTimeout(JRN.lp && JRN.lp.timer);
-  JRN.lp = { el, x: p.clientX, y: p.clientY, timer: setTimeout(() => {
-    if (!JRN.lp || JRN.lp.el !== el) return;
-    JRN.lp = null;
-    JRN.lpFired = Date.now();
-    el.classList.add('jrn-press');
-    setTimeout(() => el.classList.remove('jrn-press'), 220);
-    jrnOpenFor(el, { sheet: true });
-  }, 500) };
-}, { passive: true, signal: controller.signal });
-root.addEventListener('touchmove', e => {
-  if (!JRN.lp) return;
-  const p = e.touches[0];
-  if (Math.abs(p.clientX - JRN.lp.x) > 8 || Math.abs(p.clientY - JRN.lp.y) > 8) { clearTimeout(JRN.lp.timer); JRN.lp = null; }
-}, { passive: true, signal: controller.signal });
 root.addEventListener('touchend', () => {
   if (JRN.lp) { clearTimeout(JRN.lp.timer); JRN.lp = null; }
   // 這一次按住已經開了動作表：放開手指之後補發的 mousedown／click（文件卡會補兩次 click）一律不算，

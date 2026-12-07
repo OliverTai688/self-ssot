@@ -337,7 +337,13 @@ check('D 補一筆紀錄（一行）：多一筆「沒做到」、狀態重算�
 check('D 補的紀錄標來源（手動 · 營運總表）', /手動 · 營運總表/.test(String(cmAfter.logs[0].src)))
 ;(q('[data-om-cml-del="0"]'))?.click()
 await tick()
-await pick('del')
+// assert-change: 第 49b 輪 C-07 刪一筆履行紀錄從狀態浮層的「刪除／取消」改成貼著按鈕的確認浮層；只是承諾裡的一項（不是整列），所以寫「10 分鐘內可以按「復原」」而不是 30 天
+{
+  const conf = q('.gs-pop.if-confirm')
+  check('D 刪一筆紀錄先貼著按鈕確認（不是置中彈窗、寫得出能不能還原）', !!conf && /刪除這筆紀錄/.test(conf!.textContent || '') && /10 分鐘內可以按「復原」/.test(conf!.textContent || '') && !/30 天/.test(conf!.textContent || '') && !q('#modalWrap.on'), conf && conf.textContent)
+  ;(conf?.querySelector('[data-if-ok]') as HTMLElement | null)?.click()
+  await tick()
+}
 check('D 刪一筆紀錄：回到原本筆數、狀態依剩下的重算（履行中）', db().commitments.find((c) => c.id === cmId)!.logs.length === logsBefore && db().commitments.find((c) => c.id === cmId)!.st === '履行中')
 
 /* E O-12 ------------------------------------------------------------- */

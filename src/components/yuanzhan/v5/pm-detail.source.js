@@ -1129,7 +1129,7 @@ function pmdStageInsp(p, ph) {
   </dl>
   <p class="pmd-rule">狀態由日期與里程碑推導：開始日已過＝進行中；結束日已過仍有未達成里程碑＝逾期；里程碑都達成且結束日已過＝已完成。</p>
   <div class="pm-tk-acts">${(st === 'now' || st === 'late') && polishJoins(ph.projectId) ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
-  ${can ? pmdBtn('刪除階段（里程碑回到未分階段）', () => pmdStageDelete(ph), 'pmd-del', 'data-pmd-stage-del') : ''}
+  ${can ? pmdBtn(typeof OP_LIVE !== 'undefined' && OP_LIVE ? '刪除階段（里程碑移到「執行」階段）' : '刪除階段（里程碑回到未分階段）', () => pmdStageDelete(ph), 'pmd-del', 'data-pmd-stage-del') : ''}
   <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${can ? '' : '你目前只能看。'}</p></div></div>`;
 }
 

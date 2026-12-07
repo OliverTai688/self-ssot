@@ -255,6 +255,13 @@ function pmfArchive(p, ids) {
       S.pmf.pick = {};
     })();
   };
+  // 第 49b 輪（C-07）：封存貼著按鈕確認（共用 ifConfirm），不開置中彈窗。
+  if (typeof ifConfirm === 'function' && typeof gsOpenPop === 'function') {
+    const go = _pendingOk;
+    _pendingOk = null;
+    const anchor = (typeof ucPickAnchor === 'function' && ucPickAnchor()) || (typeof ucFallbackAnchor === 'function' ? ucFallbackAnchor() : null);
+    return ifConfirm(anchor, { title: items.length === 1 ? `把「${items[0].name}」移到封存？` : `把 ${items.length} 個項目移到封存？`, body: '不會刪除，會搬到這個專案的 _封存，隨時可以搬回來。', verb: '移到封存', danger: false, onConfirm: go });
+  }
   openModal(
     '移到封存？',
     `<b style="color:var(--text)">${esc(items.map(x => x.name).join('、'))}</b><br>不會刪除，會搬到這個專案的 _封存，隨時可以搬回來。`,

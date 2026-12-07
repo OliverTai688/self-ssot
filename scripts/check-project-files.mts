@@ -92,8 +92,9 @@ const openA = async () => {
 const tab = async (k: string) => click(one(`.pm-tree [data-pm-tree-tab="${k}"]`), 60)
 const rowOf = (tbl: string, t: string) => all(`[data-ssot-tbl="${tbl}"] tr.ssot-r`).find((tr) => text(tr).includes(t))
 const popPick = async (label: string) => click(all('#ssotPop .ssot-po').find((b) => text(b).startsWith(label)), 40)
-const modalOk = async () => click(all('#modalWrap .btn.pri').pop(), 60)
-const modalCancel = async () => click(all('#modalWrap .btn').find((b) => text(b) === '取消'), 60)
+// assert-change: 第 49b 輪 C-07 封存與「客戶看得到」的確認改成貼著按鈕的浮層（.gs-pop.if-confirm），不再開置中的 #modalWrap；按的仍是同一顆主按鈕／取消
+const modalOk = async () => click(one('.gs-pop.if-confirm [data-if-ok]'), 60)
+const modalCancel = async () => click(one('.gs-pop.if-confirm [data-if-cancel]'), 60)
 
 /* A. P-11 雲端資料夾 ------------------------------------------------- */
 await openA()
@@ -136,7 +137,8 @@ check('A 等級可改（浮層：一般／內部／機密）', all('#ssotPop .ss
 await popPick('內部')
 check('A 等級改成內部（示範站只改畫面）', /等級\s*內部/.test(text(one('.pmf-side'))))
 await click(one('[data-pmf-archive]'), 40)
-check('A 封存先問一次（不會刪除）', /不會刪除/.test(text(one('#modalWrap'))))
+// assert-change: 第 49b 輪 C-07 確認從置中的 #modalWrap 改成貼著按鈕的浮層（.gs-pop.if-confirm）；同一句話照樣要出現，另外多驗沒有置中彈窗
+check('A 封存先問一次（不會刪除），貼著按鈕、不是置中彈窗', /不會刪除/.test(text(one('.gs-pop.if-confirm'))) && !one('#modalWrap.on'), text(one('.gs-pop.if-confirm')))
 await modalOk()
 check('A 封存＝搬到 _封存', !rowOf('pmfCloud', 'M02 驗收簽收單') && /_封存/.test(text(one('#toasts'))))
 await click(one('[data-pmf-folder="GD-arc"]'), 50)
@@ -197,7 +199,8 @@ check('C 右側：預覽、原始檔名、上傳、來源（連回訊息）、�
 await click(one('[data-pmf-to]'), 40)
 await popPick('[共用] 共用資料夾')
 await click(one('[data-pmf-file-one]'), 40)
-check('C 歸檔到客戶看得到的資料夾：先問一次', /客戶看得到這裡/.test(text(one('#modalWrap'))))
+// assert-change: 第 49b 輪 C-07 確認從置中的 #modalWrap 改成貼著按鈕的浮層（.gs-pop.if-confirm）；同一句話照樣要出現，另外多驗沒有置中彈窗
+check('C 歸檔到客戶看得到的資料夾：先問一次（貼著按鈕）', /客戶看得到這裡/.test(text(one('.gs-pop.if-confirm'))) && !one('#modalWrap.on'), text(one('.gs-pop.if-confirm')))
 await modalCancel()
 check('C 取消 → 檔案還在收件匣', (db().assets.find((a) => a.id === 'AST-DEMO-1') as Row)?.folderId === 'FLD-A-inbox')
 await click(one('[data-pmf-to]'), 40)

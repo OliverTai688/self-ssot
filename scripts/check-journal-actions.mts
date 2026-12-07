@@ -266,7 +266,11 @@ check('K 手機動作表不顯示鍵盤字母', v5Styles.includes('.jrn-sheet .j
   const T = (win as unknown as Record<string, any>).TouchEvent
   const fire = (type: string) => { const ev = T ? new T(type, { bubbles: true, cancelable: true, composed: true, touches: type === 'touchend' ? [] : [{ clientX: 40, clientY: 100, identifier: 1, target: title }] }) : Object.assign(new win.Event(type, { bubbles: true, composed: true }), { touches: type === 'touchend' ? [] : [{ clientX: 40, clientY: 100 }] }); title?.dispatchEvent(ev) }
   const stackBefore = all('#drawer.on, #drawer.open').length
+  // assert-change: 第 49b 輪 長按改由 ui-actions 的共用委派偵測（pointerdown、pointerType=touch），journal-actions 不再自己聽 touchstart；斷言不變
   fire('touchstart')
+  const pd = new win.MouseEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, clientX: 40, clientY: 100 })
+  Object.defineProperty(pd, 'pointerType', { value: 'touch' })
+  title?.dispatchEvent(pd)
   await tick(620)
   fire('touchend')
   for (const t of ['mousedown', 'mouseup', 'click', 'click']) title?.dispatchEvent(new win.MouseEvent(t, { bubbles: true, cancelable: true, composed: true }))

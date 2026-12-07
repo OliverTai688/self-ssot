@@ -67,6 +67,13 @@ function pmcConfirm(title, desc, okLabel) {
   return new Promise(resolve => {
     let settled = false;
     const finish = v => { if (!settled) { settled = true; resolve(v); } };
+    // 第 49b 輪（C-07）：貼著剛按的那顆按鈕確認（共用 ifConfirm），不開置中彈窗；點外面關掉＝取消。
+    if (typeof ifConfirm === 'function' && typeof gsOpenPop === 'function') {
+      const anchor = (typeof ucPickAnchor === 'function' && ucPickAnchor()) || (typeof ucFallbackAnchor === 'function' ? ucFallbackAnchor() : null);
+      ifConfirm(anchor, { title, body: desc, verb: okLabel, danger: false, onConfirm: () => finish(true), onCancel: () => finish(false) });
+      const watch = setInterval(() => { if (settled) return clearInterval(watch); if (!root.querySelector('.gs-pop.if-confirm')) { clearInterval(watch); finish(false); } }, 250);
+      return;
+    }
     _pendingOk = () => finish(true);
     openModal(title, desc, '', `<button class="btn" onclick="closeModal()">取消</button><button class="btn pri" onclick="runPending()">${esc(okLabel)}</button>`);
     const wrap = $('#modalWrap');
@@ -286,10 +293,16 @@ function pmcArchive(pid, id) {
   const c = pmcState(pid);
   const item = c.data.files.find(f => f.id === id) || pmcFolder(c, id);
   if (!item) return;
-  _pendingOk = () => {
+  const go = () => {
     if (c.file === id) c.file = null;
     pmcDo(pid, { action: 'archive', id }, () => `已移到 <b>_封存</b>`);
   };
+  // 第 49b 輪（C-07）：封存也貼著按鈕確認（不是刪除：主按鈕用藍色）。
+  if (typeof ifConfirm === 'function' && typeof gsOpenPop === 'function') {
+    const anchor = (typeof ucPickAnchor === 'function' && ucPickAnchor()) || (typeof ucFallbackAnchor === 'function' ? ucFallbackAnchor() : null);
+    return ifConfirm(anchor, { title: `把「${item.name}」移到封存？`, body: '不會刪除，會搬到專案資料夾裡的 _封存，隨時可以搬回來。', verb: '移到封存', danger: false, onConfirm: go });
+  }
+  _pendingOk = go;
   openModal('移到封存？', `<b style="color:var(--text)">${esc(item.name)}</b><br>不會刪除，會搬到專案資料夾裡的 _封存，隨時可以搬回來。`, '',
     `<button class="btn" onclick="closeModal()">取消</button><button class="btn pri" onclick="runPending()">移到封存</button>`);
 }
