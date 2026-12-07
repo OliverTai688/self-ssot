@@ -101,6 +101,11 @@ const KINDS: Record<string, string> = {
   PAICONV: "負責人的個人 AI 對話標題（第 35 輪：只有本人）",
   PAIMSG: "負責人的個人 AI 對話內容（第 35 輪：只有本人，公司 AI 也讀不到）",
   PAIMEM: "負責人在個人 AI 記下的私人記憶（第 35 輪：公司 AI 讀不到）",
+  SITVREC: "負責人的訪談錄音（第 44 輪 #74：只有本人可聽；object_key）",
+  SITVSUG: "負責人的待確認建議（第 44 輪 #75：只有本人；value 與原話）",
+  SITVTEAM: "團隊自評的原始回答（第 44 輪 #71：只給全隊分布，原文不出）",
+  SITVMS: "負責人的里程碑回顧原文與待確認觀察（第 44 輪 #69）",
+  MEDIAPX: "成員沒參與的節奏紀錄上的錄音（第 44 輪 #68：檔名與 object_key）",
 }
 
 /**
@@ -349,6 +354,69 @@ async function main() {
     seedErrors.push(`status-interview: ${(error as Error).message.split("\n").slice(-1)[0]}`)
   }
 
+  // 第 44 輪（#68～#76）：錄音、建議、團隊自評原文、里程碑回顧原文、節奏紀錄錄音。成員一律看不到；對照是成員自己的建議與自己參與的節奏錄音。
+  const r44 = { ownerRec: "", ownerMedia: "", memberMedia: "", rhX: `RH-${TAG}-X`, rhL: `RH-${TAG}-L`, day: "2031-03-03" }
+  try {
+    const { displayWeek, windowState } = await import("../../src/lib/status-interview/status-interview")
+    const week = displayWeek(new Date())
+    const w = windowState(new Date()).previous
+    const later = new Date(Date.now() + 90 * 86400000)
+    const ownerSession = await db.statusInterviewSession.create({
+      data: { workspaceId, seat: "yz", kind: `probe44-${RUN}`, week, templateVersion: 2, status: "answered", opensAt: w.opensAt, closesAt: w.closesAt, answeredAt: new Date() },
+      select: { id: true },
+    })
+    const rec = await db.statusAnswerRecording.create({
+      data: { workspaceId, seat: "yz", sessionId: ownerSession.id, questionKey: "stuck", seq: 1, bucket: "probe", objectKey: `operating/${workspaceId}/status-interview/${MARK("SITVREC")}.webm`, mimeType: "audio/webm", bytes: 1000, status: "ready", archiveAfter: later },
+      select: { id: true },
+    })
+    r44.ownerRec = rec.id
+    await db.statusSuggestion.create({
+      data: { workspaceId, seat: "yz", sessionId: ownerSession.id, kind: "task_blocker", targetRef: `tk:ISS-${TAG}-PAL`, targetLabel: MARK("SITVSUG"), value: MARK("SITVSUG"), source: { questionKey: "stuck", n: 2, label: "x", segments: [1], quote: MARK("SITVSUG") } },
+    })
+    // 團隊自評：用一個不存在的席位、本週已送出的場次，原文是標記（分布只算 1～5，原文不該出現在任何回應）
+    const teamSession = await db.statusInterviewSession.create({
+      data: { workspaceId, seat: `probe-${RUN}`, kind: "weekly", week, templateVersion: 2, status: "answered", opensAt: w.opensAt, closesAt: w.closesAt, answeredAt: new Date() },
+      select: { id: true },
+    })
+    await db.statusAnswer.create({ data: { sessionId: teamSession.id, questionKey: "team", text: MARK("SITVTEAM"), archiveAfter: later } })
+    const msSession = await db.statusInterviewSession.create({
+      data: { workspaceId, seat: "yz", kind: "milestone", week: `M-${RUN}`, templateVersion: 1, status: "answered", opensAt: w.opensAt, closesAt: later, answeredAt: new Date() },
+      select: { id: true },
+    })
+    await db.statusAnswer.create({ data: { sessionId: msSession.id, questionKey: "good", text: MARK("SITVMS"), archiveAfter: later } })
+    await db.statusObservation.create({
+      data: { workspaceId, seat: "yz", sessionId: msSession.id, kind: "milestone", itemLabel: MARK("SITVMS"), code: "good", value: MARK("SITVMS"), quotes: [{ kind: "answer", label: "x", ref: "sitv:x", text: MARK("SITVMS") }], strength: "self", personState: "pending", week: `M-${RUN}`, observedOn: "2026-01-01" },
+    })
+    // 對照：成員自己的待確認建議
+    const memberSession = await db.statusInterviewSession.create({
+      data: { workspaceId, seat: "lily", kind: `probe44-${RUN}`, week, templateVersion: 2, status: "answered", opensAt: w.opensAt, closesAt: w.closesAt, answeredAt: new Date() },
+      select: { id: true },
+    })
+    await db.statusSuggestion.create({
+      data: { workspaceId, seat: "lily", sessionId: memberSession.id, kind: "task_blocker", targetRef: `tk:ISS-${TAG}-PAL`, targetLabel: CTRL("SITVSUGMINE"), value: CTRL("SITVSUGMINE"), source: { questionKey: "stuck", n: 2, label: "x", segments: [], quote: "x" } },
+    })
+  } catch (error) {
+    seedErrors.push(`status-interview-r44: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+  }
+  // 節奏紀錄的錄音：負責人自己的節奏（成員不是參與者）上的錄音是標記；成員參與的節奏上的錄音是對照
+  await seed("r44-rhythms", [
+    { collection: "rhythms", id: r44.rhX, op: "create", after: { id: r44.rhX, title: `${TAG} 節奏 X`, kind: "ritual", scope: "company", ownerIds: ["yz"], rrule: "FREQ=WEEKLY", dtstart: "2031-03-01", expectMedia: ["note", "audio"] } },
+    { collection: "rhythms", id: r44.rhL, op: "create", after: { id: r44.rhL, title: `${TAG} 節奏 L`, kind: "ritual", scope: "company", ownerIds: ["lily"], rrule: "FREQ=WEEKLY", dtstart: "2031-03-01", expectMedia: ["note", "audio"] } },
+    { collection: "sessions", id: `${r44.rhX}|${r44.day}`, op: "create", after: { rhythmId: r44.rhX, occurrenceDate: r44.day, state: "done", note: `${TAG}` } },
+    { collection: "sessions", id: `${r44.rhL}|${r44.day}`, op: "create", after: { rhythmId: r44.rhL, occurrenceDate: r44.day, state: "done", note: `${TAG}` } },
+  ])
+  try {
+    const sessionOf = async (rh: string) =>
+      (await db.rhythmSession.findUnique({ where: { rhythmId_occurrenceDate: { rhythmId: resolveWorkbenchRowId("rhythms", rh), occurrenceDate: new Date(`${r44.day}T00:00:00.000Z`) } }, select: { id: true } }))?.id ?? null
+    const sx = await sessionOf(r44.rhX)
+    const sl = await sessionOf(r44.rhL)
+    if (sx) r44.ownerMedia = (await db.operatingMedia.create({ data: { kind: "AUDIO", url: "", filename: `${MARK("MEDIAPX")}.m4a`, bytes: 1000, sessionId: sx, workspaceId, bucket: "probe", objectKey: `operating/${workspaceId}/media/${MARK("MEDIAPX")}.m4a`, mimeType: "audio/mp4", uploadedBy: "yz", status: "ready" }, select: { id: true } })).id
+    if (sl) r44.memberMedia = (await db.operatingMedia.create({ data: { kind: "AUDIO", url: "", filename: `${CTRL("MEDIAMINE")}.m4a`, bytes: 1000, sessionId: sl, workspaceId, bucket: "probe", objectKey: `operating/${workspaceId}/media/probe-${RUN}-mine.m4a`, mimeType: "audio/mp4", uploadedBy: "yz", status: "ready" }, select: { id: true } })).id
+    if (!sx || !sl) seedErrors.push("operating-media: 節奏紀錄沒有建立")
+  } catch (error) {
+    seedErrors.push(`operating-media: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+  }
+
   // AI 長期記憶（第 19 輪 C 線：operating_ai_memories／operating_ai_memory_uses）。表還不存在時略過，
   // 上線後自動涵蓋：負責人私人記憶、沒參與專案的專案記憶、金流記憶，成員一律不該看到。
   const memories: string[] = []
@@ -517,10 +585,21 @@ async function main() {
       return allIds
     }
 
+    // 第 44 輪：要三個參數才組得出來的網址（錄音清單），以及「別人的錄音 id 一定要 404」
+    const EXTRA: Record<string, string[]> = {
+      "/api/company/operating/media": [
+        `/api/company/operating/media?target=session&rhythm=${encodeURIComponent(r44.rhX)}&date=${r44.day}`,
+        `/api/company/operating/media?target=session&rhythm=${encodeURIComponent(r44.rhL)}&date=${r44.day}`,
+        ...(r44.ownerMedia ? [`/api/company/operating/media?id=${r44.ownerMedia}`, `/api/company/operating/media?id=${r44.ownerMedia}&download=1`] : []),
+      ],
+      "/api/company/operating/status-interview": r44.ownerRec ? [`/api/company/operating/status-interview?rec=${r44.ownerRec}`, `/api/company/operating/status-interview?rec=${r44.ownerRec}&download=1`] : [],
+    }
+    const MUST_404 = new Set([...(r44.ownerRec ? [`?rec=${r44.ownerRec}`] : []), ...(r44.ownerMedia ? [`?id=${r44.ownerMedia}`] : [])])
+
     // ---- 路由清單 ----
     const { routes, skipped } = discoverRoutes()
     for (const route of routes) {
-      const urls = expandRoute(route, valuesFor, idsForSegment)
+      const urls = [...expandRoute(route, valuesFor, idsForSegment), ...(EXTRA[route.path] ?? [])]
       for (const url of urls) {
         requests++
         let status = 0
@@ -535,6 +614,10 @@ async function main() {
         }
         body = stripEcho(body, url, route.path)
         ;(statuses[route.path] ??= {})[String(status)] = ((statuses[route.path] ?? {})[String(status)] ?? 0) + 1
+        // 別人的錄音：不只內容不能出現，回應碼一定要是 404（不簽網址、不透露有沒有這一筆）
+        for (const tail of MUST_404) {
+          if (url.includes(tail) && status !== 404) leaks.push({ kind: tail.startsWith("?rec=") ? "SITVREC" : "MEDIAPX", label: "別人的錄音沒有回 404", route: route.path, url, status, paths: [`status ${status}`] })
+        }
         for (const m of body.matchAll(CTRL_RE)) controlsSeen.add(m[1])
         const kinds = new Set([...body.matchAll(MARK_RE)].map((m) => m[1]))
         for (const [k, v] of Object.entries(NUM_KINDS)) {
@@ -563,7 +646,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", ...(personalLive ? ["PAIMINE"] : [])]
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

@@ -77,3 +77,61 @@
 .sitv-open .ssot-c-t .ssot-t1,.sitv-open .ssot-c-t .ssot-t2{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 右側容器沒停靠（較窄）時：實況放到表格下方，表格維持全寬 */
 @media (max-width:1300px){.ssot-split.open.sitv-open{grid-template-columns:minmax(0,1fr)}.sitv-open > aside.sitv-side{position:static;max-height:none}}
+/* 第 44 輪（F 線）：1181～1300 寬時右側由容器停靠（上面的 1300 規則碰不到），表格只剩約 470px。
+   「日期」「負責」在實況欄出現時變成可收的欄（status-interview.source.js），共用的表格排欄會先收它們，實況欄留在可見範圍 */
+/* 固定欄寬（table-layout:fixed）下，收起來的欄（.ssot-xh，display:none）仍各分一份剩下的寬度，標題欄被擠窄、整張表被撐寬：
+   有欄被收起時改回自動欄寬（收起的欄就不佔位），其他欄照上面的寬度 */
+.sitv-open .ssot-tbl:has(>thead>tr>th.ssot-xh){table-layout:auto}
+.sitv-open .ssot-tbl:has(>thead>tr>th.ssot-xh) [data-col="title"]{max-width:0;width:100%}
+@media (min-width:1181px) and (max-width:1300px){.sitv-open .ssot-tbl th[data-col="live"]{width:140px!important}.sitv-open .ssot-tbl td[data-col="live"]{max-width:140px}}
+/* 第 44 輪：團隊狀態自評（#71）——全隊同一份分布，旁邊一行人數 */
+.sitv-pulse{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--border,#232a33)}
+.sitv-pulse .sitv-ph em{margin-left:auto}
+.sitv-pbars{display:flex;align-items:flex-end;gap:8px;height:56px}
+.sitv-pb{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;flex:1;height:100%}
+.sitv-pb i{display:block;width:100%;max-width:28px;min-height:2px;border-radius:4px 4px 0 0;background:var(--pri-br,#1f4d73)}
+.sitv-pb em{font-style:normal;font-size:11px;color:var(--text-3,#626b77)}
+.sitv-team button{width:30px}
+.sitv-qa.opt .sitv-qh{color:var(--text-2,#99a2af)}
+/* 第 44 輪：里程碑回顧（#69） */
+.sitv-ms{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--border,#232a33)}
+.sitv-ms .sitv-ph .ssot-chip{margin-left:auto}
+.sitv-ms .sitv-ot em{font-style:normal;color:var(--text-3,#626b77)}
+/* 第 44 輪：每月抽樣複核（#70） */
+.sitv-fix{max-width:140px;min-height:28px;font-size:12.5px}
+.sitv-rt{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12.5px;color:var(--text,#e9ecf1)}
+.sitv-rt th,.sitv-rt td{padding:6px 4px;text-align:left;border-bottom:1px solid var(--border,#232a33);overflow-wrap:anywhere}
+.sitv-rt th{font-weight:500;color:var(--text-2,#99a2af)}
+/* 第 44 輪：節奏紀錄與活動的錄音（#68，operating-media.source.js） */
+.omm{display:flex;flex-direction:column;gap:6px;padding:8px 0;min-width:0}
+.omm-h{display:flex;align-items:baseline;gap:8px}
+.omm-h b{font-size:13px;font-weight:600;color:var(--text,#e9ecf1)}
+.omm-h .ssot-dim{margin-left:auto;font-size:12px}
+.omm-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;font-size:12.5px;color:var(--text,#e9ecf1)}
+.omm-r.removed{opacity:.6}
+.omm-n{display:flex;align-items:center;gap:5px;flex:1 1 160px;min-width:0}
+.omm-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.omm-r em{font-style:normal;font-size:12px;color:var(--text-3,#626b77)}
+.omm-a{display:flex;gap:4px;margin-left:auto}
+.omm-a .btn:not(.pri){color:var(--pri,#6cb6ff)}
+.omm-player{flex:1 0 100%;width:100%;height:36px}
+.omm-up{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--pri,#6cb6ff)}
+.omm-up.busy{opacity:.7;cursor:progress}
+/* 第 44 輪（#74／#76）：看著題目錄音回答、裝置上轉文字 */
+.sitv-recs{display:flex;flex-direction:column;gap:6px}
+.sitv-rec{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:var(--text,#e9ecf1)}
+.sitv-rec>span{display:inline-flex;align-items:center;gap:4px;flex:1 1 140px;min-width:0}
+.sitv-rec .btn:not(.pri),.sitv-rec-tools .btn:not(.pri){color:var(--pri,#6cb6ff)}
+.sitv-recup{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.sitv-stt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:var(--surface-2,#161a20);font-size:12.5px;color:var(--text,#e9ecf1)}
+.sitv-stt[data-sitv-stt-run]{flex-direction:row;flex-wrap:wrap;align-items:center}
+.sitv-stt-m button{padding:4px 10px}
+.sitv-stt-bar{flex:1 1 120px;height:6px;border-radius:3px;background:var(--border,#232a33);overflow:hidden}
+.sitv-stt-bar i{display:block;height:100%;background:var(--pri,#6cb6ff)}
+/* 畫面驗證第一次修正：建議套用被拒時，原因貼著按鈕顯示 */
+.sitv-err{font-size:12.5px;color:var(--danger,#ef8a82)}
+/* 畫面驗證第一次修正：手機（≤820）可點範圍至少 40px。--tap-min 是可點高度的 token（第 49a 輪共用 token 上 main 後改接那一個） */
+@media (max-width:820px){
+  .sitv .btn,.sitv-fix,.sitv-stt-m button,.sitv-recup,.sitv-entry,.sitv-sig,.omm .btn,.omm-up{min-height:var(--tap-min,40px)}
+  .sitv-scale button{height:var(--tap-min,40px);min-width:var(--tap-min,40px)}
+}

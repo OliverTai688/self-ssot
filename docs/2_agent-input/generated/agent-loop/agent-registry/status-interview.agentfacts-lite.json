@@ -2,13 +2,13 @@
   "schema": "personal-os.agentfacts-lite",
   "version": "0.3.0",
   "generatedAt": "2026-12-06",
-  "note": "Weekly status-interview pass of the one company AI (RES-042: one AI + tool library; this is a toolset of that AI, not a separate agent). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. Completely separate from research interviews (RES-042 Q2, interview-ai): research interviews are never given to the company AI; this is the company's own weekly status interview stored in Personal OS. PLN-077 round 23 (RES-048 ITV-1..6, O-03, O-16); Owner decisions 2026-12-06: Friday 09:00 Asia/Taipei for 48 hours, raw text always kept and only archived after 90 days (never deleted), AI follow-ups on by default (#10 approves AI interviews), owner can turn it off.",
+  "note": "Weekly status-interview pass of the one company AI (RES-042: one AI + tool library; this is a toolset of that AI, not a separate agent). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. Completely separate from research interviews (RES-042 Q2, interview-ai): research interviews are never given to the company AI; this is the company's own weekly status interview stored in Personal OS. PLN-077 round 23 (RES-048 ITV-1..6, O-03, O-16); Owner decisions 2026-12-06: Friday 09:00 Asia/Taipei for 48 hours, raw text always kept and only archived after 90 days (never deleted), AI follow-ups on by default (#10 approves AI interviews), owner can turn it off. Round 44 (Owner 2026-12-07 #69-#71): milestone review interviews (participants only, 7 days after a milestone is marked achieved, 4 questions, separate codebook good/surprise/risk/support; never written to bonus, confirmation layer or reviews), an optional team self-rating question (1-5, never sent to the AI, shown only as one team-wide distribution), a monthly coding spot-check by the owner (system-drawn sample of 10 confirmed/edited observations, at least one per code; results per code only, no person, no ranking, never sent to the AI). A failed or timed-out model call now keeps its reserved estimate in the ledger instead of 0. Round 44 (#74-#76): answers can be recorded per question (raw audio, owner-of-answer only, never deleted, archived after 90 days); speech-to-text runs on the person's own device (Whisper via transformers.js in a Web Worker), never on any cloud transcription service and never via the Claude API (which does not take audio); only the text the person reviewed and saved is sent to the company AI, which proposes status updates that the person must apply.",
   "manifest": {
     "id": "personal-os:status-interview",
     "agent_name": "urn:agent:personal-os:StatusInterview",
     "label": "StatusInterview",
     "description": "Runs the weekly status check-in for one person: asks up to 2 follow-up questions per answer, then codes the person's own answers plus the person's own team-space journal paragraphs into draft status observations (codebook: doing, blocked, waiting, todo, done, next, confidence) with verbatim quotes and sources. The person confirms, edits or hides each draft; the owner only ever sees confirmed or edited observations. No scores, no rankings, no inferred mood.",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "provider": {
       "name": "Claude API (claude-sonnet-5-5, forced tools followup and status_observations). When Claude is not connected, JOURNAL_AI_PROVIDER=mock, the org setting is off or the company monthly budget is exhausted: no follow-ups and a rule-based coder produces the drafts (still drafts that need the person's confirmation). Checks use the rule-based path only",
       "url": null
@@ -26,7 +26,9 @@
         "src/lib/services/operating-ai.service.ts (spendBetween counts status_interview_sessions.usage)",
         "src/lib/settings/operating-settings.catalog.ts (org setting ai.statusInterview, hidden, default on)",
         "prisma/migrations/20261207025500_status_interviews/migration.sql",
-        "src/components/yuanzhan/v5/status-interview.source.js"
+        "src/components/yuanzhan/v5/status-interview.source.js",
+        "prisma/migrations/20261207065500_r44_status_interview_followups/migration.sql",
+        "src/lib/services/asset-project-access.ts (projectLevelForViewer: who is a participant of the milestone's project)"
       ]
     },
     "schedule": {
@@ -47,38 +49,91 @@
       "record": "status_interview_sessions.usage (per call cost, model, at, by, step); numbers only"
     },
     "endpoints": {
-      "internal": ["GET/POST /api/company/operating/status-interview (signed-in seat, database mode)", "GET /api/cron/status-interview (CRON_SECRET only)"],
+      "internal": [
+        "GET/POST /api/company/operating/status-interview (signed-in seat, database mode)",
+        "GET /api/cron/status-interview (CRON_SECRET only)"
+      ],
       "external": []
     },
-    "protocols": ["internal"],
+    "protocols": [
+      "internal"
+    ],
     "capabilities": [
       {
         "id": "ask-followup",
         "description": "After an answer, decide whether to ask one short follow-up question (max 2 per question, never on the 1-5 confidence scale). Output must be a question or it is dropped.",
         "riskLevel": "LOW",
         "requiresHumanApproval": false,
-        "allowedTargetModules": ["status_answers.followups"]
+        "allowedTargetModules": [
+          "status_answers.followups"
+        ]
       },
       {
         "id": "code-observations",
         "description": "Code the person's own non-archived answers plus the person's own team-space journal paragraphs of that week into draft observations. Unknown codes and unknown sources are dropped; quotes must be verbatim or are replaced by the source text. Server-side cross-check with the person's own task statuses (not sent to the model) sets strength: signal (2+ sources), clue (1 source), talk (contradiction), self (self-rating).",
         "riskLevel": "MEDIUM",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["status_observations (personState = pending)"]
+        "allowedTargetModules": [
+          "status_observations (personState = pending)"
+        ]
       },
       {
         "id": "owner-status-view",
         "description": "Owner-only view of confirmed or edited observations per person with status WIP (confirmed 'doing' items; 'waiting on external' counted separately; WIP limit 3 is a reference only) and the person's confidence.",
         "riskLevel": "MEDIUM",
         "requiresHumanApproval": false,
-        "allowedTargetModules": ["status_observations (read, confirmed/edited only)"]
+        "allowedTargetModules": [
+          "status_observations (read, confirmed/edited only)"
+        ]
+      },
+      {
+        "id": "code-milestone-review",
+        "description": "Code the person's own non-archived milestone review answers (no journal, no tasks) into draft observations with the milestone codebook (good, surprise, risk, support). Unknown codes and sources are dropped. Drafts are pending until the person confirms; the owner only sees confirmed/edited ones. Never written to bonus, ConfirmedFact or any review/score.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "status_observations (kind = milestone, personState = pending)"
+        ]
+      },
+      {
+        "id": "coding-spot-check",
+        "description": "Owner-only monthly spot check: the system draws a fixed sample (10 per month, at least one per code) of last month's confirmed/edited observations; the owner marks each AI code right or wrong. Results are aggregated per code only (accuracy, person edit rate, hide rate). No model call.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "status_coding_reviews"
+        ]
+      },
+      {
+        "id": "suggest-status-updates",
+        "description": "From the person's own saved (reviewed) answer text plus a server-computed list of objects that person may write (own tasks; milestones of projects they lead; project health for the owner only), propose status updates (task blocker, milestone risk, project health) each citing question number, recording segment and a verbatim quote. Nothing is written until the person applies one; the server re-checks permission at apply time and never writes money, bonus or confirmed facts.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "status_suggestions (pending)",
+          "project_tasks.blocker + operating_comments (after the person applies)",
+          "operating_comments on milestones (after apply)",
+          "projects.health (owner only, after apply)"
+        ]
       }
     ],
     "skills": [],
     "auth": {
-      "methods": ["Supabase session or explicit dev mock → YUANZHAN seat; owner = seat role owner", "cron: CRON_SECRET bearer token compared with timingSafeEqual"],
-      "requiredScopes": ["operating seat"],
-      "errorCodes": { "unauthenticated": 401, "no_seat": 403, "source_not_database": 403, "not_found": 404, "closed": 409, "no_followup": 409 }
+      "methods": [
+        "Supabase session or explicit dev mock → YUANZHAN seat; owner = seat role owner",
+        "cron: CRON_SECRET bearer token compared with timingSafeEqual"
+      ],
+      "requiredScopes": [
+        "operating seat"
+      ],
+      "errorCodes": {
+        "unauthenticated": 401,
+        "no_seat": 403,
+        "source_not_database": 403,
+        "not_found": 404,
+        "closed": 409,
+        "no_followup": 409
+      }
     },
     "trust": {
       "approvalLevel": "DRAFT_ONLY",
@@ -92,7 +147,12 @@
         "writing shared notes (operating_comments) or company AI conversation messages",
         "scores, rankings or inferred mood",
         "calling an external model in checks",
-        "external registration or cross-organization access"
+        "external registration or cross-organization access",
+        "send the team self-rating (question 5) to any model, code it into observations or show it per person",
+        "write milestone review observations into bonus, ConfirmedFact, payroll or any review",
+        "show coding spot-check results per person or rank people",
+        "send audio to any model or transcription service (speech-to-text runs on the person's device only)",
+        "write suggestions without the person applying them, or write money, bonus, payroll or confirmed facts"
       ],
       "attestations": [
         "scripts/check-status-interview.mts (pure functions, static guards, cron, setting, budget, manifest, jsdom O-03/O-16) 2026-12-06",

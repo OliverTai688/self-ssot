@@ -48,3 +48,6 @@ next-env.d.ts
 # 某些工具在 repo 根目錄留下的 0-byte 暫存檔（_tmp_21_*, _tmp_36_* …）。
 # 它們曾被誤加進 commit，見 RPT-007 2026-09-26。
 _tmp_*
+
+# 第 44 輪：離線語音辨識的 onnxruntime-web 執行檔（建置時由 scripts/copy-ort-wasm.mjs 從 node_modules 複製）
+/public/vendor/onnxruntime-web/

@@ -978,6 +978,8 @@ model ProjectMilestone {
   /// 里程碑獎金（P3）。0＝這個里程碑不帶獎金。
   /// 有了它，人事頁那一格才是算出來的；在這之前它是 payroll 草稿裡手打的數字。
   bonusAmount Int                     @default(0) @map("bonus_amount")
+  /// 標成「已達成」的時間（第 44 輪 · Owner #69：里程碑回顧訪談從這個時間開 7 天）。改回進行中清空；之前達成的舊列是 null（不補開訪談）。
+  completedAt DateTime?               @map("completed_at")
 
   /// 交付夾（INTEGRATION-DECISION §5）：`20260411_M04_網站資源一版/` 成為 M04 的交付夾。
   /// 這是**連結**，不是包含 —— 資料夾不會被搬進里程碑，刪掉里程碑也不該動到檔案。
@@ -1815,6 +1817,19 @@ model OperatingMedia {
   occasionId String?            @map("occasion_id") @db.Uuid
   occasion   Occasion?          @relation(fields: [occasionId], references: [id], onDelete: Cascade)
   createdAt  DateTime           @default(now()) @map("created_at")
+  // ── 第 44 輪（F 線 · Owner #68）：錄音上傳與播放。只新增可空欄；檔案在 R2，不做逐字稿（transcript 一直空著）、AI 不讀。
+  workspaceId String?   @map("workspace_id") @db.Uuid
+  bucket      String?
+  /// 伺服器產生的 R2 key（不收前端給的）
+  objectKey   String?   @unique(map: "operating_media_object_key_key") @map("object_key")
+  mimeType    String?   @map("mime_type")
+  /// 上傳者的席位（yz、lily…）
+  uploadedBy  String?   @map("uploaded_by")
+  /// uploading | ready | failed
+  status      String    @default("ready")
+  /// 上傳者刪除：30 天內可還原，之後封存（列與 R2 檔案都不刪）
+  removedAt   DateTime? @map("removed_at")
+  removedBy   String?   @map("removed_by")
 
   @@index([sessionId], map: "operating_media_session_idx")
   @@index([occasionId], map: "operating_media_occasion_idx")
@@ -3947,6 +3962,11 @@ model StatusInterviewSession {
   updatedAt       DateTime            @updatedAt @map("updated_at")
   answers         StatusAnswer[]
   observations    StatusObservation[]
+  /// 里程碑回顧（kind = milestone，第 44 輪 · Owner #69）：里程碑的 id。每週實況是 null。
+  /// 里程碑回顧的 week 存 `M-<里程碑 id>`，讓既有唯一鍵 (seat, kind, week) 變成「每人每個里程碑一場」（只新增、不改舊鍵）。
+  subjectRef      String?             @map("subject_ref")
+  recordings      StatusAnswerRecording[]
+  suggestions     StatusSuggestion[]
 
   @@unique([workspaceId, seat, kind, week], map: "status_interview_sessions_seat_week_key")
   @@index([workspaceId, week], map: "status_interview_sessions_week_idx")
@@ -3998,12 +4018,99 @@ model StatusObservation {
   week        String
   observedOn  String                  @map("observed_on")
   decidedAt   DateTime?               @map("decided_at")
+  /// weekly | milestone（第 44 輪：里程碑回顧的觀察另一組 codebook，不進每週 WIP）
+  kind        String                  @default("weekly")
   createdAt   DateTime                @default(now()) @map("created_at")
   updatedAt   DateTime                @updatedAt @map("updated_at")
+  codingReviews StatusCodingReview[]
 
   @@index([workspaceId, seat, week], map: "status_observations_seat_week_idx")
   @@index([workspaceId, week, personState], map: "status_observations_week_state_idx")
   @@map("status_observations")
+}
+
+/// 看著題目錄音回答（第 44 輪 · Owner #74／#75／#76）：一題可以錄幾段音。錄音是訪談原文：
+/// 只有本人可聽；永久保存、建立 90 天後只標封存（不刪）；沒有刪除路徑（外鍵 RESTRICT）。AI 不讀音檔——
+/// 轉文字在本人的瀏覽器裡做（離線 Whisper），文字由本人看過、改過才存成回答。
+model StatusAnswerRecording {
+  id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String                 @map("workspace_id") @db.Uuid
+  seat         String
+  sessionId    String                 @map("session_id") @db.Uuid
+  session      StatusInterviewSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  questionKey  String                 @map("question_key")
+  /// 這一題的第幾段（1 起算）
+  seq          Int
+  bucket       String
+  objectKey    String                 @unique(map: "status_answer_recordings_object_key_key") @map("object_key")
+  mimeType     String                 @map("mime_type")
+  bytes        Int
+  /// uploading | ready | failed
+  status       String                 @default("uploading")
+  archiveAfter DateTime               @map("archive_after")
+  archivedAt   DateTime?              @map("archived_at")
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+
+  @@unique([sessionId, questionKey, seq], map: "status_answer_recordings_seq_key")
+  @@map("status_answer_recordings")
+}
+
+/// 狀態更新建議（第 44 輪 · Owner #75）：AI 只讀本人確認過的文字提出，附來源（題號、錄音段、引句）。
+/// 只有本人看得到；本人確認後伺服器再查一次權限才寫回（自己任務的卡點、自己帶的里程碑風險；負責人另可改專案健康）。
+/// 金額、獎金、確認層一律不寫。只新增、不刪。
+model StatusSuggestion {
+  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId    String                 @map("workspace_id") @db.Uuid
+  seat           String
+  sessionId      String                 @map("session_id") @db.Uuid
+  session        StatusInterviewSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  /// task_blocker | milestone_risk | project_health
+  kind           String
+  /// tk:<工作編號> | ms:<里程碑編號> | pj:<專案編號>
+  targetRef      String                 @map("target_ref")
+  targetLabel    String                 @map("target_label")
+  value          String
+  /// project_health 才有：GOOD | WATCH | RISK
+  health         String?
+  /// { questionKey, n, label, segments: number[], quote }
+  source         Json
+  /// pending | applied | dismissed
+  state          String                 @default("pending")
+  appliedText    String?                @map("applied_text")
+  appliedNoteRef String?                @map("applied_note_ref")
+  decidedAt      DateTime?              @map("decided_at")
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  @@index([workspaceId, seat, state], map: "status_suggestions_seat_state_idx")
+  @@map("status_suggestions")
+}
+
+/// 每月抽樣複核（第 44 輪 · RES-048 §6.2 · Owner #70）：負責人看 AI 分類對不對。
+/// 樣本只從上個月「本人已確認或修改」的觀察裡由系統固定抽（每月 10 筆、每分類至少 1 筆），負責人不能挑。
+/// 結果只用在團隊層級的分類正確率；不分人、不排名、不送 AI、不對外。只新增，不刪。
+model StatusCodingReview {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId   String            @map("workspace_id") @db.Uuid
+  /// 台灣時間的月份，例如 2026-11
+  month         String
+  observationId String            @map("observation_id") @db.Uuid
+  observation   StatusObservation @relation(fields: [observationId], references: [id], onDelete: Restrict)
+  /// 抽樣當下 AI 給的分類（快照）
+  code          String
+  /// right | wrong；null＝還沒看
+  verdict       String?
+  /// 判「不對」時選的正確分類
+  correctCode   String?           @map("correct_code")
+  reviewerSeat  String?           @map("reviewer_seat")
+  reviewedAt    DateTime?         @map("reviewed_at")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  @@unique([workspaceId, month, observationId], map: "status_coding_reviews_month_obs_key")
+  @@index([workspaceId, month], map: "status_coding_reviews_month_idx")
+  @@map("status_coding_reviews")
 }
 
 /// AI 長期記憶（新版介面 A-06，PLN-077 第 19 輪；Owner #31 第二批，只新增）。

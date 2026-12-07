@@ -1245,7 +1245,10 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
     { phaseNodeId: data.phaseNodeId, title: data.title, date: data.date, acceptance: data.acceptance, derivedFrom: data.derivedFrom, bonusAmount: data.bonusAmount },
     ctx,
   )
-  await q().projectMilestone.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
+  // 第 44 輪（F 線 · Owner #69，只追加）：標成已達成的那一刻記 completedAt（里程碑回顧訪談從這裡開 7 天）；
+  // 原本就是已達成的不改時間，改回進行中清空。
+  const completedAt = data.status === "COMPLETED" ? (existing?.status === "COMPLETED" ? (existing.completedAt ?? null) : new Date()) : null
+  await q().projectMilestone.upsert({ where: { id }, create: { id, ...data, completedAt, workbenchRef: change.id }, update: { ...data, completedAt, workbenchRef: change.id } })
   await syncMilestone(q(), id)
 }
 

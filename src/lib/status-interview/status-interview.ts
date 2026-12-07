@@ -11,6 +11,8 @@
  * 來源代號一律用 `sitv:` 開頭：不能出現 `interview:數字`，否則研究訪談的撤回排程（/api/cron/interview-redact）
  * 會把它當成 interview-ai 的場次拿去查。
  */
+import { createHash } from "node:crypto"
+
 import type { JournalLine } from "@/lib/ai/journal-ai/corpus"
 
 export const STATUS_INTERVIEW_SETTING_KEY = "ai.statusInterview"
@@ -25,7 +27,8 @@ export const SITV_MODEL = "claude-sonnet-5-5"
 export const SITV_FOLLOWUP_MAX_TOKENS = 300
 export const SITV_CODER_MAX_TOKENS = 1500
 export const SITV_REF_PREFIX = "sitv:"
-export const TEMPLATE_VERSION = 1
+/** 第 2 版（第 44 輪 · Owner #71）：加一題可不答的團隊狀態自評（第 5 題）。舊場次照第 1 版。 */
+export const TEMPLATE_VERSION = 2
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const TPE = 8 * HOUR
@@ -33,15 +36,52 @@ const TPE = 8 * HOUR
 const OPEN_HOUR_TPE = 9
 const WINDOW_HOURS = 48
 
-export type QuestionKey = "done" | "stuck" | "next" | "confidence"
-export type Question = { key: QuestionKey; n: number; q: string; hint: string; scale?: boolean }
+export type QuestionKey = "done" | "stuck" | "next" | "confidence" | "team" | MilestoneKey
+export type MilestoneKey = "good" | "surprise" | "risk" | "support"
+export type Question = { key: QuestionKey; n: number; q: string; hint: string; scale?: boolean; optional?: boolean }
 export const WEEKLY_QUESTIONS: Question[] = [
   { key: "done", n: 1, q: "本週完成了什麼？", hint: "一兩件就好，寫項目名稱" },
   { key: "stuck", n: 2, q: "現在卡在哪？在等誰？", hint: "沒有就寫「沒有」" },
   { key: "next", n: 3, q: "下週要做什麼？", hint: "寫項目名稱" },
   { key: "confidence", n: 4, q: "這週的進度信心（1～5）", hint: "1＝很沒把握，5＝很有把握", scale: true },
+  // 第 44 輪 · Owner #71：團隊狀態自評。可不答、只收 1～5、不收文字；不追問、不送 AI、不編碼成觀察、不進 WIP；
+  // 只彙總成全隊同一份分布（人數少也照樣顯示，Owner 明確接受兩人時看得到對方分數）。
+  { key: "team", n: 5, q: "這週團隊合作得順不順？（1～5，可不答）", hint: "1＝很不順，5＝很順", scale: true, optional: true },
 ]
 export const QUESTION_KEYS = WEEKLY_QUESTIONS.map((q) => q.key)
+/** 不送 AI、不追問、不編碼的題目（只當全隊分布）。 */
+export const NO_AI_KEYS: QuestionKey[] = ["team"]
+/** 1～5 量表題（只收整數）。 */
+export const SCALE_KEYS: QuestionKey[] = ["confidence", "team"]
+
+/* ------------------------------------------------------------------ */
+/* 里程碑回顧訪談（第 44 輪 · RES-048 §6.2 · Owner #69）                 */
+/* ------------------------------------------------------------------ */
+/** 里程碑被標「已達成」起開 7 天；每位參與者各一場；可跳過、不追討、不寄信。 */
+export const MILESTONE_WINDOW_DAYS = 7
+export const MILESTONE_TEMPLATE_VERSION = 1
+export const MILESTONE_QUESTIONS: Question[] = [
+  { key: "good", n: 1, q: "這個里程碑做得好的是什麼？", hint: "一兩件就好" },
+  { key: "surprise", n: 2, q: "過程中有什麼意外？", hint: "沒有就寫「沒有」" },
+  { key: "risk", n: 3, q: "接下來的風險？", hint: "沒有就寫「沒有」" },
+  { key: "support", n: 4, q: "需要什麼支援？", hint: "沒有就寫「沒有」" },
+]
+export const MILESTONE_KEYS = MILESTONE_QUESTIONS.map((q) => q.key)
+/** 里程碑回顧的 codebook（另一組，不進每週 WIP；明文不進獎金、確認層、考核）。 */
+export const MILESTONE_CODEBOOK: Array<{ code: MilestoneKey; label: string }> = [
+  { code: "good", label: "做得好" },
+  { code: "surprise", label: "意外" },
+  { code: "risk", label: "風險" },
+  { code: "support", label: "需要支援" },
+]
+/** 里程碑回顧的 week 欄存 `M-<里程碑 id>`：既有唯一鍵 (seat, kind, week) 因此是「每人每個里程碑一場」（只新增，不改舊鍵）。 */
+export const milestoneWeek = (milestoneId: string) => `M-${milestoneId}`
+export type InterviewKind = "weekly" | "milestone"
+export const questionsOf = (kind: string): Question[] => (kind === "milestone" ? MILESTONE_QUESTIONS : WEEKLY_QUESTIONS)
+export const codesOf = (kind: string): string[] => (kind === "milestone" ? MILESTONE_CODEBOOK.map((c) => c.code) : CODEBOOK.map((c) => c.code))
+export function milestoneWindow(completedAt: Date): { opensAt: Date; closesAt: Date } {
+  return { opensAt: completedAt, closesAt: new Date(completedAt.getTime() + MILESTONE_WINDOW_DAYS * DAY) }
+}
 
 export type Code = "doing" | "blocked" | "waiting" | "todo" | "done" | "next" | "confidence"
 export const CODEBOOK: Array<{ code: Code; label: string }> = [
@@ -159,7 +199,7 @@ export function taskAgreement(code: string, task: TaskRef): "agree" | "contradic
 /* AI 輸出驗證                                                          */
 /* ------------------------------------------------------------------ */
 export type SourceText = { ref: string; kind: "answer" | "journal"; label: string; text: string }
-export type CodedDraft = { code: Code; item: string; value: string; quotes: Quote[]; confidence: number | null }
+export type CodedDraft = { code: Code | MilestoneKey; item: string; value: string; quotes: Quote[]; confidence: number | null }
 
 const clip = (s: unknown, n: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, n) : "")
 
@@ -177,9 +217,10 @@ export function validateFollowup(raw: unknown): string | null {
  *   - code 不在 codebook 的丟掉；source 要是這次送出的來源之一（不能編出不存在的來源）；
  *   - 引句要是原文的一段，不是就換成原文開頭（不讓模型改寫本人的話）。
  */
-export function validateCoded(raw: unknown, sources: SourceText[]): CodedDraft[] {
+export function validateCoded(raw: unknown, sources: SourceText[], codes: Iterable<string> = CODES): CodedDraft[] {
   const list = (raw && typeof raw === "object" ? (raw as { observations?: unknown }).observations : null) as unknown[] | null
   if (!Array.isArray(list)) return []
+  const allowed = new Set(codes)
   const byRef = new Map(sources.map((s) => [s.ref, s]))
   const out: CodedDraft[] = []
   for (const x of list) {
@@ -187,14 +228,14 @@ export function validateCoded(raw: unknown, sources: SourceText[]): CodedDraft[]
     const o = x as Record<string, unknown>
     const code = String(o.code ?? "")
     const src = byRef.get(String(o.source ?? ""))
-    if (!CODES.has(code) || !src) continue
+    if (!allowed.has(code) || !src) continue
     const item = clip(o.item, 60)
     const value = clip(o.value, 120)
     if (!item || !value) continue
     let quote = clip(o.quote, 160)
     if (!quote || !src.text.includes(quote)) quote = clip(src.text, 80)
     const conf = Number(o.confidence)
-    out.push({ code: code as Code, item, value, quotes: [{ kind: src.kind, label: src.label, ref: src.ref, text: quote }], confidence: code === "confidence" && conf >= 1 && conf <= 5 ? Math.round(conf) : null })
+    out.push({ code: code as Code | MilestoneKey, item, value, quotes: [{ kind: src.kind, label: src.label, ref: src.ref, text: quote }], confidence: code === "confidence" && conf >= 1 && conf <= 5 ? Math.round(conf) : null })
     if (out.length >= MAX_OBSERVATIONS) break
   }
   return out
@@ -211,6 +252,7 @@ export function ruleCoded(sources: SourceText[]): CodedDraft[] {
   const q = (s: SourceText, text: string): Quote[] => [{ kind: s.kind, label: s.label, ref: s.ref, text: clip(text, 80) }]
   for (const s of sources) {
     const key = s.ref.split("#")[1]
+    if ((NO_AI_KEYS as string[]).includes(key)) continue
     if (s.kind === "answer" && key === "confidence") {
       const n = Number((s.text.match(/[1-5]/) || [])[0])
       if (n) out.push({ code: "confidence", item: "本週", value: `進度信心 ${n} / 5`, quotes: q(s, s.text), confidence: n })
@@ -307,15 +349,23 @@ export function wipOf(rows: Array<{ code: string; itemRef: string | null; itemLa
 /* ------------------------------------------------------------------ */
 /* 送 AI 的來源（只有本人的回答＋本人在圓展空間日誌的段落）                  */
 /* ------------------------------------------------------------------ */
-export function answerSources(sessionId: string, week: string, answers: Array<{ questionKey: string; text: string; followups: unknown; archivedAt: Date | null }>): SourceText[] {
+export function answerSources(
+  sessionId: string,
+  week: string,
+  answers: Array<{ questionKey: string; text: string; followups: unknown; archivedAt: Date | null }>,
+  kind: string = "weekly",
+): SourceText[] {
   const out: SourceText[] = []
   for (const a of answers) {
     if (a.archivedAt) continue
-    const q = WEEKLY_QUESTIONS.find((x) => x.key === a.questionKey)
+    // 團隊狀態自評（Owner #71）永遠不送 AI
+    if ((NO_AI_KEYS as string[]).includes(a.questionKey)) continue
+    const q = questionsOf(kind).find((x) => x.key === a.questionKey)
     if (!q) continue
     const fu = (Array.isArray(a.followups) ? a.followups : []) as Array<{ q?: string; a?: string | null }>
     const text = [a.text, ...fu.filter((f) => f.a).map((f) => String(f.a))].join("\n")
-    out.push({ ref: `${SITV_REF_PREFIX}${sessionId}#${q.key}`, kind: "answer", label: `實況訪談 ${weekLabel(week)} · 第 ${q.n} 題`, text: clip(text, MAX_ANSWER_CHARS) })
+    const label = kind === "milestone" ? `里程碑回顧 · 第 ${q.n} 題` : `實況訪談 ${weekLabel(week)} · 第 ${q.n} 題`
+    out.push({ ref: `${SITV_REF_PREFIX}${sessionId}#${q.key}`, kind: "answer", label, text: clip(text, MAX_ANSWER_CHARS) })
   }
   return out
 }
@@ -364,4 +414,240 @@ export function followupPrompt(q: Question, text: string, previous: Array<{ q: s
 }
 export function coderPrompt(sources: SourceText[]): string {
   return sources.map((s) => `[${s.ref}]（${s.label}）\n${s.text}`).join("\n\n")
+}
+
+/* ------------------------------------------------------------------ */
+/* 里程碑回顧：規則版編碼與模型提示（Owner #69）                           */
+/* ------------------------------------------------------------------ */
+/** 規則版：每一題的回答就是那一類的一筆（「沒有」的跳過）。項目一律是里程碑名稱。 */
+export function ruleCodedMilestone(sources: SourceText[], milestoneTitle: string): CodedDraft[] {
+  const out: CodedDraft[] = []
+  for (const s of sources) {
+    const key = s.ref.split("#")[1] as MilestoneKey
+    if (s.kind !== "answer" || !(MILESTONE_KEYS as string[]).includes(key)) continue
+    const first = s.text.split("\n")[0].trim()
+    if (!first || NONE.test(first)) continue
+    out.push({ code: key, item: clip(milestoneTitle, 60) || "里程碑", value: clip(s.text.replace(/\n/g, "；"), 120), quotes: [{ kind: "answer", label: s.label, ref: s.ref, text: clip(first, 80) }], confidence: null })
+  }
+  return out.slice(0, MAX_OBSERVATIONS)
+}
+export const MILESTONE_CODER_SYSTEM = `你把一位同事對一個已達成里程碑的回顧回答，依固定 codebook 編成「回顧觀察」草稿，給他本人確認。
+codebook：good 做得好的、surprise 意外、risk 接下來的風險、support 需要的支援。
+規則：每筆只用一個來源（source 填來源代號），quote 必須逐字取自該來源；item 寫事情名稱（10～30 字），value 一句話說明。不評價人、不做分數或排名，不推論情緒或士氣，不寫來源沒有的事。用繁體中文。`
+export const MILESTONE_CODER_TOOL = {
+  name: "status_observations",
+  description: "里程碑回顧觀察草稿",
+  input_schema: {
+    type: "object",
+    properties: {
+      observations: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { code: { type: "string", enum: MILESTONE_CODEBOOK.map((c) => c.code) }, item: { type: "string" }, value: { type: "string" }, source: { type: "string" }, quote: { type: "string" } },
+          required: ["code", "item", "value", "source", "quote"],
+        },
+      },
+    },
+    required: ["observations"],
+  },
+} as const
+
+/* ------------------------------------------------------------------ */
+/* 團隊狀態自評的全隊分布（Owner #71）                                     */
+/* ------------------------------------------------------------------ */
+export type TeamPulse = { n: number; dist: number[]; median: number | null }
+/** 至少幾人回答才給分布（第 44 輪安全驗證：1 人時等於直接顯示那個人的分數）。 */
+export const TEAM_PULSE_MIN = 2
+/** 只算 1～5 的整數；回傳每一分的人數（dist[0]＝1 分）與中位數。不帶任何人的席位。 */
+export function teamPulseOf(values: Array<string | number>): TeamPulse {
+  const nums = values.map((v) => Number(String(v).trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5).sort((a, b) => a - b)
+  const dist = [0, 0, 0, 0, 0]
+  for (const n of nums) dist[n - 1]++
+  const median = nums.length ? (nums.length % 2 ? nums[(nums.length - 1) / 2] : (nums[nums.length / 2 - 1] + nums[nums.length / 2]) / 2) : null
+  return { n: nums.length, dist, median }
+}
+
+/* ------------------------------------------------------------------ */
+/* 每月抽樣複核（第 44 輪 · RES-048 §6.2 · Owner #70）                   */
+/* ------------------------------------------------------------------ */
+export const REVIEW_SAMPLE_SIZE = 10
+/** 上個月（台灣時間），例如 2026-11。 */
+export function previousMonth(now: Date): string {
+  const t = new Date(now.getTime() + TPE)
+  const y = t.getUTCFullYear()
+  const m = t.getUTCMonth() // 0-based：這個月；上個月 = m - 1
+  return m === 0 ? `${y - 1}-12` : `${y}-${String(m).padStart(2, "0")}`
+}
+/**
+ * 系統固定抽樣：依（月份＋觀察 id）的雜湊排順序，負責人不能挑。
+ * 先讓每一個出現過的分類各抽 1 筆，再依順序補到 10 筆（不足 10 筆就全部）。
+ */
+export function drawSample<T extends { id: string; code: string }>(month: string, candidates: T[], size = REVIEW_SAMPLE_SIZE): T[] {
+  const rank = (id: string) => createHash("sha256").update(`${month}:${id}`).digest("hex")
+  const ordered = [...candidates].sort((a, b) => (rank(a.id) < rank(b.id) ? -1 : rank(a.id) > rank(b.id) ? 1 : 0))
+  const picked: T[] = []
+  const seen = new Set<string>()
+  for (const c of ordered) {
+    if (picked.length >= size) break
+    if (!seen.has(c.code)) {
+      seen.add(c.code)
+      picked.push(c)
+    }
+  }
+  for (const c of ordered) {
+    if (picked.length >= size) break
+    if (!picked.includes(c)) picked.push(c)
+  }
+  return picked
+}
+export type CodeStat = { code: string; label: string; reviewed: number; right: number; decided: number; edited: number; hidden: number }
+/** 只到分類層級（不分人、不排名）：抽樣正確率＋本人修改率／隱藏率。 */
+export function codingSummary(reviews: Array<{ code: string; verdict: string | null }>, decided: Array<{ code: string; personState: string }>): CodeStat[] {
+  const labels = new Map<string, string>([...CODEBOOK, ...MILESTONE_CODEBOOK].map((c) => [c.code, c.label]))
+  const codes = [...new Set([...reviews.map((r) => r.code), ...decided.map((d) => d.code)])].filter((c) => labels.has(c))
+  return codes.map((code) => ({
+    code,
+    label: labels.get(code) ?? code,
+    reviewed: reviews.filter((r) => r.code === code && r.verdict).length,
+    right: reviews.filter((r) => r.code === code && r.verdict === "right").length,
+    decided: decided.filter((d) => d.code === code && ["confirmed", "edited", "hidden"].includes(d.personState)).length,
+    edited: decided.filter((d) => d.code === code && d.personState === "edited").length,
+    hidden: decided.filter((d) => d.code === code && d.personState === "hidden").length,
+  }))
+}
+
+/* ------------------------------------------------------------------ */
+/* 看著題目錄音回答（第 44 輪 · Owner #74／#75）                          */
+/*   一題可以錄幾段音（R2，只有本人可聽、永久保存、90 天後封存、沒有刪除路徑）；       */
+/*   轉成文字這一步目前是本人整理／打字（回答欄），AI 只讀本人確認過的文字。          */
+/*   之後換成裝置上的語音辨識，也只是替換「填字」那一步。                          */
+/* ------------------------------------------------------------------ */
+export const MAX_RECORDINGS_PER_QUESTION = 5
+/** 量表題（進度信心、團隊狀態）不錄音。 */
+export const recordableKey = (kind: string, key: string) => questionsOf(kind).some((q) => q.key === key && !q.scale)
+
+/* ------------------------------------------------------------------ */
+/* 狀態更新建議（#75）：AI 從本人確認過的文字提出，本人確認才寫入；寫回範圍伺服器判斷      */
+/* ------------------------------------------------------------------ */
+export type SuggestionKind = "task_blocker" | "milestone_risk" | "project_health"
+export const SUGGESTION_KINDS: SuggestionKind[] = ["task_blocker", "milestone_risk", "project_health"]
+export const SUGGESTION_LABEL: Record<SuggestionKind, string> = { task_blocker: "任務卡點", milestone_risk: "里程碑風險", project_health: "專案健康" }
+export const HEALTH_VALUES = ["GOOD", "WATCH", "RISK"] as const
+export type Health = (typeof HEALTH_VALUES)[number]
+export const HEALTH_LABEL: Record<Health, string> = { GOOD: "良好", WATCH: "注意", RISK: "有風險" }
+export const MAX_SUGGESTIONS = 8
+export const MAX_SUGGESTION_CHARS = 200
+export const SITV_SUGGEST_MAX_TOKENS = 1500
+
+/** 這個人可以寫的對象（伺服器依權限算好；送 AI 的也只有這幾個）。 */
+export type SuggestTarget = { ref: string; label: string; extra?: string }
+export type SuggestTargets = { task_blocker: SuggestTarget[]; milestone_risk: SuggestTarget[]; project_health: SuggestTarget[] }
+export type SuggestionSource = { questionKey: string; n: number; label: string; segments: number[]; quote: string }
+export type SuggestionDraft = { kind: SuggestionKind; targetRef: string; targetLabel: string; value: string; health: Health | null; source: SuggestionSource }
+/** 每一題的文字來源，附這一題有哪幾段錄音（錄音本身不送 AI）。 */
+export type AnswerWithSegments = SourceText & { questionKey: string; n: number; segments: number[] }
+
+export const segmentLabel = (segments: number[]) => (segments.length ? `錄音第 ${segments.join("、")} 段` : "文字回答")
+
+/**
+ * 驗證 AI 的建議：kind 要在清單內、對象要是伺服器給的那幾個（不能自己編出別人的工作）、
+ * 來源要是這次送出的某一題、引句要是本人文字的一段（不是就換成本人文字開頭）、錄音段要是那一題有的。
+ * 健康只收 GOOD／WATCH／RISK。同一對象同一類只留第一筆。
+ */
+export function validateSuggestions(raw: unknown, answers: AnswerWithSegments[], targets: SuggestTargets): SuggestionDraft[] {
+  const list = (raw && typeof raw === "object" ? (raw as { suggestions?: unknown }).suggestions : null) as unknown[] | null
+  if (!Array.isArray(list)) return []
+  const byRef = new Map(answers.map((a) => [a.ref, a]))
+  const out: SuggestionDraft[] = []
+  const seen = new Set<string>()
+  for (const x of list) {
+    if (!x || typeof x !== "object") continue
+    const o = x as Record<string, unknown>
+    const kind = String(o.kind ?? "") as SuggestionKind
+    if (!SUGGESTION_KINDS.includes(kind)) continue
+    const target = targets[kind].find((t) => t.ref === String(o.target ?? ""))
+    const src = byRef.get(String(o.source ?? ""))
+    if (!target || !src) continue
+    const value = clip(o.value, MAX_SUGGESTION_CHARS)
+    if (!value) continue
+    const health = kind === "project_health" ? ((HEALTH_VALUES as readonly string[]).includes(String(o.health)) ? (String(o.health) as Health) : null) : null
+    if (kind === "project_health" && !health) continue
+    const key = `${kind}|${target.ref}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    let quote = clip(o.quote, 160)
+    if (!quote || !src.text.includes(quote)) quote = clip(src.text, 80)
+    const seg = Number(o.segment)
+    const segments = Number.isInteger(seg) && src.segments.includes(seg) ? [seg] : src.segments
+    out.push({ kind, targetRef: target.ref, targetLabel: target.label, value, health, source: { questionKey: src.questionKey, n: src.n, label: src.label, segments, quote } })
+    if (out.length >= MAX_SUGGESTIONS) break
+  }
+  return out
+}
+
+/** 規則版（模型沒接上、額度用完）：每週「卡在哪」對到本人的一件工作 → 任務卡點；里程碑回顧「風險」→ 那個里程碑的風險。 */
+export function ruleSuggestions(answers: AnswerWithSegments[], targets: SuggestTargets): SuggestionDraft[] {
+  const out: SuggestionDraft[] = []
+  const tasks: TaskRef[] = targets.task_blocker.map((t) => ({ ref: t.ref, title: t.label, status: "Doing" }))
+  for (const a of answers) {
+    const first = a.text.split("\n")[0].trim()
+    if (!first || NONE.test(first)) continue
+    const source = { questionKey: a.questionKey, n: a.n, label: a.label, segments: a.segments, quote: clip(first, 80) }
+    if (a.questionKey === "stuck") {
+      const t = matchTask(first, first, tasks)
+      if (t) out.push({ kind: "task_blocker", targetRef: t.ref, targetLabel: t.title, value: clip(first, MAX_SUGGESTION_CHARS), health: null, source })
+    }
+    if (a.questionKey === "risk" && targets.milestone_risk.length === 1) {
+      const m = targets.milestone_risk[0]
+      out.push({ kind: "milestone_risk", targetRef: m.ref, targetLabel: m.label, value: clip(first, MAX_SUGGESTION_CHARS), health: null, source })
+    }
+  }
+  return out.slice(0, MAX_SUGGESTIONS)
+}
+
+export const SUGGEST_SYSTEM = `你從一位同事本人確認過的訪談文字裡，找出可以更新到工作台的狀態，提成「建議」給他本人確認。
+只能用下面列出的對象（對象代號照抄），沒有合適的對象就不要提：
+- task_blocker：他負責的工作現在卡在哪（value 寫一句卡點，例如「等客戶簽回驗收單」）
+- milestone_risk：他帶的里程碑接下來的風險（value 寫一句風險）
+- project_health：專案健康（health 只能是 GOOD、WATCH、RISK；value 寫一句理由）——清單是空的就不要提
+規則：每筆附 source（來源代號）與 quote（逐字取自該來源）；segment 是那一題的錄音段號（不確定就不填）。不寫金額、獎金、薪資；不評價人；不推論情緒；不寫來源沒有的事。用繁體中文。`
+export const SUGGEST_TOOL = {
+  name: "status_suggestions",
+  description: "狀態更新建議",
+  input_schema: {
+    type: "object",
+    properties: {
+      suggestions: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            kind: { type: "string", enum: SUGGESTION_KINDS },
+            target: { type: "string" },
+            value: { type: "string" },
+            health: { type: "string", enum: [...HEALTH_VALUES] },
+            source: { type: "string" },
+            quote: { type: "string" },
+            segment: { type: "number" },
+          },
+          required: ["kind", "target", "value", "source", "quote"],
+        },
+      },
+    },
+    required: ["suggestions"],
+  },
+} as const
+
+export function suggestPrompt(answers: AnswerWithSegments[], targets: SuggestTargets): string {
+  const tlist = (k: SuggestionKind) => (targets[k].length ? targets[k].map((t) => `- ${t.ref}：${t.label}${t.extra ? `（${t.extra}）` : ""}`).join("\n") : "（沒有）")
+  return [
+    "【可以更新的對象】",
+    `task_blocker：\n${tlist("task_blocker")}`,
+    `milestone_risk：\n${tlist("milestone_risk")}`,
+    `project_health：\n${tlist("project_health")}`,
+    "",
+    "【本人確認過的文字】",
+    ...answers.map((a) => `[${a.ref}]（${a.label} · ${segmentLabel(a.segments)}）\n${a.text}`),
+  ].join("\n")
 }

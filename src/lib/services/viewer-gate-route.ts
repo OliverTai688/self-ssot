@@ -61,6 +61,8 @@ export const RESPONSE_GATE = {
   "personal-ai.own": "personal-ai-store.service.ts（只有本人；負責人與公司 AI 都讀不到）",
   /** 個人 AI 可以附的檔（第 35 輪第一次修正）：取自 presentStoreForViewer 的 store.assets，只留本人上傳或看得到的專案檔、金流排除（personal-ai-store.service.ts listAttachable） */
   "personal-ai.files": "personal-ai-store.service.ts listAttachable（presentStoreForViewer 的 store.assets，收窄到本人上傳／參與專案、排除金流）",
+  /** 節奏紀錄與活動的錄音（第 44 輪 · Owner #68）：上傳者、參與者、負責人；每次查資料庫（operating-media.service.ts） */
+  media: "operating-media.service.ts（上傳者／參與者／負責人，每次查資料庫）",
 } as const
 
 export type ResponseKind = keyof typeof RESPONSE_GATE
