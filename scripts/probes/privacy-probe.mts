@@ -98,6 +98,9 @@ const KINDS: Record<string, string> = {
   AIMEMP: "負責人的私人 AI 記憶",
   AIMEMPX: "沒參與專案的 AI 記憶",
   AIMEMFIN: "金流 AI 記憶",
+  PAICONV: "負責人的個人 AI 對話標題（第 35 輪：只有本人）",
+  PAIMSG: "負責人的個人 AI 對話內容（第 35 輪：只有本人，公司 AI 也讀不到）",
+  PAIMEM: "負責人在個人 AI 記下的私人記憶（第 35 輪：公司 AI 讀不到）",
 }
 
 /**
@@ -380,6 +383,40 @@ async function main() {
     }
   }
 
+  // 個人 AI 的伺服器對話（第 35 輪 C 線：personal_ai_conversations／personal_ai_messages）。表還不存在時略過。
+  // 負責人的對話、訊息、個人 AI 記憶，成員一律不該看到；成員自己的對話是對照（PAIMINE，代表個人 AI 的路由真的有打到）。
+  const personalConvs: string[] = []
+  let personalLive = false
+  {
+    const pool = new Pool({ connectionString: dbUrl })
+    try {
+      const has = await pool.query<{ t: string | null }>(`select to_regclass('public.personal_ai_conversations')::text as t`)
+      if (has.rows[0]?.t) {
+        personalLive = true
+        const conv = async (profileId: string, title: string, text: string) => {
+          const row = await pool.query<{ id: string }>(`insert into personal_ai_conversations (profile_id, title, title_auto, last_message_at, updated_at) values ($1, $2, false, now(), now()) returning id`, [profileId, title])
+          await pool.query(`insert into personal_ai_messages (conversation_id, seq, role, text, status, updated_at) values ($1, 1, 'user', $2, 'done', now()), ($1, 2, 'assistant', $2, 'done', now())`, [row.rows[0].id, text])
+          personalConvs.push(row.rows[0].id)
+        }
+        await conv(ownerProfile.id, MARK("PAICONV"), MARK("PAIMSG"))
+        await conv(memberProfile.id, CTRL("PAIMINE"), CTRL("PAIMINE"))
+        const body = MARK("PAIMEM")
+        const row = await pool.query<{ id: string }>(
+          `insert into operating_ai_memories (workspace_id, owner_id, owner_key, scope, body, status, source_kind, source_label, body_hash, confirmed_at, confirmed_by_id, updated_at)
+           values ($1, $2, 'yz', 'personal', $3, 'active', 'personal_ai', $3, md5($3), now(), $2, now()) returning id`,
+          [workspaceId, ownerProfile.id, body],
+        )
+        memories.push(row.rows[0].id)
+      } else {
+        console.log("個人 AI 的伺服器對話表不存在（第 35 輪尚未上線）：略過個人 AI 標記")
+      }
+    } catch (error) {
+      seedErrors.push(`personal ai: ${(error as Error).message.split("\n")[0]}`)
+    } finally {
+      await pool.end()
+    }
+  }
+
   if (seedErrors.length) {
     console.error(`探針植入失敗 ${seedErrors.length} 項（schema 或寫入規則可能改了，請更新探針）：`)
     for (const e of seedErrors) console.error("  - " + e)
@@ -422,6 +459,20 @@ async function main() {
     leaks.push({ kind, label: KINDS[kind] ?? kind, route: "ai:shared-corpus", url: "loadJournalCorpus(companyOnly)", status: 0, paths: ["corpus"] })
   }
   if (sharedCorpus.includes(CTRL("TASK"))) controlsSeen.add("SHAREDTASK")
+  // 個人 AI 的私人資料不進公司 AI（第 35 輪）：連負責人自己的公司 AI 語料與這一輪的記憶上下文都不能有
+  if (personalLive) {
+    try {
+      const { loadJournalCorpus } = await import("../../src/lib/ai/journal-ai/corpus-loader")
+      const { turnContext } = await import("../../src/lib/services/ai-memory.service")
+      const ownCorpus = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: ownerProfile.id, viewerKey: "yz", companyOnly: false, today: new Date().toISOString().slice(0, 10) }))
+      const ownCtx = JSON.stringify(await turnContext({ profileId: ownerProfile.id, seatKey: "yz", workspaceId }, { id: "00000000-0000-4000-8000-000000000000", agent: "journal", ownerId: ownerProfile.id, sharedAt: null }))
+      for (const kind of ["PAICONV", "PAIMSG", "PAIMEM"]) {
+        if (ownCorpus.includes(MARK(kind)) || ownCtx.includes(MARK(kind))) leaks.push({ kind, label: KINDS[kind], route: "ai:owner-company-context", url: "loadJournalCorpus(owner)+turnContext(owner)", status: 0, paths: ["corpus/context"] })
+      }
+    } catch (error) {
+      console.error(`公司 AI 的負責人語料組不起來（探針需要更新）：${(error as Error).message.split("\n")[0]}`)
+    }
+  }
   const statuses: Record<string, Record<string, number>> = {}
   let requests = 0
   try {
@@ -441,9 +492,10 @@ async function main() {
       session: sessions,
       draft: drafts,
       memory: memories,
+      personal: personalConvs,
       misc: [`ISS-${MARK("PXTASK")}`, `MS-${MARK("PXMS")}`, `PH-${MARK("PXPHASE")}`, `T-${MARK("TXNCO")}`, `CT-${MARK("CONTRACT")}`, `FLD-${MARK("PXFOLDER")}`, chId, `DOC-${MARK("PRIVDOC")}`, `LIB-${MARK("PRIVFILE")}`, `RM-${MARK("REMINDER")}`, periodId, journalDay],
     }
-    const allIds = [...new Set([...ids.project, ...ids.asset, ...ids.session, ...ids.draft, ...ids.memory, ...ids.misc])]
+    const allIds = [...new Set([...ids.project, ...ids.asset, ...ids.session, ...ids.draft, ...ids.memory, ...ids.personal, ...ids.misc])]
     const TYPES = ["asset", "project", "issue", "task", "milestone", "journal", "txn", "contract", "doc", "request", "link", "file", "agenda", "reminder", "decision", "note"]
     // 搜尋字只用標記的片段：完整標記放進網址會被頁面原樣回顯
     const SEARCH = ["PRIVACY_MARK", RUN, TAG, "探針", "機密"]
@@ -461,6 +513,7 @@ async function main() {
       if (route.includes("/sessions/")) return ids.session
       if (route.includes("/drafts/")) return ids.draft
       if (route.includes("/memories/")) return ids.memory
+      if (route.includes("/personal-ai/conversations/")) return ids.personal
       return allIds
     }
 
@@ -510,7 +563,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC"]
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

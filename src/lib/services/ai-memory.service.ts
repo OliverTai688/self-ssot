@@ -81,7 +81,7 @@ export type AiMemoryView = {
   confirmedAt: string | null
 }
 
-const SOURCE_KINDS = new Set(["said", "conversation", "close"])
+const SOURCE_KINDS = new Set(["said", "conversation", "close"]) // personal_ai 不在這裡：公司 AI 這一側不能建立個人 AI 的記憶
 
 function ownerSeat(actor: AiActor): boolean {
   return isOwnerSeat(actor.seatKey)
@@ -107,8 +107,17 @@ async function lensFor(actor: AiActor, needProjects = true): Promise<Lens> {
   return { actor, owner: ownerSeat(actor), projects: needProjects ? await visibleProjects(actor) : new Set() }
 }
 
+/**
+ * 個人 AI 學到或記下的（source_kind＝personal_ai，第 35 輪 A-15）：公司 AI 一律看不到、用不到、改不到，
+ * 連主人自己在公司 AI 這一側也一樣（「公司 AI 也讀不到這裡」）。它們只走 personal-ai-store.service.ts。
+ */
+const PERSONAL_AI_SOURCE = "personal_ai"
+/** 給 Prisma where 用：排除個人 AI 的記憶。 */
+const NOT_PERSONAL_AI = { NOT: { sourceKind: PERSONAL_AI_SOURCE } } as const
+
 function canSee(l: Lens, r: MemoryRow): boolean {
   if (r.deletedAt || r.workspaceId !== l.actor.workspaceId) return false
+  if (r.sourceKind === PERSONAL_AI_SOURCE) return false
   const mine = r.ownerId === l.actor.profileId
   if (r.status === "candidate" || r.status === "rejected") return mine
   if (r.scope === "personal") return mine
@@ -146,7 +155,7 @@ function toView(l: Lens, r: MemoryRow): AiMemoryView {
 /** 讀得到的那一筆；看不到與不存在回同一句話，不帶內容。 */
 async function seeable(l: Lens, id: string): Promise<MemoryRow> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new AiNotFoundError("找不到這則記憶。")
-  const row = await db.operatingAiMemory.findFirst({ where: { id, workspaceId: l.actor.workspaceId, deletedAt: null } })
+  const row = await db.operatingAiMemory.findFirst({ where: { id, workspaceId: l.actor.workspaceId, deletedAt: null, ...NOT_PERSONAL_AI } })
   if (!row || !canSee(l, row)) throw new AiNotFoundError("找不到這則記憶。")
   return row
 }
@@ -160,6 +169,7 @@ export async function listMemories(actor: AiActor): Promise<{ memories: AiMemory
       workspaceId: actor.workspaceId,
       deletedAt: null,
       status: { not: "rejected" },
+      ...NOT_PERSONAL_AI,
       OR: [{ ownerId: actor.profileId }, { scope: { in: ["company", "project"] }, status: { in: ["active", "disabled"] } }],
     },
     orderBy: [{ updatedAt: "desc" }],
@@ -187,7 +197,7 @@ export async function sessionMemories(actor: AiActor, sessionId: string) {
     else used.set(u.memoryId, { ...toView(l, u.memory), lastUsedHere: u.usedAt.toISOString(), messageIds: [u.messageId] })
   }
   const candidates = await db.operatingAiMemory.findMany({
-    where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, status: "candidate", deletedAt: null, sourceRef: sessionId },
+    where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, status: "candidate", deletedAt: null, sourceRef: sessionId, ...NOT_PERSONAL_AI },
     orderBy: { createdAt: "desc" },
     take: MEMORY_MAX_CANDIDATES,
   })
@@ -424,6 +434,7 @@ export async function usableMemories(actor: AiActor, session: SessionLike): Prom
       workspaceId: actor.workspaceId,
       deletedAt: null,
       status: "active",
+      ...NOT_PERSONAL_AI,
       OR: [
         { scope: "company" },
         // 共享對話的答案全公司都看得到（讀者裡有沒參與專案的成員）：只用公司記憶，與共享語料同一條（companyOnly）
@@ -460,11 +471,11 @@ export async function recordMemoryUses(actor: AiActor, sessionId: string, messag
 export async function proposeCandidates(actor: AiActor, session: SessionLike & { title: string; createdAt: Date }, userText: string, messageId: string): Promise<number> {
   const found = extractCandidates(userText)
   if (!found.length) return 0
-  const open = await db.operatingAiMemory.count({ where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, status: "candidate", deletedAt: null } })
+  const open = await db.operatingAiMemory.count({ where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, status: "candidate", deletedAt: null, ...NOT_PERSONAL_AI } })
   if (open >= MEMORY_MAX_CANDIDATES) return 0
   const hashes = found.map(memoryHash)
   const existing = new Set(
-    (await db.operatingAiMemory.findMany({ where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, bodyHash: { in: hashes } }, select: { bodyHash: true } })).map((r) => r.bodyHash),
+    (await db.operatingAiMemory.findMany({ where: { workspaceId: actor.workspaceId, ownerId: actor.profileId, bodyHash: { in: hashes }, ...NOT_PERSONAL_AI }, select: { bodyHash: true } })).map((r) => r.bodyHash),
   )
   const cashflow = session.agent === "cashflow"
   const label = `${cashflow ? "月結對話" : "對話"}「${session.title.slice(0, 24)}」${taipeiMd(session.createdAt)}`

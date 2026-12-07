@@ -33,7 +33,7 @@ const AII = Object.create(null);
 
 function aiiState(type, id, label) {
   const k = type + ':' + id;
-  const st = AII[k] || (AII[k] = { k, type, id, label: label || '', loading: false, loaded: false, err: null, object: null, resume: null, sessions: [], sid: null, messages: [], draft: '', pin: !AII_FINANCE.has(type), live: null, blocked: null, els: new Set() });
+  const st = AII[k] || (AII[k] = { k, type, id, label: label || '', loading: false, loaded: false, err: null, object: null, resume: null, sessions: [], sid: null, messages: [], draft: '', pin: !AII_FINANCE.has(type), live: null, blocked: null, memN: null, memKey: '', els: new Set() });
   if (label) st.label = label;
   return st;
 }
@@ -113,6 +113,43 @@ async function aiiLoad(st) {
   }
   st.loading = false;
   aiiPaint(st);
+  if (st.loaded) aiiSummary(st);
+}
+
+/* ---------- 底部摘要（A-14 ④）：記憶 N、技能、習慣；點了到 AI 模組右側對應分頁 ---------- */
+
+/** 我的對話習慣（一份；換物件不重讀）。 */
+let AII_HABITS = null;
+let aiiHabitsBusy = false;
+/** 這一串用了幾則記憶（看得到的那幾則；別人的私人記憶只給數字，不算進來）。 */
+async function aiiSummary(st) {
+  if (!OP_LIVE) return;
+  if (!AII_HABITS && !aiiHabitsBusy) {
+    aiiHabitsBusy = true;
+    fetch('/api/company/operating/ai/habits').then(r => (r.ok ? r.json() : null)).then(d => { if (d && d.mine) { AII_HABITS = d; aiiPaint(st); } }).catch(() => {}).finally(() => { aiiHabitsBusy = false; });
+  }
+  const key = (st.sid || '') + ':' + st.messages.length;
+  if (!st.sid) { st.memN = 0; st.memKey = key; return; }
+  if (st.memKey === key) return;
+  st.memKey = key;
+  try {
+    const res = await fetch('/api/company/operating/ai/memories?session=' + encodeURIComponent(st.sid));
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) { st.memN = (d.used || []).length; aiiPaint(st); }
+  } catch { /* 摘要讀不到就不顯示數字 */ }
+}
+function aiiHabitLabel() {
+  const h = AII_HABITS;
+  if (!h || !h.mine) return '';
+  const f = (h.fields || []).find(x => x.key === 'tone');
+  const o = f && f.options.find(x => x.v === h.mine.tone);
+  return o ? o.l : '';
+}
+/** 在 AI 模組打開這一串，右側停在記憶／技能／習慣。 */
+function aiiOpenSide(st, side) {
+  if (typeof AW !== 'undefined') { AW.side = side; AW.sidePicked = true; }
+  aiiOpenFull(st);
+  if (typeof JA !== 'undefined' && typeof awVw === 'function' && awVw() <= 760) { JA.sheet = true; render(); }
 }
 
 /** 與 AI 模組共用同一份訊息陣列：兩邊看到的是同一串、提案處理結果同步。 */
@@ -208,7 +245,51 @@ function aiiOnEvent(st, event, data) {
   } else if (event === 'delta') { live.text += data.text; aiiPaintLive(st); }
   else if (event === 'reset') { live.text = ''; aiiPaintLive(st); }
   else if (event === 'step') { live.steps.push(data); aiiPaintLive(st); }
-  else if (event === 'done') { st.messages.push(data.message); live.done = true; }
+  else if (event === 'done') { st.messages.push(data.message); live.done = true; queueMicrotask(() => aiiSummary(st)); }
+}
+
+/** 繼續（A-17）：最後一則是自己問的、停下來的回答時，伺服器接著做完（POST /sessions/:id/continue，同一個 SSE 契約）。 */
+async function aiiContinue(st) {
+  if (!st.sid || st.live) return;
+  const ctl = new AbortController();
+  const live = st.live = { text: '', steps: [], ctl, q: '', meta: false };
+  st.err = null;
+  aiiPaint(st, true);
+  let idle = setTimeout(() => ctl.abort(), AII_IDLE_MS);
+  const touch = () => { clearTimeout(idle); idle = setTimeout(() => ctl.abort(), AII_IDLE_MS); };
+  let res;
+  try {
+    res = await fetch('/api/company/operating/ai/sessions/' + encodeURIComponent(st.sid) + '/continue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: ctl.signal });
+  } catch {
+    clearTimeout(idle);
+    if (st.live !== live) return;
+    st.live = null; st.err = { code: 'network', msg: '連不上伺服器；回來後再按一次繼續。' };
+    return aiiPaint(st);
+  }
+  if (!res.ok || !res.body) {
+    clearTimeout(idle);
+    const data = await res.json().catch(() => ({}));
+    if (st.live !== live) return;
+    st.live = null; st.err = { code: data.code || 'error', msg: data.error || '沒有接上，請再問一次。' };
+    if (data.code === 'monthly_cap') st.blocked = st.err.msg;
+    return aiiPaint(st);
+  }
+  try { await aiiReadStream(st, res.body, touch); } catch { /* 串流中斷：伺服器仍在跑，下面重讀 */ }
+  clearTimeout(idle);
+  if (st.live !== live) return;
+  const done = live.done;
+  st.live = null;
+  if (!done) return aiiLoadThread(st, st.sid);
+  aiiPaint(st, true);
+  aiiSummary(st);
+}
+/** 再問一次：把那一則前面的問題放回輸入框再送（不能續寫、或不是自己問的）。 */
+function aiiRetry(st, i) {
+  const q = st.messages.slice(0, i).reverse().find(m => m.role === 'user');
+  if (!q) return;
+  if (q.text === '繼續') return aiiContinue(st);
+  st.draft = q.text;
+  aiiSend(st);
 }
 
 async function aiiTogglePin(st) {
@@ -248,6 +329,9 @@ function aiiClick(st, event) {
   if (act === 'retry') { st.loaded = false; return aiiLoad(st); }
   if (act === 'new') { st.sid = null; st.messages = []; st.fresh = true; st.err = null; return aiiPaint(st, true); }
   if (act === 'thread') return aiiLoadThread(st, btn.getAttribute('data-aii-sid'));
+  if (act === 'continue') return aiiContinue(st);
+  if (act === 'retry') return aiiRetry(st, Number(btn.getAttribute('data-aii-i')));
+  if (act === 'side') return aiiOpenSide(st, btn.getAttribute('data-aii-side') || 'memory');
 }
 function aiiKey(st, event) {
   if (!event.target.matches || !event.target.matches('[data-aii-in]')) return;
@@ -294,10 +378,27 @@ function aiiMsg(st, m, i) {
     const who = m.authorKey && m.authorKey !== DB.me ? `<div class="ja-who">${esc(person(m.authorKey) || m.authorKey)}</div>` : '';
     return `<div class="aii-msg aii-u">${who}<div class="aii-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div></div>`;
   }
-  const busy = m.status === 'streaming' || m.status === 'stopping';
-  const st2 = m.status !== 'done' ? `<div class="ja-st ${m.status === 'error' || m.status === 'refused' ? 'bad' : ''}">${svg(busy ? 'clock' : 'warn', 12)} ${esc(JA_STATUS[m.status] || m.status)}${m.error ? '：' + esc(m.error) : ''}</div>` : '';
+  const st2 = aiiStatusRow(st, m, i);
   const mock = m.mock ? '<span class="chip c-w aii-mock">示範模式</span>' : '';
   return `<div class="aii-msg aii-a">${jaSteps(m.steps)}${m.text ? `<div class="ja-ans">${jaAnswerHtml(m)}</div>` : ''}${jaProposals(m, i)}${st2}${mock}</div>`;
+}
+
+/** A-17 狀態列（與 AI 模組同一種寫法）：回答中、已停止／先停在這裡＋繼續、沒有完成＋再問一次。 */
+function aiiStatusRow(st, m, i) {
+  if (m.status === 'done') return '';
+  if (m.status === 'streaming' || m.status === 'stopping') return `<div class="ai-st run" data-ai-st="running"><span class="ja-think"><i></i><i></i><i></i></span><span>${m.status === 'stopping' ? '停止中…' : '還在回答中（離開這頁也會在伺服器上跑完）'}</span></div>`;
+  const last = st.messages[st.messages.length - 1] === m;
+  const s = st.sid ? st.sessions.find(x => x.id === st.sid) : null;
+  const own = m.authorKey ? m.authorKey === DB.me : !!(s && s.isOwner);
+  const kind = m.continueKind || null;
+  const btn = !last || !own || st.live ? '' : kind
+    ? `<button type="button" class="ai-again" data-aii-act="continue">${svg('repeat', 12)} 繼續</button>`
+    : m.status !== 'refused' ? `<button type="button" class="ai-again" data-aii-act="retry" data-aii-i="${i}">${svg('repeat', 12)} 再問一次</button>` : '';
+  const err = String(m.error || '');
+  if (m.status === 'stopped') return `<div class="ai-st stop" data-ai-st="stopped" title="${esc(err)}">${svg('clock', 13)}<span>已停止 · ${esc(err || '你按了停止，答案只到這裡')}</span><span class="aii-sp"></span>${btn}</div>`;
+  if (kind) return `<div class="ai-st pause" data-ai-st="${esc(kind)}" title="${esc(err)}">${svg('clock', 13)}<span>先停在這裡 · ${kind === 'steps' ? '工具用了 8 步還沒答完' : esc(err)}</span><span class="aii-sp"></span>${btn}</div>`;
+  if (m.status === 'refused') return `<div class="ai-st bad" data-ai-st="refused">${svg('flag', 13)}<span>這一題模型沒有回答；換個問法再問</span></div>`;
+  return `<div class="ai-st bad" data-ai-st="error" title="${esc(err)}">${svg('flag', 13)}<span>沒有完成：${esc(err || '這一則沒有完成')}</span><span class="aii-sp"></span>${btn}</div>`;
 }
 
 function aiiInner(st) {
@@ -329,7 +430,16 @@ function aiiInner(st) {
   const empty = !msgs && !live && !pendingUser ? `<div class="aii-empty">${st.loading ? '讀取中…' : '問這個' + esc(noun) + '的事，答案會附上來源。'}</div>` : '';
   const err = st.err ? `<div class="aii-err" role="alert" data-aii-err="${esc(st.err.code)}">${svg('warn', 12)} ${esc(st.err.msg)}${st.err.code === 'error' || st.err.code === 'network' ? ` <button type="button" class="aii-link" data-aii-act="retry">再試一次</button>` : ''}</div>` : '';
   const blockedNoInput = st.err && (st.err.code === 'object_not_visible' || st.err.code === 'finance_object_denied' || st.err.code === 'unsupported_object_type');
-  const foot = `<div class="aii-foot">${presetLabel ? `<span title="這一串用的工具組">${svg('sparkles', 11)} 技能：${esc(presetLabel)}</span>` : ''}${st.blocked ? `<span class="aii-cap" data-aii-cap>${svg('warn', 11)} ${esc(st.blocked)}</span>` : ''}</div>`;
+  // A-14 ④：記憶 N、技能、習慣——點了到 AI 模組右側對應分頁（同一個公司 AI、同一份記憶與習慣）
+  const habit = aiiHabitLabel();
+  const foot = `<div class="aii-foot" data-aii-foot>
+      <button type="button" class="aii-sum" data-aii-act="side" data-aii-side="memory" title="這一串用到的記憶；在 AI 模組右側看是哪幾則">${svg('brain', 12)} 記憶${st.memN == null ? '' : ' ' + st.memN}</button>
+      ${presetLabel ? `<button type="button" class="aii-sum" data-aii-act="side" data-aii-side="skills" title="這一串用的工具組">${svg('wrench', 12)} 技能：${esc(presetLabel)}</button>` : ''}
+      <button type="button" class="aii-sum" data-aii-act="side" data-aii-side="habits" title="你的對話習慣（全部的公司 AI 對話都一樣）">${svg('message', 12)} 習慣${habit ? '：' + esc(habit) : ''}</button>
+    </div>`;
+  // A-17 ⑤：本月額度用完時輸入框先停用，寫原因（不讓人打完一大段才被拒）
+  //       問題留在（停用的）輸入框裡，額度恢復後還在
+  if (st.blocked && !blockedNoInput) return `<div class="aii" data-aii-k="${esc(st.k)}">${top}${ctx}${pinChip}${sharedRows}<div class="aii-thread">${msgs}${pendingUser}${live}${empty}</div>${err}${foot}<div class="aii-comp aii-comp-off" data-aii-blocked><div class="aii-cap" data-aii-cap>${svg('lock', 12)} ${esc(st.blocked)}</div><textarea data-aii-in rows="1" disabled aria-label="本月額度用完，輸入框停用">${esc(st.draft)}</textarea></div></div>`;
   const composer = blockedNoInput ? '' : `<div class="aii-comp">
       <textarea data-aii-in rows="1" maxlength="8000" aria-label="問這個${esc(noun)}" placeholder="問這個${esc(noun)}…">${esc(st.draft)}</textarea>
       <div class="aii-comp-r">${financial ? '' : `<button type="button" class="aii-pin-t ${pinOn ? 'on' : ''}" data-aii-act="pin" aria-pressed="${pinOn}" title="${pinOn ? '對話釘在這一筆上，下次打開會接續' : '不釘：每次都是新對話'}">${svg('pin', 12)} 釘選</button>`}<span class="aii-sp"></span><button type="button" class="aii-send" data-aii-act="send" ${!String(st.draft).trim() || st.live ? 'disabled' : ''}>${svg('send', 12)} 送出</button></div>

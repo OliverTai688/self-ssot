@@ -1,7 +1,7 @@
 {
   "schema": "personal-os.agentfacts-lite",
   "version": "0.3.0",
-  "generatedAt": "2026-12-06",
+  "generatedAt": "2026-12-07",
   "note": "Work-mode and draft surfaces of the one company AI (RES-042: one AI + tool library; presets are not separate agents). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 18 (A-01..A-05, F-02 AI read of the 401 form, S-02-b discussion conclusion draft); Owner decisions #2, #19, #26, #27 (deferred to round 20), #44, #47, #49. Round 19 (A-06..A-08, Owner #26 #31): long-term memory (new tables operating_ai_memories / operating_ai_memory_uses, human-confirmed only), per-conversation and owner-level toolset switches, conversation habits (personal + company defaults; observed preferences are only proposed).",
   "manifest": {
     "id": "personal-os:ai-work-desk",
@@ -52,7 +52,8 @@
         "GET/POST/PATCH /api/company/operating/ai/memories (GET ?session= for the right-hand panel)",
         "GET/PATCH/DELETE /api/company/operating/ai/memories/[id]",
         "GET/PATCH /api/company/operating/ai/toolsets",
-        "GET/PATCH /api/company/operating/ai/habits"
+        "GET/PATCH /api/company/operating/ai/habits",
+        "POST(SSE) /api/company/operating/ai/sessions/:id/continue"
       ],
       "external": []
     },
@@ -242,12 +243,13 @@
         "scripts/check-operating-roundtrip.ts AI-18 block (disposable DB ssot_fix_c, mock provider) 2026-12-06",
         "scripts/check-ai-work.mts (jsdom, fake server) 2026-12-06",
         "scripts/check-operating-roundtrip.ts AI-19 block (disposable DB ssot_fix_c, mock provider, owner / participating member / non-participating member) 2026-12-06",
-        "scripts/check-ai-memory.mts (jsdom, fake server, pure rules) 2026-12-06"
+        "scripts/check-ai-memory.mts (jsdom, fake server, pure rules) 2026-12-06",
+        "scripts/check-ai-later.mts C/D/F blocks + roundtrip AI-35 (continue ledger, stale→stopped) 2026-12-07"
       ]
     },
     "observability": {
       "evidenceReports": [],
-      "lastVerification": "2026-12-06",
+      "lastVerification": "2026-12-07",
       "telemetryClaims": [
         "audit row in operating_command_logs for every draft generation, revision, submission, 401 read and summary (counts and cost only, no content)",
         "per-call usage on operating_ai_drafts.usage, counted into the company AI monthly budget (same caps and owner reserve)",
@@ -255,7 +257,8 @@
         "per-message steps show which drive files were actually read ('this time' column)",
         "operating_ai_memory_uses: one row per (answer, memory) with asker seat; use_count and last_used_at on the memory",
         "operating_command_logs entity \"AI 記憶\" for every create / update / disable / delete and every toolset or company-default change (action and scope only, never memory text)",
-        "share preview lists personal memories a conversation used before it can be shared"
+        "share preview lists personal memories a conversation used before it can be shared",
+        "round 35 (A-16..A-18): members see no models/toolbox pages and only their own usage row; 'continue' resumes the asker's own stopped/overtime/step-limited turn through prepareTurn+executeTurn (monthly budget checked before the call, one ledger row per call); turns older than the function limit are marked stopped; phone layout with list drawer and bottom sheet"
       ]
     },
     "registry": {

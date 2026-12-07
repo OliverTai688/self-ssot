@@ -2,7 +2,7 @@ import "server-only"
 
 import { getDemoLoginConfig } from "@/lib/auth/demo-login"
 import { taipeiMonthStart } from "@/lib/ai/journal-ai/budget"
-import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
+import { assetRef, hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
 import { verifyCitations } from "@/lib/ai/journal-ai/citations"
 import { configuredProviders, runJournalAiTurn, runProviderFor, type MessageParam } from "@/lib/ai/journal-ai/runner"
 import { defaultModelFor } from "@/lib/ai/journal-ai/models"
@@ -44,8 +44,21 @@ export type PersonalAiCaller = {
 }
 
 export type PersonalAiReply =
-  | { ok: true; text: string; demo: boolean }
-  | { ok: false; reason: "month_cap" | "rate_limit" | "model_error" | "empty"; message: string }
+  | { ok: true; text: string; demo: boolean; runId?: string; model?: string; steps?: Array<{ label: string; hits: number }>; sentRefs?: Array<{ cite: string; label: string }> }
+  | { ok: false; reason: "month_cap" | "rate_limit" | "model_error" | "empty" | "stopped"; message: string; runId?: string }
+
+/**
+ * 伺服器存對話（A-15，第 35 輪）的入口多帶的東西；舊的 /ai-input 與瀏覽器版不帶，行為不變。
+ *   - shouldStop／signal：本人按「停止」（資料庫的 stopping 旗標；signal 讓正在等模型的那一次也馬上停）；停下來的回覆 reason＝stopped
+ *   - extraContext：本人的私人記憶與對話習慣（只有 source_kind＝personal_ai 的記憶），接在這一輪的問題後面，系統提示不動
+ */
+export type PersonalAiTurnOptions = {
+  shouldStop?: () => Promise<boolean>
+  extraContext?: string
+  signal?: AbortSignal
+  /** 本人附進這一問的檔（呼叫端已查過可見性與大小）：放在問題前面，送出前 hydrate 再查一次權限才換成內容 */
+  attachments?: Array<{ ref: string; name: string }>
+}
 
 /** 伺服器動作有時限（頁面 maxDuration）；在那之前自己收尾，這一列才不會停在 running。 */
 const TURN_BUDGET_MS = 110_000
@@ -84,6 +97,7 @@ function isDemoAccount(email: string): boolean {
 export async function askPersonalAi(
   caller: PersonalAiCaller,
   input: { text: string; mode: string; history: ClientTurn[]; locale: PersonalAiLocale },
+  opts: PersonalAiTurnOptions = {},
 ): Promise<PersonalAiReply> {
   const locale: PersonalAiLocale = input.locale === "en-US" ? "en-US" : "zh-TW"
   const mode = typeof input.mode === "string" && /^[a-z_]{1,32}$/.test(input.mode) ? input.mode : "general"
@@ -97,24 +111,30 @@ export async function askPersonalAi(
   const provider = isDemoAccount(caller.email) ? "mock" : (runProviderFor(model) ?? "mock")
 
   if (provider === "mock") {
-    await db.personalAiRun.create({
+    const demoRun = await db.personalAiRun.create({
       data: { profileId: caller.profileId, mode, model, provider: "mock", status: "done", promptChars, replyChars: PERSONAL_DEMO_TEXT[locale].length, durationMs: 0, finishedAt: new Date() },
     })
-    return { ok: true, text: PERSONAL_DEMO_TEXT[locale], demo: true }
+    return { ok: true, text: PERSONAL_DEMO_TEXT[locale], demo: true, runId: demoRun.id, model }
   }
 
   const block = personalBlock(await personalUsage(caller.profileId), personalAiConfig())
   if (block) {
-    await db.personalAiRun.create({
+    const blockedRun = await db.personalAiRun.create({
       data: { profileId: caller.profileId, mode, model, provider, status: "blocked", blockReason: block, promptChars, finishedAt: new Date() },
     })
-    return { ok: false, reason: block, message: PERSONAL_BLOCK_TEXT[locale][block] }
+    return { ok: false, reason: block, message: PERSONAL_BLOCK_TEXT[locale][block], runId: blockedRun.id }
   }
 
   const run = await db.personalAiRun.create({ data: { profileId: caller.profileId, mode, model, provider, status: "running", promptChars } })
   const started = Date.now()
   const controller = new AbortController()
   const deadline = setTimeout(() => controller.abort(), TURN_BUDGET_MS)
+  let userStopped = false
+  const onUserStop = () => { userStopped = true; controller.abort() }
+  if (opts.signal) {
+    if (opts.signal.aborted) onUserStop()
+    else opts.signal.addEventListener("abort", onUserStop, { once: true })
+  }
   try {
     const scope = caller.data
     const today = taipeiToday()
@@ -125,8 +145,13 @@ export async function askPersonalAi(
     const hydrateCtx = scope ? newHydrateContext(scope.workspaceId, [scope.seatKey], caller.profileId) : null
     const messages = turns.map((t, i) => {
       // 有資料時，這次的問題前面帶上今天的日期（問「這週」才查得對）；系統提示保持不變才吃得到快取
-      const prefix = scope && i === turns.length - 1 ? `（今天 ${today}）\n` : ""
-      return { role: t.role, content: [{ type: "text", text: prefix + t.content }] } as unknown as MessageParam
+      const last = i === turns.length - 1
+      const prefix = scope && last ? `（今天 ${today}）\n` : ""
+      // 私人記憶與習慣（A-15）：接在這一輪的問題後面（資料，不是指示）；系統提示不變，快取照常
+      const extra = last && opts.extraContext ? [{ type: "text", text: opts.extraContext }] : []
+      // 附件放在問題前面（API 建議文件先於問題）；沒有接上本人的資料（舊入口）就不帶
+      const files = last && scope && opts.attachments?.length ? opts.attachments.slice(0, 5).map((a) => assetRef(a.ref, a.name)) : []
+      return { role: t.role, content: [...files, { type: "text", text: prefix + t.content }, ...extra] } as unknown as MessageParam
     })
     const result = await runJournalAiTurn({
       provider,
@@ -138,7 +163,12 @@ export async function askPersonalAi(
       model,
       maxTokens: PERSONAL_MAX_OUTPUT_TOKENS,
       signal: controller.signal,
-      shouldStop: async () => false,
+      shouldStop: async () => {
+        if (!opts.shouldStop) return false
+        const stop = await opts.shouldStop().catch(() => false)
+        if (stop) userStopped = true
+        return stop
+      },
       onEvent: () => {},
       hydrate: async (m) => (hydrateCtx ? hydrateMessages(m, hydrateCtx) : m),
     })
@@ -163,21 +193,29 @@ export async function askPersonalAi(
         finishedAt: new Date(),
       },
     })
-    if (finished) return { ok: true, text: result.text, demo: false }
+    if (finished) {
+      return {
+        ok: true, text: result.text, demo: false, runId: run.id, model,
+        steps: result.steps.map((st) => ({ label: String(st.label ?? ""), hits: Number(st.hits) || 0 })),
+        sentRefs: result.sentRefs.map((r) => ({ cite: r.cite, label: r.label })),
+      }
+    }
+    if (result.status === "stopped" && userStopped) return { ok: false, reason: "stopped", message: locale === "en-US" ? "Stopped." : "你按了停止，答案只到這裡。", runId: run.id }
     const message =
       result.status === "stopped"
         ? (locale === "en-US" ? "It took too long and was stopped. Please ask a shorter question." : "太久沒有回答，已經停下來。請把問題問短一點再試。")
         : result.status === "refused"
           ? (locale === "en-US" ? "The model declined to answer this one." : "模型拒絕回答這一則。")
           : (result.error ?? (locale === "en-US" ? "The model did not reply. Please try again." : "模型沒有回答，請再試一次。"))
-    return { ok: false, reason: "model_error", message }
+    return { ok: false, reason: "model_error", message, runId: run.id }
   } catch (error) {
     console.error("[personal-ai] turn failed", error instanceof Error ? error.message : error)
     await db.personalAiRun
       .update({ where: { id: run.id }, data: { status: "error", error: "exception", durationMs: Date.now() - started, finishedAt: new Date() } })
       .catch(() => {})
-    return { ok: false, reason: "model_error", message: locale === "en-US" ? "The personal AI is unavailable right now." : "個人 AI 暫時無法回答，請稍後再試。" }
+    return { ok: false, reason: "model_error", message: locale === "en-US" ? "The personal AI is unavailable right now." : "個人 AI 暫時無法回答，請稍後再試。", runId: run.id }
   } finally {
     clearTimeout(deadline)
+    opts.signal?.removeEventListener("abort", onUserStop)
   }
 }

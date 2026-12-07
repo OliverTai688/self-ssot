@@ -463,3 +463,235 @@ jaPatchSession = function (s) {
   const i = JA.sessions.findIndex(x => x.id === s.id);
   if (i >= 0) JA.sessions[i] = Object.assign({}, JA.sessions[i], s); else JA.sessions.unshift(s);
 };
+
+/* ==================================================================
+   第 35 輪（新版介面 A-16～A-18，PLN-077 · Owner 預檢 35-4～35-6）
+
+   A-16 成員視角：左樹沒有模型與連線、工具庫，設定只有「我的用量」；成員點到那兩頁一律回到我的用量。
+        用量（A-16-b）：全公司本月、你本月、同事那一份＋只有「你」一列的席位表（主要預設的比例）＋一行說明。
+   A-17 狀態：答案位置的狀態列同一種寫法——回答中（離開也會在伺服器跑完）＋停止；已停止／先停在這裡＋「繼續」
+        （伺服器存下了做到一半的內容，POST /sessions/:id/continue 接著做完；不是自己問的、或不能續寫的退回「再問一次」）；
+        沒有完成寫原因；本月額度用完時輸入框先停用並寫幾號恢復。
+   A-18 手機：標題列只留返回、標題、大腦（底部抽屜：記憶／技能／習慣），其他收進「更多」；清單抽屜分釘選、今天、同事分享的、
+        待確認、設定，頂端聊天／工作切換，底部「新對話」。
+   ================================================================== */
+
+I.brain ??= '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/>';
+I.repeat ??= '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>';
+I.moreH ??= '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>';
+
+/** 與伺服器 CONTINUE_TEXT 一致：「繼續」在對話裡留下的那一則問題。 */
+const AS_CONTINUE_TEXT = '繼續';
+const asPhone = () => (typeof awVw === 'function' ? awVw() : 1280) <= 760;
+
+/* ---------- A-16：成員的左樹與頁面 ---------- */
+
+const asBaseTree = awTree;
+awTree = function () {
+  if (asPhone()) return asPhoneTree();
+  const html = asBaseTree();
+  if (isOwner()) return html;
+  // 成員：沒有模型與連線、工具庫；「用量與預算」叫「我的用量」（只看自己能用多少）
+  return html
+    .replace(/<button type="button" class="aw-tr[^"]*"[^>]*><span>(?:模型與連線|工具庫)<\/span>(?:<em>[^<]*<\/em>)?<\/button>/g, '')
+    .replace('<span>用量與預算</span>', '<span>我的用量</span>');
+};
+const asBaseView35 = awView;
+awView = function () {
+  if (!isOwner() && (AW.page === 'models' || AW.page === 'toolbox')) AW.page = 'usage';
+  return asBaseView35();
+};
+
+/** A-18 ①：手機的清單抽屜——頂端聊天／工作，分釘選、今天、同事分享的、待確認、設定，底部「新對話」。 */
+function asPhoneTree() {
+  const mode = AS.phoneMode || 'chat';
+  const list = (JA.sessions || []).filter(s => !s.archived && (mode === 'work' ? s.mode === 'work' : s.mode !== 'work'));
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const day = s => { const t = Date.parse(s.lastMessageAt || s.createdAt || ''); return isFinite(t) ? new Date(t + 8 * 3600 * 1000).toISOString().slice(0, 10) : ''; };
+  const row = s => awTreeRow(s.title + (!s.isOwner ? ' · ' + (person(s.ownerKey) || s.ownerKey) : ''), AW.page === 'chat' && JA.active === s.id, () => awOpenSession(s.id), null, `title="${esc(s.title)}"`);
+  const pinned = list.filter(s => s.pinned && s.isOwner);
+  const todays = list.filter(s => !s.pinned && s.isOwner && day(s) === today);
+  const shared = list.filter(s => !s.isOwner);
+  const rest = list.filter(s => s.isOwner && !s.pinned && day(s) !== today);
+  const c = AW.pending ? AW.pending.counts : null;
+  const pend = c ? (Number(c.proposals) || 0) + (Number(c.drafts) || 0) : null;
+  const grp = (label, arr) => arr.length ? `<div class="aw-tg">${esc(label)}</div>${arr.slice(0, 8).map(row).join('')}` : '';
+  return `<aside class="ja-list aw-tree as-ptree" aria-label="AI">
+    <div class="as-ptop"><b>AI</b><span class="sp"></span>${awSeg([['chat', '聊天'], ['work', '工作']], mode, k => { AS.phoneMode = k; render(); }, '聊天或工作')}</div>
+    <button type="button" class="btn pri as-pnew" data-as-pnew ${bind('click', () => awNewChat())}>${svg('plus', 13)} 新對話</button>
+    ${grp('釘選', pinned)}${grp('今天', todays)}${grp('同事分享的', shared)}${grp('更早', rest)}
+    ${!pinned.length && !todays.length && !shared.length && !rest.length ? '<div class="ja-empty-l">還沒有對話</div>' : ''}
+    ${awTreeRow('所有對話', AW.page === 'all', () => awGo('all'), (JA.sessions || []).length)}
+    <button type="button" class="aw-tr as-ppend" data-as-ppend ${bind('click', () => awGo('pending', { ptab: 'all' }))}><span>待確認 ${pend == null ? '…' : pend}</span></button>
+    ${awTreeRow(isOwner() ? '設定' : '我的用量', AW.page === 'usage', () => awGo('usage'))}
+  </aside>`;
+}
+
+/* A-18 ②③：手機的標題列只留返回、標題、大腦；分享、模型收進「更多」 */
+const asBaseChatPage = awChatPage;
+awChatPage = function () {
+  let html = asBaseChatPage();
+  html = html.replace(`${svg('layers', 12)} 記憶與技能</button>`, `${svg('brain', 14)}<span class="as-sr">記憶、技能與習慣</span></button>`).replace(`${svg('layers', 12)} 技能</button>`, `${svg('brain', 14)}<span class="as-sr">技能</span></button>`);
+  const s = jaSession(JA.active);
+  if (!s || !asPhone()) return html;
+  const msgs = JA.msgs[JA.active] || [];
+  const canShare = s.isOwner && !s.unshareable && msgs.length;
+  const menu = AS.phoneMore ? `<div class="as-pmore" role="menu" data-as-pmore>
+      <div class="as-pmore-r aw-dim">${svg('sparkles', 12)} ${esc(asModelShort(s.modelLabel || s.model))}${s.isOwner ? '' : ' · 建立者選的'}</div>
+      ${canShare ? `<button type="button" role="menuitem" ${bind('click', () => { AS.phoneMore = false; jaShareOpen(); })}>${svg('users', 12)} ${s.shared ? '共享中' : '分享'}</button>` : s.unshareable ? `<div class="as-pmore-r as-noshare">${svg('lock', 11)} 金流對話不能分享</div>` : ''}
+    </div>` : '';
+  const more = `<button type="button" class="btn sm ja-mob as-pmore-b" aria-label="更多" aria-expanded="${!!AS.phoneMore}" data-as-pmore-b ${bind('click', () => { AS.phoneMore = !AS.phoneMore; render(); })}>${svg('moreH', 14)}</button>${menu}`;
+  // 大腦那一顆（上面換過圖示）：加上 as-brain，前面插「更多」。產生器會把 onclick 換成 data-v5-click，所以用內容找
+  return html.replace(/<button class="btn sm ja-mob"((?:(?!<button)[^>])*)>(<svg(?:(?!<\/button>)[\s\S])*?<span class="as-sr">記憶、技能與習慣<\/span><\/button>)/, (_a, attrs, rest) => more + '<button class="btn sm ja-mob as-brain"' + attrs + '>' + rest);
+};
+
+/* ---------- A-16-b：成員的用量頁 ---------- */
+
+const asBaseUsagePage = asUsagePage;
+asUsagePage = function () {
+  const u = JA.usage;
+  if (isOwner() || (u && u.ownerReserveUsd != null)) return asBaseUsagePage();
+  const top = awTop(['AI', '設定', '我的用量']);
+  if (!u) return `${top}<div class="aw-pad"><div class="ja-empty-l">讀取中…</div></div>`;
+  const pct = u.capUsd ? Math.round(u.spentUsd / u.capUsd * 100) : 0;
+  const teamPct = u.teamCapUsd ? Math.round(u.teamSpentUsd / u.teamCapUsd * 100) : 0;
+  const metric = (label, value, bar) => `<div class="as-m"><span class="as-ml">${esc(label)}</span><b>${value}</b>${bar || ''}</div>`;
+  const agents = (u.mineAgents || []).slice(0, 3);
+  const row = `<tr data-as-mine><td>你</td><td>${awWho(DB.me)}</td><td class="as-num">${esc(asUsd2(u.mineUsd))}</td><td class="as-num">${Number(u.mineAnswers) || 0}</td>${[0, 1].map(k => `<td>${agents[k] ? esc(asAgentName(agents[k].agent) + ' ' + agents[k].pct + '%') : ''}</td>`).join('')}</tr>`;
+  return `${top}<div class="aw-pad as-page" data-as-usage data-as-member-usage>
+    <div class="aw-ph"><button type="button" class="btn sm ja-mob" aria-label="對話清單" onclick="jaToggleDrawer()">${svg('list', 12)}</button><div><div class="aw-dim">${esc(asMonthLabel(u.month))} · 台灣時間</div><h2>公司 AI 用量 ${esc(asUsd2(u.spentUsd))} / ${esc(asUsd(u.capUsd))}</h2></div></div>
+    <div class="as-ms" data-as-metrics>
+      ${metric('全公司本月', `${esc(asUsd2(u.spentUsd))} / ${esc(asUsd(u.capUsd))}`, asBar(pct, pct >= 90 || !!u.blocked))}
+      ${metric('你本月', `${esc(asUsd2(u.mineUsd))} · ${Number(u.mineAnswers) || 0} 則`)}
+      ${metric('同事那一份', `${esc(asUsd2(u.teamSpentUsd))} / ${esc(asUsd(u.teamCapUsd))}`, asBar(teamPct, teamPct >= 90))}
+    </div>
+    ${u.blocked ? `<div class="sg-warn as-blocked">${svg('warn', 12)} ${esc(u.blocked)}</div>` : ''}
+    <div class="as-tbl-wrap"><table class="ssot-tbl as-tbl" data-as-seats><thead><tr><th>席位</th><th></th><th class="as-num">本月</th><th class="as-num">則</th><th colspan="2">主要預設</th></tr></thead><tbody>${row}</tbody></table></div>
+    <div class="aw-lock as-foot" data-as-member-note>${svg('lock', 12)} 你看得到全公司總額、同事那一份與你自己的；負責人的用量、保留額度與上個月只有負責人看得到。到上限時所有人都停，等下個月 1 號。</div>
+  </div>`;
+};
+
+/* ---------- A-17：狀態列、繼續、再問一次、額度用完停用輸入框 ---------- */
+
+function asNextMonthDay(month) {
+  const m = String(month || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return '下個月 1 號';
+  const next = Number(m[2]) === 12 ? 1 : Number(m[2]) + 1;
+  return next + '/1';
+}
+/** 這一則是不是看的人自己問的（舊列沒有 authorKey＝建立者）。 */
+function asOwnRow(m) { const s = jaSession(JA.active); return m.authorKey ? m.authorKey === DB.me : !!(s && s.isOwner); }
+function asStatusRow(m, i) {
+  if (!m || m.role !== 'assistant' || m.status === 'done') return '';
+  const list = JA.msgs[JA.active] || [];
+  const last = i >= 0 && list[list.length - 1] === m;
+  const s = jaSession(JA.active);
+  if (m.status === 'streaming' || m.status === 'stopping') {
+    return `<div class="ai-st run" data-ai-st="running"><span class="ja-think"><i></i><i></i><i></i></span><span>${m.status === 'stopping' ? '停止中…' : '還在回答中（離開這頁也會在伺服器上跑完）'}</span><span class="sp"></span>${m.status === 'streaming' ? `<button type="button" class="aw-link" data-ai-stop ${bind('click', () => jaStop())}>停止</button>` : ''}</div>`;
+  }
+  const own = asOwnRow(m);
+  const kind = m.continueKind || null;
+  const canCont = !!kind && last && own && !JA.live && !(s && s.monthClose);
+  const canAgain = last && own && !JA.live && m.status !== 'refused' && !(s && s.monthClose);
+  const btn = canCont
+    ? `<button type="button" class="ai-again" data-ai-continue ${bind('click', () => asContinue())}>${svg('repeat', 12)} 繼續</button>`
+    : canAgain ? `<button type="button" class="ai-again" data-ai-retry ${bind('click', () => asRetry(i))}>${svg('repeat', 12)} 再問一次</button>` : '';
+  const why = !own && kind ? `<span class="aw-dim">提問者可以按繼續</span>` : '';
+  const err = String(m.error || '');
+  if (m.status === 'stopped') return `<div class="ai-st stop" data-ai-st="stopped" title="${esc(err)}">${svg('clock', 13)}<span>已停止 · ${esc(err || '你按了停止，答案只到這裡')}</span><span class="sp"></span>${why}${btn}</div>`;
+  if (kind === 'steps') return `<div class="ai-st pause" data-ai-st="steps" title="${esc(err)}">${svg('clock', 13)}<span>先停在這裡 · 工具用了 8 步還沒答完</span><span class="sp"></span>${why}${btn}</div>`;
+  if (kind === 'overtime') return `<div class="ai-st pause" data-ai-st="overtime" title="${esc(err)}">${svg('clock', 13)}<span>先停在這裡 · ${esc(err)}</span><span class="sp"></span>${why}${btn}</div>`;
+  if (m.status === 'refused') return `<div class="ai-st bad" data-ai-st="refused">${svg('flag', 13)}<span>這一題模型沒有回答；換個問法再問</span></div>`;
+  return `<div class="ai-st bad" data-ai-st="error" title="${esc(err)}">${svg('flag', 13)}<span>沒有完成：${esc(err || '這一則沒有完成')}</span><span class="sp"></span>${btn}</div>`;
+}
+const asBaseMsgHtml35 = jaMsgHtml;
+jaMsgHtml = function (m, i) {
+  const html = asBaseMsgHtml35(m, i);
+  if (!m || m.role !== 'assistant' || m.status === 'done' || !OP_LIVE) return html;
+  const row = asStatusRow(m, i);
+  // 原本的一行狀態（ja-st）換成 A-17 的狀態列：同一個位置、同一種寫法
+  return html.replace(/<div class="ja-st[^"]*">[\s\S]*?<\/div>/, row);
+};
+/** 再問一次：把那一則前面的問題連同釘選重送（不能續寫的、或不是自己的那一輪）。 */
+function asRetry(i) {
+  const list = JA.msgs[JA.active] || [];
+  const q = list.slice(0, i).reverse().find(x => x.role === 'user');
+  if (!q) return;
+  if (q.text === AS_CONTINUE_TEXT) return asContinue();
+  const pins = q.pins || [];
+  JA.lines = pins.filter(p => p.ty === 'line').map(p => { const [day, author, bid] = String(p.rid).split(':'); return { day, author, bid, text: '' }; });
+  orClear(JA_KEY);
+  const objs = pins.filter(p => p.ty !== 'line').slice(0, 10);
+  if (objs.length) orRefs.set(JA_KEY, objs.map(p => ({ ty: p.ty, rid: p.rid })));
+  jaSend(q.text);
+}
+/** 繼續（A-17）：伺服器接著上一則做完（同一個 SSE 契約；費用記在新的一則，進同一本帳）。 */
+async function asContinue() {
+  const id = JA.active;
+  if (!id) return;
+  if (JA.live) return toast('上一則還在回答中');
+  const ctl = new AbortController();
+  const live0 = JA.live = { sessionId: id, assistantId: '', text: '', steps: [], ctl, user: null };
+  render(); jaScrollEnd();
+  let idle = setTimeout(() => ctl.abort(), JA_IDLE_MS);
+  const touch = () => { clearTimeout(idle); idle = setTimeout(() => ctl.abort(), JA_IDLE_MS); };
+  let res;
+  try {
+    res = await fetch(JA_API + '/' + encodeURIComponent(id) + '/continue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: ctl.signal });
+  } catch {
+    clearTimeout(idle);
+    if (JA.live !== live0) return;
+    JA.live = null; jaLoadMsgs(id);
+    return toast('連不上伺服器；回來後再按一次繼續');
+  }
+  if (!res.ok || !res.body) {
+    clearTimeout(idle);
+    const data = await res.json().catch(() => ({}));
+    if (JA.live !== live0) return;
+    JA.live = null;
+    if (res.status === 429) jaLoadUsage();
+    render();
+    return toast(esc(data.error || '沒有接上，請再問一次'));
+  }
+  try { await jaReadStream(res.body, id, touch); } catch { /* 串流中斷：伺服器仍在跑，改用輪詢接回來 */ }
+  clearTimeout(idle);
+  if (JA.live !== live0) return;
+  JA.live = null;
+  if (!live0.done) jaLoadMsgs(id); else render();
+  jaScrollEnd();
+}
+/** 額度用完（A-17 ⑤）：輸入框先停用，寫幾號恢復、誰可以調高；不讓人打完一大段才被拒。 */
+const asBaseComposer = jaComposer;
+jaComposer = function () {
+  const u = JA.usage;
+  if (OP_LIVE && u && u.blocked && !JA.live) {
+    const where = isOwner()
+      ? `你可以到 <button type="button" class="aw-link" data-ai-raise ${bind('click', () => awGo('usage'))}>設定 › 用量與預算</button> 調高上限`
+      : '負責人可到 設定 › 用量與預算 調高上限';
+    return `<div class="ja-comp ai-comp-off" data-ai-blocked title="${esc(u.blocked)}">${svg('lock', 13)}<span>本月額度用完，${esc(asNextMonthDay(u.month))} 恢復；${where}</span></div>`;
+  }
+  return asBaseComposer();
+};
+/** 送出被額度擋下時，伺服器的那一句照樣跳出；接著重讀用量，輸入框就會停用。 */
+const asBaseSend = jaSend;
+jaSend = async function (text) {
+  if (JA.usage && JA.usage.blocked) return toast(esc(JA.usage.blocked));
+  await asBaseSend(text);
+  // 沒送出去（問題放回輸入框）才重讀：可能是額度用完（429），送出成功的那一條在 done 時已經讀過
+  if (!JA.live && JA.draft) jaLoadUsage();
+};
+
+/* 個人空間的側欄順序照 A-15：私人日誌、個人 AI、工作、文件（別的檔案後來插在第一項後面，這裡最後再排一次） */
+const asBaseRenderRail = renderRail;
+renderRail = function () {
+  asBaseRenderRail();
+  if (space === 'team') return;
+  const rail = root.querySelector('#rail');
+  const first = rail && rail.querySelector('.rail-i');
+  const pai = rail && rail.querySelector('.pai-rail');
+  if (first && pai && first.nextElementSibling !== pai && first !== pai) first.insertAdjacentElement('afterend', pai);
+};
+
+/* 手機：開大腦（底部抽屜）時關掉「更多」浮層（第 35 輪第一次修正） */
+const asBaseToggleSheet = jaToggleSheet;
+jaToggleSheet = function (on) { AS.phoneMore = false; return asBaseToggleSheet(on); };

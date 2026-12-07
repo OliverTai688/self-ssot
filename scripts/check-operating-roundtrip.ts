@@ -4204,6 +4204,210 @@ async function main() {
       }
     }
 
+    // AI-35（新版介面第 35 輪 · A-14～A-18 · Owner #27、#61、預檢 35-1～35-6）：個人 AI 改存伺服器（只有本人）、
+    // 私人記憶與公司 AI 分開、刪除軟刪 30 天可還原、搬到伺服器只搬一次、狀態（停止／已停止／額度）與帳本；
+    // 公司 AI 的「繼續」（自己問的、停下來的那一則）走同一套預算與帳本、超過時限標已停止；成員用量只帶自己的預設比例。
+    // 模型一律是假的（JOURNAL_AI_PROVIDER=mock；要測擋下時用不存在的金鑰，額度先擋所以不會真的呼叫）。
+    {
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      const keyBefore = process.env.ANTHROPIC_API_KEY
+      const capBefore = process.env.PERSONAL_AI_MONTHLY_CAP_USD
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const pai = await import("../src/lib/services/personal-ai-store.service")
+      const ai = await import("../src/lib/services/operating-ai.service")
+      const mem = await import("../src/lib/services/ai-memory.service")
+      const orgSvc = await import("../src/lib/services/ai-org-settings.service")
+      const { loadJournalCorpus } = await import("../src/lib/ai/journal-ai/corpus-loader")
+      const yzC = { profileId: yzProfile.id, email: yzProfile.email, workspaceId, seatKey: "yz" }
+      const lilyC = { profileId: lilyProfile.id, email: lilyProfile.email, workspaceId, seatKey: "lily" }
+      const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+      const lilyA = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+      const MARK = `R35PRIV${ts}`
+      const orgKeys = [orgSvc.AI_BUDGET_KEY]
+      const orgBefore = await db.organizationSetting.findMany({ where: { orgKey: DEFAULT_ORG_KEY, key: { in: orgKeys } } })
+      const madeSessions: string[] = []
+      const codeOf = async (fn: () => Promise<unknown>) => {
+        try { await fn(); return "ok" } catch (error) {
+          return error instanceof pai.PersonalAiNotFoundError ? "not_found" : error instanceof pai.PersonalAiStateError || error instanceof pai.PersonalAiInputError ? "state:" + error.message : error instanceof ai.AiNotFoundError ? "ai_not_found" : error instanceof ai.AiBudgetError ? "budget" : error instanceof ai.AiStateError ? "ai_state:" + error.message : "other:" + String(error)
+        }
+      }
+      const runs = () => db.personalAiRun.count({ where: { profileId: lilyProfile.id } })
+      try {
+        // ---- A-15：對話存在伺服器、只有本人 ----
+        const conv = await pai.createConversation(lilyC)
+        const runs0 = await runs()
+        const prep = await pai.prepareSend(lilyC, conv.id, `${MARK} 以後都先給結論，這週想做沒做的事？`)
+        check("AI-35 · 送出：先寫問題與一列 running 的回答（同一個交易）", prep.user.role === "user" && prep.assistant.status === "running" && prep.user.text.includes(MARK))
+        check("AI-35 · 同一個對話同時只能有一則在跑", (await codeOf(() => pai.prepareSend(lilyC, conv.id, "第二則"))).startsWith("state:"))
+        const done = await pai.runSend(lilyC, prep)
+        check("AI-35 · 回答補上（示範模式：標示範、不扣額度）、帳本一次呼叫一列", done.status === "done" && done.demo === true && (await runs()) === runs0 + 1, JSON.stringify(done))
+        const detail = await pai.conversationDetail(lilyC, conv.id)
+        check("AI-35 · 重新讀回：兩則都在、標題自動取第一個問題", detail.messages.length === 2 && detail.conversation.title.includes(MARK.slice(0, 10)) && detail.messages[1].status === "done")
+        check("AI-35 · 負責人讀不到成員的個人 AI 對話（讀、改、刪、送、停都 404）", (await codeOf(() => pai.conversationDetail(yzC, conv.id))) === "not_found" && (await codeOf(() => pai.updateConversation(yzC, conv.id, { title: "x" }))) === "not_found" && (await codeOf(() => pai.deleteConversation(yzC, conv.id))) === "not_found" && (await codeOf(() => pai.prepareSend(yzC, conv.id, "x"))) === "not_found" && (await codeOf(() => pai.stopSend(yzC, conv.id))) === "not_found")
+        check("AI-35 · 負責人的清單沒有成員的對話；代號亂打一律 404", !(await pai.listConversations(yzC)).conversations.some((c) => c.id === conv.id) && (await codeOf(() => pai.conversationDetail(lilyC, "not-a-uuid"))) === "not_found")
+        const corpusLily = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: lilyProfile.id, viewerKey: "lily", companyOnly: false, today: "2026-12-07" }))
+        const corpusYz = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: yzProfile.id, viewerKey: "yz", companyOnly: false, today: "2026-12-07" }))
+        check("AI-35 · 公司 AI 的語料（本人與負責人）都沒有個人 AI 對話的內容", !corpusLily.includes(MARK) && !corpusYz.includes(MARK))
+
+        // ---- 停止：還沒開始就停 → 不呼叫、不記帳 ----
+        const prep2 = await pai.prepareSend(lilyC, conv.id, "第二則")
+        await pai.stopSend(lilyC, conv.id)
+        const runsB = await runs()
+        const stopped = await pai.runSend(lilyC, prep2)
+        check("AI-35 · 停止後才輪到它：標「已停止」、不呼叫模型、帳本不加", stopped.status === "stopped" && (await runs()) === runsB)
+        // 超過函式時限還在 running：讀取時改標已停止
+        const prep3 = await pai.prepareSend(lilyC, conv.id, "第三則")
+        await db.$executeRawUnsafe(`update personal_ai_messages set updated_at = (now() at time zone 'utc') - interval '10 minutes' where id = $1::uuid`, prep3.assistant.id)
+        const afterStale = (await pai.conversationDetail(lilyC, conv.id)).messages.find((m) => m.id === prep3.assistant.id)
+        check("AI-35 · 超過函式時限：標「已停止」（不是永遠回答中）、可以再問", afterStale?.status === "stopped" && /時限/.test(afterStale?.error ?? "") && (await codeOf(() => pai.prepareSend(lilyC, conv.id, "第四則").then((p) => pai.runSend(lilyC, p)))) === "ok")
+
+        // ---- 並行送出：只有一則成立 ----
+        const conv2 = await pai.createConversation(lilyC)
+        const par = await Promise.all([1, 2, 3].map((n) => codeOf(() => pai.prepareSend(lilyC, conv2.id, `並行 ${n}`))))
+        check("AI-35 · 同一個對話並行三則：只有一則成立", par.filter((x) => x === "ok").length === 1 && (await db.personalAiMessage.count({ where: { conversationId: conv2.id } })) === 2, JSON.stringify(par))
+
+        // ---- 額度用完：擋在呼叫之前、記一列 blocked、清單標出（輸入框提前停用） ----
+        process.env.JOURNAL_AI_PROVIDER = ""
+        process.env.ANTHROPIC_API_KEY = "rt-test-key-not-real"
+        process.env.PERSONAL_AI_MONTHLY_CAP_USD = "0"
+        await db.personalAiMessage.updateMany({ where: { conversationId: conv2.id, status: "running" }, data: { status: "stopped" } })
+        const prep4 = await pai.prepareSend(lilyC, conv2.id, "額度用完了嗎")
+        const blockedBefore = await db.personalAiRun.count({ where: { profileId: lilyProfile.id, status: "blocked" } })
+        const blocked = await pai.runSend(lilyC, prep4)
+        check("AI-35 · 本月額度用完：回答標「沒有完成」並寫原因、記一列 blocked、不呼叫模型", blocked.status === "blocked" && /額度/.test(blocked.error ?? "") && (await db.personalAiRun.count({ where: { profileId: lilyProfile.id, status: "blocked" } })) === blockedBefore + 1)
+        check("AI-35 · 清單帶 blocked（輸入框提前停用）", /額度/.test((await pai.listConversations(lilyC)).blocked ?? ""))
+        process.env.JOURNAL_AI_PROVIDER = "mock"
+        if (capBefore === undefined) delete process.env.PERSONAL_AI_MONTHLY_CAP_USD
+        else process.env.PERSONAL_AI_MONTHLY_CAP_USD = capBefore
+        if (keyBefore === undefined) delete process.env.ANTHROPIC_API_KEY
+        else process.env.ANTHROPIC_API_KEY = keyBefore
+
+        // ---- 私人記憶：只在個人 AI；公司 AI 讀不到、改不到 ----
+        const pm = await pai.createPersonalMemory(lilyC, { body: `${MARK} 早上不排會`, conversationId: conv.id })
+        check("AI-35 · 記住這件事：私人範圍、來源標這個對話", pm.status === "active" && /個人 AI/.test(pm.source.label) && (await pai.listPersonalMemories(lilyC)).some((m) => m.id === pm.id))
+        const companyList = JSON.stringify(await mem.listMemories(lilyA))
+        const ctx = await mem.turnContext(lilyA, { id: "00000000-0000-4000-8000-000000000000", agent: "journal", ownerId: lilyProfile.id, sharedAt: null })
+        check("AI-35 · 公司 AI 的記憶清單與這一輪的上下文都沒有個人 AI 的記憶（連本人在公司 AI 也一樣）", !companyList.includes(MARK) && !ctx.text.includes(MARK) && !ctx.memoryIds.includes(pm.id))
+        check("AI-35 · 公司 AI 的記憶 API 改不到、刪不到個人 AI 的記憶（404）", (await codeOf(() => mem.updateMemory(lilyA, pm.id, { status: "disabled" }))) === "ai_not_found" && (await codeOf(() => mem.deleteMemory(lilyA, pm.id))) === "ai_not_found")
+        check("AI-35 · 負責人改不到成員的私人記憶", (await codeOf(() => pai.updatePersonalMemory(yzC, pm.id, { status: "disabled" }))) === "not_found" && (await codeOf(() => pai.deletePersonalMemory(yzC, pm.id))) === "not_found" && !(await pai.listPersonalMemories(yzC)).some((m) => m.id === pm.id))
+        const companyMem = await mem.createMemory(lilyA, { body: `R35 公司 AI 學到的 ${ts}` })
+        check("AI-35 · 反過來：個人 AI 的記憶清單也沒有公司 AI 的記憶", !(await pai.listPersonalMemories(lilyC)).some((m) => m.id === companyMem.id))
+        await db.operatingAiMemory.update({ where: { id: companyMem.id }, data: { deletedAt: new Date() } })
+
+        // ---- 刪除（#61 封存類）：軟刪除、30 天內還原、之後不能還原但內容保留 ----
+        await pai.deleteConversation(lilyC, conv.id)
+        const afterDel = await pai.listConversations(lilyC)
+        check("AI-35 · 刪除：清單裡看不到、在最近刪除（30 天內可還原）", !afterDel.conversations.some((c) => c.id === conv.id) && afterDel.deleted.some((c) => c.id === conv.id && !!c.restorableUntil) && (await codeOf(() => pai.conversationDetail(lilyC, conv.id))) === "not_found")
+        await pai.updateConversation(lilyC, conv.id, { restore: true })
+        check("AI-35 · 還原：回到清單、訊息都在", (await pai.conversationDetail(lilyC, conv.id)).messages.length >= 4)
+        check("AI-35 · 負責人不能替成員還原", (await codeOf(() => pai.updateConversation(yzC, conv.id, { restore: true }))) === "not_found")
+        await pai.deleteConversation(lilyC, conv.id)
+        await db.personalAiConversation.update({ where: { id: conv.id }, data: { deletedAt: new Date(Date.now() - 31 * 86400000) } })
+        check("AI-35 · 超過 30 天：不能還原，內容仍保留", (await codeOf(() => pai.updateConversation(lilyC, conv.id, { restore: true }))).startsWith("state:") && (await db.personalAiMessage.count({ where: { conversationId: conv.id } })) >= 4)
+
+        // ---- 搬到伺服器：本人按一次；同一個代號重送不重複；錯誤與示範不搬 ----
+        const ref = `r35ref${ts}`
+        const local = [{ sender: "user", content: "舊的問題", at: Date.now() - 60000 }, { sender: "ai", content: "舊的回答" }, { sender: "ai", content: "錯誤", err: true }, { sender: "ai", content: "示範", demo: true }, { sender: "system", content: "x" }]
+        const im1 = await pai.importLocal(lilyC, { ref, messages: local })
+        const im2 = await pai.importLocal(lilyC, { ref, messages: local })
+        const imMsgs = await db.personalAiMessage.findMany({ where: { conversationId: im1.id }, orderBy: { seq: "asc" } })
+        check("AI-35 · 搬到伺服器：只搬問答（錯誤與示範不搬）、同一個代號重送回同一個對話", im1.id === im2.id && im1.imported && imMsgs.map((m) => m.text).join("|") === "舊的問題|舊的回答" && (await db.personalAiConversation.count({ where: { profileId: lilyProfile.id, importRef: ref } })) === 1)
+        check("AI-35 · 搬移代號不對、沒有東西可搬：拒絕", (await codeOf(() => pai.importLocal(lilyC, { ref: "x", messages: local }))).startsWith("state:") && (await codeOf(() => pai.importLocal(lilyC, { ref: `r35empty${ts}`, messages: [] }))).startsWith("state:"))
+        check("AI-35 · 負責人讀不到搬來的對話", (await codeOf(() => pai.conversationDetail(yzC, im1.id))) === "not_found")
+
+        // ---- 習慣：個人 AI 自己一份，清單外的值不收 ----
+        const companyHabitsOf = async () => JSON.stringify((await db.userSetting.findUnique({ where: { profileId_scope_key: { profileId: lilyProfile.id, scope: "PERSONAL", key: "ai.habits" } } }))?.value ?? null)
+        const companyBefore = await companyHabitsOf()
+        const hs = await pai.updatePersonalHabits(lilyC, { mine: { tone: "detailed", act: "draft", cite: "nope" } })
+        check("AI-35 · 我的習慣：只收個人 AI 用得到的欄位與清單裡的值；公司 AI 的習慣不動", hs.habits.mine.tone === "detailed" && !("act" in hs.habits.mine) && !("cite" in hs.habits.mine) && (await companyHabitsOf()) === companyBefore)
+
+        // ---- A-17 公司 AI：繼續、超過時限標已停止 ----
+        const s1 = await db.operatingAiSession.create({ data: { workspaceId, ownerId: yzProfile.id, ownerKey: "yz", title: `R35 繼續 ${ts}`, model: "claude-sonnet-5-5", agent: "journal", lastMessageAt: new Date() } })
+        madeSessions.push(s1.id)
+        await db.operatingAiMessage.create({ data: { sessionId: s1.id, seq: 1, role: "user", content: [{ type: "text", text: "最近幾次 standup 有沒有開？" }], text: "最近幾次 standup 有沒有開？", authorId: yzProfile.id, authorKey: "yz" } })
+        await db.operatingAiMessage.create({ data: { sessionId: s1.id, seq: 2, role: "assistant", content: [{ role: "assistant", content: [{ type: "text", text: "最近三週有兩次" }] }], text: "最近三週有兩次", status: "stopped", authorId: yzProfile.id, authorKey: "yz" } })
+        check("AI-35 · 能不能繼續：已停止、工具步數用完、超過時限可以；額度、拒絕、完成不行", ai.continueKindOf({ role: "assistant", status: "stopped", error: null }) === "stopped" && ai.continueKindOf({ role: "assistant", status: "error", error: "查了太多次還沒有結論，請把問題問得具體一點。" }) === "steps" && ai.continueKindOf({ role: "assistant", status: "error", error: "回答超過 4 分鐘，先停在這裡；可以接著問。" }) === "overtime" && ai.continueKindOf({ role: "assistant", status: "error", error: "這個月的 AI 額度用完了" }) === null && ai.continueKindOf({ role: "assistant", status: "refused", error: null }) === null && ai.continueKindOf({ role: "assistant", status: "done", error: null }) === null)
+        await db.operatingAiSession.update({ where: { id: s1.id }, data: { sharedAt: new Date(), sharedById: yzProfile.id } })
+        check("AI-35 · 同事讀得到共享對話，但不能替提問者繼續（只能自己再問）", (await codeOf(() => ai.prepareContinue(lilyA, s1.id))).startsWith("ai_state:這一則是別人問的"))
+        await db.operatingAiSession.update({ where: { id: s1.id }, data: { sharedAt: null, sharedById: null } })
+        check("AI-35 · 別人的私人對話：不存在一樣（404）", (await codeOf(() => ai.prepareContinue(lilyA, s1.id))) === "ai_not_found")
+        const ledgerOf = () => db.operatingAiMessage.count({ where: { role: "assistant", session: { workspaceId }, sessionId: s1.id } })
+        const l0 = await ledgerOf()
+        // 月預算用完：擋在呼叫之前、不寫任何一列
+        await orgSvc.updateAiBudget(yzA, { capUsd: 0, ownerReserveUsd: 0 })
+        check("AI-35 · 繼續也先查月預算：用完就擋、不寫新列", (await codeOf(() => ai.prepareContinue(yzA, s1.id))) === "budget" && (await ledgerOf()) === l0)
+        await orgSvc.updateAiBudget(yzA, { capUsd: 200, ownerReserveUsd: 50 })
+        const { prepared, input } = await ai.prepareContinue(yzA, s1.id)
+        check("AI-35 · 繼續：對話裡留一則「繼續」、建立回答佔位（同一個帳本一則）", prepared.user.text === ai.CONTINUE_TEXT && input.continue === true && (await ledgerOf()) === l0 + 1)
+        check("AI-35 · 繼續中再按一次：擋（同時只一則）", (await codeOf(() => ai.prepareContinue(yzA, s1.id))).startsWith("ai_state:"))
+        const cont = await ai.executeTurn(yzA, prepared, input, () => {})
+        const contUser = await db.operatingAiMessage.findUniqueOrThrow({ where: { id: prepared.user.id } })
+        check("AI-35 · 繼續跑完：回答完成、費用記在新的那一則；送模型的是「接著做完」那一句", cont.status === "done" && JSON.stringify(contUser.content).includes(ai.CONTINUE_PROMPT.slice(0, 12)) && (await ledgerOf()) === l0 + 1, JSON.stringify(cont).slice(0, 200))
+        check("AI-35 · 最後一則完成了：不能再繼續", (await codeOf(() => ai.prepareContinue(yzA, s1.id))).startsWith("ai_state:最後一則不是停下來的回答"))
+        await db.operatingAiMessage.create({ data: { sessionId: s1.id, seq: 5, role: "user", content: [], text: "再一則", authorId: yzProfile.id, authorKey: "yz" } })
+        const stale = await db.operatingAiMessage.create({ data: { sessionId: s1.id, seq: 6, role: "assistant", content: [], status: "streaming", authorId: yzProfile.id, authorKey: "yz" } })
+        await db.$executeRawUnsafe(`update operating_ai_messages set updated_at = (now() at time zone 'utc') - interval '10 minutes' where id = $1::uuid`, stale.id)
+        const staleView = (await ai.listMessages(yzA, s1.id)).messages.find((m) => m.id === stale.id)
+        check("AI-35 · 超過函式時限還在回答中：標「已停止」、可以繼續", staleView?.status === "stopped" && staleView?.continueKind === "stopped" && /時限/.test(staleView?.error ?? ""))
+
+        // ---- 第一次修正：附件（本人看得到的檔；別人的私人檔、金流檔、不存在的一律拒）、搬來的標記、並發繼續回 409 ----
+        const mkAsset = (ref: string, extra: Record<string, unknown>) => db.operatingAsset.create({ data: { workspaceId, refCode: ref, kind: "pdf", displayName: `${ref}.pdf`, bucket: "r35", objectKey: `r35/${ref}`, status: "ready", sizeBytes: 1000, ...extra } })
+        const A_OWN = `AST-R35OWN-${ts}`, A_YZ = `AST-R35YZ-${ts}`, A_FIN = `AST-R35FIN-${ts}`
+        await mkAsset(A_OWN, { space: "personal", authorKey: "lily", origin: "ai" })
+        await mkAsset(A_YZ, { space: "personal", authorKey: "yz", origin: "ai" })
+        await mkAsset(A_FIN, { space: "team", authorKey: "lily", origin: "cashflow" })
+        try {
+          const list = await pai.attachableFiles(lilyC)
+          const refs = list.files.map((f) => f.ref)
+          check("AI-35 · 可以附的檔：有自己的私人檔；沒有負責人的私人檔、沒有金流檔", refs.includes(A_OWN) && !refs.includes(A_YZ) && !refs.includes(A_FIN), JSON.stringify(refs.slice(0, 8)))
+          const conv4 = await pai.createConversation(lilyC)
+          check("AI-35 · 送出附別人的私人檔、金流檔、不存在的代號、超過 5 個：一律拒絕（不寫任何一列）", (await codeOf(() => pai.prepareSend(lilyC, conv4.id, "看這份", [A_YZ]))).startsWith("state:") && (await codeOf(() => pai.prepareSend(lilyC, conv4.id, "看這份", [A_FIN]))).startsWith("state:") && (await codeOf(() => pai.prepareSend(lilyC, conv4.id, "看這份", ["AST-NOPE"]))).startsWith("state:") && (await codeOf(() => pai.prepareSend(lilyC, conv4.id, "看這份", ["a", "b", "c", "d", "e", "f"]))).startsWith("state:") && (await db.personalAiMessage.count({ where: { conversationId: conv4.id } })) === 0)
+          const pa = await pai.prepareSend(lilyC, conv4.id, "看這份", [A_OWN])
+          check("AI-35 · 附自己的檔：存在本人的那一則問題裡（只有代號與名稱）", pa.user.attachments.length === 1 && pa.user.attachments[0].ref === A_OWN && pa.user.attachments[0].name === `${A_OWN}.pdf`)
+          await pai.runSend(lilyC, pa)
+          check("AI-35 · 負責人可附清單裡沒有成員的私人檔", !(await pai.attachableFiles(yzC)).files.some((f) => f.ref === A_OWN))
+          // 負責人自己的金流文件也不能附：確認文件（artifact）、401 讀數草稿用過的檔
+          const A_ART = `AST-R35ART-${ts}`, A_401 = `AST-R35VAT-${ts}`
+          await mkAsset(A_ART, { space: "personal", authorKey: "yz", origin: "artifact" })
+          await mkAsset(A_401, { space: "personal", authorKey: "yz", origin: "upload" })
+          const vatDraft = await db.operatingAiDraft.create({ data: { workspaceId, ownerId: yzProfile.id, ownerKey: "yz", kind: "finance_401", title: "R35 401", sources: [{ kind: "asset", ref: A_401 }] } })
+          const yzRefs = (await pai.attachableFiles(yzC)).files.map((f) => f.ref)
+          const yzConv = await pai.createConversation(yzC)
+          check("AI-35 · 負責人也不能附金流文件（確認文件、401 讀數用過的檔）", !yzRefs.includes(A_ART) && !yzRefs.includes(A_401) && (await codeOf(() => pai.prepareSend(yzC, yzConv.id, "看", [A_401]))).startsWith("state:"))
+          await db.operatingAiDraft.delete({ where: { id: vatDraft.id } }).catch(() => {})
+          await db.operatingAsset.deleteMany({ where: { refCode: { in: [A_ART, A_401] } } }).catch(() => {})
+        } finally {
+          await db.operatingAsset.deleteMany({ where: { refCode: { in: [A_OWN, A_YZ, A_FIN] } } }).catch(() => {})
+        }
+        const impMsgs = await db.personalAiMessage.findMany({ where: { conversationId: im1.id } })
+        check("AI-35 · 搬來的每一則都標 imported（送模型時標成搬來的歷史）", impMsgs.length === 2 && impMsgs.every((m) => m.imported))
+        // 兩個「繼續」同時送：一個成立，另一個回「上一則還在回答中」（409），不是 500
+        const s2 = await db.operatingAiSession.create({ data: { workspaceId, ownerId: yzProfile.id, ownerKey: "yz", title: `R35 並發 ${ts}`, model: "claude-sonnet-5-5", agent: "journal", lastMessageAt: new Date() } })
+        madeSessions.push(s2.id)
+        await db.operatingAiMessage.create({ data: { sessionId: s2.id, seq: 1, role: "user", content: [], text: "q", authorId: yzProfile.id, authorKey: "yz" } })
+        await db.operatingAiMessage.create({ data: { sessionId: s2.id, seq: 2, role: "assistant", content: [], text: "a", status: "stopped", authorId: yzProfile.id, authorKey: "yz" } })
+        const both = await Promise.all([1, 2, 3].map(() => codeOf(() => ai.prepareContinue(yzA, s2.id))))
+        check("AI-35 · 三個「繼續」並發：剛好一個成立，其他回 busy（AiStateError → 409）", both.filter((x) => x === "ok").length === 1 && both.filter((x) => x.startsWith("ai_state:")).length === 2, JSON.stringify(both))
+
+        // ---- A-16-b：成員用量只帶自己的預設比例 ----
+        const lu = await ai.usageSummary(lilyA)
+        check("AI-35 · 成員用量：有你本月、同事那一份、自己的主要預設；沒有席位表、保留、上個月", Array.isArray((lu as { mineAgents?: unknown }).mineAgents) && !("bySeat" in lu) && !("ownerReserveUsd" in lu) && !("lastMonthUsd" in lu) && typeof lu.teamSpentUsd === "number")
+      } finally {
+        process.env.JOURNAL_AI_PROVIDER = providerBefore
+        if (keyBefore === undefined) delete process.env.ANTHROPIC_API_KEY
+        else process.env.ANTHROPIC_API_KEY = keyBefore
+        if (capBefore === undefined) delete process.env.PERSONAL_AI_MONTHLY_CAP_USD
+        else process.env.PERSONAL_AI_MONTHLY_CAP_USD = capBefore
+        await db.personalAiConversation.deleteMany({ where: { profileId: { in: [lilyProfile.id, yzProfile.id] }, OR: [{ title: { contains: MARK.slice(0, 10) } }, { importRef: { startsWith: "r35" } }, { title: { in: ["新對話", "並行 1", "並行 2", "並行 3", "額度用完了嗎"] } }] } }).catch(() => {})
+        await db.operatingAiMemory.deleteMany({ where: { ownerId: lilyProfile.id, OR: [{ body: { contains: MARK } }, { body: { contains: `R35 公司 AI 學到的 ${ts}` } }] } }).catch(() => {})
+        await db.userSetting.deleteMany({ where: { profileId: lilyProfile.id, key: "ai.personal.habits" } }).catch(() => {})
+        await db.operatingAiMessage.deleteMany({ where: { sessionId: { in: madeSessions } } }).catch(() => {})
+        await db.operatingAiSession.deleteMany({ where: { id: { in: madeSessions } } }).catch(() => {})
+        await db.organizationSetting.deleteMany({ where: { orgKey: DEFAULT_ORG_KEY, key: { in: orgKeys } } })
+        for (const row of orgBefore) await db.organizationSetting.create({ data: { orgKey: row.orgKey, key: row.key, value: row.value as never, updatedById: row.updatedById } })
+      }
+    }
+
     // 收拾：專案刪掉會連帶刪掉工作、階段、期、頻道、訊息與資料夾。
     await db.operatingReimbursement.deleteMany({ where: { workspaceId, workbenchRef: { in: [`RMB-${D}-Y`, `RMB-${D}-L`, `RMB-${D}-N`] } } })
     await db.occasion.deleteMany({ where: { workspaceId, workbenchRef: `OCC-${D}` } })

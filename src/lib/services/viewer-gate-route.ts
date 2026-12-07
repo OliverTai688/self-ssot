@@ -53,6 +53,10 @@ export const RESPONSE_GATE = {
   drive: "projectAccessLevel + canSeeAsset（每次查資料庫）",
   /** 「剛剛做的事」能不能復原（第 25 輪 G-15）：只回答登入者自己的命令，別人的一律「找不到」；不含任何列（operating-undo.service.ts） */
   "undo.own": "operating-undo.service.ts（本人的命令；不含列）",
+  /** 個人 AI 的對話、記憶、習慣、用量（第 35 輪 A-15）：只有本人（profileId＝登入者），負責人也讀不到（personal-ai-store.service.ts） */
+  "personal-ai.own": "personal-ai-store.service.ts（只有本人；負責人與公司 AI 都讀不到）",
+  /** 個人 AI 可以附的檔（第 35 輪第一次修正）：取自 presentStoreForViewer 的 store.assets，只留本人上傳或看得到的專案檔、金流排除（personal-ai-store.service.ts listAttachable） */
+  "personal-ai.files": "personal-ai-store.service.ts listAttachable（presentStoreForViewer 的 store.assets，收窄到本人上傳／參與專案、排除金流）",
 } as const
 
 export type ResponseKind = keyof typeof RESPONSE_GATE

@@ -3696,6 +3696,68 @@ model PersonalAiRun {
   @@map("personal_ai_runs")
 }
 
+/// 個人 AI 的對話（新版介面 A-15，PLN-077 第 35 輪 · Owner #27：改存伺服器）。
+///
+/// 只有本人讀得到：每一個讀寫都以 profileId＝登入者為條件（personal-ai-store.service.ts），
+/// 負責人、公司 AI、工作台 store、稽核頁都不讀這張表。瀏覽器裡的舊紀錄不自動上傳，本人按一次「搬到伺服器」才搬。
+/// 刪除是軟刪除（Owner #61 封存類）：30 天內本人可以還原，之後不能還原、內容保留，不進硬刪。
+/// 用量帳仍是 personal_ai_runs（一次呼叫一列）；這裡的 assistant 訊息用 runId 指回那一列。
+model PersonalAiConversation {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// 主人（Profile.id，不設外鍵：與 personal_ai_runs 同一個慣例，停用成員時保留歷史）
+  profileId     String    @map("profile_id") @db.Uuid
+  title         String    @default("新對話")
+  /// 由第一則訊息自動命名；本人改過就停
+  titleAuto     Boolean   @default(true) @map("title_auto")
+  pinnedAt      DateTime? @map("pinned_at")
+  lastMessageAt DateTime? @map("last_message_at")
+  /// 從瀏覽器搬來的那一次（瀏覽器產生的代號）：同一次重送不會重複建立
+  importRef     String?   @map("import_ref")
+  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  messages PersonalAiMessage[]
+
+  @@unique([profileId, importRef], map: "personal_ai_conversations_import_key")
+  @@index([profileId, lastMessageAt], map: "personal_ai_conversations_profile_idx")
+  @@map("personal_ai_conversations")
+}
+
+/// 個人 AI 的一則訊息。只存給人看的文字（引用已換成「［名稱］」）；送模型的歷史每一輪由伺服器從這裡重組，不信瀏覽器送來的歷史。
+model PersonalAiMessage {
+  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String                 @map("conversation_id") @db.Uuid
+  conversation   PersonalAiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  seq            Int
+  /// user | assistant
+  role           String
+  text           String                 @default("")
+  /// running | stopping | done | error | stopped | blocked
+  status         String                 @default("done")
+  /// 給人看的原因（額度、頻率、模型錯誤、超過時限）；不含對話內容
+  error          String?
+  /// 示範模式的回答（不扣額度、不送回模型）
+  demo           Boolean                @default(false)
+  model          String?
+  /// 用量帳那一列（personal_ai_runs.id）；使用者訊息與搬來的訊息為 null
+  runId          String?                @map("run_id") @db.Uuid
+  /// 這一則用了哪幾條私人記憶（operating_ai_memories.id，source_kind = personal_ai）
+  memoryIds      Json                   @default("[]") @map("memory_ids")
+  /// 回答讀了什麼（只有本人的來源）：步驟 [{ label, hits }] 與讀過的資料 [{ cite, label }]；答案上方「讀私人日誌 12/01—12/05 · 讀個人文件 1 份」由伺服器組好
+  steps          Json                   @default("[]")
+  sources        Json                   @default("[]")
+  /// 本人附進這一問的檔案（只存代號與名稱）：[{ ref, name, kind }]；每次送出前伺服器重新查可見性，公司 AI 讀不到
+  attachments    Json                   @default("[]")
+  /// 從瀏覽器搬來的（本人按「搬到伺服器」）：搬來的回答沒有經過伺服器，送模型時標成搬來的歷史
+  imported       Boolean                @default(false)
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  @@unique([conversationId, seq], map: "personal_ai_messages_seq_key")
+  @@map("personal_ai_messages")
+}
+
 // ─── 確認層（RES-048 ART-1～4；PLN-077 第 15 輪 · Owner #9、#31：只新增）──────────────
 // 管理數字三種來源：系統試算（參考）／文件抽取（確認文件）／人工。人逐欄確認後才寫進 ConfirmedFact。
 // 讀取規則：最新一筆未被取代的確認值；沒有 → 系統試算（標「試算」）；也沒有 → 沒有資料。

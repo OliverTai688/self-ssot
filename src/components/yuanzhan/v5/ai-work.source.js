@@ -148,7 +148,8 @@ function awTree() {
   const list = (JA.sessions || []).filter(s => !s.archived || !s.isOwner);
   const chat = list.filter(s => s.mode !== 'work'), work = list.filter(s => s.mode === 'work');
   const top = arr => arr.slice().sort((a, b) => (b.pinned - a.pinned) || String(b.lastMessageAt || b.createdAt).localeCompare(String(a.lastMessageAt || a.createdAt)));
-  const row = s => awTreeRow(s.title, AW.page === 'chat' && JA.active === s.id, () => awOpenSession(s.id), null, `title="${esc(s.title)}"`);
+  // 第 35 輪（A-16 ①）：同事分享的那一串標出來，hover 寫誰分享
+  const row = s => awTreeRow(s.isOwner === false ? '同事分享的 · ' + s.title : s.title, AW.page === 'chat' && JA.active === s.id, () => awOpenSession(s.id), null, `title="${esc(s.isOwner === false ? (person(s.ownerKey) || s.ownerKey) + ' 分享的「' + s.title + '」' : s.title)}"`);
   const c = AW.pending ? AW.pending.counts : null;
   // 第 20 輪（A-12）：「所有對話」改成一張表（ai-settings.source.js 的 asAllPage），搜尋、分組、封存都在表上
   const all = '';

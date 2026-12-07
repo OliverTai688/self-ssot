@@ -1,7 +1,7 @@
 {
   "schema": "personal-os.agentfacts-lite",
   "version": "0.3.0",
-  "generatedAt": "2026-12-06",
+  "generatedAt": "2026-12-07",
   "note": "Runtime entry point of the one company AI (RES-042: one AI + tool library; presets are not separate agents). Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents. PLN-077 round 30 (A-14 / A-16, AI-07, Owner decision #47).",
   "manifest": {
     "id": "personal-os:object-ai-inspector",
@@ -29,32 +29,43 @@
       "internal": [
         "GET /api/company/operating/ai/objects?type=&id=",
         "POST(SSE) /api/company/operating/ai/objects { objectType, objectId, question, sessionId?, pin?, fresh? }",
-        "PATCH /api/company/operating/ai/objects { sessionId, objectType, objectId } | { sessionId, unpin: true }"
+        "PATCH /api/company/operating/ai/objects { sessionId, objectType, objectId } | { sessionId, unpin: true }",
+        "POST(SSE) /api/company/operating/ai/sessions/:id/continue (from the object AI segment)"
       ],
       "external": []
     },
-    "protocols": ["internal"],
+    "protocols": [
+      "internal"
+    ],
     "capabilities": [
       {
         "id": "object-question-answering",
         "description": "Answer a question about one object the asking seat can read; the object is pinned into the turn's context; answers keep verified <type>:<id> citations and per-message sentRefs.",
         "riskLevel": "MEDIUM",
         "requiresHumanApproval": false,
-        "allowedTargetModules": ["object-registry types (read, viewer-scoped)", "journal (read)", "projects (read)"]
+        "allowedTargetModules": [
+          "object-registry types (read, viewer-scoped)",
+          "journal (read)",
+          "projects (read)"
+        ]
       },
       {
         "id": "pin-conversation-to-object",
         "description": "Store objectType/objectRef on the creator's own conversation (operating_ai_sessions.object_type/object_ref, nullable, additive migration 20261206120000). Auto-resume only the creator's own, unshared, unarchived pinned thread; colleagues' shared threads must be chosen explicitly.",
         "riskLevel": "LOW",
         "requiresHumanApproval": false,
-        "allowedTargetModules": ["operating_ai_sessions (own rows only)"]
+        "allowedTargetModules": [
+          "operating_ai_sessions (own rows only)"
+        ]
       },
       {
         "id": "draft-proposals",
         "description": "Same proposal cards as the AI module (agenda/task, project task, status change); nothing is written until a person presses the button.",
         "riskLevel": "LOW",
         "requiresHumanApproval": true,
-        "allowedTargetModules": ["via the existing human-confirmed write paths"]
+        "allowedTargetModules": [
+          "via the existing human-confirmed write paths"
+        ]
       }
     ],
     "skills": [],
@@ -64,7 +75,9 @@
         "Yuanzhan seat (resolveAiActor: no_seat / source_not_database)",
         "object read check with the viewer-scoped store (loadOperatingStoreWithPrivacy) on every GET/POST/PATCH and on every later turn of a pinned conversation"
       ],
-      "requiredScopes": ["operating seat"],
+      "requiredScopes": [
+        "operating seat"
+      ],
       "errorCodes": {
         "bad_request": 400,
         "unsupported_object_type": 400,
@@ -90,17 +103,19 @@
       ],
       "attestations": [
         "scripts/check-operating-roundtrip.ts AI-07 block (disposable DB ssot_fix_b, mock provider) 2026-12-06",
-        "scripts/check-ai-inspector.mts (jsdom, fake server) 2026-12-06"
+        "scripts/check-ai-inspector.mts (jsdom, fake server) 2026-12-06",
+        "scripts/check-ai-later.mts E block (A-14 footer summary, continue, blocked composer) 2026-12-07"
       ]
     },
     "observability": {
       "evidenceReports": [],
-      "lastVerification": "2026-12-06",
+      "lastVerification": "2026-12-07",
       "telemetryClaims": [
         "per-answer audit row in operating_command_logs (counts and cost only, no content) — shared with the AI module",
         "per-message sentRefs include <type>:<id> of the pinned object",
         "monthly cap and owner reserve shared with the company AI budget; monthly_cap returned as 429",
-        "pinned_at timestamp on the conversation (object_pinned_at)"
+        "pinned_at timestamp on the conversation (object_pinned_at)",
+        "round 35 (A-14 ④, A-17): footer summary (memories used in this thread, preset, habit) links to the AI module side tabs; stopped answers asked by the viewer can be continued via POST /sessions/:id/continue (same budget check and ledger); composer disabled when the monthly budget is used up"
       ]
     },
     "registry": {

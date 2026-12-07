@@ -1,0 +1,146 @@
+{
+  "schema": "personal-os.agentfacts-lite",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-07",
+  "note": "Personal AI (the individual's own AI, not the company AI; RES-040 §3.1, AIINPUT-LEGACY-1..3). PLN-077 round 35 (A-15, Owner #27/#61/#31): conversations move from browser localStorage to server tables readable only by the owner. Kept out of internal-agent-manifests.agentfacts-lite.json on purpose: that registry only admits governance-only ARC-020 agents.",
+  "manifest": {
+    "id": "personal-os:personal-ai",
+    "agent_name": "urn:agent:personal-os:PersonalAi",
+    "label": "PersonalAi",
+    "description": "Each seat's own AI inside the personal space. Reads only the owner's private data (private journal, objects born in it, personal-space files and links) with read-only tools, never company data; the company AI cannot read it either. Round 35: multiple conversations stored server-side (personal_ai_conversations / personal_ai_messages), only the owner can read, write, delete or restore them (no owner/admin exception). Browser history is migrated only when the owner presses 'move to server' once. Private memories reuse operating_ai_memories with source_kind=personal_ai (excluded from every company-AI memory path); habits are a separate per-person setting (ai.personal.habits).",
+    "version": "0.2.0",
+    "provider": {
+      "name": "Same runner as the company AI (Claude API; OpenAI only if configured); demo (mock) mode for the demo account or when no provider",
+      "url": null
+    },
+    "lifecycle": {
+      "status": "prototype",
+      "ownerModule": "company/operating · personal space › personal AI",
+      "sourceOfTruth": "docs/05_execution-plans/PLN-077_operating-workbench-ssot-polish-goal.md#5.1 (decisions #27, #61, #31)",
+      "team": "Independent from the one company AI (RES-040 §3.1); not a company-AI preset",
+      "code": [
+        "src/lib/ai/personal-ai/personal-ai.ts",
+        "src/lib/ai/personal-ai/corpus.ts",
+        "src/lib/services/personal-ai.service.ts",
+        "src/lib/services/personal-ai-store.service.ts",
+        "src/lib/services/personal-ai-route.ts",
+        "src/app/api/company/operating/personal-ai/**",
+        "src/components/yuanzhan/v5/personal-ai.source.js"
+      ]
+    },
+    "endpoints": {
+      "internal": [
+        "GET/POST /api/company/operating/personal-ai/conversations",
+        "GET/PATCH/DELETE /api/company/operating/personal-ai/conversations/:id (PATCH { title?, pinned?, restore? })",
+        "POST /api/company/operating/personal-ai/conversations/:id/messages { text, attachments? } → 202, answer runs in after()",
+        "POST /api/company/operating/personal-ai/conversations/:id/stop",
+        "POST /api/company/operating/personal-ai/import { ref, messages }",
+        "GET/POST/PATCH/DELETE /api/company/operating/personal-ai/memories",
+        "GET/PATCH /api/company/operating/personal-ai/settings",
+        "GET /api/company/operating/personal-ai/attachables?q= (files the owner may attach: own uploads, private-journal attachments, visible project files; finance files excluded)"
+      ],
+      "external": []
+    },
+    "protocols": [
+      "internal"
+    ],
+    "capabilities": [
+      {
+        "id": "private-question-answering",
+        "description": "Answer from the owner's private data only; citations shown as verified labels; history rebuilt by the server from stored messages (client history is not trusted).",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": false,
+        "allowedTargetModules": [
+          "private journal (read, owner only)",
+          "private objects and personal-space files (read, owner only)"
+        ]
+      },
+      {
+        "id": "server-stored-conversations",
+        "description": "Store, list, rename, pin, soft-delete (restore within 30 days, content kept afterwards) the owner's own conversations; migrate browser history once on request.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "personal_ai_conversations / personal_ai_messages (owner rows only)"
+        ]
+      },
+      {
+        "id": "private-memory-and-habits",
+        "description": "Private memories (operating_ai_memories, scope personal, source_kind personal_ai) and per-person habits; candidates only become active when the owner presses 'remember'.",
+        "riskLevel": "LOW",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "operating_ai_memories (owner, source_kind personal_ai)",
+          "user_settings ai.personal.habits (owner)"
+        ]
+      },
+      {
+        "id": "owner-attached-files",
+        "description": "The owner may attach up to 5 files they can already see (own uploads, private-journal attachments, files on projects they participate in). The server checks the list again on send and hydrate re-checks visibility before reading bytes; finance files (cashflow origin, credit category, referenced by finance collections) are refused. Attachments are stored only on the owner's own message.",
+        "riskLevel": "MEDIUM",
+        "requiresHumanApproval": true,
+        "allowedTargetModules": [
+          "operating_assets (read, viewer-scoped)"
+        ]
+      }
+    ],
+    "skills": [
+      "journal.search",
+      "journal.read_day",
+      "objects.search",
+      "objects.get",
+      "files.read"
+    ],
+    "auth": {
+      "methods": [
+        "requireUser()",
+        "Yuanzhan seat + database data source (resolvePersonalCaller)",
+        "every query filtered by profileId = signed-in user (no owner/admin exception)"
+      ],
+      "requiredScopes": [
+        "operating seat"
+      ],
+      "errorCodes": {
+        "not_found": 404,
+        "busy": 409,
+        "no_seat": 403,
+        "source_not_database": 403,
+        "unauthenticated": 401
+      }
+    },
+    "trust": {
+      "approvalLevel": "READ_ONLY",
+      "dataVisibilityLevel": "only the owner: owner/admin seats, the company AI, the workbench store and audit pages never read these tables",
+      "boundaryPolicy": "Owner #27 (server storage, owner-only, no auto upload), #61 (soft delete, archive class), #31 (memory table, additive only); RES-040 §3.1 two separate subjects",
+      "blockedActions": [
+        "any read or write of another person's personal AI conversation or memory (same 404 as not found)",
+        "company AI reading personal-AI memories (ai-memory.service excludes source_kind personal_ai in list, turn context, candidates and by-id access)",
+        "personal AI reading company data (team journal, projects, finance) or company-AI personal memories",
+        "auto-uploading browser localStorage history",
+        "hard-deleting conversations (soft delete only; restore window 30 days)",
+        "calling the model after the owner pressed stop before the turn started; calling an external model in checks",
+        "attaching finance files or files the owner cannot see; importing more than 2 MB (413)"
+      ],
+      "attestations": [
+        "scripts/check-operating-roundtrip.ts AI-35 block (disposable DB r35_c, mock provider) 2026-12-07",
+        "scripts/check-ai-later.mts (jsdom, fake server) 2026-12-07",
+        "scripts/check-personal-ai.mts (pure rules) 2026-12-07"
+      ]
+    },
+    "observability": {
+      "evidenceReports": [],
+      "lastVerification": "2026-12-07",
+      "telemetryClaims": [
+        "personal_ai_runs: one row per model call (blocked rows recorded, no content), linked from the assistant message runId",
+        "per-person monthly cap and per-minute limit, separate from the company AI budget",
+        "running answers older than the function time limit are marked stopped on read"
+      ]
+    },
+    "registry": {
+      "internalDiscoverable": true,
+      "externalRegisterable": false,
+      "registrationStatus": "not-registered",
+      "registryTargets": []
+    }
+  }
+}

@@ -266,8 +266,9 @@ r.workbench.destroy()
 r = await mount('lily', true)
 r.workbench.navigate('ai', 0)
 await tick(300)
-await click(tree(/用量與預算/), 200)
-check('D 成員：沒有席位表、沒有改額度，看到你本月與同事那一份', !one('[data-as-seats]') && !one('[data-as-edit]') && !one('[data-as-settings]') && /你本月/.test(text(one('[data-as-metrics]'))) && /同事那一份/.test(text(one('[data-as-metrics]'))))
+// assert-change: 第 35 輪 A-16-b（Owner 預檢 35-5）成員的左樹改叫「我的用量」、席位表只有「你」一列（after 圖）；仍斷言沒有改額度、沒有額度設定，另加不含負責人金額，沒有放寬
+await click(tree(/我的用量/), 200)
+check('D 成員：沒有改額度、沒有額度設定；席位表只有「你」一列（沒有負責人與別人的金額）；看到你本月與同事那一份', !one('[data-as-edit]') && !one('[data-as-settings]') && !one('[data-as-set]') && all('[data-as-seats] tbody tr').length === 1 && !!one('[data-as-seats] [data-as-mine]') && !/25\.80|US\$45/.test(text(one('[data-as-usage]'))) && /你本月/.test(text(one('[data-as-metrics]'))) && /同事那一份/.test(text(one('[data-as-metrics]'))) && /全公司本月/.test(text(one('[data-as-metrics]'))))
 r.workbench.destroy()
 
 /* E. A-11 模型與連線 */
@@ -285,8 +286,10 @@ r.workbench.destroy()
 r = await mount('lily', true)
 r.workbench.navigate('ai', 0)
 await tick(300)
-await click(tree(/模型與連線/), 200)
-check('E 成員：看不到登入方式與最後檢查、沒有「設成新對話預設」', !/身份聯合|OIDC|回答成功/.test(r.root.innerHTML) && !one('[data-as-setdef]') && !!one('[data-as-models]'))
+// assert-change: 第 35 輪 A-16（Owner 預檢 35-5）成員的左樹沒有「模型與連線」與「工具庫」，所以不能再點進模型頁；仍斷言看不到登入方式、最後檢查與「設成新對話預設」，另加沒有模型頁
+check('E 成員：左樹沒有模型與連線、工具庫', !tree(/模型與連線/) && !tree(/工具庫/) && !!tree(/我的用量/))
+await click(tree(/我的用量/), 100)
+check('E 成員：看不到登入方式與最後檢查、沒有「設成新對話預設」、沒有模型與連線頁', !/身份聯合|OIDC|回答成功/.test(r.root.innerHTML) && !one('[data-as-setdef]') && !one('[data-as-models]'))
 r.workbench.destroy()
 
 /* F. A-12 所有對話 */

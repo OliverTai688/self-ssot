@@ -115,7 +115,10 @@ function amScopeTag(m) {
   if (m.status === 'candidate') return '<span class="ssot-tag warn">等確認</span>';
   const s = AM_SCOPE[m.scope] || AM_SCOPE.personal;
   const proj = m.scope === 'project' && m.projectRef && typeof P === 'function' && P(m.projectRef) ? ' · ' + P(m.projectRef).t : '';
-  return `<span class="ssot-tag ${s.tone}" title="${esc(s.label + proj)}">${esc(s.label + proj)}</span>${m.status === 'disabled' ? '<span class="ssot-tag muted">停用</span>' : ''}`;
+  // 第 35 輪（A-16）：成員的記憶分「我的」與「公司」；公司那一種 hover 寫由負責人確認
+  const label = !isOwner() && (m.scope || 'personal') === 'personal' ? '我的' : s.label;
+  const tip = m.scope === 'company' ? '公司記憶 · 由負責人確認，大家的公司 AI 都會用' : label + proj;
+  return `<span class="ssot-tag ${s.tone}" title="${esc(tip)}">${esc(label + proj)}</span>${m.status === 'disabled' ? '<span class="ssot-tag muted">停用</span>' : ''}`;
 }
 function amSrcLabel(m) {
   const s = m.source || {};
@@ -328,7 +331,8 @@ function amSkillsTab(s) {
     return `<div class="aw-skill am-skill" data-am-group="${esc(g.id)}"><div><b ${tip}>${esc(g.label)}</b> <span class="ssot-tag ${tone}">${esc(g.ability)}</span><div class="aw-dim">${esc(g.desc)}</div></div>
       <button type="button" class="aw-sw${g.on ? ' on' : ''}" role="switch" aria-checked="${!!g.on}" aria-label="${esc(g.label)}" title="${esc(why)}" ${can ? '' : 'disabled'} ${bind('click', () => { if (can) amToggleGroup(s && s.id ? s : null, g, !g.on); })}></button></div>`;
   }).join('');
-  return `<div class="aw-sh"><b>工具組預設</b><button type="button" class="aw-link" data-am-lib ${bind('click', () => awGo('toolbox'))}>工具庫</button></div>
+  // 第 35 輪（A-16）：成員的 AI 模組沒有工具庫（左樹、這裡都不給入口）
+  return `<div class="aw-sh"><b>工具組預設</b>${isOwner() ? `<button type="button" class="aw-link" data-am-lib ${bind('click', () => awGo('toolbox'))}>工具庫</button>` : ''}</div>
     <div class="aw-chips">${chips}</div>${rows}`;
 }
 
@@ -366,7 +370,7 @@ function amSide(s) {
   return `<aside class="ja-side aw-side am-side" aria-label="記憶與技能">
     <div class="aw-stabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${AW.side === k}" class="${AW.side === k ? 'on' : ''}" ${bind('click', () => { AW.side = k; AW.sidePicked = true; AM.edit = null; render(); })}>${esc(l)}</button>`).join('')}<button class="btn sm ja-mob" aria-label="關閉" onclick="jaToggleSheet(false)">${svg('x', 12)}</button></div>
     ${body}
-    <div class="aw-lock">${svg('lock', 11)} 研究訪談、私人日誌不進公司記憶；金流記憶只給負責人</div>
+    <div class="aw-lock" data-am-lock>${svg('lock', 11)} ${isOwner() ? '研究訪談、私人日誌不進公司記憶；金流記憶只給負責人' : '你只看得到自己的記憶與公司記憶；別人的私人記憶不顯示。'}</div>
     ${AW.side === 'memory' ? amEditPop() : ''}
   </aside>`;
 }

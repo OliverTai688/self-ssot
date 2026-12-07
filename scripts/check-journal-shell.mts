@@ -405,7 +405,8 @@ r.workbench.destroy()
 await mount({ database: true })
 await click(one('.jd-tree-b'))
 await click(one('.jd-tree [data-jd-tree="pai"]'), 80)
-check('F 個人 AI（正式環境）：對話串、輸入框、只存在這個瀏覽器最多 80 則', r.root.dataset.space === 'personal' && !!one('#jsSide #paiThread') && !!one('#jsSide #paiInput') && /最多 80 則/.test(text(one('#jsSide'))))
+// assert-change: 第 35 輪 A-15（Owner #27）個人 AI 改存伺服器——「只存在這個瀏覽器最多 80 則」已不是事實，換成「存在伺服器 · 只有你看得到」；仍斷言對話串與輸入框，另加不得再寫只存在瀏覽器、要有開完整對話
+check('F 個人 AI（正式環境）：對話串、輸入框、存在伺服器只有你看得到、能開完整對話', r.root.dataset.space === 'personal' && !!one('#jsSide #paiThread') && !!one('#jsSide #paiInput') && /存在伺服器 · 只有你看得到/.test(text(one('#jsSide'))) && !/只存在這個瀏覽器/.test(text(one('#jsSide'))) && !!one('#jsSide [data-pai-full]'))
 r.workbench.destroy()
 
 /* ================================================================== */

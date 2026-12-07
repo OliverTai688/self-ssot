@@ -41,3 +41,10 @@
 .aii-seg{align-self:stretch;margin-bottom:8px}
 .aii-seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .aii-side{display:flex;flex-direction:column;min-height:0}
+/* 第 35 輪（A-14 ④、A-17）：底部摘要可點（到 AI 模組右側對應分頁）、額度用完時輸入框停用 */
+.aii-sum{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:var(--text-3,#8a93a0);font:inherit;font-size:12px;cursor:pointer}
+.aii-sum:hover{color:var(--pri,#6cb6ff)}
+.aii-comp-off .aii-cap{display:flex;align-items:center;gap:6px;color:var(--danger,#ef8a82);font-size:12.5px;line-height:1.5}
+.aii-comp-off textarea{opacity:.55;cursor:not-allowed}
+.aii .ai-st{font-size:12.5px;padding:7px 10px}
+.aii .ai-st .aii-sp{flex:1}
