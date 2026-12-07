@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-51 安全補強 H2 — 2026-12-08
+- 結果：applyThread／agenda 討論 append-only＋上限；議題串搬刪守門；proposal／verdict／concLog 不可冒名；agenda 鍵白名單；applyOccasion、applyIssue、applyLibraryFile 守門；reviveMatching 條件；舊列對應 11 種集合。
+- 驗證：安全多輪修正（含 Owner 准許破例一次）後 PASS；畫面 PASS；CI PASS。
+
 ### LOOP-49b 全站小元件第二段 — 2026-12-08
 - 結果：C-07 刪除確認收斂、C-17 objChanged 同步、C-18 evidenceSlot、C-19 訪談提案膠囊、左樹重複入口、觸控 token、第 41 輪動作登記、日誌 AI 刪除貼按鈕。
 - 驗證：安全 PASS；畫面修正一次後 PASS；CI PASS。
