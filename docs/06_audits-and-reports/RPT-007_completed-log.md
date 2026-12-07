@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-41 日誌延後項＋Owner 日誌回報 — 2026-12-08
+- 結果：J-a 把手選單、J-b 空行提示、J-c 膠囊去重、J-d 正在做的事一鍵操作與任務雙向同步、J-f 手機長按、J-g～J-j；日誌寫入 compare-and-set（journal-cas.ts，advisory lock 41001）＋三方合併＋JRN_SEEN；agendaStateGuard。
+- 驗證：安全、畫面各修正後 PASS；CI PASS。
+
 ### LOOP-42 營運／專案延後項＋Owner 專案頁回報 — 2026-12-07
 - 結果：P-01 每專案一列加健康與下一個里程碑；#73 需求書出處；#63 里程碑負責人；P-09 甘特拖邊緣；O 系列伺服器遮蔽與 O-09 草稿雜湊；頻道規則；assertProjectEditor；#79 獎金有無保密；P-15 參與者、O-07 獎金參考與 AI 備註、P-a 連動預覽。
 - 驗證：安全、畫面各修正數次後 PASS；CI PASS。
