@@ -5661,6 +5661,386 @@ async function main() {
       await db.projectTask.deleteMany({ where: { projectId: { in: [PA, PL, PX, PV].map(pid) } } }).catch(() => {})
       await db.project.deleteMany({ where: { id: { in: [PA, PL, PX, PV].map(pid) } } }).catch(() => {})
     }
+    // ---- 安全線 H2（第 51 輪）：議題串（#80 檢視者只能加自己的留言）、專案會議、檢視者新增任務、文件庫刪除、
+    //      已結案議題的結案印記、並行還原、匯入／種子舊列對應。每一條都有正例（該過的過）與反例（拒絕時 DB 不動）。
+    {
+      const { restoreOperatingRow, RestoreNotFoundError } = await import("../src/lib/services/operating-commands.service")
+      const H = `H2-${ts}`
+      const HA = `PRJ-${H}-A` // yz 帶、lily 可以整理（edit）
+      const HV = `PRJ-${H}-V` // yz 帶、lily 只能檢視
+      const HL = `PRJ-${H}-L` // lily 帶
+      const pid = (ref: string) => resolveWorkbenchRowId("projects", ref)
+      const setup = await run("yz", `rt-h2-setup-${ts}`, [
+        { collection: "projects", id: HA, op: "create", after: { ...project(HA, "yz", "H2 甲"), members: { lily: "edit" } } },
+        { collection: "projects", id: HV, op: "create", after: { ...project(HV, "yz", "H2 丁"), members: { lily: "view" } } },
+        { collection: "projects", id: HL, op: "create", after: project(HL, "lily", "H2 乙") },
+      ])
+      check("H2 setup: three projects (edit / view / lily leads)", setup.applied, JSON.stringify(setup.rejected ?? ""))
+
+      // 1. 議題串
+      const thRow = (id: string, p: string, msgs: unknown[], extra: Record<string, unknown> = {}) => ({ id, p, t: `H2 議題 ${id.slice(-2)}`, closed: false, msgs, close: null, files: [], ...extra })
+      // jsonb 會重排鍵：比較訊息時一律用排序過鍵的序列化
+      const sj = (v: unknown): string => (Array.isArray(v) ? `[${v.map(sj).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${sj((v as Record<string, unknown>)[k])}`).join(",")}}` : JSON.stringify(v ?? null))
+      const thDb = async (id: string) => db.operatingThread.findUnique({ where: { id: resolveWorkbenchRowId("threads", id) }, select: { title: true, closed: true, messages: true, closeNote: true, files: true, deletedAt: true } })
+      const m1 = { w: "yz", ts: "12-07 09:00", x: "負責人的討論 H2-AAA" }
+      const TV = `TH-${H}-V`
+      const tvc = await run("yz", `rt-h2-tv-${ts}`, [{ collection: "threads", id: TV, op: "create", after: thRow(TV, HV, [m1]) }])
+      check("H2 setup: the owner opens a thread in the view-only project", tvc.applied, JSON.stringify(tvc.rejected ?? ""))
+      const vNew = await run("lily", `rt-h2-th-vnew-${ts}`, [{ collection: "threads", id: `TH-${H}-VN`, op: "create", after: thRow(`TH-${H}-VN`, HV, []) }])
+      check("H2 · a view-only member cannot open a new thread (no row written)", !vNew.applied && vNew.rejected?.code === "forbidden" && !(await thDb(`TH-${H}-VN`)), JSON.stringify(vNew.rejected ?? "applied"))
+      const aNew = await run("lily", `rt-h2-th-anew-${ts}`, [{ collection: "threads", id: `TH-${H}-AN`, op: "create", after: thRow(`TH-${H}-AN`, HA, []) }])
+      check("H2 · a participant who can organise opens a thread", aNew.applied && !!(await thDb(`TH-${H}-AN`)), JSON.stringify(aNew.rejected ?? ""))
+      const m2 = { w: "lily", ts: "12-07 09:05", x: "檢視者的留言" }
+      const vAdd = await run("lily", `rt-h2-th-vadd-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m1, m2]) }])
+      check("H2 #80 · a view-only member adds her own message to an existing thread", vAdd.applied && sj((await thDb(TV))?.messages) === sj([m1, m2]), JSON.stringify([vAdd.rejected, (await thDb(TV))?.messages]))
+      const tvBefore = JSON.stringify(await thDb(TV))
+      const vWipe = await run("lily", `rt-h2-th-vwipe-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [], { closed: true, close: { q: "x" } }) }])
+      check("H2 · a view-only member cannot clear and close the thread (forbidden, DB unchanged)", !vWipe.applied && vWipe.rejected?.code === "forbidden" && JSON.stringify(await thDb(TV)) === tvBefore, JSON.stringify(vWipe.rejected ?? "applied"))
+      const vTitle = await run("lily", `rt-h2-th-vtitle-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m1, m2], { t: "檢視者改的標題" }) }])
+      const vFiles = await run("lily", `rt-h2-th-vfiles-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m1, m2], { files: ["偷放.pdf"] }) }])
+      const vMove = await run("lily", `rt-h2-th-vmove-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HA, [m1, m2]) }])
+      check("H2 · a view-only member cannot retitle, attach files or move the thread (DB unchanged)", [vTitle, vFiles, vMove].every((r) => !r.applied && r.rejected?.code === "forbidden") && JSON.stringify(await thDb(TV)) === tvBefore, JSON.stringify([vTitle.rejected, vFiles.rejected, vMove.rejected]))
+      const vEmpty = await run("lily", `rt-h2-th-vempty-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, []) }])
+      const vRewrite = await run("lily", `rt-h2-th-vrewrite-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [{ ...m1, x: "被改掉的負責人訊息" }, m2]) }])
+      const vForge = await run("lily", `rt-h2-th-vforge-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m1, m2, { w: "yz", ts: "12-07 09:09", x: "冒名的訊息" }]) }])
+      const vSwap = await run("lily", `rt-h2-th-vswap-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [{ ...m1, w: "lily" }, m2]) }])
+      // 換作者送來的那則（w 改成自己）是她自己的一則新留言，接在最後；負責人那則原樣、沒有任何一則以負責人名義新增
+      const afterSwap = ((await thDb(TV))?.messages ?? []) as Array<Record<string, unknown>>
+      check("H2 · sending an empty / rewritten / forged / re-authored list never removes or changes the owner's message", sj(afterSwap.slice(0, 2)) === sj([m1, m2]) && afterSwap.filter((m) => m.w === "yz").length === 1 && !afterSwap.some((m) => m.x === "冒名的訊息" || m.x === "被改掉的負責人訊息") && afterSwap.slice(2).every((m) => m.w === "lily"), JSON.stringify([[vEmpty, vRewrite, vForge, vSwap].map((r) => r.applied), afterSwap]))
+      // 第一次修正（驗證 non_blocking → Owner 很在意）：新訊息不靠位置——插在最前面、送舊清單、兩人同時留言，本人的新訊息都要留下
+      const m2b = { w: "lily", ts: "12-07 09:06", x: "檢視者插在最前面的留言" }
+      const vFront = await run("lily", `rt-h2-th-vfront-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m2b, m1]) }])
+      check("H2 · a new message inserted at the front is kept (appended), nothing of the others moves", vFront.applied && sj((await thDb(TV))?.messages) === sj([...afterSwap, m2b]), JSON.stringify([vFront.rejected, (await thDb(TV))?.messages]))
+      const TS = `TH-${H}-S`
+      await run("yz", `rt-h2-ts-${ts}`, [{ collection: "threads", id: TS, op: "create", after: thRow(TS, HA, [m1]) }])
+      const y2 = { w: "yz", ts: "12-07 09:10", x: "負責人第二則" }
+      await run("yz", `rt-h2-ts-y2-${ts}`, [{ collection: "threads", id: TS, op: "update", after: thRow(TS, HA, [m1, y2]) }])
+      const stale = { w: "lily", ts: "12-07 09:11", x: "舊分頁的留言" }
+      const sStale = await run("lily", `rt-h2-ts-stale-${ts}`, [{ collection: "threads", id: TS, op: "update", after: thRow(TS, HA, [m1, stale]) }])
+      check("H2 · a stale list (missing the owner's newer message) still adds her message at the end", sStale.applied && sj((await thDb(TS))?.messages) === sj([m1, y2, stale]), JSON.stringify([sStale.rejected, (await thDb(TS))?.messages]))
+      const same = await run("lily", `rt-h2-ts-same-${ts}`, [{ collection: "threads", id: TS, op: "update", after: thRow(TS, HA, [m1, y2, stale, stale]) }])
+      check("H2 · the same text sent twice by the same person in the same minute is two messages (counted, not swallowed)", same.applied && ((await thDb(TS))?.messages as unknown[]).length === 4, JSON.stringify((await thDb(TS))?.messages))
+      // 兩個人以同一個基礎版本同時留言（10 次）：兩邊都回已套用，兩則都要在
+      let lostBoth = 0
+      for (let i = 0; i < 10; i++) {
+        const TC = `TH-${H}-C${i}`
+        await run("yz", `rt-h2-tc-${i}-${ts}`, [{ collection: "threads", id: TC, op: "create", after: thRow(TC, HA, [m1]) }])
+        const base = version
+        const send = async (who: "yz" | "lily", x: string) => {
+          const ref = `rt-h2-tc-${i}-${who}-${ts}`
+          extraRefs.push(ref)
+          const res = await applyOperatingCommands(who === "yz" ? user : lilyUser, who === "yz" ? seat : lilySeat, base, [{ clientRef: ref, op: "update", ent: "H2", label: ref, changes: [{ collection: "threads", id: TC, op: "update", after: thRow(TC, HA, [m1, { w: who, ts: "12-07 11:00", x }]) }] as never }])
+          return res.applied.includes(ref)
+        }
+        const [a, b] = await Promise.all([send("yz", `同時YZ${i}`), send("lily", `同時LILY${i}`)])
+        const msgs = ((await thDb(TC))?.messages ?? []) as Array<{ x?: string }>
+        if ((a && !msgs.some((m) => m.x === `同時YZ${i}`)) || (b && !msgs.some((m) => m.x === `同時LILY${i}`)) || !a || !b) lostBoth++
+        version = (await db.organizationSetting.findUnique({ where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: "operating.version" } }, select: { value: true } }))?.value as number
+      }
+      check("H2 · two people posting at the same time (10 runs): both applied and both messages are in the thread", lostBoth === 0, String(lostBoth))
+      const yClose = await run("yz", `rt-h2-th-yclose-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [...afterSwap, m2b], { closed: true, close: { q: "問題", dec: "決定" } }) }])
+      const vAfterClose = await run("lily", `rt-h2-th-vclosed-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m1, m2, m2b, { w: "lily", ts: "12-07 10:00", x: "結案後的留言" }], { closed: true, close: { q: "問題", dec: "決定" } }) }])
+      const vReopen = await run("lily", `rt-h2-th-vreopen-${ts}`, [{ collection: "threads", id: TV, op: "update", after: thRow(TV, HV, [m1, m2, m2b]) }])
+      const tvClosed = await thDb(TV)
+      check("H2 · after the owner closes it, a view-only member can neither post nor reopen (DB unchanged)", yClose.applied && !vAfterClose.applied && !vReopen.applied && tvClosed?.closed === true && (tvClosed.messages as unknown[]).length === afterSwap.length + 1, JSON.stringify([yClose.rejected, vAfterClose.rejected, vReopen.rejected]))
+      // 可以整理的參與者：能結案、改標題，但一樣不能清掉別人的訊息；負責人也不能
+      const TA = `TH-${H}-A`
+      await run("yz", `rt-h2-ta-${ts}`, [{ collection: "threads", id: TA, op: "create", after: thRow(TA, HA, [m1]) }])
+      const aClose = await run("lily", `rt-h2-th-aclose-${ts}`, [{ collection: "threads", id: TA, op: "update", after: thRow(TA, HA, [], { t: "參與者改的標題", closed: true, close: { q: "問" } }) }])
+      const taRow = await thDb(TA)
+      check("H2 · a participant can retitle and close, but the owner's message survives her empty list", aClose.applied && taRow?.closed === true && taRow.title === "參與者改的標題" && sj(taRow.messages) === sj([m1]), JSON.stringify([aClose.rejected, taRow]))
+      const aReopen = await run("lily", `rt-h2-th-areopen-${ts}`, [{ collection: "threads", id: TA, op: "update", after: thRow(TA, HA, [m1, m2], { t: "參與者改的標題" }) }])
+      const yWipe = await run("yz", `rt-h2-th-ywipe-${ts}`, [{ collection: "threads", id: TA, op: "update", after: thRow(TA, HA, [m1], { t: "參與者改的標題" }) }])
+      check("H2 · a participant reopens and posts; even the owner's list cannot drop the member's message", aReopen.applied && yWipe.applied && sj((await thDb(TA))?.messages) === sj([m1, m2]), JSON.stringify([aReopen.rejected, yWipe.rejected, (await thDb(TA))?.messages]))
+      // 刪除與修改一致：含別人訊息的議題串，可以整理的參與者不能刪；只有自己訊息的可以；帶領人、負責人可以
+      const aDelOther = await run("lily", `rt-h2-th-adel-${ts}`, [{ collection: "threads", id: TA, op: "delete" }])
+      check("H2 · a participant cannot delete a thread holding the owner's messages (deletedAt stays null)", !aDelOther.applied && aDelOther.rejected?.code === "forbidden" && (await thDb(TA))?.deletedAt === null, JSON.stringify(aDelOther.rejected ?? "applied"))
+      const aDelOwn = await run("lily", `rt-h2-th-adelown-${ts}`, [{ collection: "threads", id: `TH-${H}-AN`, op: "delete" }])
+      check("H2 · she can delete a thread she opened with only her own (or no) messages", aDelOwn.applied && softDeleted(await thDb(`TH-${H}-AN`)), JSON.stringify(aDelOwn.rejected ?? ""))
+      const TLd = `TH-${H}-LD`
+      await run("yz", `rt-h2-tld-${ts}`, [{ collection: "threads", id: TLd, op: "create", after: thRow(TLd, HL, [m1]) }])
+      const lThDel = await run("lily", `rt-h2-th-ldel-${ts}`, [{ collection: "threads", id: TLd, op: "delete" }])
+      const yThDel = await run("yz", `rt-h2-th-ydel-${ts}`, [{ collection: "threads", id: TA, op: "delete" }])
+      check("H2 · the project lead and the owner can delete any thread", lThDel.applied && yThDel.applied && softDeleted(await thDb(TLd)) && softDeleted(await thDb(TA)), JSON.stringify([lThDel.rejected, yThDel.rejected]))
+      // 第二次修正 D2／D3：先搬出專案（p=null）或搬進自己帶的專案再刪——含別人訊息時，搬就被拒，刪也被拒
+      const thRaw = async (id: string) => db.operatingThread.findUnique({ where: { id: resolveWorkbenchRowId("threads", id) }, select: { projectId: true, deletedAt: true } })
+      const TD2 = `TH-${H}-D2`, TD3 = `TH-${H}-D3`
+      await run("yz", `rt-h2-td-${ts}`, [
+        { collection: "threads", id: TD2, op: "create", after: thRow(TD2, HA, [m1]) },
+        { collection: "threads", id: TD3, op: "create", after: thRow(TD3, HA, [m1]) },
+      ])
+      const d2Move = await run("lily", `rt-h2-d2-move-${ts}`, [{ collection: "threads", id: TD2, op: "update", after: thRow(TD2, "", [m1]) }])
+      const d2Del = await run("lily", `rt-h2-d2-del-${ts}`, [{ collection: "threads", id: TD2, op: "delete" }])
+      check("H2 D2 · a participant cannot move the owner's thread out of the project, nor delete it", !d2Move.applied && !d2Del.applied && (await thRaw(TD2))?.projectId === pid(HA) && (await thRaw(TD2))?.deletedAt === null, JSON.stringify([d2Move.rejected, d2Del.rejected]))
+      const d3Move = await run("lily", `rt-h2-d3-move-${ts}`, [{ collection: "threads", id: TD3, op: "update", after: thRow(TD3, HL, [m1]) }])
+      const d3Del = await run("lily", `rt-h2-d3-del-${ts}`, [{ collection: "threads", id: TD3, op: "delete" }])
+      check("H2 D3 · she cannot move it into a project she leads to delete it as the lead", !d3Move.applied && !d3Del.applied && (await thRaw(TD3))?.projectId === pid(HA) && (await thRaw(TD3))?.deletedAt === null, JSON.stringify([d3Move.rejected, d3Del.rejected]))
+      // 不掛專案、含負責人訊息的串：成員不能刪，負責人可以；只有她自己訊息的串她可以搬、可以刪
+      const TN = `TH-${H}-N`
+      await run("yz", `rt-h2-tn-${ts}`, [{ collection: "threads", id: TN, op: "create", after: thRow(TN, "", [m1]) }])
+      const nDel = await run("lily", `rt-h2-tn-del-${ts}`, [{ collection: "threads", id: TN, op: "delete" }])
+      const nYz = await run("yz", `rt-h2-tn-ydel-${ts}`, [{ collection: "threads", id: TN, op: "delete" }])
+      check("H2 · a thread outside any project holding the owner's message: only the owner deletes it", !nDel.applied && nYz.applied && softDeleted(await thDb(TN)), JSON.stringify([nDel.rejected, nYz.rejected]))
+      const TM = `TH-${H}-M`
+      const mOwn = await run("lily", `rt-h2-tm-${ts}`, [{ collection: "threads", id: TM, op: "create", after: thRow(TM, HA, [{ w: "lily", ts: "12-07 12:00", x: "她自己開的" }]) }])
+      const mMove = await run("lily", `rt-h2-tm-move-${ts}`, [{ collection: "threads", id: TM, op: "update", after: thRow(TM, HL, [{ w: "lily", ts: "12-07 12:00", x: "她自己開的" }]) }])
+      check("H2 · a thread with only her own messages she can still move between projects she organises", mOwn.applied && mMove.applied && (await thRaw(TM))?.projectId === pid(HL), JSON.stringify([mOwn.rejected, mMove.rejected]))
+      // 第二次修正：灌留言的上限——一筆最多新增 50 則、每則最多 8000 字、一串最多 2000 則（超過整筆拒絕、不寫入）
+      const TQ = `TH-${H}-Q`
+      await run("yz", `rt-h2-tq-${ts}`, [{ collection: "threads", id: TQ, op: "create", after: thRow(TQ, HA, [m1]) }])
+      const many = (n: number, tag: string) => Array.from({ length: n }, (_, k) => ({ w: "lily", ts: "12-07 13:00", x: `${tag}${k}` }))
+      const q50 = await run("lily", `rt-h2-tq-50-${ts}`, [{ collection: "threads", id: TQ, op: "update", after: thRow(TQ, HA, [m1, ...many(50, "五十")]) }])
+      const q51 = await run("lily", `rt-h2-tq-51-${ts}`, [{ collection: "threads", id: TQ, op: "update", after: thRow(TQ, HA, [m1, ...many(51, "五十一")]) }])
+      const qLong = await run("lily", `rt-h2-tq-long-${ts}`, [{ collection: "threads", id: TQ, op: "update", after: thRow(TQ, HA, [m1, { w: "lily", ts: "12-07 13:01", x: "長".repeat(8001) }]) }])
+      const qLen = ((await thDb(TQ))?.messages as unknown[]).length
+      check("H2 · 50 new messages in one command are kept; 51, or one longer than 8000 characters, are refused and nothing is written", q50.applied && !q51.applied && !qLong.applied && q51.rejected?.code === "forbidden" && qLen === 51, JSON.stringify([q50.rejected, q51.rejected, qLong.rejected, qLen]))
+      const TF = `TH-${H}-F`
+      await db.operatingThread.create({ data: { id: resolveWorkbenchRowId("threads", TF), workspaceId, projectId: pid(HA), title: "H2 已滿的議題串", workbenchRef: TF, messages: Array.from({ length: 2000 }, (_, k) => ({ w: "yz", ts: "12-07 08:00", x: `舊${k}` })), files: [] } })
+      const fullBefore = ((await thDb(TF))?.messages as unknown[]).length
+      const qFull = await run("lily", `rt-h2-tf-${ts}`, [{ collection: "threads", id: TF, op: "update", after: { ...thRow(TF, HA, [{ w: "lily", ts: "12-07 13:02", x: "再一則" }]), t: "H2 已滿的議題串" } }])
+      check("H2 · a thread already holding 2000 messages refuses one more (DB unchanged)", !qFull.applied && ((await thDb(TF))?.messages as unknown[]).length === fullBefore, JSON.stringify(qFull.rejected ?? "applied"))
+
+      // 2. 專案會議（掛專案）：負責人、與會者本人、專案帶領人才能改內容
+      const occRow = (id: string, p: string, actorIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `H2 會議 ${id.slice(-2)}`, cat: "客戶會議", onDate: "2026-12-20", actorIds, projectId: p, recap: "負責人紀要 H2-BBB", cautions: "注意 H2-CCC", prep: [], ...extra })
+      const occDb = async (id: string) => JSON.stringify(await db.occasion.findUnique({ where: { id: resolveWorkbenchRowId("occasions", id) }, select: { title: true, recap: true, cautions: true, onDate: true, actorIds: true, prep: true, deletedAt: true } }))
+      const OV = `OCC-${H}-V`, OA = `OCC-${H}-A`, OA2 = `OCC-${H}-A2`, OL = `OCC-${H}-L`
+      const oSeed = await run("yz", `rt-h2-occ-${ts}`, [
+        { collection: "occasions", id: OV, op: "create", after: occRow(OV, HV, ["yz"]) },
+        { collection: "occasions", id: OA, op: "create", after: occRow(OA, HA, ["yz"]) },
+        { collection: "occasions", id: OA2, op: "create", after: occRow(OA2, HA, ["yz", "lily"]) },
+        { collection: "occasions", id: OL, op: "create", after: occRow(OL, HL, ["yz"]) },
+      ])
+      check("H2 setup: four project meetings", oSeed.applied, JSON.stringify(oSeed.rejected ?? ""))
+      const ovBefore = await occDb(OV), oaBefore = await occDb(OA)
+      const ovWipe = await run("lily", `rt-h2-occ-vwipe-${ts}`, [{ collection: "occasions", id: OV, op: "update", after: occRow(OV, HV, ["yz"], { recap: "", cautions: "" }) }])
+      check("H2 · a view-only non-attendee cannot clear the meeting recap / cautions (DB unchanged)", !ovWipe.applied && ovWipe.rejected?.code === "forbidden" && (await occDb(OV)) === ovBefore, JSON.stringify(ovWipe.rejected ?? "applied"))
+      const oaEdit = await run("lily", `rt-h2-occ-aedit-${ts}`, [{ collection: "occasions", id: OA, op: "update", after: occRow(OA, HA, ["yz"], { recap: "參與者改的紀要", onDate: "2026-12-21" }) }])
+      check("H2 · a participant who is not an attendee cannot edit the project meeting (DB unchanged)", !oaEdit.applied && oaEdit.rejected?.code === "forbidden" && (await occDb(OA)) === oaBefore, JSON.stringify(oaEdit.rejected ?? "applied"))
+      const oaRide = await run("lily", `rt-h2-occ-ride-${ts}`, [{ collection: "occasions", id: OA, op: "update", after: occRow(OA, HA, ["yz"]) }])
+      check("H2 · the meeting sent back unchanged does not block her command", oaRide.applied && (await occDb(OA)) === oaBefore, JSON.stringify(oaRide.rejected ?? ""))
+      const oa2Edit = await run("lily", `rt-h2-occ-a2-${ts}`, [{ collection: "occasions", id: OA2, op: "update", after: occRow(OA2, HA, ["yz", "lily"], { recap: "與會者寫的紀要" }) }])
+      const olEdit = await run("lily", `rt-h2-occ-l-${ts}`, [{ collection: "occasions", id: OL, op: "update", after: occRow(OL, HL, ["yz"], { cautions: "帶領人加的注意事項" }) }])
+      const ovYz = await run("yz", `rt-h2-occ-yz-${ts}`, [{ collection: "occasions", id: OV, op: "update", after: occRow(OV, HV, ["yz"], { recap: "負責人改的紀要" }) }])
+      check("H2 · an attendee, the project lead and the owner can still edit", oa2Edit.applied && olEdit.applied && ovYz.applied && (await db.occasion.findUnique({ where: { id: resolveWorkbenchRowId("occasions", OA2) } }))?.recap === "與會者寫的紀要" && (await db.occasion.findUnique({ where: { id: resolveWorkbenchRowId("occasions", OL) } }))?.cautions === "帶領人加的注意事項", JSON.stringify([oa2Edit.rejected, olEdit.rejected, ovYz.rejected]))
+
+      // 3. 檢視者不能在只能檢視的專案新增任務；可以整理的參與者可以
+      const ivNew = await run("lily", `rt-h2-iss-v-${ts}`, [{ collection: "issues", id: `ISS-${H}-VN`, op: "create", after: issue(`ISS-${H}-VN`, HV, "lily", "Todo") }])
+      check("H2 · a view-only member cannot add a task (no row written)", !ivNew.applied && ivNew.rejected?.code === "forbidden" && !(await db.projectTask.findUnique({ where: { id: resolveWorkbenchRowId("issues", `ISS-${H}-VN`) } })), JSON.stringify(ivNew.rejected ?? "applied"))
+      const iaNew = await run("lily", `rt-h2-iss-a-${ts}`, [{ collection: "issues", id: `ISS-${H}-AN`, op: "create", after: issue(`ISS-${H}-AN`, HA, "lily", "Todo") }])
+      check("H2 · a participant who can organise adds a task", iaNew.applied, JSON.stringify(iaNew.rejected ?? ""))
+      const iMove = await run("lily", `rt-h2-iss-move-${ts}`, [{ collection: "issues", id: `ISS-${H}-AN`, op: "update", after: issue(`ISS-${H}-AN`, HV, "lily", "Todo") }])
+      check("H2 · she cannot move her task into the view-only project either", !iMove.applied && (await db.projectTask.findUnique({ where: { id: resolveWorkbenchRowId("issues", `ISS-${H}-AN`) } }))?.projectId === pid(HA), JSON.stringify(iMove.rejected ?? "applied"))
+      // 第一次修正：還沒指派負責人的工作——只能檢視的成員不能改、不能認領、不能刪；可以整理的參與者可以
+      const unassigned = (id: string, p: string, extra: Record<string, unknown> = {}) => ({ ...issue(id, p, "", "Todo"), ...extra })
+      const taskDb = async (id: string) => JSON.stringify(await db.projectTask.findUnique({ where: { id: resolveWorkbenchRowId("issues", id) }, select: { title: true, operatingStatus: true, ownerKey: true, deletedAt: true } }))
+      const UV = `ISS-${H}-UV`, UA = `ISS-${H}-UA`
+      const uSeed = await run("yz", `rt-h2-un-${ts}`, [
+        { collection: "issues", id: UV, op: "create", after: unassigned(UV, HV) },
+        { collection: "issues", id: UA, op: "create", after: unassigned(UA, HA) },
+      ])
+      check("H2 setup: unassigned tasks in the view-only and the editable project", uSeed.applied, JSON.stringify(uSeed.rejected ?? ""))
+      const uvBefore = await taskDb(UV)
+      const uvEdit = await run("lily", `rt-h2-un-vedit-${ts}`, [{ collection: "issues", id: UV, op: "update", after: unassigned(UV, HV, { t: "檢視者改標題", st: "Done" }) }])
+      const uvClaim = await run("lily", `rt-h2-un-vclaim-${ts}`, [{ collection: "issues", id: UV, op: "update", after: unassigned(UV, HV, { owner: "lily" }) }])
+      const uvDel = await run("lily", `rt-h2-un-vdel-${ts}`, [{ collection: "issues", id: UV, op: "delete" }])
+      check("H2 · a view-only member cannot edit, claim or delete an unassigned task (DB unchanged)", [uvEdit, uvClaim, uvDel].every((r) => !r.applied && r.rejected?.code === "forbidden") && (await taskDb(UV)) === uvBefore, JSON.stringify([uvEdit.rejected, uvClaim.rejected, uvDel.rejected]))
+      // 先由負責人指派給她，她在檢視專案裡仍可推進自己的工作，但不能刪
+      const uvGive = await run("yz", `rt-h2-un-give-${ts}`, [{ collection: "issues", id: UV, op: "update", after: unassigned(UV, HV, { owner: "lily" }) }])
+      const uvMine = await run("lily", `rt-h2-un-mine-${ts}`, [{ collection: "issues", id: UV, op: "update", after: unassigned(UV, HV, { owner: "lily", st: "Doing" }) }])
+      const uvMineDel = await run("lily", `rt-h2-un-minedel-${ts}`, [{ collection: "issues", id: UV, op: "delete" }])
+      check("H2 · in a view-only project she moves her own task forward but cannot delete it", uvGive.applied && uvMine.applied && !uvMineDel.applied && JSON.parse(await taskDb(UV)).deletedAt === null && JSON.parse(await taskDb(UV)).operatingStatus === "Doing", JSON.stringify([uvGive.rejected, uvMine.rejected, uvMineDel.rejected]))
+      const uaClaim = await run("lily", `rt-h2-un-aclaim-${ts}`, [{ collection: "issues", id: UA, op: "update", after: unassigned(UA, HA, { owner: "lily", t: "參與者認領" }) }])
+      const uaDel = await run("lily", `rt-h2-un-adel-${ts}`, [{ collection: "issues", id: UA, op: "delete" }])
+      check("H2 · a participant who can organise claims an unassigned task and deletes her own task", uaClaim.applied && uaDel.applied && JSON.parse(await taskDb(UA)).ownerKey === "lily" && JSON.parse(await taskDb(UA)).deletedAt !== null, JSON.stringify([uaClaim.rejected, uaDel.rejected]))
+
+      // 4. 工作區文件庫（不掛專案）：上傳的人或負責人；私人只有本人；不能冒名、不能改上傳者
+      const lib = (id: string, author: string, extra: Record<string, unknown> = {}) => ({ id, name: `H2 文件 ${id.slice(-2)}`, category: "material", tags: "", space: "team", author, versions: [], ...extra })
+      const libDb = async (id: string) => JSON.stringify(await db.operatingLibraryFile.findUnique({ where: { id: resolveWorkbenchRowId("files", id) }, select: { name: true, authorKey: true, space: true, deletedAt: true } }))
+      const FY = `LIB-${H}-Y`, FL = `LIB-${H}-L`, FL2 = `LIB-${H}-L2`, FP = `LIB-${H}-P`
+      const fSeed = await run("yz", `rt-h2-lib-${ts}`, [{ collection: "files", id: FY, op: "create", after: lib(FY, "yz") }])
+      const fLily = await run("lily", `rt-h2-lib-l-${ts}`, [
+        { collection: "files", id: FL, op: "create", after: lib(FL, "lily") },
+        { collection: "files", id: FL2, op: "create", after: lib(FL2, "lily") },
+        { collection: "files", id: FP, op: "create", after: lib(FP, "lily", { space: "personal" }) },
+      ])
+      check("H2 setup: library files by the owner and the member", fSeed.applied && fLily.applied, JSON.stringify([fSeed.rejected, fLily.rejected]))
+      const fyBefore = await libDb(FY)
+      const lDel = await run("lily", `rt-h2-lib-ldel-${ts}`, [{ collection: "files", id: FY, op: "delete" }])
+      const lSteal = await run("lily", `rt-h2-lib-steal-${ts}`, [{ collection: "files", id: FY, op: "update", after: lib(FY, "lily") }])
+      const lRename = await run("lily", `rt-h2-lib-rename-${ts}`, [{ collection: "files", id: FY, op: "update", after: lib(FY, "yz", { name: "被改名" }) }])
+      check("H2 · a member cannot delete, take over or rename the owner's library file (DB unchanged)", [lDel, lSteal, lRename].every((r) => !r.applied && r.rejected?.code === "forbidden") && (await libDb(FY)) === fyBefore, JSON.stringify([lDel.rejected, lSteal.rejected, lRename.rejected]))
+      const lForge = await run("lily", `rt-h2-lib-forge-${ts}`, [{ collection: "files", id: `LIB-${H}-F`, op: "create", after: lib(`LIB-${H}-F`, "yz") }])
+      check("H2 · a member cannot upload in the owner's name", !lForge.applied && !(await db.operatingLibraryFile.findUnique({ where: { id: resolveWorkbenchRowId("files", `LIB-${H}-F`) } })), JSON.stringify(lForge.rejected ?? "applied"))
+      const fRide = await run("lily", `rt-h2-lib-ride-${ts}`, [{ collection: "files", id: FY, op: "update", after: lib(FY, "yz") }])
+      check("H2 · the owner's file sent back unchanged does not block her command", fRide.applied && (await libDb(FY)) === fyBefore, JSON.stringify(fRide.rejected ?? ""))
+      const lOwnDel = await run("lily", `rt-h2-lib-owndel-${ts}`, [{ collection: "files", id: FL, op: "delete" }])
+      const yDelTeam = await run("yz", `rt-h2-lib-ydel-${ts}`, [{ collection: "files", id: FL2, op: "delete" }])
+      check("H2 · the uploader deletes her file; the owner deletes a member's team file", lOwnDel.applied && yDelTeam.applied && softDeleted(await db.operatingLibraryFile.findUnique({ where: { id: resolveWorkbenchRowId("files", FL) } })) && softDeleted(await db.operatingLibraryFile.findUnique({ where: { id: resolveWorkbenchRowId("files", FL2) } })), JSON.stringify([lOwnDel.rejected, yDelTeam.rejected]))
+      const fpBefore = await libDb(FP)
+      const yDelPriv = await run("yz", `rt-h2-lib-ypriv-${ts}`, [{ collection: "files", id: FP, op: "delete" }])
+      check("H2 · nobody but the uploader deletes a personal file (not even the owner)", !yDelPriv.applied && yDelPriv.rejected?.code === "forbidden" && (await libDb(FP)) === fpBefore, JSON.stringify(yDelPriv.rejected ?? "applied"))
+
+      // 5. 已結案的議題／任務：沒有管理權的人送的結案印記一律沿用資料庫值
+      const ag = (id: string, author: string, agenda: Record<string, unknown>) => ({ id, type: "agenda", subType: "agenda", title: `H2 議題 ${id.slice(-2)}`, titleAuto: false, author, day: "2026-12-06", space: "team", secs: [{ h: "內文", blocks: [] }], agenda: { owner: "", due: "", bornDay: "2026-12-06", carried: [], doneAt: 0, watcher: "", msgs: [], files: [], fileIds: [], issueId: "", ...agenda } })
+      const stampsOf = async (id: string) => {
+        const row = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: id }, select: { payload: true } })
+        const a = (((row?.payload ?? {}) as Record<string, unknown>).agenda ?? {}) as Record<string, unknown>
+        return JSON.stringify([a.doneAt, a.closedBy, a.concBy, a.concAt])
+      }
+      const T1 = 1765000000000
+      const closed = { doneAt: T1, closedBy: "yz", concBy: "yz", concAt: T1 }
+      const AGY = `DOC-${H}-Y`, AGL = `DOC-${H}-L`
+      const agSeed = await run("yz", `rt-h2-ag-${ts}`, [
+        { collection: "docObjects", id: AGY, op: "create", after: ag(AGY, "yz", closed) },
+        { collection: "docObjects", id: AGL, op: "create", after: ag(AGL, "yz", { ...closed, owner: "lily" }) },
+      ])
+      check("H2 setup: two closed agenda objects (one assigned to lily)", agSeed.applied, JSON.stringify(agSeed.rejected ?? ""))
+      const agyBefore = await stampsOf(AGY)
+      const forgeStamp = await run("lily", `rt-h2-ag-forge-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: ag(AGY, "yz", { doneAt: T1 + 5000, closedBy: "lily", concBy: "lily", concAt: T1 + 5000 }) }])
+      const dropStamp = await run("lily", `rt-h2-ag-drop-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: ag(AGY, "yz", { doneAt: 0 }) }])
+      // doneAt 跟資料庫一樣、只改「誰」：第 45 輪的 agendaStateGuard 不換回，這一條由 H2 的合併守住
+      const whoStamp = await run("lily", `rt-h2-ag-who-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: ag(AGY, "yz", { doneAt: T1, closedBy: "lily", concBy: "lily", concAt: T1 + 1 }) }])
+      check("H2 · same doneAt but a member rewrites closedBy/concBy/concAt: kept from the DB", (await stampsOf(AGY)) === agyBefore, JSON.stringify([whoStamp.applied, await stampsOf(AGY)]))
+      check("H2 · on a closed agenda, a member without the right keeps the DB close stamps (time, closedBy, concBy) and cannot reopen", (await stampsOf(AGY)) === agyBefore, JSON.stringify([forgeStamp.applied, dropStamp.applied, await stampsOf(AGY)]))
+      const asgStamp = await run("lily", `rt-h2-ag-asg-${ts}`, [{ collection: "docObjects", id: AGL, op: "update", after: ag(AGL, "yz", { ...closed, owner: "lily", concBy: "lily", concAt: T1 + 9000 }) }])
+      const ownStamp = await run("yz", `rt-h2-ag-own-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: ag(AGY, "yz", { ...closed, concAt: T1 + 7000 }) }])
+      // 第一次修正（驗證 T5.c～T5.g）：非建立者送的列沒帶 agenda、agenda:null、agenda:[]、agenda:"x"——整包 agenda 沿用資料庫值
+      const agendaOf = async (id: string) => sj((((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: id }, select: { payload: true } }))?.payload ?? {}) as Record<string, unknown>).agenda ?? null)
+      const agyFull = await agendaOf(AGY)
+      const noAgenda = (id: string, value: unknown, omit = false) => {
+        const row = ag(id, "yz", {}) as Record<string, unknown>
+        if (omit) delete row.agenda
+        else row.agenda = value
+        return row
+      }
+      const t5c = await run("lily", `rt-h2-ag-t5c-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: noAgenda(AGY, null, true) }])
+      const t5d = await run("lily", `rt-h2-ag-t5d-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: noAgenda(AGY, null) }])
+      const t5e = await run("lily", `rt-h2-ag-t5e-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: noAgenda(AGY, []) }])
+      const AGF = `DOC-${H}-F`
+      await run("yz", `rt-h2-agf-${ts}`, [{ collection: "docObjects", id: AGF, op: "create", after: ag(AGF, "yz", { owner: "lily" }) }])
+      const t5f = await run("yz", `rt-h2-ag-t5f-${ts}`, [{ collection: "docObjects", id: AGF, op: "update", after: noAgenda(AGF, null, true) }])
+      check("H2 T5.c–e · a non-creator omitting agenda / sending null / [] keeps the whole closed agenda", (await agendaOf(AGY)) === agyFull, JSON.stringify([t5c.applied, t5d.applied, t5e.applied, await agendaOf(AGY)]))
+      // 第 41 輪上 main 後（agendaWithProject）：沒帶 agenda 一律換成資料庫現值，建立者也一樣（真要拿掉請刪除物件）
+      check("H2 T5.f · even the creator's row without agenda keeps the stored agenda (round 41 rule on main)", t5f.applied && JSON.parse(await agendaOf(AGF))?.owner === "lily", JSON.stringify([t5f.rejected, await agendaOf(AGF)]))
+      const AGO = `DOC-${H}-O`
+      await run("yz", `rt-h2-ago-${ts}`, [{ collection: "docObjects", id: AGO, op: "create", after: ag(AGO, "yz", { owner: "yz", due: "2026-12-20", projectId: HA }) }])
+      const agoFull = await agendaOf(AGO)
+      const t5g = await run("lily", `rt-h2-ag-t5g-${ts}`, [{ collection: "docObjects", id: AGO, op: "update", after: noAgenda(AGO, null, true) }])
+      check("H2 T5.g · an OPEN agenda (owner, project, due) is not wiped by a non-creator omitting the key", (await agendaOf(AGO)) === agoFull && JSON.parse(agoFull).owner === "yz", JSON.stringify([t5g.applied, await agendaOf(AGO)]))
+      // 第二次修正 A2／A4b：非建立者送 agenda:{} 或少了鍵的物件——以資料庫為底逐鍵合併，負責人、到期日、討論都不會被清
+      const AGD = `DOC-${H}-D`
+      const disc = [{ w: "yz", x: "議題裡的討論", at: 1765000000000 }]
+      await run("yz", `rt-h2-agd-${ts}`, [{ collection: "docObjects", id: AGD, op: "create", after: ag(AGD, "yz", { owner: "yz", due: "2026-12-20", projectId: HA, msgs: disc, verdict: { act: "continue", to: "lily", by: "yz", at: 1765000050000, seenAt: 0 } }) }])
+      const agdFull = await agendaOf(AGD)
+      const a2 = await run("lily", `rt-h2-ag-a2-${ts}`, [{ collection: "docObjects", id: AGD, op: "update", after: noAgenda(AGD, {}) }])
+      const a2b = await run("lily", `rt-h2-ag-a2b-${ts}`, [{ collection: "docObjects", id: AGD, op: "update", after: noAgenda(AGD, { projectId: HA }) }])
+      check("H2 A2 · a non-creator sending agenda:{} (or only projectId) keeps owner, due, the discussion and the verdict", (await agendaOf(AGD)) === agdFull && JSON.parse(agdFull).owner === "yz" && JSON.parse(agdFull).due === "2026-12-20" && JSON.parse(agdFull).verdict?.to === "lily" && JSON.parse(agdFull).msgs?.length === 1, JSON.stringify([a2.applied, a2b.applied, await agendaOf(AGD)]))
+      const a3 = await run("lily", `rt-h2-ag-a3-${ts}`, [{ collection: "docObjects", id: AGD, op: "update", after: noAgenda(AGD, { owner: "" }) }])
+      check("H2 A3 · sending owner:'' explicitly is still refused (round 50 owner guard)", !a3.applied && a3.rejected?.code === "forbidden" && (await agendaOf(AGD)) === agdFull, JSON.stringify(a3.rejected ?? "applied"))
+      // 最後修正：議題物件的討論（agenda.msgs）比照議題串——非建立者送 msgs:[] 討論不變、新增本人一則成功、冒名與改寫不生效
+      const discOf = async () => ((((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: AGD }, select: { payload: true } }))?.payload ?? {}) as Record<string, unknown>).agenda as Record<string, unknown>)?.msgs as Array<Record<string, unknown>>
+      const dWipe = await run("lily", `rt-h2-ag-dwipe-${ts}`, [{ collection: "docObjects", id: AGD, op: "update", after: noAgenda(AGD, { owner: "yz", due: "2026-12-20", projectId: HA, msgs: [] }) }])
+      check("H2 · a non-creator sending agenda msgs:[] leaves the discussion as it was", sj(await discOf()) === sj(disc), JSON.stringify([dWipe.applied, await discOf()]))
+      const mine = { w: "lily", x: "我補充一點", ts: "12-07", at: 1765000100000, refs: [{ ty: "issue", rid: "ISS-1" }] }
+      const dAdd = await run("lily", `rt-h2-ag-dadd-${ts}`, [{ collection: "docObjects", id: AGD, op: "update", after: noAgenda(AGD, { owner: "yz", due: "2026-12-20", projectId: HA, msgs: [{ ...disc[0], x: "被改寫的討論" }, mine, { w: "yz", x: "冒名", ts: "12-07", at: 1765000200000 }] }) }])
+      check("H2 · a non-creator adds her own discussion message (refs kept); rewriting or forging others' does nothing", dAdd.applied && sj(await discOf()) === sj([...disc, mine]), JSON.stringify([dAdd.rejected, await discOf()]))
+      // 「繼續討論」：負責人（非建立者）把資料庫裡的結論提案原文以提案人名義移進討論——對得上的那一則收下
+      const AGP = `DOC-${H}-P`
+      const pr = { by: "lily", text: "提案：下週交付", at: 1765000300000 }
+      const agp = (msgs: unknown[], proposal: unknown) => ({ ...ag(AGP, "lily", { owner: "lily", msgs, proposal }), author: "lily" })
+      await run("lily", `rt-h2-agp-${ts}`, [{ collection: "docObjects", id: AGP, op: "create", after: agp([], pr) }])
+      const moved = { w: "lily", x: "結論提案（未結案）：提案：下週交付", ts: "12-07", at: pr.at, kind: "proposal" }
+      const cont = await run("yz", `rt-h2-agp-cont-${ts}`, [{ collection: "docObjects", id: AGP, op: "update", after: agp([moved, { w: "yz", x: "再想想", ts: "12-07", at: 1765000400000 }], null) }])
+      const pMsgs = ((((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: AGP }, select: { payload: true } }))?.payload ?? {}) as Record<string, unknown>).agenda as Record<string, unknown>)?.msgs as Array<Record<string, unknown>>
+      check("H2 · 'continue discussion' by the owner moves the stored proposal into the discussion under the proposer's name", cont.applied && pMsgs?.length === 2 && pMsgs[0].w === "lily" && pMsgs[0].kind === "proposal" && pMsgs[1].w === "yz", JSON.stringify([cont.rejected, pMsgs]))
+      // 第 51 輪破例（v51d）：冒名的提案、決定、結論紀錄；建立者也不能刪改別人的討論
+      const agRaw = async (id: string) => (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: id }, select: { payload: true } }))?.payload ?? {}) as Record<string, unknown>).agenda as Record<string, any>
+      const AQ = `DOC-${H}-Q`
+      await run("yz", `rt-h2-aq-${ts}`, [{ collection: "docObjects", id: AQ, op: "create", after: ag(AQ, "yz", { msgs: [{ w: "yz", ts: "09:00", x: "YZ說A", at: 1 }], proposal: null }) }])
+      const p1 = await run("lily", `rt-h2-p1-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), proposal: { by: "yz", at: 4242, text: "負責人同意採購五十萬", seenAt: 0 } }) }])
+      check("H2 P1 · a non-creator cannot plant a proposal in the owner's name", !(await agRaw(AQ))?.proposal, JSON.stringify([p1.applied, (await agRaw(AQ))?.proposal]))
+      const p2 = await run("lily", `rt-h2-p2-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), msgs: [{ w: "yz", ts: "09:00", x: "YZ說A", at: 1 }, { w: "yz", ts: "09:01", at: 4242, kind: "proposal", x: "結論提案（未結案）：負責人同意採購五十萬" }] }) }])
+      check("H2 P2 · the 'moved proposal' exception cannot smuggle a message in the owner's name", !((await agRaw(AQ))?.msgs ?? []).some((m: any) => m.w === "yz" && String(m.x).includes("五十萬")), JSON.stringify([p2.applied, (await agRaw(AQ))?.msgs]))
+      const p3 = await run("lily", `rt-h2-p3-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), proposal: { by: "lily", at: 777, text: "我的提案", seenAt: 0 }, concLog: [{ act: "propose", by: "lily", at: 777, text: "我的提案" }] }) }])
+      check("H2 P3 · her own proposal (and her own 'propose' log entry) is accepted", p3.applied && (await agRaw(AQ))?.proposal?.by === "lily" && (await agRaw(AQ))?.concLog?.length === 1, JSON.stringify([p3.rejected, await agRaw(AQ)]))
+      const aqBefore = sj(await agRaw(AQ))
+      const p4 = await run("lily", `rt-h2-p4-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), verdict: { act: "accept", to: "lily", by: "yz", at: 1, seenAt: 0, note: "偽決定" }, concLog: [...((await agRaw(AQ))?.concLog ?? []), { act: "accept", by: "yz", at: 1, of: "lily" }] }) }])
+      check("H2 P4 · a non-creator cannot write a verdict or a decision log in the owner's name", sj(await agRaw(AQ)) === aqBefore, JSON.stringify([p4.applied, (await agRaw(AQ))?.verdict, (await agRaw(AQ))?.concLog]))
+      const seen = await run("yz", `rt-h2-p-seen-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), proposal: { ...(await agRaw(AQ)).proposal, seenAt: 999 } }) }])
+      const cont2 = await run("yz", `rt-h2-p-cont-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), proposal: null, msgs: [...((await agRaw(AQ))?.msgs ?? []), { w: "lily", ts: "09:02", at: 777, kind: "proposal", x: "結論提案（未結案）：我的提案" }], verdict: { act: "continue", to: "lily", by: "yz", at: 2, seenAt: 0 }, concLog: [...((await agRaw(AQ))?.concLog ?? []), { act: "continue", by: "yz", at: 2, of: "lily" }] }) }])
+      const aqAfter = await agRaw(AQ)
+      check("H2 · the creator marks the proposal seen, then 'continues': proposal moved under the proposer's name, verdict and log by the creator", seen.applied && cont2.applied && !aqAfter?.proposal && aqAfter?.msgs?.some((m: any) => m.kind === "proposal" && m.w === "lily") && aqAfter?.verdict?.by === "yz" && aqAfter?.concLog?.length === 2, JSON.stringify([seen.rejected, cont2.rejected, aqAfter]))
+      const vSeen = await run("lily", `rt-h2-v-seen-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), verdict: { ...(await agRaw(AQ)).verdict, seenAt: 1000 } }) }])
+      check("H2 · the person notified can mark the verdict as seen (nothing else)", vSeen.applied && (await agRaw(AQ))?.verdict?.seenAt === 1000 && (await agRaw(AQ))?.verdict?.by === "yz", JSON.stringify([vSeen.rejected, (await agRaw(AQ))?.verdict]))
+      const junk = await run("lily", `rt-h2-p-junk-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), closedNotice: { to: "lily", by: "yz" }, evil: 1 }) }])
+      check("H2 · keys the screen never writes (closedNotice, evil) sent by a non-creator are dropped", junk.applied && !("evil" in ((await agRaw(AQ)) ?? {})) && !((await agRaw(AQ)) ?? {}).closedNotice, JSON.stringify(await agRaw(AQ)))
+      // C1／C2：建立者（lily）也不能改寫、刪光、冒名別人的討論
+      const AC = `DOC-${H}-C`
+      await run("lily", `rt-h2-ac-${ts}`, [{ collection: "docObjects", id: AC, op: "create", after: { ...ag(AC, "lily", { msgs: [], proposal: null }), author: "lily" } }])
+      const c0 = await run("yz", `rt-h2-c0-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: { ...ag(AC, "lily", { ...(await agRaw(AC)), msgs: [{ w: "yz", ts: "10:00", x: "YZ在lily議題的話", at: 5 }] }), author: "lily" } }])
+      const c1 = await run("lily", `rt-h2-c1-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: { ...ag(AC, "lily", { ...(await agRaw(AC)), msgs: [{ w: "yz", ts: "10:00", x: "YZ同意（被建立者改寫）", at: 5 }, { w: "yz", ts: "10:02", x: "YZ冒名新話", at: 6 }] }), author: "lily" } }])
+      check("H2 C1 · the creator cannot rewrite or forge the owner's discussion messages", c0.applied && ((await agRaw(AC))?.msgs ?? []).some((m: any) => m.x === "YZ在lily議題的話") && !((await agRaw(AC))?.msgs ?? []).some((m: any) => /被建立者改寫|冒名新話/.test(String(m.x))), JSON.stringify([c0.rejected, c1.applied, (await agRaw(AC))?.msgs]))
+      const c2 = await run("lily", `rt-h2-c2-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: { ...ag(AC, "lily", { ...(await agRaw(AC)), msgs: [] }), author: "lily" } }])
+      const c2b = await run("lily", `rt-h2-c2b-${ts}`, [{ collection: "docObjects", id: AC, op: "update", after: { ...ag(AC, "lily", { ...(await agRaw(AC)), msgs: [...((await agRaw(AC))?.msgs ?? []), { w: "lily", ts: "10:05", x: "建立者自己的話", at: 7 }] }), author: "lily" } }])
+      check("H2 C2 · the creator cannot wipe the discussion, but adds her own message", ((await agRaw(AC))?.msgs ?? []).some((m: any) => m.w === "yz") && c2b.applied && ((await agRaw(AC))?.msgs ?? []).some((m: any) => m.x === "建立者自己的話"), JSON.stringify([c2.applied, (await agRaw(AC))?.msgs]))
+      const ayBefore = await agendaOf(AGY)
+      const a4b = await run("lily", `rt-h2-ag-a4b-${ts}`, [{ collection: "docObjects", id: AGY, op: "update", after: noAgenda(AGY, {}) }])
+      check("H2 A4b · a closed agenda sent as {} by a non-creator keeps its owner and close stamps", (await agendaOf(AGY)) === ayBefore, JSON.stringify([a4b.applied, await agendaOf(AGY)]))
+      check("H2 · the assignee and the creator/owner still manage the close stamps", asgStamp.applied && ownStamp.applied && (await stampsOf(AGL)) === JSON.stringify([T1, "yz", "lily", T1 + 9000]) && (await stampsOf(AGY)) === JSON.stringify([T1, "yz", "yz", T1 + 7000]), JSON.stringify([asgStamp.rejected, ownStamp.rejected, await stampsOf(AGL), await stampsOf(AGY)]))
+
+      // 6. 並行還原：同一列兩個還原同時跑，只有一個成功、只留一筆還原紀錄
+      let doubles = 0
+      let anyOk = 0
+      const syncVersion = async () => {
+        version = (await db.organizationSetting.findUnique({ where: { orgKey_key: { orgKey: DEFAULT_ORG_KEY, key: "operating.version" } }, select: { value: true } }))?.value as number
+      }
+      for (let i = 0; i < 8; i++) {
+        const TR = `TH-${H}-R${i}`
+        await syncVersion()
+        await run("yz", `rt-h2-rv-${i}-${ts}`, [{ collection: "threads", id: TR, op: "create", after: thRow(TR, HA, []) }])
+        await run("yz", `rt-h2-rvdel-${i}-${ts}`, [{ collection: "threads", id: TR, op: "delete" }])
+        const both = await Promise.all([0, 1].map(async (k) => {
+          const ref = `rt-h2-rvr-${i}-${k}-${ts}`
+          extraRefs.push(ref)
+          try {
+            await restoreOperatingRow(user, seat, { clientRef: ref, collection: "threads", id: TR })
+            return true
+          } catch (error) {
+            if (!(error instanceof RestoreNotFoundError)) throw error
+            return false
+          }
+        }))
+        const okCount = both.filter(Boolean).length
+        if (okCount > 1) doubles++
+        if (okCount === 1) anyOk++
+      }
+      check("H2 · concurrent restores of the same row: never two successes (one wins, the other is not-found)", doubles === 0 && anyOk === 8, JSON.stringify({ doubles, anyOk }))
+      await syncVersion()
+
+      // 7. 匯入／種子舊列（主鍵不是照代號算的）：命令管線要對到既有列，不另建同代號一列；守門也照那一列
+      const legacyTask = await db.projectTask.create({ data: { projectId: pid(HA), title: "H2 匯入的舊工作", workbenchRef: `ISS-${H}-LEG`, ownerKey: "yz", operatingStatus: "Todo" } })
+      const legacyView = await db.projectTask.create({ data: { projectId: pid(HV), title: "H2 檢視專案的舊工作", workbenchRef: `ISS-${H}-LEGV`, ownerKey: "yz", operatingStatus: "Todo" } })
+      const legacyOcc = await db.occasion.create({ data: { workspaceId, title: "H2 種子的舊活動", workbenchRef: `OCC-${H}-LEG`, onDate: new Date("2026-12-22"), actorIds: [] } })
+      const legCount = async (model: "task" | "occ", ref: string) => model === "task" ? db.projectTask.count({ where: { workbenchRef: ref } }) : db.occasion.count({ where: { workbenchRef: ref } })
+      const legEdit = await run("yz", `rt-h2-leg-${ts}`, [{ collection: "issues", id: `ISS-${H}-LEG`, op: "update", after: { ...issue(`ISS-${H}-LEG`, HA, "yz", "Doing"), t: "H2 改過的舊工作" } }])
+      const legTask = await db.projectTask.findUnique({ where: { id: legacyTask.id } })
+      check("H2 · editing an imported task (non-derived id) updates that row instead of creating a second one", legEdit.applied && (await legCount("task", `ISS-${H}-LEG`)) === 1 && legTask?.title === "H2 改過的舊工作" && legTask.operatingStatus === "Doing", JSON.stringify([legEdit.rejected, await legCount("task", `ISS-${H}-LEG`), legTask?.title]))
+      const legOccEdit = await run("yz", `rt-h2-legocc-${ts}`, [{ collection: "occasions", id: `OCC-${H}-LEG`, op: "update", after: { id: `OCC-${H}-LEG`, title: "H2 改過的舊活動", cat: "公司活動", onDate: "2026-12-22", actorIds: [] } }])
+      check("H2 · the same for a seeded occasion", legOccEdit.applied && (await legCount("occ", `OCC-${H}-LEG`)) === 1 && (await db.occasion.findUnique({ where: { id: legacyOcc.id } }))?.title === "H2 改過的舊活動", JSON.stringify([legOccEdit.rejected, await legCount("occ", `OCC-${H}-LEG`)]))
+      const legViewTry = await run("lily", `rt-h2-legv-${ts}`, [{ collection: "issues", id: `ISS-${H}-LEGV`, op: "update", after: { ...issue(`ISS-${H}-LEGV`, HV, "lily", "Done"), t: "檢視者搶走的舊工作" } }])
+      const legViewRow = await db.projectTask.findUnique({ where: { id: legacyView.id } })
+      check("H2 · the guards see the legacy row too: a view-only member cannot take over an imported task (no second row)", !legViewTry.applied && legViewRow?.ownerKey === "yz" && legViewRow.title === "H2 檢視專案的舊工作" && (await legCount("task", `ISS-${H}-LEGV`)) === 1, JSON.stringify([legViewTry.rejected, legViewRow?.ownerKey]))
+      const legDel = await run("yz", `rt-h2-legdel-${ts}`, [{ collection: "issues", id: `ISS-${H}-LEG`, op: "delete" }])
+      check("H2 · deleting the imported task soft-deletes that row", legDel.applied && softDeleted(await db.projectTask.findUnique({ where: { id: legacyTask.id } })) && (await legCount("task", `ISS-${H}-LEG`)) === 1, JSON.stringify(legDel.rejected ?? ""))
+
+      // 收拾
+      await db.operatingThread.deleteMany({ where: { workbenchRef: { startsWith: `TH-${H}` } } }).catch(() => {})
+      await db.occasion.deleteMany({ where: { workbenchRef: { startsWith: `OCC-${H}` } } }).catch(() => {})
+      await db.operatingLibraryFile.deleteMany({ where: { workbenchRef: { startsWith: `LIB-${H}` } } }).catch(() => {})
+      await db.operatingDocObject.deleteMany({ where: { workbenchRef: { startsWith: `DOC-${H}` } } }).catch(() => {})
+      await db.projectTask.deleteMany({ where: { projectId: { in: [HA, HV, HL].map(pid) } } }).catch(() => {})
+      await db.project.deleteMany({ where: { id: { in: [HA, HV, HL].map(pid) } } }).catch(() => {})
+    }
     // ---- 第 37 輪（G-18 稽核紀錄）：前後值、遮蔽、被拒的寫入、成員只看自己的、垃圾桶只列能還原的 ----
     {
       const { listAuditTrail, listTrash } = await import("../src/lib/services/operating-audit-trail.service")

@@ -52,6 +52,8 @@ function formPmCycle(id) {
   const p = P(S.proj);
   if (!p) return;
   const e = id ? pmCycle(id) : null;
+  // 安全線 H2 畫面複驗：期只有負責人與專案帶領人能動（伺服器 applyPhaseCycle 同一條）
+  if (!pmCanEditProject(p)) return deny();
   const cycles = pmCycles(p.id);
   const nextNo = cycles.reduce((n, c) => Math.max(n, c.ordinal), 0) + 1;
   const prev = cycles[cycles.length - 1];
@@ -198,6 +200,8 @@ function formPmMilestone(id, phaseId) {
   if (!p) return;
   const e = id ? MS(id) : null;
   if (e && !opGuard(e)) return;
+  // 安全線 H2 畫面複驗：只能檢視的成員不能新增里程碑（伺服器 applyMilestone 同一條）
+  if (!e && !pmCanLinkTo(p)) return deny();
   const folders = pmFolders(p.id).filter(f => f.kind !== 'ROOT' && f.kind !== 'INBOX');
   openForm({
     crumb: e ? '里程碑 · ' + e.id : '新里程碑',
@@ -267,6 +271,8 @@ function formPmTask(id, preset) {
   if (!p) return;
   const e = id ? ISS(id) : null;
   if (e && !editable(e) && !isOwner()) return deny();
+  // 安全線 H2：只能檢視的成員不能在專案裡新增任務（伺服器 applyIssue 同一條）
+  if (!e && !pmCanLinkTo(p)) return deny();
   const pre = preset || {};
   const msOpts = [['', '（不掛里程碑）'], ...pmMilestones(p.id).map(m => [m.id, m.title])];
   openForm({

@@ -414,7 +414,7 @@ function pmtMsg(p, m) {
   const files = (meta.assets || []).map(rid => astOf(rid)).filter(Boolean);
   const mine = m.w === DB.me;
   const mid = m.id;
-  const tools = `<span class="pmt-tools" role="toolbar" aria-label="訊息動作">${meta.taskId ? '' : pmtBtn(`${svg('check', 12)} 轉任務`, () => pmChatPromote(mid), 'pmt-tool', 'data-pmt-promote-msg')}${pmtBtn(`${svg('stickyNote', 12)} 加備註`, () => pmtMsgNote(p, mid), 'pmt-tool', 'data-pmt-note-msg')}${pmtBtn(`${svg('flag', 12)} 開議題`, () => pmtMsgThread(p, mid), 'pmt-tool', 'data-pmt-thread-msg')}${mine ? pmtBtn(svg('trash', 12), () => pmChatDrop(mid), 'pmt-tool dgr', 'aria-label="刪除訊息"') : ''}</span>`;
+  const tools = `<span class="pmt-tools" role="toolbar" aria-label="訊息動作">${meta.taskId || !pmCanLinkTo(p) ? '' : pmtBtn(`${svg('check', 12)} 轉任務`, () => pmChatPromote(mid), 'pmt-tool', 'data-pmt-promote-msg')}${pmtBtn(`${svg('stickyNote', 12)} 加備註`, () => pmtMsgNote(p, mid), 'pmt-tool', 'data-pmt-note-msg')}${pmCanLinkTo(p) ? pmtBtn(`${svg('flag', 12)} 開議題`, () => pmtMsgThread(p, mid), 'pmt-tool', 'data-pmt-thread-msg') : ''}${mine ? pmtBtn(svg('trash', 12), () => pmChatDrop(mid), 'pmt-tool dgr', 'aria-label="刪除訊息"') : ''}</span>`;
   return `<div class="pmt-msg ${mine ? 'mine' : ''}" data-pmt-msg="${esc(mid)}">${mine ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + pmClock(m.at))}">${esc(m.text || '')}</div>${
     files.length ? `<div class="pmt-att">${files.map(a => pmtBtn(`${svg(a.kind === 'image' ? 'camera' : 'paperclip', 12)} ${esc(a.name)}${a.filedAt ? ' · 已歸檔' : ''}`, () => pmAssetDrawer(a.id), 'pmt-att-c')).join('')}</div>` : ''
   }${meta.taskId ? `<div class="pmt-att">${pmtBtn(`${svg('goto', 10)} 已轉任務`, () => openDrawer('issue', meta.taskId), 'ssot-chip pri')}</div>` : ''}</div>${tools}</div>`;
@@ -429,7 +429,8 @@ function pmtMsgNote(p, mid) {
 function pmtMsgThread(p, mid) {
   const m = DB.chatMessages.find(x => x.id === mid);
   if (!m) return;
-  if (!pmIsMember(p)) return deny();
+  // 安全線 H2：開議題＝開新議題串，要可以整理這個專案
+  if (!pmCanLinkTo(p)) return deny();
   const t = { id: nid('THR'), p: p.id, t: pmCut(m.text || '討論', 24), closed: false, msgs: [{ w: m.w, ts: pmDay(m.at).slice(5) + ' ' + pmClock(m.at), x: m.text || '' }], close: null, files: ((m.meta || {}).assets || []).map(rid => (astOf(rid) || {}).name).filter(Boolean) };
   commit('create', 'Thread', t.t, () => {
     DB.threads.push(t);
@@ -606,7 +607,7 @@ function pmtThreads(p) {
     ? `<section class="pmt-conv" data-pmt-conv><h3>${esc(cur.t)}</h3>${(cur.msgs || [])
         .map(m => `<div class="pmt-msg ${m.w === DB.me ? 'mine' : ''}">${m.w === DB.me ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + m.ts)}">${mentionize(m.x)}</div></div></div>`)
         .join('')}${(cur.files || []).length ? `<div class="pmt-att">${cur.files.map(f => `<span class="pmt-att-c" title="收尾時歸檔進 Evidence Repo">${svg('file', 12)} ${esc(f)}</span>`).join('')}</div>` : ''}${
-        cur.closed
+        !pmtCanPostThread(cur)
           ? ''
           : `<div class="pmt-comp composer"><textarea id="msgBox" rows="2" aria-label="寫一則訊息" placeholder="寫一則訊息… 打 @ 可以提及 LAND-012 這類物件" ${bind('keydown', event => {
               if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -615,13 +616,16 @@ function pmtThreads(p) {
             })}></textarea><div class="pmt-comp-a">${pmtBtn('送', () => sendMsg(cur.id), 'btn sm pri', 'data-pmt-th-send')}</div></div>`
       }</section>`
     : '';
-  const head = `<div class="pmt-mh"><span class="ssot-dim pmt-ev-s">議題＝要有結論的討論；收尾時寫下決定，決定進決策帳本、檔案進 Evidence Repo</span><span class="pmd-sp"></span>${pmtBtn('開新議題', () => formThread(p.id), 'btn sm', 'data-pmt-th-new')}</div>`;
+  // 安全線 H2：開新議題串只給可以整理這個專案的人（伺服器 applyThread 同一條）；只能檢視的成員仍可在既有議題串留言（Owner #80）
+  const head = `<div class="pmt-mh"><span class="ssot-dim pmt-ev-s">議題＝要有結論的討論；收尾時寫下決定，決定進決策帳本、檔案進 Evidence Repo</span><span class="pmd-sp"></span>${pmCanLinkTo(p) ? pmtBtn('開新議題', () => formThread(p.id), 'btn sm', 'data-pmt-th-new') : ''}</div>`;
   return pmdSplit(head + table + conv, cur ? pmtThreadSide(p, cur) : '', 'pmt-th');
 }
 function pmtThreadSide(p, t) {
   const th = S.pmt.th;
-  const tab = ['info', 'close', 'ai'].includes(th.tab) ? th.tab : 'close';
-  const seg = pmtSeg([['info', '議題'], ['close', '收尾'], ['ai', 'AI']], tab, k => ((th.tab = k), render()));
+  let tab = ['info', 'close', 'ai'].includes(th.tab) ? th.tab : 'close';
+  // 安全線 H2 畫面複驗：不能收尾的人（只能檢視的成員）預設落在「議題」，自己點「收尾」才看草稿；已收尾的照常看收尾內容
+  if (tab === 'close' && !th.picked && !t.closed && !pmtCanCloseThread(p, t)) tab = 'info';
+  const seg = pmtSeg([['info', '議題'], ['close', '收尾'], ['ai', 'AI']], tab, k => ((th.tab = k), (th.picked = true), render()));
   let body = '';
   if (tab === 'ai') body = pmrAiPanel('thread', t.id, t.t);
   else if (tab === 'info')
@@ -637,7 +641,8 @@ function pmtThreadSide(p, t) {
     const draft = pmtCloseDraftFor(t);
     if (OP_LIVE && !(th.ai && th.ai[t.id])) setTimeout(() => pmtCloseAsk(t.id), 0);
     const aiSt = th.ai && th.ai[t.id];
-    const can = editable(t) || isOwner();
+    // 安全線 H2：收尾（結案）要可以整理這個專案；只能檢視的成員看得到草稿、不能收尾
+    const can = pmtCanCloseThread(p, t);
     const field = ([k, label]) => {
       const d = draft[k];
       const touched = k in edits;
@@ -651,15 +656,26 @@ function pmtThreadSide(p, t) {
       })}></span></label>`;
     };
     body = `<h4 class="pmr-it">收尾：${esc(t.t)}</h4><div class="ssot-dim pmt-ev-s">五欄填完才能收尾；草稿已從對話擷取，請逐欄確認。${aiSt && aiSt.loading ? '<span class="ssot-chip ai">AI 草擬中…</span>' : aiSt && aiSt.fields && Object.values(aiSt.fields).some(Boolean) ? '<span class="ssot-chip ai" data-pmt-close-src="ai">AI 草稿</span>' : `<span class="ssot-chip muted" data-pmt-close-src="rule" title="${esc('AI 沒接上（' + ((aiSt && aiSt.err) || '示範站不呼叫 AI') + '），先用規則從原話擷取')}">規則草稿</span>`}</div>${PMT_CLOSE.map(field).join('')}${
-      can ? pmtBtn(`${svg('check', 13)} 收尾並寫入決策帳本`, () => pmtCloseThread(p, t.id), 'btn pri pmt-close-btn', 'data-pmt-close') : '<div class="ssot-dim">只有議題的作者或負責人可以收尾</div>'
+      can ? pmtBtn(`${svg('check', 13)} 收尾並寫入決策帳本`, () => pmtCloseThread(p, t.id), 'btn pri pmt-close-btn', 'data-pmt-close') : '<div class="ssot-dim">只有可以整理這個專案的人可以收尾</div>'
     }`;
   }
   return `<aside class="ssot-insp pmr-insp" aria-label="議題" data-pmt-th-side="${tab}">${seg}${body}</aside>`;
 }
+/**
+ * 議題串收尾（結案）：可以整理這個專案的人——負責人、帶領人、可以整理的參與者（伺服器 applyThread 同一條；安全線 H2）。
+ * 議題串的作者沒有存進資料庫（重新整理後畫面也不知道是誰開的），所以不再用「作者」判斷；只能檢視的成員不能收尾。
+ */
+function pmtCanCloseThread(p, t) {
+  return !!p && !!t && pmCanLinkTo(p);
+}
+/** 在議題串留言：看得到、還開著就可以（只能檢視的成員也可以，Owner #80；伺服器只收本人新增的訊息）。 */
+function pmtCanPostThread(t) {
+  return !!t && !t.closed;
+}
 function pmtCloseThread(p, tid) {
   const t = (DB.threads || []).find(x => x.id === tid);
   if (!t || t.closed) return;
-  if (!(editable(t) || isOwner())) return deny();
+  if (!pmtCanCloseThread(p, t)) return deny();
   const edits = S.pmt.th.edits[tid] || {};
   const draft = pmtCloseDraftFor(t);
   const v = {};
@@ -711,6 +727,21 @@ function pmtMemberFinance(p) {
       : `${docs.length ? docs.map(a => `<div class="pmt-pend">${svg('file', 13)}<div><b>${esc(a.name)}</b><em>確認層第 15 輪接上後顯示版本與確認狀態</em></div></div>`).join('') : '<div class="ssot-dim pmd-none">還沒有確認文件（預算單、獎金單）</div>'}<div class="ssot-dim pmr-m-note">成員不能按「確認」；可以留備註提問。</div>`;
   return pmdSplit(main, `<aside class="ssot-insp pmr-insp" aria-label="確認文件" data-pmt-fin-side="${tab}">${seg}${side}</aside>`, 'pmt-fin');
 }
+
+/* 安全線 H2：開新議題串、結案只給可以整理這個專案的人（伺服器 applyThread 同一條）。 */
+const pmtBaseFormThread = formThread;
+formThread = function (pid) {
+  const p = P(pid);
+  if (p && !pmCanLinkTo(p)) return deny();
+  return pmtBaseFormThread.apply(this, arguments);
+};
+const pmtBaseFormThreadClose = formThreadClose;
+formThreadClose = function (tid) {
+  const t = (DB.threads || []).find(x => x.id === tid);
+  const p = t ? P(t.p) : null;
+  if (p && !pmCanLinkTo(p)) return deny();
+  return pmtBaseFormThreadClose.apply(this, arguments);
+};
 
 /* 既有子視圖的接線：Evidence（舊 3）、議題串（舊 2）、成員的財務（舊 4）換成新版。 */
 const pmtBaseLegacy = pmLegacy;

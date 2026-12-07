@@ -1829,7 +1829,7 @@ function formIssue(id, presetP, pre) {
       k: 'p',
       label: '專案',
       type: 'select',
-      opts: PROJ_OPTS(),
+      opts: DB.projects.filter(p => isOwner() || e && p.id === e.p || typeof pmCanLinkTo !== 'function' || pmCanLinkTo(p)).map(p => [p.id, p.t]),
       req: true,
       half: true
     }, {
@@ -1921,6 +1921,7 @@ function formIssue(id, presetP, pre) {
           return ef;
         }, () => Object.assign(e, before));
       } else {
+        if (!isOwner() && typeof pmCanLinkTo === 'function' && !pmCanLinkTo(P(v.p))) throw Error('你在這個專案只能檢視，不能新增任務；請選你可以整理的專案');
         const it = {
           id: nid('ISS'),
           t: v.t,
@@ -22628,6 +22629,8 @@ doc.addEventListener('keydown', e => {
 
 /** 打一行字、按 Enter 就建立；建完游標留在原地，可以連續加。 */
 function pmQuickInput(kind, parentId, placeholder) {
+  // 安全線 H2：只能檢視的成員看不到行內新增（任務、里程碑；伺服器 applyIssue／applyMilestone 同一條）
+  if (!pmCanLinkTo(P(S.proj))) return '';
   const key = kind + ':' + (parentId || 'root');
   return `<div class="pm-quick">${svg('plus', 12)}<input type="text" data-pmq="${key}" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" ${bind("keydown", (event, element) => {
     pmQuickKey(event, kind, parentId || '');
@@ -22640,6 +22643,7 @@ function pmQuickKey(e, kind, parentId) {
   if (!title) return;
   const p = P(S.proj);
   if (!p) return;
+  if (!pmCanLinkTo(p)) return deny();
   const key = kind + ':' + (parentId || 'root');
   runtime._afterRender = () => {
     const again = root.querySelector(`[data-pmq="${key}"]`);
@@ -22708,6 +22712,7 @@ const PM_TEMPLATES = {
 function pmInitForm() {
   const p = P(S.proj);
   if (!p) return;
+  if (!pmCanEditProject(p)) return deny();
   if (pmCycles(p.id).length) return formPmCycle();
   const start = /^\d{4}-\d{2}-\d{2}$/.test(p.start || '') ? p.start : TODAY;
   openForm({
@@ -23490,7 +23495,9 @@ myProjects = function () {
    伺服器（SSOT-10）：負責人全部；專案帶領人；工作的負責人、審核人；沒指派的誰都能改。 */
 function pmCanWriteIssue(i) {
   if (!i) return false;
-  if (isOwner() || !i.owner || i.owner === DB.me || i.reviewer === DB.me) return true;
+  if (isOwner() || i.owner === DB.me || i.reviewer === DB.me) return true;
+  // 安全線 H2 複驗：還沒指派的工作只有可以整理這個專案的人能改、認領（伺服器 applyIssue 同一條）
+  if (!i.owner) return typeof pmCanLinkTo === 'function' ? pmCanLinkTo(P(i.p)) : false;
   const p = P(i.p);
   return !!p && p.owner === DB.me;
 }
@@ -23701,6 +23708,8 @@ function formPmCycle(id) {
   const p = P(S.proj);
   if (!p) return;
   const e = id ? pmCycle(id) : null;
+  // 安全線 H2 畫面複驗：期只有負責人與專案帶領人能動（伺服器 applyPhaseCycle 同一條）
+  if (!pmCanEditProject(p)) return deny();
   const cycles = pmCycles(p.id);
   const nextNo = cycles.reduce((n, c) => Math.max(n, c.ordinal), 0) + 1;
   const prev = cycles[cycles.length - 1];
@@ -23954,6 +23963,8 @@ function formPmMilestone(id, phaseId) {
   if (!p) return;
   const e = id ? MS(id) : null;
   if (e && !opGuard(e)) return;
+  // 安全線 H2 畫面複驗：只能檢視的成員不能新增里程碑（伺服器 applyMilestone 同一條）
+  if (!e && !pmCanLinkTo(p)) return deny();
   const folders = pmFolders(p.id).filter(f => f.kind !== 'ROOT' && f.kind !== 'INBOX');
   openForm({
     crumb: e ? '里程碑 · ' + e.id : '新里程碑',
@@ -24075,6 +24086,8 @@ function formPmTask(id, preset) {
   if (!p) return;
   const e = id ? ISS(id) : null;
   if (e && !editable(e) && !isOwner()) return deny();
+  // 安全線 H2：只能檢視的成員不能在專案裡新增任務（伺服器 applyIssue 同一條）
+  if (!e && !pmCanLinkTo(p)) return deny();
   const pre = preset || {};
   const msOpts = [['', '（不掛里程碑）'], ...pmMilestones(p.id).map(m => [m.id, m.title])];
   openForm({
@@ -26064,6 +26077,8 @@ function pmMeetingTodoAdd(id) {
   const input = getById('pmMtTodo');
   const text = input ? input.value.trim() : '';
   if (!o || !text) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   commit('update', '會議待辦', pmCut(text, 24), () => {
     o.prep = [...(Array.isArray(o.prep) ? o.prep : []), {
       id: nid('PT'),
@@ -26083,6 +26098,8 @@ function pmMeetingTodoToggle(id, tid) {
   const o = OCC(id);
   const item = o && (o.prep || []).find(x => x.id === tid);
   if (!item) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   commit('update', '會議待辦', pmCut(item.t, 24), () => {
     o.prep = o.prep.map(x => x.id === tid ? {
       ...x,
@@ -26095,6 +26112,8 @@ function pmMeetingTodoDrop(id, tid) {
   const o = OCC(id);
   const item = o && (o.prep || []).find(x => x.id === tid);
   if (!item) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   commit('delete', '會議待辦', pmCut(item.t, 24), () => {
     o.prep = o.prep.filter(x => x.id !== tid);
     return item.issueId ? ['已轉出的任務不受影響'] : [];
@@ -26123,6 +26142,8 @@ function pmMeetingTodoPromote(id, tid) {
 function pmMeetingDecide(id) {
   const o = OCC(id);
   if (!o) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   if (!o.recap) return toast('先寫下這場會議的結論，才有東西可以轉成決議');
   openForm({
     crumb: o.title,
@@ -27998,6 +28019,8 @@ function sgAdoptDo() {
     p = P(o.proj);
   if (!title) return toast('先寫下這件事要做什麼');
   if (!p) return toast('選一個專案。這個工作區還沒有專案時，先到專案頁建立');
+  // 安全線 H2 畫面複驗：只能檢視的專案不能新增任務（伺服器 applyIssue 同一條）
+  if (typeof pmCanLinkTo === 'function' && !pmCanLinkTo(p)) return toast('你在這個專案只能檢視，不能在這裡新增任務；請選你可以整理的專案');
   const id = nid('ISS');
   commit('create', '任務', title, () => {
     DB.issues.unshift({
@@ -31159,6 +31182,11 @@ function jaPropMakeTask(p, v) {
   }
   if (proj.status === '已結案') {
     toast('這個專案已結案，不能再加工作');
+    return '';
+  }
+  // 安全線 H2 畫面複驗：只能檢視的專案不能新增工作（伺服器 applyIssue 同一條）
+  if (typeof pmCanLinkTo === 'function' && !pmCanLinkTo(proj)) {
+    toast('你在這個專案只能檢視，不能新增工作');
     return '';
   }
   let id = '';
@@ -36673,7 +36701,10 @@ function omCanTask(t) {
   return typeof pmCanWriteIssue === 'function' ? pmCanWriteIssue(t) : progressable(t);
 }
 function omCanOccasion(o) {
-  return !!o && (isOwner() || !o.author || o.author === DB.me || (o.actorIds || []).includes(DB.me));
+  if (!o) return false;
+  // 安全線 H2：掛在專案上的會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion、畫面 pmtCanMeeting 同一條）
+  if (o.projectId && !isOwner()) return (o.actorIds || []).includes(DB.me) || typeof pmCanEditProject === 'function' && pmCanEditProject(P(o.projectId));
+  return isOwner() || !o.author || o.author === DB.me || (o.actorIds || []).includes(DB.me);
 }
 function omCanRhythmOwner(r) {
   return !!r && (isOwner() || (r.ownerIds || []).includes(DB.me));
@@ -38692,11 +38723,12 @@ PMV.tasks = function (p) {
     compact: tk.side === 'insp' && !!sel,
     empty: all.length ? '沒有符合篩選的任務' : '這個專案還沒有任務。在下面打一行字、按 Enter 就建立一件',
     // 第 25 輪 G-17：表格最下面的「＋」列（共用元件，見 inline-forms.source.js），取代表格上方的快速新增框。
-    addRow: typeof ifAddRowHtml === 'function' ? pmmAddRow(p) : undefined,
+    // 安全線 H2：只能檢視的成員不能在專案裡新增任務（伺服器 applyIssue 同一條）
+    addRow: typeof ifAddRowHtml === 'function' && pmCanLinkTo(p) ? pmmAddRow(p) : undefined,
     // 第 25 輪 G-17：列尾「…」→ 刪除 → 貼著的確認浮層（軟刪除，30 天內可還原）。只有改得動這筆的人有入口。
     rowAction: typeof ifConfirm === 'function' ? {
       label: '刪除',
-      can: x => !!x.issue && pmCanWriteIssue(x.issue),
+      can: x => !!x.issue && pmdCanDelIssue(x.issue),
       run: (x, el) => pmmDeleteTask(x.issue, el)
     } : undefined,
     onRow: (x, how) => {
@@ -38710,10 +38742,10 @@ PMV.tasks = function (p) {
   const board = view === 'board';
   return `<div class="ssot-split${board ? '' : ' open'} pm-tk"><div class="ssot-main">
     <div class="om-head"><div><h3 class="om-title">任務</h3><div class="ssot-cap">這個專案的所有任務：計劃、營運、日誌、會議、聊天來的都在這裡</div></div>
-      <button type="button" class="btn pri" ${bind('click', () => {
+      ${ /* 安全線 H2 畫面複驗 B1：只能檢視的成員沒有新增任務的入口（伺服器 applyIssue 同一條） */pmCanLinkTo(p) ? `<button type="button" class="btn pri" ${bind('click', () => {
     const el = root.querySelector('[data-pm-tk-quick]');
     if (el) el.focus();
-  })}>${svg('plus', 13)} 新增任務</button></div>
+  })}>${svg('plus', 13)} 新增任務</button>` : ''}</div>
     ${ssotFilters({
     id: 'pmTk',
     chips,
@@ -38727,7 +38759,7 @@ PMV.tasks = function (p) {
       }
     }
   })}
-    ${view === 'table' ? typeof ifAddRowHtml === 'function' ? table : quick + table : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
+    ${view === 'table' ? typeof ifAddRowHtml === 'function' || !pmCanLinkTo(p) ? table : quick + table : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
   </div>${board ? '' : pmmTaskSide(p, sel)}</div>`;
 };
 
@@ -38737,6 +38769,7 @@ function pmmQuickKey(e, el, p) {
   e.preventDefault();
   let text = String(el.value || '').trim();
   if (!text) return;
+  if (!pmCanLinkTo(p)) return deny();
   let owner = DB.me;
   let msId = '';
   text = text.replace(/@(\S+)/g, (m, name) => {
@@ -39515,6 +39548,7 @@ function pmmAddRow(p) {
   };
 }
 function pmmCreateTask(p, raw, values, open) {
+  if (!pmCanLinkTo(p)) return '你在這個專案只能檢視，不能新增任務';
   let owner = values.owner && DB.people[values.owner] ? values.owner : DB.me;
   let msId = '';
   let text = String(raw || '').trim();
@@ -39584,7 +39618,7 @@ function pmmTaskPreview(p, d) {
 }
 /** 刪除任務（第 25 輪 G-17 示範）：貼著「…」的確認浮層；第 40 輪起刪除是軟刪除，30 天內可以從紀錄還原。 */
 function pmmDeleteTask(t, anchor) {
-  if (!t || !pmCanWriteIssue(t)) return deny();
+  if (!t || !pmdCanDelIssue(t)) return deny();
   ifConfirm(anchor, {
     title: `刪除「${t.t}」？`,
     restoreDays: 30,
@@ -41166,7 +41200,8 @@ function srNextTask(id, i = 0) {
   };
   const title = String(step.x || (i === 0 ? S.sr.concl[id] : '') || '').trim();
   if (!title) return toast('先寫下下一步');
-  const pid = [r.projectId, ...(isOwner() ? DB.projects.map(p => p.id) : myProjects())].find(x => x && P(x));
+  // 安全線 H2 畫面複驗：只掛到可以整理的專案（只能檢視的不算）
+  const pid = [r.projectId, ...(isOwner() ? DB.projects.map(p => p.id) : myProjects())].find(x => x && P(x) && (isOwner() || typeof pmCanLinkTo !== 'function' || pmCanLinkTo(P(x))));
   if (!pid) return toast('還沒有可以掛的專案，先到專案頁建立');
   const tid = nid('ISS');
   commit('create', '任務', title, () => {
@@ -48269,7 +48304,7 @@ function pmdMsRow(p, m, level, quick) {
   })}` : '';
   let out = pmdTreeRow(key, level, 'pmd-msr', [`${tasks.length ? pmdFold(key, open) : '<span class="pmd-fold-sp"></span>'}<span class="pmd-dia ${m.state === 'done' ? 'done' : ''}">${svg('diamond', 11)}</span><span class="pmd-tt">${esc(m.title)}</span>${m.derivedFrom ? `<span class="pmd-lock" title="${esc('由 ' + m.derivedFrom + ' 推導，不能改也不能刪')}">${svg('lock', 11)}</span>` : ''}`, pmdMsChip(m, 'plan'), m.dueOn ? `<span class="${late ? 'pmd-late' : ''}">${esc(pmdMd(m.dueOn))}</span>` : '<span class="pmd-late">待補</span>', `<span class="ssot-dim">${done}/${tasks.length} 任務</span>`], drag);
   if (open) out += tasks.map(t => pmdTaskRow(t, level + 1)).join('');
-  if (quick) out += pmdQuickTask(p, m.id);
+  if (quick && pmCanLinkTo(p)) out += pmdQuickTask(p, m.id);
   return out;
 }
 function pmdStageRow(p, ph, level, sel) {
@@ -48317,7 +48352,9 @@ function pmdPlanSel(p) {
 }
 function pmdPlanHead(p, cap) {
   const cycles = pmCycles(p.id);
-  return `<div class="om-head"><div><div class="ssot-cap">${esc(cap)}</div><h3 class="om-title">計劃</h3></div><div class="pm-tk-acts">${cycles.length ? '' : pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn', 'data-pmd-init')}${pmdBtn(svg('plus', 13) + ' 新增一期', () => formPmCycle(), 'btn pri', 'data-pmd-new-cycle')}</div></div>`;
+  // 安全線 H2 畫面複驗：期與範本初始化只有負責人與專案帶領人（伺服器 applyPhaseCycle 同一條），其他人不給入口
+  const lead = pmCanEditProject(p);
+  return `<div class="om-head"><div><div class="ssot-cap">${esc(cap)}</div><h3 class="om-title">計劃</h3></div><div class="pm-tk-acts">${cycles.length || !lead ? '' : pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn', 'data-pmd-init')}${lead ? pmdBtn(svg('plus', 13) + ' 新增一期', () => formPmCycle(), 'btn pri', 'data-pmd-new-cycle') : ''}</div></div>`;
 }
 function pmdPlanTree(p) {
   const sel = pmdPlanSel(p);
@@ -48345,7 +48382,7 @@ function pmdPlanTree(p) {
     body += group('grp:task', '未掛里程碑的任務', looseTasks.length, pmdBtn('在任務看全部', () => pmJump('tasks', null, '計劃'), 'pmd-link'));
     if (S.pmFold['grp:task'] === true) body += looseTasks.map(t => pmdTaskRow(t, 1)).join('');
   }
-  const table = cycles.length || looseStages.length || looseMs.length || looseTasks.length ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl pmd-tree" role="treegrid" aria-label="期、階段、里程碑與任務" data-pmd-tree><thead><tr><th>名稱</th><th style="width:118px">狀態</th><th style="width:130px">起訖 / 期限</th><th style="width:130px">進度</th></tr></thead><tbody>${body}</tbody></table></div>` : pmEmpty('還沒有分期。用範本可以一次建好第一期、五個階段與這類案子常見的里程碑。', pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri'));
+  const table = cycles.length || looseStages.length || looseMs.length || looseTasks.length ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl pmd-tree" role="treegrid" aria-label="期、階段、里程碑與任務" data-pmd-tree><thead><tr><th>名稱</th><th style="width:118px">狀態</th><th style="width:130px">起訖 / 期限</th><th style="width:130px">進度</th></tr></thead><tbody>${body}</tbody></table></div>` : pmEmpty('還沒有分期。用範本可以一次建好第一期、五個階段與這類案子常見的里程碑。', pmCanEditProject(p) ? pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri') : '');
   return pmdPlanHead(p, '期 → 階段 → 里程碑 → 任務；狀態都可以點，列下直接打字新增') + table;
 }
 
@@ -48517,7 +48554,7 @@ function pmdGantt(p) {
   const stages = cycles.flatMap(c => pmStages(c.id));
   const ms = pmMilestones(p.id).filter(m => m.dueOn);
   const dates = [...cycles.flatMap(c => [c.startOn, c.endOn]), ...stages.flatMap(s => [s.startOn, s.endOn]), ...ms.map(m => m.dueOn), TODAY].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''));
-  if (!cycles.length) return pmdPlanHead(p, '拖拉橫條改起訖；里程碑是菱形') + pmEmpty('還沒有分期，甘特沒有東西可以畫。', pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri'));
+  if (!cycles.length) return pmdPlanHead(p, '拖拉橫條改起訖；里程碑是菱形') + pmEmpty('還沒有分期，甘特沒有東西可以畫。', pmCanEditProject(p) ? pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri') : '');
   const min = dates.reduce((a, b) => b < a ? b : a);
   const max = dates.reduce((a, b) => b > a ? b : a);
   const from = min.slice(0, 8) + '01';
@@ -48874,7 +48911,8 @@ doc.addEventListener('keydown', e => {
 /* 刪除任務與伺服器 applyIssue 同一條：Owner、任務負責人、這個專案的負責人（帶領人）。
    舊 delIssue 用 editable()（只認建立者），帶領人刪不掉、建立者卻刪得掉別人負責的。 */
 function pmdCanDelIssue(i) {
-  return !!i && (isOwner() || i.owner === DB.me || pmCanEditProject(P(i.p)));
+  // 安全線 H2 複驗：自己負責的也要可以整理這個專案才能刪（伺服器 applyIssue 同一條）
+  return !!i && (isOwner() || pmCanEditProject(P(i.p)) || i.owner === DB.me && pmCanLinkTo(P(i.p)));
 }
 delIssue = function (id) {
   const e = ISS(id);
@@ -62716,7 +62754,8 @@ function gsCreateItems() {
   const owner = isOwner();
   const proj = space === 'team' && S.wb === 'project' && !S.pmList && P(S.proj) ? P(S.proj) : null;
   const here = [];
-  if (proj) {
+  // 安全線 H2：只能檢視的專案不給「新增任務」（伺服器 applyIssue 同一條）
+  if (proj && (typeof pmCanLinkTo !== 'function' || pmCanLinkTo(proj))) {
     here.push({
       k: 'T',
       ic: 'check',
@@ -65714,7 +65753,7 @@ function pmtMsg(p, m) {
   const files = (meta.assets || []).map(rid => astOf(rid)).filter(Boolean);
   const mine = m.w === DB.me;
   const mid = m.id;
-  const tools = `<span class="pmt-tools" role="toolbar" aria-label="訊息動作">${meta.taskId ? '' : pmtBtn(`${svg('check', 12)} 轉任務`, () => pmChatPromote(mid), 'pmt-tool', 'data-pmt-promote-msg')}${pmtBtn(`${svg('stickyNote', 12)} 加備註`, () => pmtMsgNote(p, mid), 'pmt-tool', 'data-pmt-note-msg')}${pmtBtn(`${svg('flag', 12)} 開議題`, () => pmtMsgThread(p, mid), 'pmt-tool', 'data-pmt-thread-msg')}${mine ? pmtBtn(svg('trash', 12), () => pmChatDrop(mid), 'pmt-tool dgr', 'aria-label="刪除訊息"') : ''}</span>`;
+  const tools = `<span class="pmt-tools" role="toolbar" aria-label="訊息動作">${meta.taskId || !pmCanLinkTo(p) ? '' : pmtBtn(`${svg('check', 12)} 轉任務`, () => pmChatPromote(mid), 'pmt-tool', 'data-pmt-promote-msg')}${pmtBtn(`${svg('stickyNote', 12)} 加備註`, () => pmtMsgNote(p, mid), 'pmt-tool', 'data-pmt-note-msg')}${pmCanLinkTo(p) ? pmtBtn(`${svg('flag', 12)} 開議題`, () => pmtMsgThread(p, mid), 'pmt-tool', 'data-pmt-thread-msg') : ''}${mine ? pmtBtn(svg('trash', 12), () => pmChatDrop(mid), 'pmt-tool dgr', 'aria-label="刪除訊息"') : ''}</span>`;
   return `<div class="pmt-msg ${mine ? 'mine' : ''}" data-pmt-msg="${esc(mid)}">${mine ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + pmClock(m.at))}">${esc(m.text || '')}</div>${files.length ? `<div class="pmt-att">${files.map(a => pmtBtn(`${svg(a.kind === 'image' ? 'camera' : 'paperclip', 12)} ${esc(a.name)}${a.filedAt ? ' · 已歸檔' : ''}`, () => pmAssetDrawer(a.id), 'pmt-att-c')).join('')}</div>` : ''}${meta.taskId ? `<div class="pmt-att">${pmtBtn(`${svg('goto', 10)} 已轉任務`, () => openDrawer('issue', meta.taskId), 'ssot-chip pri')}</div>` : ''}</div>${tools}</div>`;
 }
 function pmtMsgNote(p, mid) {
@@ -65727,7 +65766,8 @@ function pmtMsgNote(p, mid) {
 function pmtMsgThread(p, mid) {
   const m = DB.chatMessages.find(x => x.id === mid);
   if (!m) return;
-  if (!pmIsMember(p)) return deny();
+  // 安全線 H2：開議題＝開新議題串，要可以整理這個專案
+  if (!pmCanLinkTo(p)) return deny();
   const t = {
     id: nid('THR'),
     p: p.id,
@@ -65965,18 +66005,21 @@ function pmtThreads(p) {
   });
   const t = rows.find(r => r.key === S.thread);
   const cur = t ? t.t : null;
-  const conv = cur ? `<section class="pmt-conv" data-pmt-conv><h3>${esc(cur.t)}</h3>${(cur.msgs || []).map(m => `<div class="pmt-msg ${m.w === DB.me ? 'mine' : ''}">${m.w === DB.me ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + m.ts)}">${mentionize(m.x)}</div></div></div>`).join('')}${(cur.files || []).length ? `<div class="pmt-att">${cur.files.map(f => `<span class="pmt-att-c" title="收尾時歸檔進 Evidence Repo">${svg('file', 12)} ${esc(f)}</span>`).join('')}</div>` : ''}${cur.closed ? '' : `<div class="pmt-comp composer"><textarea id="msgBox" rows="2" aria-label="寫一則訊息" placeholder="寫一則訊息… 打 @ 可以提及 LAND-012 這類物件" ${bind('keydown', event => {
+  const conv = cur ? `<section class="pmt-conv" data-pmt-conv><h3>${esc(cur.t)}</h3>${(cur.msgs || []).map(m => `<div class="pmt-msg ${m.w === DB.me ? 'mine' : ''}">${m.w === DB.me ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + m.ts)}">${mentionize(m.x)}</div></div></div>`).join('')}${(cur.files || []).length ? `<div class="pmt-att">${cur.files.map(f => `<span class="pmt-att-c" title="收尾時歸檔進 Evidence Repo">${svg('file', 12)} ${esc(f)}</span>`).join('')}</div>` : ''}${!pmtCanPostThread(cur) ? '' : `<div class="pmt-comp composer"><textarea id="msgBox" rows="2" aria-label="寫一則訊息" placeholder="寫一則訊息… 打 @ 可以提及 LAND-012 這類物件" ${bind('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     sendMsg(cur.id);
   })}></textarea><div class="pmt-comp-a">${pmtBtn('送', () => sendMsg(cur.id), 'btn sm pri', 'data-pmt-th-send')}</div></div>`}</section>` : '';
-  const head = `<div class="pmt-mh"><span class="ssot-dim pmt-ev-s">議題＝要有結論的討論；收尾時寫下決定，決定進決策帳本、檔案進 Evidence Repo</span><span class="pmd-sp"></span>${pmtBtn('開新議題', () => formThread(p.id), 'btn sm', 'data-pmt-th-new')}</div>`;
+  // 安全線 H2：開新議題串只給可以整理這個專案的人（伺服器 applyThread 同一條）；只能檢視的成員仍可在既有議題串留言（Owner #80）
+  const head = `<div class="pmt-mh"><span class="ssot-dim pmt-ev-s">議題＝要有結論的討論；收尾時寫下決定，決定進決策帳本、檔案進 Evidence Repo</span><span class="pmd-sp"></span>${pmCanLinkTo(p) ? pmtBtn('開新議題', () => formThread(p.id), 'btn sm', 'data-pmt-th-new') : ''}</div>`;
   return pmdSplit(head + table + conv, cur ? pmtThreadSide(p, cur) : '', 'pmt-th');
 }
 function pmtThreadSide(p, t) {
   const th = S.pmt.th;
-  const tab = ['info', 'close', 'ai'].includes(th.tab) ? th.tab : 'close';
-  const seg = pmtSeg([['info', '議題'], ['close', '收尾'], ['ai', 'AI']], tab, k => (th.tab = k, render()));
+  let tab = ['info', 'close', 'ai'].includes(th.tab) ? th.tab : 'close';
+  // 安全線 H2 畫面複驗：不能收尾的人（只能檢視的成員）預設落在「議題」，自己點「收尾」才看草稿；已收尾的照常看收尾內容
+  if (tab === 'close' && !th.picked && !t.closed && !pmtCanCloseThread(p, t)) tab = 'info';
+  const seg = pmtSeg([['info', '議題'], ['close', '收尾'], ['ai', 'AI']], tab, k => (th.tab = k, th.picked = true, render()));
   let body = '';
   if (tab === 'ai') body = pmrAiPanel('thread', t.id, t.t);else if (tab === 'info') body = `<h4 class="pmr-it">${esc(t.t)}</h4><dl class="ssot-kv pmd-kv">${pmdKv('狀態', t.closed ? '已收尾' : 'open')}${pmdKv('訊息', (t.msgs || []).length + ' 則')}${pmdKv('檔案', esc((t.files || []).join('、') || '—'))}${pmdKv('提醒', !t.closed && (t.msgs || []).length >= 3 ? '<span class="crit">Signal Inbox「有結論未回寫」</span>' : '—')}</dl>`;else if (t.closed && t.close) {
     const c = t.close;
@@ -65986,7 +66029,8 @@ function pmtThreadSide(p, t) {
     const draft = pmtCloseDraftFor(t);
     if (OP_LIVE && !(th.ai && th.ai[t.id])) setTimeout(() => pmtCloseAsk(t.id), 0);
     const aiSt = th.ai && th.ai[t.id];
-    const can = editable(t) || isOwner();
+    // 安全線 H2：收尾（結案）要可以整理這個專案；只能檢視的成員看得到草稿、不能收尾
+    const can = pmtCanCloseThread(p, t);
     const field = ([k, label]) => {
       const d = draft[k];
       const touched = k in edits;
@@ -65999,14 +66043,25 @@ function pmtThreadSide(p, t) {
         if (wrap) wrap.classList.remove('ai');
       })}></span></label>`;
     };
-    body = `<h4 class="pmr-it">收尾：${esc(t.t)}</h4><div class="ssot-dim pmt-ev-s">五欄填完才能收尾；草稿已從對話擷取，請逐欄確認。${aiSt && aiSt.loading ? '<span class="ssot-chip ai">AI 草擬中…</span>' : aiSt && aiSt.fields && Object.values(aiSt.fields).some(Boolean) ? '<span class="ssot-chip ai" data-pmt-close-src="ai">AI 草稿</span>' : `<span class="ssot-chip muted" data-pmt-close-src="rule" title="${esc('AI 沒接上（' + (aiSt && aiSt.err || '示範站不呼叫 AI') + '），先用規則從原話擷取')}">規則草稿</span>`}</div>${PMT_CLOSE.map(field).join('')}${can ? pmtBtn(`${svg('check', 13)} 收尾並寫入決策帳本`, () => pmtCloseThread(p, t.id), 'btn pri pmt-close-btn', 'data-pmt-close') : '<div class="ssot-dim">只有議題的作者或負責人可以收尾</div>'}`;
+    body = `<h4 class="pmr-it">收尾：${esc(t.t)}</h4><div class="ssot-dim pmt-ev-s">五欄填完才能收尾；草稿已從對話擷取，請逐欄確認。${aiSt && aiSt.loading ? '<span class="ssot-chip ai">AI 草擬中…</span>' : aiSt && aiSt.fields && Object.values(aiSt.fields).some(Boolean) ? '<span class="ssot-chip ai" data-pmt-close-src="ai">AI 草稿</span>' : `<span class="ssot-chip muted" data-pmt-close-src="rule" title="${esc('AI 沒接上（' + (aiSt && aiSt.err || '示範站不呼叫 AI') + '），先用規則從原話擷取')}">規則草稿</span>`}</div>${PMT_CLOSE.map(field).join('')}${can ? pmtBtn(`${svg('check', 13)} 收尾並寫入決策帳本`, () => pmtCloseThread(p, t.id), 'btn pri pmt-close-btn', 'data-pmt-close') : '<div class="ssot-dim">只有可以整理這個專案的人可以收尾</div>'}`;
   }
   return `<aside class="ssot-insp pmr-insp" aria-label="議題" data-pmt-th-side="${tab}">${seg}${body}</aside>`;
+}
+/**
+ * 議題串收尾（結案）：可以整理這個專案的人——負責人、帶領人、可以整理的參與者（伺服器 applyThread 同一條；安全線 H2）。
+ * 議題串的作者沒有存進資料庫（重新整理後畫面也不知道是誰開的），所以不再用「作者」判斷；只能檢視的成員不能收尾。
+ */
+function pmtCanCloseThread(p, t) {
+  return !!p && !!t && pmCanLinkTo(p);
+}
+/** 在議題串留言：看得到、還開著就可以（只能檢視的成員也可以，Owner #80；伺服器只收本人新增的訊息）。 */
+function pmtCanPostThread(t) {
+  return !!t && !t.closed;
 }
 function pmtCloseThread(p, tid) {
   const t = (DB.threads || []).find(x => x.id === tid);
   if (!t || t.closed) return;
-  if (!(editable(t) || isOwner())) return deny();
+  if (!pmtCanCloseThread(p, t)) return deny();
   const edits = S.pmt.th.edits[tid] || {};
   const draft = pmtCloseDraftFor(t);
   const v = {};
@@ -66071,6 +66126,21 @@ function pmtMemberFinance(p) {
   const side = tab === 'notes' ? pmdOvNotes(p, 50) : `${docs.length ? docs.map(a => `<div class="pmt-pend">${svg('file', 13)}<div><b>${esc(a.name)}</b><em>確認層第 15 輪接上後顯示版本與確認狀態</em></div></div>`).join('') : '<div class="ssot-dim pmd-none">還沒有確認文件（預算單、獎金單）</div>'}<div class="ssot-dim pmr-m-note">成員不能按「確認」；可以留備註提問。</div>`;
   return pmdSplit(main, `<aside class="ssot-insp pmr-insp" aria-label="確認文件" data-pmt-fin-side="${tab}">${seg}${side}</aside>`, 'pmt-fin');
 }
+
+/* 安全線 H2：開新議題串、結案只給可以整理這個專案的人（伺服器 applyThread 同一條）。 */
+const pmtBaseFormThread = formThread;
+formThread = function (pid) {
+  const p = P(pid);
+  if (p && !pmCanLinkTo(p)) return deny();
+  return pmtBaseFormThread.apply(this, arguments);
+};
+const pmtBaseFormThreadClose = formThreadClose;
+formThreadClose = function (tid) {
+  const t = (DB.threads || []).find(x => x.id === tid);
+  const p = t ? P(t.p) : null;
+  if (p && !pmCanLinkTo(p)) return deny();
+  return pmtBaseFormThreadClose.apply(this, arguments);
+};
 
 /* 既有子視圖的接線：Evidence（舊 3）、議題串（舊 2）、成員的財務（舊 4）換成新版。 */
 const pmtBaseLegacy = pmLegacy;
@@ -75984,7 +76054,8 @@ const OM_QA_KINDS = [{
 function omQaProjects(kind) {
   const open = (DB.projects || []).filter(p => p.status !== '已結案');
   if (isOwner()) return open;
-  if (kind === 'task' || kind === 'milestone') return open.filter(p => pmIsMember(p));
+  // 安全線 H2 畫面複驗 B3：任務、里程碑也只能掛到可以整理的專案（只能檢視的不算；伺服器 applyIssue／applyMilestone 同一條）
+  if (kind === 'task' || kind === 'milestone') return open.filter(p => typeof pmCanLinkTo === 'function' ? pmCanLinkTo(p) : pmIsMember(p));
   return open.filter(p => typeof pmCanLinkTo === 'function' ? pmCanLinkTo(p) : pmIsMember(p));
 }
 /** 規則版看懂（與伺服器 quick-add.ts 的 parseQuickText 同一套）。 */
@@ -86923,7 +86994,8 @@ UI_ACTIONS.register('issue', {
       icon: 'trash',
       g: 4,
       danger: true,
-      can: x => typeof pmCanWriteIssue === 'function' ? pmCanWriteIssue(x.t) : omCanTask(x.t),
+      // 安全線 H2 複驗：刪除與伺服器 applyIssue 同一條（pmdCanDelIssue）
+      can: x => typeof pmdCanDelIssue === 'function' ? pmdCanDelIssue(x.t) : typeof pmCanWriteIssue === 'function' ? pmCanWriteIssue(x.t) : omCanTask(x.t),
       run: (x, ctx) => {
         if (typeof pmmDeleteTask === 'function') return pmmDeleteTask(x.t, ctx.anchor);
         ifConfirm(ctx.anchor, {

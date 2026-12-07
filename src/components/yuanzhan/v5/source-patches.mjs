@@ -161,5 +161,11 @@ export function patchSource(source) {
  rep("${t.p==='PRJ-2026-004'?fld('連動',`<span class=\"lnk\" onclick=\"peek('bonus','PRJ-2026-004')\">獎金單 BS-2026-09-003</span>`):''}", "${fcfTxnBonusLink(t)}");
  // 第 49b 輪（C-07）：刪除確認的退路彈窗（只在沒有外殼時才會出現）文案與浮層一致：30 天內從「紀錄」還原。
  rep('刪除後可在通知列按「復原」還原。', '30 天內可以從「紀錄」還原。');
+ // 安全線 H2 畫面複驗 B2（第 51 輪）：⌘K／全域「新增 Issue」表單的專案下拉只列可以整理的專案（只能檢視的不列，編輯時保留原本那個），
+ // 送出前再檢查一次：只能檢視的專案不建、不出「新增成功」的樂觀提示（伺服器 applyIssue 同一條）。
+ rep("{k:'t',label:'標題',req:true,ph:'這件事要完成什麼'},\n      {k:'p',label:'專案',type:'select',opts:PROJ_OPTS(),req:true,half:true},",
+  "{k:'t',label:'標題',req:true,ph:'這件事要完成什麼'},\n      {k:'p',label:'專案',type:'select',opts:DB.projects.filter(p=>isOwner()||(e&&p.id===e.p)||typeof pmCanLinkTo!=='function'||pmCanLinkTo(p)).map(p=>[p.id,p.t]),req:true,half:true},");
+ rep("}else{\n        const it={id:nid('ISS'),t:v.t,p:v.p,owner:v.owner,",
+  "}else{\n        if(!isOwner()&&typeof pmCanLinkTo==='function'&&!pmCanLinkTo(P(v.p)))throw Error('你在這個專案只能檢視，不能新增任務；請選你可以整理的專案');\n        const it={id:nid('ISS'),t:v.t,p:v.p,owner:v.owner,");
  return source;
 }

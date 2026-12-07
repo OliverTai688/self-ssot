@@ -236,7 +236,10 @@ function omCanTask(t) {
   return typeof pmCanWriteIssue === 'function' ? pmCanWriteIssue(t) : progressable(t);
 }
 function omCanOccasion(o) {
-  return !!o && (isOwner() || !o.author || o.author === DB.me || (o.actorIds || []).includes(DB.me));
+  if (!o) return false;
+  // 安全線 H2：掛在專案上的會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion、畫面 pmtCanMeeting 同一條）
+  if (o.projectId && !isOwner()) return (o.actorIds || []).includes(DB.me) || (typeof pmCanEditProject === 'function' && pmCanEditProject(P(o.projectId)));
+  return isOwner() || !o.author || o.author === DB.me || (o.actorIds || []).includes(DB.me);
 }
 function omCanRhythmOwner(r) {
   return !!r && (isOwner() || (r.ownerIds || []).includes(DB.me));

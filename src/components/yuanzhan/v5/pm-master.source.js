@@ -985,9 +985,10 @@ PMV.tasks = function (p) {
     compact: tk.side === 'insp' && !!sel,
     empty: all.length ? '沒有符合篩選的任務' : '這個專案還沒有任務。在下面打一行字、按 Enter 就建立一件',
     // 第 25 輪 G-17：表格最下面的「＋」列（共用元件，見 inline-forms.source.js），取代表格上方的快速新增框。
-    addRow: typeof ifAddRowHtml === 'function' ? pmmAddRow(p) : undefined,
+    // 安全線 H2：只能檢視的成員不能在專案裡新增任務（伺服器 applyIssue 同一條）
+    addRow: typeof ifAddRowHtml === 'function' && pmCanLinkTo(p) ? pmmAddRow(p) : undefined,
     // 第 25 輪 G-17：列尾「…」→ 刪除 → 貼著的確認浮層（軟刪除，30 天內可還原）。只有改得動這筆的人有入口。
-    rowAction: typeof ifConfirm === 'function' ? { label: '刪除', can: x => !!x.issue && pmCanWriteIssue(x.issue), run: (x, el) => pmmDeleteTask(x.issue, el) } : undefined,
+    rowAction: typeof ifConfirm === 'function' ? { label: '刪除', can: x => !!x.issue && pmdCanDelIssue(x.issue), run: (x, el) => pmmDeleteTask(x.issue, el) } : undefined,
     onRow: (x, how) => {
       tk.sel = x.key;
       if (how && how.open) tk.side = 'insp';
@@ -1001,10 +1002,10 @@ PMV.tasks = function (p) {
   const board = view === 'board';
   return `<div class="ssot-split${board ? '' : ' open'} pm-tk"><div class="ssot-main">
     <div class="om-head"><div><h3 class="om-title">任務</h3><div class="ssot-cap">這個專案的所有任務：計劃、營運、日誌、會議、聊天來的都在這裡</div></div>
-      <button type="button" class="btn pri" ${bind('click', () => {
+      ${/* 安全線 H2 畫面複驗 B1：只能檢視的成員沒有新增任務的入口（伺服器 applyIssue 同一條） */ pmCanLinkTo(p) ? `<button type="button" class="btn pri" ${bind('click', () => {
         const el = root.querySelector('[data-pm-tk-quick]');
         if (el) el.focus();
-      })}>${svg('plus', 13)} 新增任務</button></div>
+      })}>${svg('plus', 13)} 新增任務</button>` : ''}</div>
     ${ssotFilters({
       id: 'pmTk',
       chips,
@@ -1018,7 +1019,7 @@ PMV.tasks = function (p) {
         }
       }
     })}
-    ${view === 'table' ? (typeof ifAddRowHtml === 'function' ? table : quick + table) : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
+    ${view === 'table' ? (typeof ifAddRowHtml === 'function' || !pmCanLinkTo(p) ? table : quick + table) : view === 'board' ? pmmTaskBoard(p, rows) : pmmTaskCal(p, rows)}
   </div>${board ? '' : pmmTaskSide(p, sel)}</div>`;
 };
 
@@ -1028,6 +1029,7 @@ function pmmQuickKey(e, el, p) {
   e.preventDefault();
   let text = String(el.value || '').trim();
   if (!text) return;
+  if (!pmCanLinkTo(p)) return deny();
   let owner = DB.me;
   let msId = '';
   text = text.replace(/@(\S+)/g, (m, name) => {
@@ -1676,6 +1678,7 @@ function pmmAddRow(p) {
   };
 }
 function pmmCreateTask(p, raw, values, open) {
+  if (!pmCanLinkTo(p)) return '你在這個專案只能檢視，不能新增任務';
   let owner = values.owner && DB.people[values.owner] ? values.owner : DB.me;
   let msId = '';
   let text = String(raw || '').trim();
@@ -1725,7 +1728,7 @@ function pmmTaskPreview(p, d) {
 }
 /** 刪除任務（第 25 輪 G-17 示範）：貼著「…」的確認浮層；第 40 輪起刪除是軟刪除，30 天內可以從紀錄還原。 */
 function pmmDeleteTask(t, anchor) {
-  if (!t || !pmCanWriteIssue(t)) return deny();
+  if (!t || !pmdCanDelIssue(t)) return deny();
   ifConfirm(anchor, {
     title: `刪除「${t.t}」？`,
     restoreDays: 30,

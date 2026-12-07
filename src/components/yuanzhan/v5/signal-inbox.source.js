@@ -279,6 +279,8 @@ function sgAdoptDo() {
   const title = String(o.title || '').trim(), p = P(o.proj);
   if (!title) return toast('先寫下這件事要做什麼');
   if (!p) return toast('選一個專案。這個工作區還沒有專案時，先到專案頁建立');
+  // 安全線 H2 畫面複驗：只能檢視的專案不能新增任務（伺服器 applyIssue 同一條）
+  if (typeof pmCanLinkTo === 'function' && !pmCanLinkTo(p)) return toast('你在這個專案只能檢視，不能在這裡新增任務；請選你可以整理的專案');
   const id = nid('ISS');
   commit('create', '任務', title, () => {
     DB.issues.unshift({

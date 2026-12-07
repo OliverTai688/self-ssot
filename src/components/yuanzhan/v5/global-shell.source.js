@@ -1054,7 +1054,8 @@ function gsCreateItems() {
   const owner = isOwner();
   const proj = space === 'team' && S.wb === 'project' && !S.pmList && P(S.proj) ? P(S.proj) : null;
   const here = [];
-  if (proj) {
+  // 安全線 H2：只能檢視的專案不給「新增任務」（伺服器 applyIssue 同一條）
+  if (proj && (typeof pmCanLinkTo !== 'function' || pmCanLinkTo(proj))) {
     here.push({ k: 'T', ic: 'check', t: '任務', h: '自動帶入這個專案、負責人＝你', run: () => (typeof formPmTask === 'function' ? formPmTask(null, { owner: DB.me }) : formIssue(null, proj.id)) });
     if (typeof formPmMilestone === 'function') here.push({ k: 'M', ic: 'flag', t: '里程碑', h: '對外承諾的交付點', run: () => formPmMilestone() });
     if (typeof pmUploadPick === 'function') here.push({ k: 'U', ic: 'upload', t: '上傳到專案檔案', h: '拖進來也可以', run: () => pmUploadPick() });

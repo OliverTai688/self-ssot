@@ -814,6 +814,8 @@ function jaPropMakeTask(p, v) {
   const proj = P(p.project);
   if (!proj) { toast('找不到這個專案（可能已刪除）'); return ''; }
   if (proj.status === '已結案') { toast('這個專案已結案，不能再加工作'); return ''; }
+  // 安全線 H2 畫面複驗：只能檢視的專案不能新增工作（伺服器 applyIssue 同一條）
+  if (typeof pmCanLinkTo === 'function' && !pmCanLinkTo(proj)) { toast('你在這個專案只能檢視，不能新增工作'); return ''; }
   let id = '';
   commit('create', 'TODO', v.title, () => {
     id = nid('ISS');

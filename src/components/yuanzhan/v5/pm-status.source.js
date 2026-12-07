@@ -347,6 +347,8 @@ doc.addEventListener('keydown', e => {
 
 /** 打一行字、按 Enter 就建立；建完游標留在原地，可以連續加。 */
 function pmQuickInput(kind, parentId, placeholder) {
+  // 安全線 H2：只能檢視的成員看不到行內新增（任務、里程碑；伺服器 applyIssue／applyMilestone 同一條）
+  if (!pmCanLinkTo(P(S.proj))) return '';
   const key = kind + ':' + (parentId || 'root');
   return `<div class="pm-quick">${svg('plus', 12)}<input type="text" data-pmq="${key}" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" onkeydown="pmQuickKey(event,'${kind}','${parentId || ''}')"></div>`;
 }
@@ -358,6 +360,7 @@ function pmQuickKey(e, kind, parentId) {
   if (!title) return;
   const p = P(S.proj);
   if (!p) return;
+  if (!pmCanLinkTo(p)) return deny();
   const key = kind + ':' + (parentId || 'root');
   runtime._afterRender = () => {
     const again = root.querySelector(`[data-pmq="${key}"]`);
@@ -395,6 +398,7 @@ const PM_TEMPLATES = {
 function pmInitForm() {
   const p = P(S.proj);
   if (!p) return;
+  if (!pmCanEditProject(p)) return deny();
   if (pmCycles(p.id).length) return formPmCycle();
   const start = /^\d{4}-\d{2}-\d{2}$/.test(p.start || '') ? p.start : TODAY;
   openForm({

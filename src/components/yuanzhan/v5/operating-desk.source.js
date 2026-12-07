@@ -1043,7 +1043,8 @@ const OM_QA_KINDS = [
 function omQaProjects(kind) {
   const open = (DB.projects || []).filter(p => p.status !== '已結案');
   if (isOwner()) return open;
-  if (kind === 'task' || kind === 'milestone') return open.filter(p => pmIsMember(p));
+  // 安全線 H2 畫面複驗 B3：任務、里程碑也只能掛到可以整理的專案（只能檢視的不算；伺服器 applyIssue／applyMilestone 同一條）
+  if (kind === 'task' || kind === 'milestone') return open.filter(p => typeof pmCanLinkTo === 'function' ? pmCanLinkTo(p) : pmIsMember(p));
   return open.filter(p => typeof pmCanLinkTo === 'function' ? pmCanLinkTo(p) : pmIsMember(p));
 }
 /** 規則版看懂（與伺服器 quick-add.ts 的 parseQuickText 同一套）。 */

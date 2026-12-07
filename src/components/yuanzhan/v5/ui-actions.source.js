@@ -1322,7 +1322,8 @@ UI_ACTIONS.register('issue', {
       icon: 'trash',
       g: 4,
       danger: true,
-      can: x => (typeof pmCanWriteIssue === 'function' ? pmCanWriteIssue(x.t) : omCanTask(x.t)),
+      // 安全線 H2 複驗：刪除與伺服器 applyIssue 同一條（pmdCanDelIssue）
+      can: x => (typeof pmdCanDelIssue === 'function' ? pmdCanDelIssue(x.t) : typeof pmCanWriteIssue === 'function' ? pmCanWriteIssue(x.t) : omCanTask(x.t)),
       run: (x, ctx) => {
         if (typeof pmmDeleteTask === 'function') return pmmDeleteTask(x.t, ctx.anchor);
         ifConfirm(ctx.anchor, { title: `刪除「${x.t.t}」？`, restoreDays: 30, verb: '刪除', onConfirm: () => commit('delete', 'TODO', x.t.t, () => { DB.issues = DB.issues.filter(i => i !== x.t); return ['30 天內可以從紀錄還原']; }) });

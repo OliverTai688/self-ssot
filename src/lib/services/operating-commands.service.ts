@@ -91,10 +91,116 @@ function deterministicUuid(...parts: string[]): string {
 }
 
 function rowUuid(collection: PersistedCollection, id: string): string {
-  return deterministicUuid(WORKSPACE_SLUG, collection, id)
+  return legacyRowIds.getStore()?.get(legacyKey(collection, id)) ?? deterministicUuid(WORKSPACE_SLUG, collection, id)
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/* ------------------------------------------------------------------ */
+/* 舊列對應（安全線 H2）                                                */
+/* ------------------------------------------------------------------ */
+//
+// 匯入或種子寫進來的舊列，主鍵不是 UUIDv5(工作台代號)（手動 INSERT、舊版種子用隨機 UUID），
+// 但 workbench_ref 有填，所以讀取端照樣用代號把它送到工作台。工作台改了它送回來時，
+// rowUuid() 算出的是另一個主鍵——資料庫裡沒有那一列，upsert 於是另建一列同代號的新列，
+// 原本那一列留著、畫面上變成兩筆。
+//
+// 修法只改對應、不動資料：一筆命令開始時，對這筆命令會碰到的代號查一次資料庫，
+// 「UUIDv5 那一列不存在、但工作區內有一列的 workbench_ref 是這個代號」就記下來，
+// 這筆命令裡所有 rowUuid()／resolveWorkbenchRowId() 都對到那一列（處理器、守門、⌘Z 比對一致）。
+// 有 UUIDv5 那一列就照舊用它；同代號有好幾列舊列時取在用、最早建立的那一列。已經重複的資料不在這裡修。
+
+const legacyRowIds = new AsyncLocalStorage<Map<string, string>>()
+const legacyKey = (collection: string, ref: string) => `${collection}\u0000${ref}`
+
+type LegacyHit = { id: string; ref: string; live: boolean; at: Date | null }
+
+/**
+ * 支援對應的集合：讀取端以 workbench_ref 送給工作台、主鍵由 rowUuid() 推導的表（只在這個工作區裡找）。
+ * where 明寫 deletedAt: undefined＝軟刪除層照字面查、不加「在用」條件：已刪的舊列也要對到（同代號重建＝復活、還原）。
+ */
+const LEGACY_REF_LOOKUP: Partial<Record<PersistedCollection, (refs: string[], workspaceId: string) => Promise<LegacyHit[]>>> = {
+  projects: async (refs, workspaceId) =>
+    (await q().project.findMany({ where: { workspaceId, operatingProfile: { workbenchRef: { in: refs } }, deletedAt: undefined }, select: { id: true, deletedAt: true, createdAt: true, operatingProfile: { select: { workbenchRef: true } } } }))
+      .map((row) => ({ id: row.id, ref: row.operatingProfile?.workbenchRef ?? "", live: !row.deletedAt, at: row.createdAt })),
+  issues: async (refs, workspaceId) =>
+    legacyHits(await q().projectTask.findMany({ where: { workbenchRef: { in: refs }, project: { workspaceId }, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  phases: async (refs, workspaceId) =>
+    legacyHits(await q().projectPhaseNode.findMany({ where: { workbenchRef: { in: refs }, project: { workspaceId }, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  milestones: async (refs, workspaceId) =>
+    legacyHits(await q().projectMilestone.findMany({ where: { workbenchRef: { in: refs }, phaseNode: { project: { workspaceId } }, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  objectives: async (refs, workspaceId) =>
+    legacyHits(await q().projectObjective.findMany({ where: { workbenchRef: { in: refs }, milestone: { phaseNode: { project: { workspaceId } } }, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  occasions: async (refs, workspaceId) =>
+    legacyHits(await q().occasion.findMany({ where: { workbenchRef: { in: refs }, workspaceId, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  rhythms: async (refs, workspaceId) =>
+    legacyHits(await q().rhythm.findMany({ where: { workbenchRef: { in: refs }, workspaceId, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  threads: async (refs, workspaceId) =>
+    legacyHits(await q().operatingThread.findMany({ where: { workbenchRef: { in: refs }, workspaceId, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  commitments: async (refs, workspaceId) =>
+    legacyHits(await q().operatingCommitment.findMany({ where: { workbenchRef: { in: refs }, workspaceId, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  goals: async (refs, workspaceId) =>
+    legacyHits(await q().operatingGoal.findMany({ where: { workbenchRef: { in: refs }, workspaceId, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+  decisions: async (refs, workspaceId) =>
+    legacyHits(await q().operatingDecision.findMany({ where: { workbenchRef: { in: refs }, workspaceId, deletedAt: undefined }, select: { id: true, workbenchRef: true, deletedAt: true, createdAt: true } })),
+}
+
+function legacyHits(rows: Array<{ id: string; workbenchRef: string | null; deletedAt: Date | null; createdAt: Date }>): LegacyHit[] {
+  return rows.map((row) => ({ id: row.id, ref: row.workbenchRef ?? "", live: !row.deletedAt, at: row.createdAt }))
+}
+
+/** 列裡指到別的集合的欄位（這些代號也要對到舊列，否則「掛到舊專案／舊里程碑」會對不上）。 */
+const LEGACY_REF_FIELDS: Partial<Record<PersistedCollection, Array<[string, PersistedCollection]>>> = {
+  issues: [["p", "projects"], ["msId", "milestones"], ["objectiveId", "objectives"]],
+  milestones: [["projectId", "projects"], ["phaseId", "phases"]],
+  objectives: [["milestoneId", "milestones"]],
+  phases: [["projectId", "projects"]],
+  occasions: [["projectId", "projects"]],
+  rhythms: [["projectId", "projects"]],
+  commitments: [["projectId", "projects"]],
+  threads: [["p", "projects"]],
+  projects: [["goal", "goals"]],
+}
+
+/** 一筆命令會碰到的（集合, 代號）：每一列自己的，加上列裡指到別的集合的欄位、節奏場次的節奏、物件備註的上層。 */
+function legacyCandidates(changes: readonly Pick<RowChange, "collection" | "id" | "after">[]): Map<PersistedCollection, Set<string>> {
+  const out = new Map<PersistedCollection, Set<string>>()
+  const add = (collection: PersistedCollection, ref: unknown) => {
+    if (typeof ref !== "string" || !ref || ref.length > 200 || UUID_PATTERN.test(ref) || !LEGACY_REF_LOOKUP[collection]) return
+    const set = out.get(collection) ?? new Set<string>()
+    set.add(ref)
+    out.set(collection, set)
+  }
+  for (const change of changes) {
+    const row = (change.after ?? {}) as Record<string, unknown>
+    add(change.collection, change.id)
+    for (const [field, target] of LEGACY_REF_FIELDS[change.collection] ?? []) add(target, row[field])
+    if (change.collection === "sessions") add("rhythms", change.id.split("|")[0])
+    if (change.collection === "objectComments") {
+      add("issues", row.parent)
+      add("milestones", row.parent)
+    }
+  }
+  return out
+}
+
+/** 查這筆命令會碰到的代號，記下要對到舊列的那些（要在 legacyRowIds.run 裡呼叫）。 */
+async function primeLegacyRowIds(changes: readonly Pick<RowChange, "collection" | "id" | "after">[], workspaceId: string): Promise<void> {
+  const map = legacyRowIds.getStore()
+  if (!map) return
+  for (const [collection, refs] of legacyCandidates(changes)) {
+    const pending = [...refs].filter((ref) => !map.has(legacyKey(collection, ref)))
+    if (!pending.length) continue
+    const rows = await LEGACY_REF_LOOKUP[collection]!(pending, workspaceId)
+    for (const ref of pending) {
+      const derived = deterministicUuid(WORKSPACE_SLUG, collection, ref)
+      const hits = rows.filter((row) => row.ref === ref)
+      if (!hits.length || hits.some((row) => row.id === derived)) continue
+      hits.sort((a, b) => Number(b.live) - Number(a.live) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0) || a.id.localeCompare(b.id))
+      map.set(legacyKey(collection, ref), hits[0].id)
+    }
+  }
+}
 
 /**
  * 工作台送上來的 id 可能是業務 id（`FLD-…`），也可能本來就是主鍵。
@@ -632,6 +738,15 @@ async function savedFolderIdOrNull(ref: string | null, workspaceId: string): Pro
   return row ? row.id : null
 }
 
+const MEETING_EDIT_DENIED = "專案會議只有負責人、與會者本人或專案帶領人可以修改。"
+
+/** 專案會議的修改權（安全線 H2，畫面 pmtCanMeeting）：負責人、與會者本人、專案帶領人。 */
+async function mayEditProjectMeeting(ctx: ApplyContext, existing: { projectId: string | null; actorIds: string[] }): Promise<boolean> {
+  if (isOwnerActor(ctx) || !existing.projectId) return true
+  if (existing.actorIds.includes(actorProfileId(ctx))) return true
+  return (await projectAccess(ctx, existing.projectId)).lead
+}
+
 async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("occasions", change.id)
   const existing = await q().occasion.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
@@ -677,6 +792,12 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
   // 有會議資料夾的活動不能換專案（第 36 輪 · O-10，修 OP-14）：資料夾在原專案，換了資料夾就留在那邊、會議跟資料夾對不起來。
   if (existing?.folderId && "projectId" in data && (data.projectId ?? null) !== (existing.projectId ?? null)) {
     throw new ForbiddenChangeError("這個活動有會議資料夾，資料夾在原本的專案，不能換專案。")
+  }
+  // 安全線 H2：掛在專案上的會議，內容（紀要、注意事項、日期、與會者…）只有負責人、與會者本人或專案帶領人能改——
+  // 與畫面 pmtCanMeeting 同一條（檢視者、沒列在與會者的參與者都不行）。畫面順手帶上、內容沒變的列不擋也不寫。
+  if (existing?.projectId && !(await mayEditProjectMeeting(ctx, existing))) {
+    if (unchanged(existing, data)) return
+    throw new ForbiddenChangeError(MEETING_EDIT_DENIED)
   }
 
   await q().occasion.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
@@ -977,17 +1098,19 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   const existingAccess = existing ? await projectAccess(ctx, existing.projectId) : null
   if (existingAccess && !existingAccess.inWorkspace) throw new ForbiddenChangeError("這筆工作不屬於目前的工作區。")
   // 自己負責、自己審核、還沒指派、或自己帶的專案裡的工作才改得動（畫面的 progressable() 同一條）。
+  // 安全線 H2 複驗：還沒指派負責人的工作，要可以整理這個專案的人才能改（只能檢視的成員不能改、不能認領）。
   const mayTouchExisting =
     !existing ||
     isOwnerActor(ctx) ||
-    !existing.ownerKey ||
+    (!existing.ownerKey && !!(existingAccess?.participant || existingAccess?.lead)) ||
     existing.ownerKey === ctx.actorKey ||
     existing.reviewerKey === ctx.actorKey ||
     !!existingAccess?.lead
 
   if (change.op === "delete") {
-    if (existing && !(isOwnerActor(ctx) || existing.ownerKey === ctx.actorKey || existingAccess?.lead)) {
-      throw new ForbiddenChangeError("只能刪除自己負責的工作，或自己帶的專案裡的工作。")
+    // 刪除：負責人、專案帶領人，或自己負責而且可以整理這個專案的人（只能檢視的成員連自己負責的也不能刪）
+    if (existing && !(isOwnerActor(ctx) || existingAccess?.lead || (existing.ownerKey === ctx.actorKey && existingAccess?.participant))) {
+      throw new ForbiddenChangeError("只能刪除自己負責的工作（而且要能整理這個專案），或自己帶的專案裡的工作。")
     }
     await q().projectTask.deleteMany({ where: { id } })
     return
@@ -1001,6 +1124,10 @@ async function applyIssue(change: RowChange, ctx: ApplyContext): Promise<void> {
   const access = await projectAccess(ctx, projectId)
   // 工作項不先於專案存在。缺專案就讓這一筆被拒，而不是造一個空殼專案出來。
   if (!access.inWorkspace) throw new Error(`issue ${change.id} references a project that is not saved yet`)
+  // 安全線 H2：新增任務（含搬進別的專案）要能整理那個專案；只能檢視的成員不能在專案裡新增任務（畫面 pmCanLinkTo 同一條）。
+  if (!isOwnerActor(ctx) && (!existing || existing.projectId !== projectId) && !access.participant) {
+    throw new ForbiddenChangeError("你在這個專案只能檢視，不能新增任務。")
+  }
 
   // 直接掛里程碑（PLN-075 S2）：「里程碑底下的 TODO」不該被迫先發明一個目標。
   // objectiveId 仍然存在，但不再是必要的中間層。
@@ -1490,25 +1617,149 @@ async function applyCommitment(change: RowChange, ctx: ApplyContext): Promise<vo
   await q().operatingCommitment.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
+const THREAD_VIEW_ONLY_CREATE = "你在這個專案只能檢視，不能開新的議題串。"
+const THREAD_VIEW_ONLY = "你在這個專案只能檢視：可以在議題串留言，不能改標題、結案、重新開啟或整理檔案。"
+const THREAD_CLOSED_VIEW_ONLY = "這個議題串已經結案，只能檢視的成員不能再留言。"
+
+type ThreadMessage = Record<string, unknown>
+
+function threadMessages(value: unknown): ThreadMessage[] {
+  return Array.isArray(value) ? value.filter((m): m is ThreadMessage => !!m && typeof m === "object" && !Array.isArray(m)) : []
+}
+
+/** 訊息的身分：作者＋時間＋內容（訊息沒有獨立 id）。 */
+const threadMessageKey = (m: ThreadMessage) => stableJson([m.w ?? null, m.ts ?? null, m.x ?? null])
+
+/** 新訊息只留工作台會寫的欄位（不讓別的欄位跟著進來）。 */
+/** 議題串的寫入上限（安全線 H2 第二次修正：防止灌爆單一議題串）。超過整筆拒絕、不寫入。 */
+const THREAD_MAX_NEW_PER_COMMAND = 50
+const THREAD_MAX_MESSAGE_CHARS = 8000
+const THREAD_MAX_MESSAGES = 2000
+const THREAD_MAX_BYTES = 2 * 1024 * 1024
+
+function cleanThreadMessage(m: ThreadMessage): ThreadMessage {
+  const out: ThreadMessage = { w: m.w, ts: typeof m.ts === "string" ? m.ts.slice(0, 40) : "", x: typeof m.x === "string" ? m.x : "" }
+  if (typeof m.at === "number" && Number.isFinite(m.at)) out.at = m.at
+  if (typeof m.id === "string") out.id = m.id.slice(0, 80)
+  return out
+}
+
+/**
+ * 議題串的訊息以資料庫為準合併（安全線 H2 · Owner #80）。不論誰送來（負責人也一樣）：
+ *   - 資料庫裡的每一則（別人的、本人的）都原樣保留、順序不變：送來的清單少了、改了、換了作者、換了位置都不影響；
+ *   - 送來的清單裡「本人」的訊息，資料庫沒有同一則（作者＋時間＋內容）的，就是新訊息，依送來的順序一律接在最後；
+ *     同一則送兩次（例如連發兩則一模一樣的）照次數比對，不會吞掉也不會多寫；
+ *   - 冒別人名義的新訊息丟掉。
+ * 不靠位置對應：兩個人同時留言（各自的清單都以為自己是第 N 則）、舊分頁送舊清單、把新訊息插在最前面，本人的新訊息都會留下。
+ * 同一個議題串的兩筆寫入在交易裡依序進行（commandRowRefs 的 advisory lock），後一筆讀到的是前一筆提交後的訊息。
+ * 改寫本人既有訊息不再支援（畫面沒有這個動作）：改過的內容會當成一則新訊息接在後面，原本那則留著——寧可多一則，不丟任何一則。
+ */
+function mergeThreadMessages(
+  before: ThreadMessage[],
+  sent: ThreadMessage[],
+  actorKey: string,
+  options: { clean?: (m: ThreadMessage) => ThreadMessage; allowOther?: (m: ThreadMessage) => boolean } = {},
+): ThreadMessage[] {
+  const clean = options.clean ?? cleanThreadMessage
+  const merged = [...before]
+  const stored = new Map<string, number>()
+  for (const m of before) stored.set(threadMessageKey(m), (stored.get(threadMessageKey(m)) ?? 0) + 1)
+  for (const m of sent) {
+    if (m.w !== actorKey && !options.allowOther?.(m)) continue
+    const key = threadMessageKey(m)
+    const left = stored.get(key) ?? 0
+    if (left > 0) {
+      stored.set(key, left - 1)
+      continue
+    }
+    merged.push(clean(m))
+  }
+  return merged
+}
+
+/** 新增訊息的上限（議題串與議題物件的討論共用）：一筆最多 50 則、每則 8000 字、一串最多 2000 則或 2MB。超過整筆拒絕。 */
+function assertMessageLimits(before: ThreadMessage[], merged: ThreadMessage[]): void {
+  const added = merged.slice(before.length)
+  if (added.length > THREAD_MAX_NEW_PER_COMMAND) throw new ForbiddenChangeError(`一次最多新增 ${THREAD_MAX_NEW_PER_COMMAND} 則訊息。`)
+  if (added.some((m) => typeof m.x === "string" && m.x.length > THREAD_MAX_MESSAGE_CHARS)) throw new ForbiddenChangeError(`一則訊息最多 ${THREAD_MAX_MESSAGE_CHARS} 字。`)
+  if (added.length && (merged.length > THREAD_MAX_MESSAGES || Buffer.byteLength(JSON.stringify(merged)) > THREAD_MAX_BYTES)) {
+    throw new ForbiddenChangeError("這裡的訊息已經太多，請開新的議題繼續討論。")
+  }
+}
+
+/** 議題物件的討論訊息：比議題串多兩個欄位——引用的物件（refs：{ty, rid}）與種類（proposal＝被移進討論的結論提案）。 */
+function cleanAgendaMessage(m: ThreadMessage): ThreadMessage {
+  const out = cleanThreadMessage(m)
+  if (Array.isArray(m.refs)) {
+    const refs = m.refs
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r))
+      .slice(0, 20)
+      .map((r) => ({ ty: String(r.ty ?? "").slice(0, 20), rid: String(r.rid ?? "").slice(0, 80) }))
+    if (refs.length) out.refs = refs
+  }
+  if (typeof m.kind === "string" && m.kind) out.kind = m.kind.slice(0, 20)
+  return out
+}
+
+/** 可以整理這個專案（負責人、帶領人、可以整理的參與者）；不掛專案的列不在這一條。 */
+async function canEditProject(ctx: ApplyContext, projectId: string | null | undefined): Promise<boolean> {
+  if (isOwnerActor(ctx) || !projectId) return true
+  return (await projectAccess(ctx, projectId)).participant
+}
+
 async function applyThread(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("threads", change.id)
+  const existing = await q().operatingThread.findFirst({
+    where: { id, workspaceId: ctx.workspaceId },
+    select: { projectId: true, title: true, closed: true, messages: true, closeNote: true, files: true },
+  })
   if (change.op === "delete") {
     // 第 42 輪安全複驗：專案的議題串，只能檢視的成員不能刪
-    const existingThread = await q().operatingThread.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { projectId: true } })
-    await assertProjectEditor(ctx, existingThread?.projectId, "你在這個專案只能檢視，不能刪除議題串。")
+    await assertProjectEditor(ctx, existing?.projectId, "你在這個專案只能檢視，不能刪除議題串。")
+    // 安全線 H2 複驗：刪除與修改一致——不能刪別人的訊息，所以含有別人訊息的議題串只有負責人或專案帶領人能刪
+    //（議題串的開串人沒有存進資料庫；可以整理的參與者能刪的是只有自己訊息、或還沒有訊息的議題串）。
+    // 第二次修正：不掛專案的串沒有帶領人，含別人訊息時只有公司負責人能刪（開串人無法識別，照這一條）。
+    if (existing && !isOwnerActor(ctx) && threadMessages(existing.messages).some((m) => m.w !== ctx.actorKey) && !(existing.projectId && (await projectAccess(ctx, existing.projectId)).lead)) {
+      throw new ForbiddenChangeError("這個議題串裡有別人的訊息，只有負責人或專案帶領人可以刪除。")
+    }
     await q().operatingThread.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
   const row = (change.after ?? {}) as Record<string, unknown>
   const projectRef = str(row.p)
+  const sent = threadMessages(row.msgs)
+  const before = existing ? threadMessages(existing.messages) : []
+  const messages = existing ? mergeThreadMessages(before, sent, ctx.actorKey) : sent
+  // 第二次修正：一筆命令最多新增 50 則、每則最多 8000 字、一個議題串最多 2000 則或 2MB；超過整筆拒絕、不寫入。
+  assertMessageLimits(before, messages)
   const data = {
     workspaceId: ctx.workspaceId,
     projectId: projectRef ? rowUuid("projects", projectRef) : null,
     title: str(row.t) ?? "（未命名討論）",
     closed: row.closed === true,
-    messages: toJson(row.msgs, []),
+    messages: messages as Prisma.InputJsonValue,
     closeNote: (row.close ?? null) as Prisma.InputJsonValue,
     files: Array.isArray(row.files) ? row.files.filter((f): f is string => typeof f === "string") : [],
+  }
+  // 安全線 H2：開新議題串、改標題／結案／重開／檔案／搬專案，要可以整理的參與者或負責人（原專案與目標專案都要）。
+  // 只能檢視的成員（Owner #80）只能在還開著的既有議題串加自己的留言：其他欄位要跟資料庫一樣，不一樣就整筆拒絕、資料不動。
+  if (!isOwnerActor(ctx)) {
+    // 第二次修正：含別人訊息的議題串，換專案（含移出專案）只給公司負責人或原專案帶領人——否則先搬出／搬進自己帶的專案再刪，就繞過了刪除規則。
+    if (existing && (existing.projectId ?? null) !== data.projectId && before.some((m) => m.w !== ctx.actorKey) && !(existing.projectId && (await projectAccess(ctx, existing.projectId)).lead)) {
+      throw new ForbiddenChangeError("這個議題串裡有別人的訊息，只有負責人或原專案的帶領人可以換專案。")
+    }
+    if (!existing) {
+      if (!(await canEditProject(ctx, data.projectId))) throw new ForbiddenChangeError(THREAD_VIEW_ONLY_CREATE)
+    } else if (!(await canEditProject(ctx, existing.projectId)) || !(await canEditProject(ctx, data.projectId))) {
+      const sameThread =
+        (existing.projectId ?? null) === data.projectId &&
+        existing.title === data.title &&
+        existing.closed === data.closed &&
+        stableJson(existing.closeNote ?? null) === stableJson(data.closeNote ?? null) &&
+        stableJson(existing.files) === stableJson(data.files)
+      if (!sameThread) throw new ForbiddenChangeError(THREAD_VIEW_ONLY)
+      if (existing.closed && stableJson(data.messages) !== stableJson(existing.messages)) throw new ForbiddenChangeError(THREAD_CLOSED_VIEW_ONLY)
+    }
   }
   await q().operatingThread.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
@@ -2347,14 +2598,38 @@ function stripFileBytes(versions: unknown): Prisma.InputJsonValue {
   }) as Prisma.InputJsonValue
 }
 
+const LIBRARY_FILE_AUTHOR_ONLY = "文件庫的檔案只有上傳的人或負責人可以修改或刪除。"
+
+/**
+ * 工作區文件庫（不掛專案）的寫入權限（安全線 H2）。畫面上只有上傳的人能改標籤、分類、傳新版本，沒有刪除入口；
+ * 伺服器：公司文件庫的檔案＝上傳的人或負責人；私人文件＝只有上傳的人（負責人也不行，與讀取端「私人只本人」一致）。
+ * 不能用別人的名義上傳，也不能把上傳者改成別人（改了再刪就繞過這一條）。
+ */
+function mayWriteLibraryFile(ctx: ApplyContext, existing: { authorKey: string | null; space: string }): boolean {
+  if (existing.authorKey === ctx.actorKey) return true
+  return isOwnerActor(ctx) && existing.space === "team"
+}
+
 async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("files", change.id)
+  const existing = await q().operatingLibraryFile.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
   if (change.op === "delete") {
+    if (existing && !mayWriteLibraryFile(ctx, existing)) throw new ForbiddenChangeError(LIBRARY_FILE_AUTHOR_ONLY)
     await q().operatingLibraryFile.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
 
   const row = (change.after ?? {}) as Record<string, unknown>
+  if (existing) {
+    if (!mayWriteLibraryFile(ctx, existing)) {
+      const sent = { name: str(row.name) ?? "（未命名檔案）", category: str(row.category) ?? "material", tags: str(row.tags) ?? "", space: str(row.space) ?? "team", authorKey: str(row.author), versions: stripFileBytes(row.versions) }
+      if (unchanged(existing, sent)) return
+      throw new ForbiddenChangeError(LIBRARY_FILE_AUTHOR_ONLY)
+    }
+    if ((str(row.author) ?? null) !== (existing.authorKey ?? null)) throw new ForbiddenChangeError("不能更改檔案的上傳者。")
+  } else if (str(row.author) !== ctx.actorKey && !isOwnerActor(ctx)) {
+    throw new ForbiddenChangeError("檔案只能用自己的名義上傳。")
+  }
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -2368,6 +2643,108 @@ async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<v
   await q().operatingLibraryFile.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
+/** 結案印記裡記「誰」的欄位：誰確認結案、結論誰寫、結論時間（結案時間 doneAt 由第 45 輪 agendaStateGuard 守）。 */
+const AGENDA_CLOSE_BY_KEYS = ["closedBy", "concBy", "concAt"] as const
+
+/** 非建立者送的 agenda 只收畫面實際會寫的鍵（其餘丟掉，資料庫原有的照留）。closedNotice 只由伺服器寫，不在這裡。 */
+const AGENDA_CLIENT_KEYS = new Set([
+  "due", "bornDay", "carried", "doneAt", "watcher", "msgs", "files", "fileIds", "issueId", "owner", "assigner", "assignedAt", "assignSeenAt",
+  "concBy", "concAt", "closedBy", "proposal", "verdict", "concLog", "projectId", "lineLink", "reopenOf", "reopenedAt", "meeting", "from",
+])
+
+const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+/** 兩個物件除了 seenAt 以外都一樣（只是「已讀」）。 */
+/** 沿用資料庫值：資料庫有這個鍵就用它，沒有就拿掉（不憑空多一個 null）。 */
+const keepStored = (agenda: Record<string, unknown>, prev: Record<string, unknown>, key: string) => {
+  if (key in prev) agenda[key] = prev[key]
+  else delete agenda[key]
+}
+const sameExceptSeen = (a: unknown, b: unknown) =>
+  plainObject(a) && plainObject(b) && stableJson({ ...a, seenAt: null }) === stableJson({ ...b, seenAt: null })
+
+/**
+ * 安全線 H2：議題物件的 agenda，在交給 applyDocObject／agendaWithProject（第 41、45 輪 agendaStateGuard）之前先補的事。
+ * 分工（不重複）：
+ *   - 送來的 agenda 不是純物件（沒帶、null、陣列、字串）→ agendaWithProject 換成資料庫現值（第 41 輪），這裡不處理；
+ *   - 結案／重開、沒管理權的人送的 doneAt 與資料庫不同就連同結案印記換回資料庫值、到期日只有管理者能改
+ *     → agendaStateGuard（第 41、45 輪），這裡不處理；
+ *   - 【這裡】1 非建立者逐鍵合併＋鍵白名單；2 討論只能新增（建立者也一樣，只留「繼續討論」例外）；
+ *     3 提案只收本人的、撤回限提案人／建立者／負責人；4 決定只給建立者或負責人、by＝送出的人；
+ *     5 結論紀錄只能接在後面、by＝送出的人；6 已結案且 doneAt 不變時，沒管理權的人不能只改 closedBy／concBy／concAt。
+ * 只換掉送來的副本，不動原本的命令內容（稽核另外讀）。
+ */
+async function mergeAgendaForNonCreator(change: RowChange, ctx: ApplyContext): Promise<RowChange> {
+  if (change.op === "delete") return change
+  const row = (change.after ?? null) as Record<string, unknown> | null
+  const sent = row?.agenda
+  if (!row || !plainObject(sent)) return change
+  const existing = await q().operatingDocObject.findFirst({
+    where: { id: rowUuid("docObjects", change.id), workspaceId: ctx.workspaceId },
+    select: { authorKey: true, payload: true },
+  })
+  const before = ((existing?.payload ?? {}) as Record<string, unknown>).agenda
+  if (!existing || !plainObject(before)) return change
+  const prev = before
+  const me = ctx.actorKey
+  const creator = existing.authorKey === me
+  const manager = creator || isOwnerActor(ctx)
+  const assignee = typeof prev.owner === "string" && prev.owner !== "" && prev.owner === me
+  // 1. 非建立者：以資料庫 agenda 為底逐鍵合併，只收畫面會寫的鍵（第二次修正＋第 51 輪破例 a）；建立者照送來的整包
+  const agenda: Record<string, unknown> = creator
+    ? { ...sent }
+    : { ...prev, ...Object.fromEntries(Object.entries(sent).filter(([k]) => AGENDA_CLIENT_KEYS.has(k))) }
+  // 2. 討論只能新增——建立者也一樣（第 51 輪破例 2）：別人的訊息不能少、不能改、不能冒名，同樣的上限。
+  //    唯一例外「繼續討論」：建立者或公司負責人（畫面 agCanClose）把資料庫裡那份結論提案原文以提案人的名義移進討論。
+  if ("msgs" in agenda || Array.isArray(prev.msgs)) {
+    const prevMsgs = threadMessages(prev.msgs)
+    const proposal = plainObject(prev.proposal) ? prev.proposal : null
+    const merged = mergeThreadMessages(prevMsgs, threadMessages(agenda.msgs), me, {
+      clean: cleanAgendaMessage,
+      allowOther: (m) => manager && !!proposal && m.kind === "proposal" && m.w === proposal.by && m.at === proposal.at && m.x === `結論提案（未結案）：${String(proposal.text ?? "")}`,
+    })
+    assertMessageLimits(prevMsgs, merged)
+    agenda.msgs = merged
+  }
+  // 3. 結論提案（第 51 輪破例 1）：新的提案只收提案人＝送出的人；撤回（清成 null）只給提案人本人、建立者或公司負責人；
+  //    建立者看過別人的提案只改 seenAt（畫面的已讀）。其他一律沿用資料庫值——不能替別人（例如負責人）放提案。
+  if ("proposal" in agenda && stableJson(agenda.proposal ?? null) !== stableJson(prev.proposal ?? null)) {
+    const next = agenda.proposal
+    const prevBy = plainObject(prev.proposal) ? prev.proposal.by : null
+    const ok = plainObject(next)
+      ? next.by === me || (manager && sameExceptSeen(next, prev.proposal))
+      : !next && (prevBy === me || manager)
+    if (!ok) keepStored(agenda, prev, "proposal")
+  }
+  // 4. 決定（verdict）只給建立者或公司負責人寫、by 必須是送出的人；被通知的人只能把它標成已讀（seenAt）
+  if ("verdict" in agenda && stableJson(agenda.verdict ?? null) !== stableJson(prev.verdict ?? null)) {
+    const next = agenda.verdict
+    const ok =
+      (manager && (!next || (plainObject(next) && next.by === me))) ||
+      (plainObject(prev.verdict) && prev.verdict.to === me && sameExceptSeen(next, prev.verdict))
+    if (!ok) keepStored(agenda, prev, "verdict")
+  }
+  // 5. 結論紀錄（concLog）只能接在後面、每一筆 by 必須是送出的人；非建立者只能記自己的提案、撤回（被指派的人另可記重開）
+  if ("concLog" in agenda && stableJson(agenda.concLog ?? []) !== stableJson(prev.concLog ?? [])) {
+    const prevLog = Array.isArray(prev.concLog) ? prev.concLog : []
+    const nextLog = Array.isArray(agenda.concLog) ? agenda.concLog : []
+    const prefixKept = nextLog.length >= prevLog.length && prevLog.every((entry, i) => stableJson(entry) === stableJson(nextLog[i]))
+    const allowed = (entry: unknown) =>
+      plainObject(entry) && entry.by === me && (manager || entry.act === "propose" || entry.act === "withdraw" || (assignee && entry.act === "reopen"))
+    if (!prefixKept || !nextLog.slice(prevLog.length).every(allowed)) keepStored(agenda, prev, "concLog")
+  }
+  // 6. 已結案、doneAt 跟資料庫相同（第 45 輪 agendaStateGuard 不換回）時，沒有管理權的人不能只改 closedBy／concBy／concAt
+  if (!creator && !isOwnerActor(ctx) && !assignee && agendaDoneAt(prev.doneAt) > 0 && agenda.doneAt === prev.doneAt) {
+    for (const key of AGENDA_CLOSE_BY_KEYS) {
+      if (key in prev) agenda[key] = prev[key]
+      else delete agenda[key]
+    }
+  }
+  return { ...change, after: { ...row, agenda } } as RowChange
+}
+
+async function applyDocObjectMergingAgenda(change: RowChange, ctx: ApplyContext): Promise<void> {
+  await applyDocObject(await mergeAgendaForNonCreator(change, ctx), ctx)
+}
 
 async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("docObjects", change.id)
@@ -4079,7 +4456,8 @@ const HANDLERS: Partial<Record<PersistedCollection, (change: RowChange, ctx: App
   objectComments: applyComment,
   requests: applyRequest,
   files: applyLibraryFile,
-  docObjects: applyDocObject,
+  // 安全線 H2：非建立者送的 agenda 先以資料庫為底合併、討論只能新增，再交給 applyDocObject
+  docObjects: applyDocObjectMergingAgenda,
   // PLN-075 S2：專案工作區五大資源
   folders: applyProjectFolder,
   phaseCycles: applyPhaseCycle,
@@ -4188,7 +4566,9 @@ export async function applyOperatingCommands(
     try {
       await db.$transaction(
         (tx) =>
-          commandTx.run(tx, async () => {
+          commandTx.run(tx, () => legacyRowIds.run(new Map(), async () => {
+            // 安全線 H2：匯入／種子的舊列（主鍵不是照代號算的）先對好，這筆命令裡的處理器、守門、⌘Z 都對到同一列
+            await primeLegacyRowIds(command.changes, workspaceId)
             // 第 37 輪 G-18（B1）：同一列的寫入依序進行（交易級 advisory lock，提交就放）。
             // 這樣「紀錄的時間」與「提交的先後」一致，提交後讀回時才判斷得出讀到的是不是別人的值。
             for (const ref of [...commandRowRefs(command.changes)].sort()) {
@@ -4247,7 +4627,7 @@ export async function applyOperatingCommands(
               select: { id: true },
             })
             readBackId = logRow.id
-          }),
+          })),
         COMMAND_TX_OPTIONS,
       )
       applied.push(command.clientRef)
@@ -4504,9 +4884,11 @@ export async function restoreOperatingRow(
   try {
     restored = await db.$transaction(
       (tx) =>
-        commandTx.run(tx, async () => {
+        commandTx.run(tx, () => legacyRowIds.run(new Map(), async () => {
           const seen = await tx.operatingCommandLog.findUnique({ where: { workspaceId_clientRefHash: { workspaceId, clientRefHash } }, select: { id: true } })
           if (seen) throw new ForbiddenChangeError("這個動作已經處理過了。")
+          // 安全線 H2：還原舊列（主鍵不是照代號算的）也要對到同一列
+          await primeLegacyRowIds([{ collection, id: input.id, after: undefined }], workspaceId)
 
           const restore = {
             since: new Date(Date.now() - SOFT_DELETE_RESTORE_DAYS * 24 * 60 * 60 * 1000),
@@ -4561,7 +4943,7 @@ export async function restoreOperatingRow(
             },
           })
           return total
-        }),
+        })),
       COMMAND_TX_OPTIONS,
     )
   } catch (error) {
@@ -4610,23 +4992,30 @@ export async function undoRowsOutsideMembership(user: AuthenticatedUser, seat: Y
   const workspace = await db.workspace.findUnique({ where: { slug: WORKSPACE_SLUG }, select: { id: true } })
   if (!workspace) return false
   const ctx: ApplyContext = { workspaceId: workspace.id, actors: await buildActorMap(), profileId: user.id, actorKey: seat.actor }
+  const rows: RowChange[] = []
   for (const ref of rowRefs.slice(0, 50)) {
     const at = ref.indexOf(":")
     const collection = at > 0 ? ref.slice(0, at) : ""
     const id = at > 0 ? ref.slice(at + 1) : ""
-    if (!id || !isPersistedCollection(collection)) continue
-    let projects: string[] = []
-    try {
-      projects = (await projectsTouchedBy({ collection, id, op: "delete" } as RowChange, ctx)).filter(Boolean)
-    } catch {
-      continue
-    }
-    for (const projectId of projects) {
-      const access = await projectAccess(ctx, projectId)
-      if (access.inWorkspace && !access.viewer) return true
-    }
+    if (id && isPersistedCollection(collection)) rows.push({ collection, id, op: "delete" } as RowChange)
   }
-  return false
+  // 安全線 H2：舊列（主鍵不是照代號算的）要對到同一列，才找得到它所在的專案
+  return legacyRowIds.run(new Map(), async () => {
+    await primeLegacyRowIds(rows, workspace.id)
+    for (const change of rows) {
+      let projects: string[] = []
+      try {
+        projects = (await projectsTouchedBy(change, ctx)).filter(Boolean)
+      } catch {
+        continue
+      }
+      for (const projectId of projects) {
+        const access = await projectAccess(ctx, projectId)
+        if (access.inWorkspace && !access.viewer) return true
+      }
+    }
+    return false
+  })
 }
 
 

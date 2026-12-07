@@ -315,9 +315,17 @@ async function reviveMatching(delegate: Delegate, model: string, where: unknown)
     })
     .map((row) => String(row[primaryKeyOf(model)]))
   if (!ids.length) return { count: 0 }
-  await delegate.updateMany({ where: { [primaryKeyOf(model)]: { in: ids } }, data: { deletedAt: null, deletedById: null } })
-  restore.restored.push({ model, ids })
-  return { count: ids.length }
+  // 安全線 H2：並行的兩個還原都讀到「已刪」時，只有先提交的那個真的把列清回在用。
+  // 條件加上 deletedAt 不為空（後到的交易等到列鎖後重新評估條件，會更新 0 筆），更新 0 筆的那一列就當作找不到、
+  // 不記進 restored——否則兩個還原都成功、各留一筆還原紀錄。逐列更新才知道哪幾列是這次真的清回來的。
+  const revived: string[] = []
+  for (const id of ids) {
+    const done = (await delegate.updateMany({ where: { [primaryKeyOf(model)]: id, deletedAt: { not: null } }, data: { deletedAt: null, deletedById: null } })) as { count: number }
+    if (done.count > 0) revived.push(id)
+  }
+  if (!revived.length) return { count: 0 }
+  restore.restored.push({ model, ids: revived })
+  return { count: revived.length }
 }
 
 function wrapDelegate(delegate: Delegate, model: string): Delegate {

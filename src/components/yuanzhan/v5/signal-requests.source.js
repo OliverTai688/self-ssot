@@ -864,7 +864,8 @@ function srNextTask(id, i = 0) {
   const step = srNextOf(id)[i] || { who: DB.me, x: '', due: '' };
   const title = String(step.x || (i === 0 ? S.sr.concl[id] : '') || '').trim();
   if (!title) return toast('先寫下下一步');
-  const pid = [r.projectId, ...(isOwner() ? DB.projects.map(p => p.id) : myProjects())].find(x => x && P(x));
+  // 安全線 H2 畫面複驗：只掛到可以整理的專案（只能檢視的不算）
+  const pid = [r.projectId, ...(isOwner() ? DB.projects.map(p => p.id) : myProjects())].find(x => x && P(x) && (isOwner() || typeof pmCanLinkTo !== 'function' || pmCanLinkTo(P(x))));
   if (!pid) return toast('還沒有可以掛的專案，先到專案頁建立');
   const tid = nid('ISS');
   commit('create', '任務', title, () => {

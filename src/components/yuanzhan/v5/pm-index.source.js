@@ -266,7 +266,9 @@ myProjects = function () {
    伺服器（SSOT-10）：負責人全部；專案帶領人；工作的負責人、審核人；沒指派的誰都能改。 */
 function pmCanWriteIssue(i) {
   if (!i) return false;
-  if (isOwner() || !i.owner || i.owner === DB.me || i.reviewer === DB.me) return true;
+  if (isOwner() || i.owner === DB.me || i.reviewer === DB.me) return true;
+  // 安全線 H2 複驗：還沒指派的工作只有可以整理這個專案的人能改、認領（伺服器 applyIssue 同一條）
+  if (!i.owner) return typeof pmCanLinkTo === 'function' ? pmCanLinkTo(P(i.p)) : false;
   const p = P(i.p);
   return !!p && p.owner === DB.me;
 }

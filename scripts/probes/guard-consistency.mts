@@ -38,17 +38,18 @@ const RUN = randomBytes(4).toString("hex").toUpperCase()
 const TAG = `GRD${RUN}`
 
 type Actor = "yz" | "lily"
-type Ctx = { key: string; label: string; actor: Actor; project: "X" | "A" | "L" }
-/** 三種身分（另加「成員帶領的專案」一欄，帶領人與參與者的權限不同）。 */
+type Ctx = { key: string; label: string; actor: Actor; project: "X" | "A" | "L" | "V" }
+/** 三種身分（另加「成員帶領的專案」一欄，帶領人與參與者的權限不同；安全線 H2 再加「只能檢視的成員」一欄）。 */
 const CTXS: Ctx[] = [
   { key: "owner", label: "負責人", actor: "yz", project: "X" },
   { key: "member-in", label: "參與成員（有自己的工作）", actor: "lily", project: "A" },
   { key: "member-out", label: "沒參與成員", actor: "lily", project: "X" },
   { key: "member-lead", label: "成員帶領的專案", actor: "lily", project: "L" },
+  { key: "member-view", label: "只能檢視的成員", actor: "lily", project: "V" },
 ]
 
 type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: unknown }
-type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string; rh: string; cm: string; doc: string; ag: string }
+type Ids = { ord: number; pid: string; iss: string; ms: string; ph: string; cy: string; ch: string; msg: string; n: string; me: Actor; period: string; rh: string; cm: string; doc: string; ag: string; th: string; oc: string }
 type Scenario = {
   id: string
   label: string
@@ -79,6 +80,10 @@ const cycle = (id: string, projectId: string, budget: number, ordinal: number) =
 const rhythm = (id: string, projectId: string, ownerIds: string[], extra: Record<string, unknown> = {}) => ({ id, title: `探針節奏 ${id}`, kind: "ritual", scope: "company", ownerIds, rrule: "FREQ=MONTHLY;BYDAY=+3FR", dtstart: "2026-11-01", projectId, ...extra })
 const commitment = (id: string, projectId: string, doc: string, logs: unknown[] = []) => ({ id, doc, clause: "C1", dir: "內部", t: `探針承諾 ${id}`, owner: "yz", st: "履行中", due: "每週", logs, projectId })
 const sourceDoc = (id: string, t: string) => ({ id, dir: "內部", t, clauses: [{ id: "C1", ref: "§1", text: `探針條文 ${id}` }] })
+// 安全線 H2：議題串（負責人開的、第一則是負責人的訊息）與專案會議（與會者只有負責人）
+const THREAD_FIRST = { w: "yz", ts: "11-20 09:00", x: "探針議題的第一則" }
+const thread = (id: string, p: string, msgs: unknown[], extra: Record<string, unknown> = {}) => ({ id, p, t: `探針議題 ${id}`, closed: false, msgs, close: null, files: [], ...extra })
+const meeting = (id: string, projectId: string, extra: Record<string, unknown> = {}) => ({ id, title: `探針會議 ${id}`, cat: "客戶會議", onDate: "2026-12-10", actorIds: ["yz"], projectId, recap: "探針紀要", cautions: "探針注意", prep: [], ...extra })
 
 /** 第 41 輪：任務（議題物件）。建立者一律是負責人席位 yz；「參與成員」那一欄把任務指派給 lily（被指派的人）。 */
 const AG_DONE = 1765000000000
@@ -121,10 +126,18 @@ const SCENARIOS: Scenario[] = [
   { id: "agenda.close", label: "結案負責人建立的任務", needs: (i) => `!!agFind(${q(i.ag)})`, fe: (i) => `agCanClose(agFind(${q(i.ag)}))`, change: (i) => [{ collection: "docObjects", id: i.ag, op: "update", after: agendaTask(i.ag, agOwnerOf(i), { doneAt: Date.now(), closedBy: i.me }) }], effect: async (i, agenda) => Number((await agenda(i.ag)).doneAt) > 0 },
   { id: "agenda.reopen", label: "重新開啟已結案的任務", needs: (i) => `!!agFind(${q(i.ag)})`, fe: (i) => `(() => { const d = agFind(${q(i.ag)}); return agOwned(d) || isOwner() })()`, change: (i) => [{ collection: "docObjects", id: i.ag, op: "update", after: agendaTask(i.ag, agOwnerOf(i), { doneAt: 0, reopenOf: AG_DONE, reopenedAt: Date.now() }) }], effect: async (i, agenda) => !Number((await agenda(i.ag)).doneAt) },
   { id: "agenda.due", label: "改任務的到期日", needs: (i) => `!!agFind(${q(i.ag)})`, fe: (i) => `agOwned(agFind(${q(i.ag)}))`, change: (i) => [{ collection: "docObjects", id: i.ag, op: "update", after: agendaTask(i.ag, agOwnerOf(i), { due: "2027-01-15" }) }], effect: async (i, agenda) => (await agenda(i.ag)).due === "2027-01-15" },
+  // 安全線 H2：議題串（開新、留言、收尾）、專案會議（改紀要）。只能檢視的成員可以在既有議題串留言（Owner #80）。
+  { id: "thread.create", label: "開新議題串", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: (i) => [{ collection: "threads", id: `${i.th}-NEW`, op: "create", after: thread(`${i.th}-NEW`, i.pid, []) }] },
+  { id: "thread.post", label: "在既有議題串留言", needs: (i) => `!!DB.threads.find((t) => t.id === ${q(i.th)})`, fe: (i) => `pmtCanPostThread(DB.threads.find((t) => t.id === ${q(i.th)}))`, change: (i) => [{ collection: "threads", id: i.th, op: "update", after: thread(i.th, i.pid, [THREAD_FIRST, { w: i.me, ts: "11-20 09:05", x: `留言 ${i.n}` }]) }] },
+  { id: "thread.close", label: "議題串收尾（結案）", needs: (i) => `!!DB.threads.find((t) => t.id === ${q(i.th)})`, fe: (i) => `pmtCanCloseThread(P(${q(i.pid)}), DB.threads.find((t) => t.id === ${q(i.th)}))`, change: (i) => [{ collection: "threads", id: i.th, op: "update", after: thread(i.th, i.pid, [THREAD_FIRST], { closed: true, close: { q: "問題", dec: "決定", why: "理由", files: "", next: "下一步" } }) }] },
+  // 安全線 H2 第一次修正：還沒指派負責人的工作——只有可以整理這個專案的人能改、認領
+  { id: "issue.update-unassigned", label: "改還沒指派的任務（標題、狀態）", needs: (i) => `!!ISS(${q(i.iss + "-U")})`, fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss + "-U")}))`, change: (i) => [{ collection: "issues", id: `${i.iss}-U`, op: "update", after: { ...issue(`${i.iss}-U`, i.pid, "", "Done"), t: `改標題 ${i.n}` } }] },
+  { id: "issue.claim", label: "認領還沒指派的任務", needs: (i) => `!!ISS(${q(i.iss + "-U")})`, fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss + "-U")}))`, change: (i) => [{ collection: "issues", id: `${i.iss}-U`, op: "update", after: issue(`${i.iss}-U`, i.pid, i.me) }] },
+  { id: "meeting.recap", label: "改專案會議的紀要（不是與會者）", needs: (i) => `!!OCC(${q(i.oc)})`, fe: (i) => `pmtCanMeeting(OCC(${q(i.oc)}))`, change: (i) => [{ collection: "occasions", id: i.oc, op: "update", after: meeting(i.oc, i.pid, { recap: `改掉的紀要 ${i.n}` }) }] },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects", "threads", "occasions"])
 
 function q(s: string) {
   return JSON.stringify(s)
@@ -181,12 +194,12 @@ async function main() {
       n++
       const k = `${TAG}-${n}`
       const pid = `PRJ-${k}`
-      const flavor = { X: ["yz", "負責人帶·沒參與"], A: ["yz", "負責人帶·成員參與"], L: ["lily", "成員帶領"] }[c.project]
+      const flavor = { X: ["yz", "負責人帶·沒參與"], A: ["yz", "負責人帶·成員參與"], L: ["lily", "成員帶領"], V: ["yz", "負責人帶·成員只能檢視"] }[c.project]
       await seedOk("yz", `project-${n}`, [
-        { collection: "projects", id: pid, op: "create", after: project(pid, flavor[0], `${k} ${flavor[1]}`) },
+        { collection: "projects", id: pid, op: "create", after: { ...project(pid, flavor[0], `${k} ${flavor[1]}`), ...(c.project === "V" ? { members: { lily: "view" } } : {}) } },
         ...(c.project === "A" ? [{ collection: "issues", id: `ISS-${k}-L`, op: "create" as const, after: issue(`ISS-${k}-L`, pid, "lily") }] : []),
       ])
-      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}`, rh: `RH-${k}`, cm: `CMT-${k}`, doc: `DOC-${k}`, ag: `DOC-AG-${k}-${c.project}` }
+      const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}`, rh: `RH-${k}`, cm: `CMT-${k}`, doc: `DOC-${k}`, ag: `DOC-AG-${k}-${c.project}`, th: `TH-${k}`, oc: `OCC-${k}` }
       idsFor.set(`${s.id}|${c.key}`, ids)
       await seedOk("yz", `seed-${n}`, [
         { collection: "issues", id: ids.iss, op: "create", after: issue(ids.iss, pid, "yz") },
@@ -201,6 +214,9 @@ async function main() {
         { collection: "docObjects", id: ids.ag, op: "create", after: agendaTask(ids.ag, agOwnerOf(ids), s.id === "agenda.reopen" ? { doneAt: AG_DONE, closedBy: "yz" } : {}) },
         // 解凍情境的 repo 一開始就是凍結的
         { collection: "repos", id: pid, op: "create", after: repo(s.id === "repo.unfreeze") },
+        { collection: "threads", id: ids.th, op: "create", after: thread(ids.th, pid, [THREAD_FIRST]) },
+        { collection: "issues", id: `${ids.iss}-U`, op: "create", after: issue(`${ids.iss}-U`, pid, "") },
+        { collection: "occasions", id: ids.oc, op: "create", after: meeting(ids.oc, pid) },
       ])
     }
   }

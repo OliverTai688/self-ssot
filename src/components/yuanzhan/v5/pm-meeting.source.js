@@ -156,6 +156,8 @@ function pmMeetingTodoAdd(id) {
   const input = getById('pmMtTodo');
   const text = input ? input.value.trim() : '';
   if (!o || !text) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   commit('update', '會議待辦', pmCut(text, 24), () => {
     o.prep = [...(Array.isArray(o.prep) ? o.prep : []), { id: nid('PT'), t: text, done: false, issueId: '' }];
     return ['記在這場會議底下；需要追蹤時可以轉成任務'];
@@ -170,6 +172,8 @@ function pmMeetingTodoToggle(id, tid) {
   const o = OCC(id);
   const item = o && (o.prep || []).find(x => x.id === tid);
   if (!item) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   commit('update', '會議待辦', pmCut(item.t, 24), () => {
     o.prep = o.prep.map(x => (x.id === tid ? { ...x, done: !x.done } : x));
     return [item.done ? '改回未完成' : '標為完成'];
@@ -179,6 +183,8 @@ function pmMeetingTodoDrop(id, tid) {
   const o = OCC(id);
   const item = o && (o.prep || []).find(x => x.id === tid);
   if (!item) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   commit('delete', '會議待辦', pmCut(item.t, 24), () => {
     o.prep = o.prep.filter(x => x.id !== tid);
     return item.issueId ? ['已轉出的任務不受影響'] : [];
@@ -204,6 +210,8 @@ function pmMeetingTodoPromote(id, tid) {
 function pmMeetingDecide(id) {
   const o = OCC(id);
   if (!o) return;
+  // 安全線 H2：專案會議只有負責人、與會者本人或專案帶領人能改（伺服器 applyOccasion 同一條）
+  if (typeof pmtCanMeeting === 'function' && !pmtCanMeeting(o)) return deny();
   if (!o.recap) return toast('先寫下這場會議的結論，才有東西可以轉成決議');
   openForm({
     crumb: o.title,

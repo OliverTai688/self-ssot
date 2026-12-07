@@ -914,7 +914,7 @@ function pmdMsRow(p, m, level, quick) {
     drag
   );
   if (open) out += tasks.map(t => pmdTaskRow(t, level + 1)).join('');
-  if (quick) out += pmdQuickTask(p, m.id);
+  if (quick && pmCanLinkTo(p)) out += pmdQuickTask(p, m.id);
   return out;
 }
 
@@ -985,9 +985,11 @@ function pmdPlanSel(p) {
 
 function pmdPlanHead(p, cap) {
   const cycles = pmCycles(p.id);
+  // 安全線 H2 畫面複驗：期與範本初始化只有負責人與專案帶領人（伺服器 applyPhaseCycle 同一條），其他人不給入口
+  const lead = pmCanEditProject(p);
   return `<div class="om-head"><div><div class="ssot-cap">${esc(cap)}</div><h3 class="om-title">計劃</h3></div><div class="pm-tk-acts">${
-    cycles.length ? '' : pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn', 'data-pmd-init')
-  }${pmdBtn(svg('plus', 13) + ' 新增一期', () => formPmCycle(), 'btn pri', 'data-pmd-new-cycle')}</div></div>`;
+    cycles.length || !lead ? '' : pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn', 'data-pmd-init')
+  }${lead ? pmdBtn(svg('plus', 13) + ' 新增一期', () => formPmCycle(), 'btn pri', 'data-pmd-new-cycle') : ''}</div></div>`;
 }
 
 function pmdPlanTree(p) {
@@ -1018,7 +1020,7 @@ function pmdPlanTree(p) {
   }
   const table = cycles.length || looseStages.length || looseMs.length || looseTasks.length
     ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl pmd-tree" role="treegrid" aria-label="期、階段、里程碑與任務" data-pmd-tree><thead><tr><th>名稱</th><th style="width:118px">狀態</th><th style="width:130px">起訖 / 期限</th><th style="width:130px">進度</th></tr></thead><tbody>${body}</tbody></table></div>`
-    : pmEmpty('還沒有分期。用範本可以一次建好第一期、五個階段與這類案子常見的里程碑。', pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri'));
+    : pmEmpty('還沒有分期。用範本可以一次建好第一期、五個階段與這類案子常見的里程碑。', pmCanEditProject(p) ? pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri') : '');
   return pmdPlanHead(p, '期 → 階段 → 里程碑 → 任務；狀態都可以點，列下直接打字新增') + table;
 }
 
@@ -1203,7 +1205,7 @@ function pmdGantt(p) {
   const stages = cycles.flatMap(c => pmStages(c.id));
   const ms = pmMilestones(p.id).filter(m => m.dueOn);
   const dates = [...cycles.flatMap(c => [c.startOn, c.endOn]), ...stages.flatMap(s => [s.startOn, s.endOn]), ...ms.map(m => m.dueOn), TODAY].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''));
-  if (!cycles.length) return pmdPlanHead(p, '拖拉橫條改起訖；里程碑是菱形') + pmEmpty('還沒有分期，甘特沒有東西可以畫。', pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri'));
+  if (!cycles.length) return pmdPlanHead(p, '拖拉橫條改起訖；里程碑是菱形') + pmEmpty('還沒有分期，甘特沒有東西可以畫。', pmCanEditProject(p) ? pmdBtn(svg('layers', 13) + ' 用範本初始化', () => pmInitForm(), 'btn pri') : '');
   const min = dates.reduce((a, b) => (b < a ? b : a));
   const max = dates.reduce((a, b) => (b > a ? b : a));
   const from = min.slice(0, 8) + '01';
@@ -1580,7 +1582,8 @@ doc.addEventListener('keydown', e => {
 /* 刪除任務與伺服器 applyIssue 同一條：Owner、任務負責人、這個專案的負責人（帶領人）。
    舊 delIssue 用 editable()（只認建立者），帶領人刪不掉、建立者卻刪得掉別人負責的。 */
 function pmdCanDelIssue(i) {
-  return !!i && (isOwner() || i.owner === DB.me || pmCanEditProject(P(i.p)));
+  // 安全線 H2 複驗：自己負責的也要可以整理這個專案才能刪（伺服器 applyIssue 同一條）
+  return !!i && (isOwner() || pmCanEditProject(P(i.p)) || (i.owner === DB.me && pmCanLinkTo(P(i.p))));
 }
 delIssue = function (id) {
   const e = ISS(id);
