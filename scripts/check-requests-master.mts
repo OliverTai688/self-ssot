@@ -45,6 +45,7 @@ type DBish = Record<string, Array<Row & { id: string }>> & { requests: Req[]; ch
 type Mounted = { root: HTMLElement; errors: string[]; workbench: { navigate(w: string, t?: number): void; destroy(): void; snapshot(): DBish } }
 
 const now = Date.now()
+const DONE_AT = Math.max(now - 3600e3, new Date(now).setHours(0, 0, 0, 0))
 const base = (id: string, extra: Row): Row => ({ id, day: '', blockId: '', text: '', kind: 'ask', options: [], sentAt: now - 2 * HOUR, replies: [], nudges: [], pinged: {}, ...extra })
 const LINE_ORIGIN = {
   kind: 'line',
@@ -66,7 +67,8 @@ function extraRequests(me: 'yz' | 'lily') {
     base('REQ-T-DISC', { from: 'lily', to: 'yz', text: '會計 SSOT 月結要不要改成每週對一次？', kind: 'discuss', sentAt: now - 30 * HOUR, replies: [{ w: 'yz', x: '我覺得可以先試一個月', at: now - 20 * HOUR, ts: '10:00:00' }] }),
     base('REQ-T-MYDISC', { from: 'yz', to: '*', text: 'tenant 測試資料誰來備？下週一要跑', kind: 'discuss', sentAt: now - 3 * HOUR }),
     base('REQ-T-CO', { from: 'yz', to: '*', text: '誰有柏翰的發票抬頭？', sentAt: now - 2 * HOUR }),
-    base('REQ-T-DONE', { from: 'lily', to: 'yz', text: '教育訓練簡報要用新版 logo 嗎？', sentAt: now - 4 * HOUR, firstReplyAt: now - HOUR, seenAt: now - 3 * HOUR, replies: [{ w: 'yz', x: '要，用 v2', at: now - HOUR, ts: '10:20:00' }] }),
+    // 「今天已回覆」要回覆落在今天：午夜後一小時內（CI 用 UTC，台北 08:00～09:00）把回覆時間夾在今天 00:00 之後
+    base('REQ-T-DONE', { from: 'lily', to: 'yz', text: '教育訓練簡報要用新版 logo 嗎？', sentAt: DONE_AT - 3 * HOUR, firstReplyAt: DONE_AT, seenAt: DONE_AT - 2 * HOUR, replies: [{ w: 'yz', x: '要，用 v2', at: DONE_AT, ts: '10:20:00' }] }),
     base('REQ-T-OLD', { from: 'lily', to: 'yz', text: '上個月的舊問題', sentAt: now - 120 * HOUR, firstReplyAt: now - 110 * HOUR, resolvedAt: now - 100 * HOUR, seenAt: now - 119 * HOUR, replies: [{ w: 'yz', x: '好', at: now - 110 * HOUR, ts: '09:00:00' }] }),
     base('REQ-T-LY', { from: 'lily', to: 'yz', text: 'Lily 問宇星：展場燈具誰去借？', sentAt: now - 26 * HOUR }),
     base('REQ-T-NOTE', { from: 'lily', to: 'yz', text: '只是讓你看到的 @', kind: 'notice' }),
