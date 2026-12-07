@@ -203,7 +203,7 @@ function omCrumbMenu(key, items) {
   return `<button class="btn sm" type="button" aria-label="更多" aria-haspopup="menu" aria-expanded="${S.omRhMenu === key}" data-om-more="${esc(key)}" ${bind('click', () => {
     S.omRhMenu = S.omRhMenu === key ? '' : key;
     render();
-  })}>${svg('list', 13)}</button>`;
+  })}>${svg('moreH', 15)}</button>`;
 }
 function omMenuList(key, items) {
   return `<div class="om-ms-menu" role="menu" ${S.omRhMenu === key ? '' : 'hidden'}>${items

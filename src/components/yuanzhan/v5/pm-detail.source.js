@@ -1524,7 +1524,9 @@ const pmdBaseTasks = PMV.tasks;
 PMV.tasks = function (p) {
   const out = pmdBaseTasks(p);
   const at = out.lastIndexOf('</div><aside class="ssot-insp');
-  return at < 0 ? out : out.slice(0, at) + '<p class="ssot-dim pmd-jk">J / K 換上下一筆，檢查器跟著換；Esc 關閉。</p>' + out.slice(at);
+  // 第 49 輪：常駐說明改成表格取得焦點時才出現的一行快捷鍵（kbdHint）
+  const hint = typeof kbdHint === 'function' ? kbdHint([['J / K', '換上下一筆，檢查器跟著換'], ['Esc', '關閉'], ['⇧F10', '動作']], 'pmd-jk') : '<p class="ssot-dim pmd-jk">J / K 換上下一筆，檢查器跟著換；Esc 關閉。</p>';
+  return at < 0 ? out : out.slice(0, at) + hint + out.slice(at);
 };
 doc.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !pmFaceIs('tasks') || S.pmTk.side !== 'insp' || !S.pmTk.sel || S.pmBack.length) return;

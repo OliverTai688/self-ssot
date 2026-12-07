@@ -613,9 +613,8 @@ function frMaster() {
         S.fr.insp = S.fr.insp === '__rules' ? '' : '__rules';
         render();
       })}>${svg('pen', 12)} 編輯規則</button><button class="btn pri sm" type="button" ${bind('click', () => frEditRule(''))}>${svg('plus', 13)} 新增事項</button></div></div>
-    ${filters}${table}
+    ${filters}${table}${S.fr.view === 'table' && typeof kbdHint === 'function' ? kbdHint([['J／K', '上下一列'], ['Enter', '打開'], ['⇧F10', '動作']]) : ''}
     ${S.fr.view === 'table' && doneAll > 2 ? `<button class="fr-more" type="button" ${bind('click', () => frSet('allDone', !S.fr.allDone))}>${S.fr.allDone ? '只顯示最近 2 筆已完成' : `顯示全部已完成（${doneAll}）`}</button>` : ''}
-    <div class="ssot-hint">打勾類點一下在列內完成；上傳與系統判斷類在右側檢查器 · J／K 上下一列 · Enter 打開</div>
   </div>${side}</div>`;
 }
 function frSet(k, v) {
@@ -711,7 +710,10 @@ function frInspector(x) {
         .join('')}</div></div>`
     : '';
   return `<aside class="ssot-insp fr-insp" aria-label="檢查器" data-fr-insp="${esc(x.key)}">
-    <div class="ssot-insp-crumb">${svg(FR_HOW[r.how].ic, 12)} 財務節奏 · ${esc(FR_HOW[r.how].label)}<button class="btn sm" type="button" aria-label="關閉檢查器" ${bind('click', () => frSet('insp', ''))}>${svg('x', 13)}</button></div>
+    ${typeof uiInspHead === 'function'
+      ? // 第 49 輪 C-15：檢查器標題列共用一個函式——麵包屑、右上 ⋯（同一份動作）、關閉固定在右上
+        `<div class="ssot-insp-crumb">${uiInspHead({ icon: FR_HOW[r.how].ic, crumb: '財務節奏 · ' + FR_HOW[r.how].label, obj: { ty: 'finrhythm', id: x.key }, close: () => frSet('insp', '') })}</div>`
+      : `<div class="ssot-insp-crumb">${svg(FR_HOW[r.how].ic, 12)} 財務節奏 · ${esc(FR_HOW[r.how].label)}<button class="btn sm" type="button" aria-label="關閉檢查器" ${bind('click', () => frSet('insp', ''))}>${svg('x', 13)}</button></div>`}
     <h4>${esc(x.title)}</h4>
     <div class="fr-chips"><span class="ssot-st ${s.tone}">${esc(s.label)}</span><span class="ssot-tag">${esc(frMd(x.due))} 前</span><span class="ssot-tag">${esc(FR_FREQ[r.freq])}</span></div>
     <dl class="ssot-kv">${kv('規則', esc(frRuleText(r)) + ` <button class="fr-link" type="button" ${bind('click', () => frEditRule(r.id))}>${svg('pen', 11)} 改規則</button>`)}${kv(

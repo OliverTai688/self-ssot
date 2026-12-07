@@ -709,7 +709,9 @@ PMV.index = function () {
       <button type="button" class="btn" ${bind('click', () => openFiles())}>${svg('file', 13)} 文件庫</button>
       <button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
     ${filters}${body}
-    <div class="ssot-hint">${view === 'board' ? '拖到另一欄＝改狀態，會走同一個狀態視窗' : view === 'time' ? '每一條是一期；紅線是今天' : '勾選多個專案可以一次改狀態或重要度 · 表頭可排序 · J／K 上下一列、Enter 進專案'}</div>
+    ${view === 'board' || view === 'time' || typeof kbdHint !== 'function'
+      ? `<div class="ssot-hint">${view === 'board' ? '拖到另一欄＝改狀態，會走同一個狀態視窗' : view === 'time' ? '每一條是一期；紅線是今天' : '勾選多個專案可以一次改狀態或重要度 · 表頭可排序 · J／K 上下一列、Enter 進專案'}</div>`
+      : kbdHint([['J／K', '上下一列'], ['Enter', '進專案'], ['X', '勾選'], ['⇧F10', '動作']])}
   </div>${side}</div></div>`;
 };
 

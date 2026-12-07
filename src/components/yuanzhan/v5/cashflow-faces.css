@@ -39,8 +39,9 @@
    收單面：一塊工作面（.cf-deck）填滿整個區域。
    內部只用 1px 分隔線 —— 不再是 panel 疊 panel，空的狀態也不佔一個空框。
    ================================================================== */
+/* 第 49 輪 F-d：工作面已經在中間白卡裡，不再自己加一圈外框（巢狀卡片）；分區只靠工具列底線 */
 .cf-deck{position:relative;display:flex;flex-direction:column;min-height:min(620px,calc(100vh - 250px));
-  border:1px solid var(--border,#232931);border-radius:12px;background:var(--surface,#111418);overflow:hidden}
+  border:0;border-radius:0;background:transparent;overflow:hidden}
 .cf-dropover{position:absolute;inset:0;z-index:9;display:none;place-items:center;border-radius:12px;
   background:var(--pri-bg,#11212e);border:2px dashed var(--pri,#6cb6ff)}
 .cf-deck.over .cf-dropover{display:grid}
@@ -48,12 +49,12 @@
   border-radius:22px;padding:9px 20px;font-size:13.5px;box-shadow:0 5px 18px rgba(0,0,0,.24)}
 
 /* 工具列：分頁在上面（#tabs），這裡只放狀態、檢視切換與加入 */
-.cf-deck-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 14px;
-  border-bottom:1px solid var(--border,#232931);background:var(--surface-2,#161a20)}
+.cf-deck-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 2px;
+  border-bottom:1px solid var(--border,#232931);background:transparent}
 .cf-deck-h .sp{flex:1}
 .cf-deck-t{font-size:13.5px;color:var(--text,#e9ecf1)}
 .cf-deck-t b{font-family:var(--mono);font-size:15px}
-.cf-deck-h .btn{height:30px}
+.cf-deck-h .btn{height:var(--btn-h-md,28px)}
 .cf-seg{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--surface-3,#1d232b)}
 .cf-seg button{display:inline-flex;align-items:center;gap:5px;border:0;background:none;border-radius:6px;
   padding:4px 10px;font-size:12.5px;color:var(--text-3,#626b77);font-family:inherit;cursor:pointer}

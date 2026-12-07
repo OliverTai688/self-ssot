@@ -555,9 +555,12 @@ function fcfConfirmPanel(a, opts) {
     : a.st === 'voided' ? `已作廢：${a.voidReason || ''}`
     : a.st === 'superseded' ? `已被 ${a.supersededBy || '新版'} 取代` : locked ? cfMonthLabel(a.period) + ' 已結帳，不能確認' : '';
   const need = fields.filter(fx => !done.has(fx.key)).length - ticked;
+  // 按不了的時候直接寫原因（G-20 ④）：還沒勾任何欄位，或是自己上傳的要先勾「自核」
+  const why = ticked <= 0 ? '還沒勾要確認的欄位' : mine && !cf.self ? '這份是你上傳的：先勾上面的「自核」才能確認' : '';
+  const whyId = 'fcfWhy-' + String(a.id).replace(/[^A-Za-z0-9_-]/g, '');
   const actions = canConfirm ? `${mine ? `<label class="fl-self"><input type="checkbox" data-fl-self ${cf.self ? 'checked' : ''} ${bind('change', (event, el) => { cf.self = el.checked; render(); })}> 自核（這份是我上傳的，由我自己確認）</label>` : ''}
-    <div class="fl-row"><button type="button" class="btn sm pri" data-fcf-confirm ${ticked > 0 && (!mine || cf.self) ? '' : 'disabled'} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} ${esc(o.confirmLabel || `確認 ${ticked} 欄`)}</button>
-      <button type="button" class="btn sm" data-fcf-return ${bind('click', (event, el) => fcfReturnPop(el, a))}>退回修改</button>${need ? `<span class="fl-cmp-s">還有 ${need} 欄沒勾（勾幾欄確認幾欄）</span>` : ''}</div>` : '';
+    <div class="fl-row"><button type="button" class="btn sm pri" data-fcf-confirm ${why ? `disabled aria-describedby="${whyId}"` : ''} ${bind('click', () => flConfirm(a.id))}>${svg('check', 12)} ${esc(o.confirmLabel || `確認 ${ticked} 欄`)}</button>
+      <button type="button" class="btn sm" data-fcf-return ${bind('click', (event, el) => fcfReturnPop(el, a))}>退回修改</button>${why || need ? `<span class="fl-cmp-s" id="${whyId}"${why ? ' data-fcf-why' : ''}>${[why ? esc(why) : '', need ? `還有 ${need} 欄沒勾（勾幾欄確認幾欄）` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>` : '';
   return `<div class="fcf-cf" data-fl-confirm="${esc(a.id)}">${o.noTitle ? '' : `<h4 class="fl-it">${esc(a.file ? a.file.name : a.title)}</h4>`}
     <div class="fl-is">${o.noTitle && a.file ? esc(a.file.name) + ' · ' : ''}${esc(by)}抽出 ${fields.length} 欄${a.file && a.file.sha ? ' · 雜湊已鎖' : ''} · ${esc(a.id)} v${a.v}</div>
     ${status ? `<div class="fl-note">${esc(status)}</div>` : ''}

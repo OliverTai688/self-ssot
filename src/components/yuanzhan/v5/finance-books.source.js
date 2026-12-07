@@ -477,7 +477,7 @@ cfVaultView = function () {
       <span class="fb-vt-img">${cfIsPdf(v.f) ? '<span class="fb-pdf">PDF</span>' : ''}${cfFileTile(v.f, 'fbV-' + v.key)}</span>
       <b>${esc(v.label)} · ${v.paper ? '紙本待寄' : v.st === 'posted' ? esc(fbMd(v.d).replace('/', '–')) : v.st === 'draft' ? '待補' : '待歸帳'}</b></button>`;
   const grid = S.cfVaultMode === 'list'
-    ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl fb-vtbl"><thead><tr><th></th><th>檔名</th><th>種類</th><th>日期</th><th class="num">金額</th><th>狀態</th></tr></thead><tbody>${shown.map(v => `<tr class="ssot-r${v.key === S.fb.vSel ? ' on' : ''}" data-fb-v="${esc(v.key)}" ${bind('click', () => { S.fb.vSel = v.key; render(); })}><td class="thc">${cfFileTile(v.f, 'fbVl-' + v.key)}</td><td>${esc(v.label)}</td><td>${esc(v.kind)}</td><td>${esc(fbMd(v.d))}</td><td class="num">${v.amt == null ? '—' : nt(v.amt)}</td><td>${v.paper ? '<span class="ssot-st warn">紙本待寄</span>' : v.st === 'posted' ? '<span class="ssot-st ok">已入帳</span>' : '<span class="ssot-st pri">待歸帳</span>'}</td></tr>`).join('')}</tbody></table></div>`
+    ? `<div class="ssot-tbl-wrap"><table class="ssot-tbl fb-vtbl"><thead><tr><th></th><th>檔名</th><th>種類</th><th>日期</th><th class="num">金額</th><th>狀態</th></tr></thead><tbody>${shown.map(v => `<tr class="ssot-r${v.key === S.fb.vSel ? ' on' : ''}" data-fb-v="${esc(v.key)}" data-obj-ty="voucher" data-obj-id="${esc(v.key)}" ${bind('click', () => { S.fb.vSel = v.key; render(); })}><td class="thc">${cfFileTile(v.f, 'fbVl-' + v.key)}</td><td>${esc(v.label)}</td><td>${esc(v.kind)}</td><td>${esc(fbMd(v.d))}</td><td class="num">${v.amt == null ? '—' : nt(v.amt)}</td><td>${v.paper ? '<span class="ssot-st warn">紙本待寄</span>' : v.st === 'posted' ? '<span class="ssot-st ok">已入帳</span>' : '<span class="ssot-st pri">待歸帳</span>'}</td></tr>`).join('')}</tbody></table></div>`
     : `<div class="fb-vault">${shown.map(tile).join('')}<button type="button" class="fb-vt fb-vadd" ${bind('click', () => cfPick(false, cfIngest))}><span class="fb-vt-img">${svg('plus', 18)}</span><b>補上憑證</b></button></div>`;
   const empty = !shown.length && !missRows ? `<div class="ssot-empty">${all.length ? '沒有符合篩選的憑證' : `${cfMonthLabel(m)}還沒有憑證；收件匣交出的收據、帳本補上的發票都會收在這裡`}</div>` : '';
   const head = `<div class="om-head"><div><div class="ssot-cap">${cfPeriodBar()} ${locked ? '' : ''}</div><h3 class="om-title">${isOwner() ? `本月 ${all.length} 份憑證${missing.length ? `，缺 ${missing.length} 份` : ''}` : `我交的憑證 ${all.length} 份`}</h3></div><div class="fb-acts"><span class="ssot-seg fb-seg" role="tablist" aria-label="憑證檢視"><button type="button" class="${S.cfVaultMode !== 'list' ? 'on' : ''}" aria-pressed="${S.cfVaultMode !== 'list'}" ${bind('click', () => cfSetVaultMode('grid'))}>格狀</button><button type="button" class="${S.cfVaultMode === 'list' ? 'on' : ''}" aria-pressed="${S.cfVaultMode === 'list'}" ${bind('click', () => cfSetVaultMode('list'))}>表格</button></span></div></div>`;
@@ -558,7 +558,7 @@ function fbLedgerRow(t) {
   const files = (t.files || []).length;
   const pick = !locked;
   const picked = S.fb.lPick.includes(t.id);
-  return `<tr data-tx="${esc(t.id)}" class="fb-lr${S.selTxn === t.id ? ' sel on' : ''}${picked ? ' picked' : ''}${locked ? ' locked' : ''}" ${bind('click', event => { if (event.target.closest('button,input,select,a,label')) return; fbSelTxn(t.id); })}>
+  return `<tr data-tx="${esc(t.id)}" data-obj-ty="txn" data-obj-id="${esc(t.id)}" class="fb-lr${S.selTxn === t.id ? ' sel on' : ''}${picked ? ' picked' : ''}${locked ? ' locked' : ''}" ${bind('click', event => { if (event.target.closest('button,input,select,a,label')) return; fbSelTxn(t.id); })}>
     <td class="ssot-d-pick">${pick ? `<input type="checkbox" class="ssot-pick" aria-label="選取：${esc(t.t)}" ${picked ? 'checked' : ''} ${bind('click', (event, el) => { event.stopPropagation(); S.fb.lPick = el.checked ? [...S.fb.lPick, t.id] : S.fb.lPick.filter(x => x !== t.id); render(); })}>` : `<span class="fb-nopick" title="${esc(cfMonthLabel(t.d.slice(0, 7)))}已結帳，不能批次改">${svg('lock', 11)}</span>`}</td>
     <td class="fb-rn">${esc(String(t.ledgerRow || ''))}</td>
     <td>${c('d', { type: 'date', lb: '日期', val: t.d, text: fbDay(t.d) })}</td>
@@ -569,11 +569,11 @@ function fbLedgerRow(t) {
     <td>${c('pass', { type: 'toggle', lb: '代收付', val: t.pass, text: t.pass ? '<span class="ssot-st warn">是</span>' : '—', html: true })}</td>
     <td>${files ? `<span class="fb-vn">${files}</span>` : t.v.length ? `<span class="fb-vn" title="只標了種類：${esc(t.v.join('、'))}">${t.v.length}</span>` : '<span class="fb-vn miss">缺</span>'}</td>
     <td>${cfStage(t).replace(/chip c-n/, 'chip c-n fb-st5').replace(/chip c-t/, 'chip c-t fb-st4').replace(/chip c-p/, 'chip c-p fb-st3')}</td>
-    <td class="fb-more"><button type="button" class="miniact" aria-label="更多：${esc(t.t)}" ${bind('click', (event, el) => { event.stopPropagation(); fbMenu(el, [
+    <td class="fb-more">${typeof uaRowActsHtml === 'function' ? '' : `<button type="button" class="miniact" aria-label="更多：${esc(t.t)}" ${bind('click', (event, el) => { event.stopPropagation(); fbMenu(el, [
       { label: '上傳憑證', ic: 'paperclip', run: () => cfAttach(t.id) },
       { label: locked ? '加註' : '編輯（完整欄位）', ic: 'pen', run: () => { if (locked) { fbSelTxn(t.id); } else formTxn(t.id); } },
       ...(locked || cfMatched(t) ? [] : [{ label: '刪除', ic: 'trash', danger: true, run: () => delTxn(t.id) }])
-    ]); })}>${svg('chevronDown', 13)}</button></td></tr>`;
+    ]); })}>${svg('chevronDown', 13)}</button>`}</td></tr>`;
 }
 /* 已勾稽的交易不能直接刪（伺服器同樣擋）：刪掉再重建同一個代號就繞過了金額鎖。 */
 const fbBaseDelTxn = delTxn;
@@ -675,8 +675,7 @@ cfLedgerView = function () {
   const side = fsel ? fbFilingSide(fsel) : selShown ? fbTxnInsp(selShown) : '';
   return `<div class="ssot-split fb-page${side ? ' open' : ''}${!fsel && selShown ? ' fb-tside' : ''}" data-fb-page="ledger"><div class="ssot-main">
     <div class="om-head"><div><div class="ssot-cap">${cap}</div>${title}</div>${acts}</div>
-    ${filters}${fx}${projView || table}${filBar}${bulk}
-    <div class="ssot-hint">列號固定（排序、篩選後不變）· 點一格直接改 · Tab／Enter 移動 · 組字中不攔 Enter · 貼上試算表會先預覽</div>
+    ${filters}${fx}${projView || table}${!projView && typeof kbdHint === 'function' ? kbdHint([['Tab／Enter', '移動'], ['⇧F10', '這一筆的動作'], ['⌘V', '貼上試算表先預覽']]) : ''}${filBar}${bulk}
   </div>${side}</div>`;
 };
 function fbByProject(rows) {
@@ -684,7 +683,7 @@ function fbByProject(rows) {
   return `<div class="ssot-tbl-wrap"><table class="ssot-tbl fb-byproj"><thead><tr><th>#</th><th>日期</th><th>摘要</th><th>類別</th><th class="num">金額</th><th>狀態</th></tr></thead><tbody>${groups.map(g => {
     const list = rows.filter(t => (String(t.p || '').startsWith('PRJ') ? t.p : '公司層級') === g);
     const net = list.filter(t => !t.pass).reduce((a, t) => a + t.amt, 0);
-    return `<tr class="ssot-g"><td colspan="6"><span>${esc(cfProjLabel(g))}</span><em>${list.length} 筆 · 淨額 ${nt(net)}</em></td></tr>${list.map(t => `<tr class="ssot-r${S.selTxn === t.id ? ' on' : ''}" data-tx="${esc(t.id)}" ${bind('click', () => fbSelTxn(t.id))}><td class="fb-rn">${esc(String(t.ledgerRow || ''))}</td><td>${esc(fbMd(t.d))}</td><td>${esc(t.t)}</td><td>${esc(t.cat || '')}</td><td class="num">${nt(t.amt)}</td><td>${cfStage(t)}</td></tr>`).join('')}`;
+    return `<tr class="ssot-g"><td colspan="6"><span>${esc(cfProjLabel(g))}</span><em>${list.length} 筆 · 淨額 ${nt(net)}</em></td></tr>${list.map(t => `<tr class="ssot-r${S.selTxn === t.id ? ' on' : ''}" data-tx="${esc(t.id)}" data-obj-ty="txn" data-obj-id="${esc(t.id)}" ${bind('click', () => fbSelTxn(t.id))}><td class="fb-rn">${esc(String(t.ledgerRow || ''))}</td><td>${esc(fbMd(t.d))}</td><td>${esc(t.t)}</td><td>${esc(t.cat || '')}</td><td class="num">${nt(t.amt)}</td><td>${cfStage(t)}</td></tr>`).join('')}`;
   }).join('')}</tbody></table></div>`;
 }
 function fbBatchCat(ids, cat) {

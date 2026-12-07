@@ -640,7 +640,7 @@ function cfRow(it) {
   const more = own
     ? `<span class="fc-more"><button class="miniact" type="button" aria-label="更多" aria-expanded="${S.fc.more === it.id}" ${bind('click', () => { S.fc.more = S.fc.more === it.id ? '' : it.id; render(); })}>${svg('chevronDown', 13)}</button>${S.fc.more === it.id ? `<span class="fc-more-pop" role="menu"><button type="button" role="menuitem" class="dgr" ${bind('click', () => { S.fc.more = ''; cfDiscard(it.id); })}>${svg('trash', 12)} 丟棄草稿</button></span>` : ''}</span>`
     : '';
-  const acts = it.kind === 'appr' ? `<button class="btn sm pri" onclick="advReimb('${it.r.id}')">核准</button>` : more;
+  const acts = it.kind === 'appr' ? `<button class="btn sm" onclick="advReimb('${it.r.id}')">核准</button>` : more;
   const on = S.fc.sel === it.id;
   const main = `<tr class="${checked ? 'sel' : ''}${on ? ' fc-on' : ''}" data-fc-row="${esc(it.id)}" ${bind('click', e => {
     if (e.target && e.target.closest && e.target.closest('button,input,a,select,label')) return;

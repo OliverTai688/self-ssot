@@ -1,0 +1,138 @@
+/* ==================================================================
+   第 49 輪：動作選單、列上露出的快速動作、快選浮層、hover 卡、鍵盤提示、按鈕三尺寸四級。
+   顏色一律 token（var(--x, 退路)），尺寸 token 定義在 :host。
+   ================================================================== */
+:host{--btn-h-sm:24px;--btn-h-md:28px;--btn-h-lg:36px;--btn-fs-sm:12px;--btn-fs-md:12.5px;--btn-fs-lg:13.5px;--btn-r:6px}
+
+/* ---------- 按鈕：三尺寸（sm 24 列內、md 28 工具列、lg 36 主按鈕）× 四級（pri 實心／sec 淡底／ghost 無底／link 藍字） ---------- */
+.btn{height:var(--btn-h-md);font-size:var(--btn-fs-md);border-radius:var(--btn-r)}
+.btn.sm{height:var(--btn-h-sm);font-size:var(--btn-fs-sm)}
+.btn.lg{height:var(--btn-h-lg);font-size:var(--btn-fs-lg);padding:0 16px}
+/* 主按鈕＝實心（DP5：一個畫面一顆，放標題列右側或批次列）。列內的小 pri 維持淡底，不搶標題列那一顆。 */
+.btn.pri:not(.sm),.om-head .btn.pri,.om-head .fr-acts>.btn.pri,.om-head .fb-acts>.btn.pri{background:var(--pri,#6cb6ff);border-color:transparent;color:var(--on-pri,#07121b);font-weight:600}
+.btn.pri:not(.sm):hover,.om-head .btn.pri:hover{background:color-mix(in srgb,var(--pri,#6cb6ff) 86%,var(--text,#e9ecf1));color:var(--on-pri,#07121b)}
+.om-head .btn.pri{height:var(--btn-h-lg);min-height:var(--btn-h-lg);font-size:var(--btn-fs-lg);padding:0 14px;border-radius:calc(var(--btn-r) + 2px)}
+.btn.sec{background:var(--surface-2,#161a20);border-color:var(--border-2,#2e3540);color:var(--text-2,#99a2af)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text-2,#99a2af)}
+.btn.ghost:hover{background:var(--hover-overlay,rgba(255,255,255,.05));color:var(--text,#e9ecf1)}
+.btn.danger{background:var(--danger-bg,#2a1513);border-color:var(--danger-br,#5d2b26);color:var(--danger,#ef8a82)}
+.btn.danger:hover{background:color-mix(in srgb,var(--danger-bg,#2a1513) 80%,var(--danger,#ef8a82))}
+.btn:focus-visible,.ui-ra:focus-visible,.iconbtn:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+.btn[disabled],.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+/* 文字連結：一種樣式（舊 class 先當別名，之後各輪改成 .btn.link） */
+.btn.link,.pmd-link,.fr-go,.fx-go,.fr-link,.sd-link,.jd-link,.sitv-lk,.opl-plk,.ssot-src,.sr-link{background:none;border:0;padding:0;height:auto;color:var(--pri,#6cb6ff);font-size:var(--btn-fs-md);cursor:pointer;text-decoration:none;font-family:inherit}
+.btn.link:hover,.pmd-link:hover,.fr-go:hover,.fx-go:hover,.fr-link:hover,.sd-link:hover,.jd-link:hover,.sitv-lk:hover,.opl-plk:hover,.ssot-src:hover,.sr-link:hover{text-decoration:underline;text-underline-offset:2px;background:none}
+.btn.link:focus-visible,.pmd-link:focus-visible,.fr-go:focus-visible,.fx-go:focus-visible,.sd-link:focus-visible,.ssot-src:focus-visible,.sr-link:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px;border-radius:3px}
+.btn.link.danger{color:var(--danger,#ef8a82)}
+.btn.link[disabled]{color:var(--text-3,#626b77);text-decoration:none}
+/* 送出中 */
+.btn.ui-busy,.ui-busy{position:relative;cursor:progress}
+.btn.ui-busy::after{content:"";width:11px;height:11px;margin-left:2px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ui-spin .7s linear infinite}
+@keyframes ui-spin{to{transform:rotate(360deg)}}
+/* 手機觸控：按鈕至少 40 高 */
+@media (max-width:820px) and (pointer:coarse){.btn,.btn.sm,.iconbtn,.ui-ib{min-height:40px}.iconbtn,.ui-ib{min-width:40px}.om-head .btn.pri.pri{min-height:40px}}
+
+/* ---------- 動作選單（gsOpenPop 浮層） ---------- */
+.gs-pop.ui-menu{width:auto;min-width:236px;max-width:min(320px,calc(100vw - 16px));padding:6px;border-radius:12px;font-size:13px}
+.ui-mh{padding:6px 10px 6px;font-size:12px;color:var(--text-3,#626b77);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+.ui-mlist{display:flex;flex-direction:column}
+.ui-mi{display:flex;align-items:center;gap:9px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.ui-mi svg{width:14px;height:14px;flex:none;color:var(--text-2,#99a2af);stroke-width:1.8}
+.ui-mi:hover,.ui-mi:focus-visible,.ui-mi:focus{background:var(--hover-overlay,rgba(255,255,255,.06));outline:none}
+.ui-mi:focus-visible{box-shadow:inset 0 0 0 2px var(--pri,#6cb6ff)}
+.ui-mi.on{color:var(--pri,#6cb6ff)}
+.ui-mi.on>svg:last-child{color:var(--pri,#6cb6ff)}
+.ui-mi.danger,.ui-mi.danger svg{color:var(--danger,#ef8a82)}
+.ui-ml{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ui-mi .ssot-st{flex:none}
+.ui-mi em{flex:1;font-style:normal;font-size:11.5px;color:var(--text-3,#626b77);text-align:right;white-space:nowrap}
+.ui-mi .ssot-st+em{text-align:left}
+.ui-mi kbd{flex:none;min-width:18px;padding:0 4px;border-radius:4px;background:var(--surface-3,#1d232b);color:var(--text-3,#626b77);font:11px/18px var(--mono,ui-monospace,monospace);text-align:center}
+.ui-mi .av{flex:none;width:18px;height:18px;font-size:10px}
+.ui-mi-sp{width:14px;flex:none}
+.ui-msep{height:1px;margin:4px 6px;background:var(--border,#232931)}
+.ui-mback{display:flex;align-items:center;gap:6px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:none;color:var(--text-2,#99a2af);font:inherit;font-size:12px;cursor:pointer}
+.ui-mback:hover{background:var(--hover-overlay,rgba(255,255,255,.06));color:var(--text,#e9ecf1)}
+.ui-mback svg{width:13px;height:13px}
+.ui-mf{display:flex;align-items:center;gap:6px;margin:2px 2px 6px;padding:0 8px;height:30px;border-radius:8px;background:var(--surface-2,#161a20);color:var(--text-3,#626b77)}
+.ui-mf svg{width:13px;height:13px}
+.ui-mf input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px}
+.ui-mdate{display:flex;align-items:center;gap:9px;min-height:34px;padding:0 10px;border-radius:8px;color:var(--text,#e9ecf1)}
+.ui-mdate svg{flex:none;width:14px;height:14px;color:var(--text-2,#99a2af)}
+.ui-mdate .ui-ml{flex:none}
+.ui-mdate input{flex:1;min-width:0;max-width:150px;margin-left:auto;height:26px;padding:0 6px;border:1px solid var(--border-2,#2e3540);border-radius:6px;background:var(--surface-2,#161a20);color:var(--text,#e9ecf1);font:inherit;font-size:12.5px}
+.ui-mnone{padding:8px 10px;font-size:12.5px;color:var(--text-3,#626b77)}
+.ui-mfx{display:flex;flex-direction:column;gap:3px;padding:6px 10px 4px;margin-top:4px;border-top:1px solid var(--border,#232931);font-size:12px;color:var(--text-2,#99a2af)}
+.ui-mfx:empty{display:none}
+.ui-fxh{font-size:11px;color:var(--text-3,#626b77)}
+.ui-fxi{display:flex;align-items:center;gap:5px}
+.ui-fxi svg{width:11px;height:11px;color:var(--text-3,#626b77)}
+.ssot-pop .ssot-pop-fx{margin:6px -4px 0}
+.ssot-pop-r.bad{border-color:var(--danger,#ef8a82)}
+/* 手機：底部動作表（同一份清單，觸控高度 44） */
+.gs-pop.ui-menu.ui-sheet{z-index:95;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;min-width:0;max-height:min(70vh,560px);border-radius:16px 16px 0 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));box-shadow:var(--shadow,0 -8px 32px rgba(0,0,0,.4))}
+.gs-pop.ui-menu.ui-sheet::before{content:"";display:block;width:36px;height:4px;margin:2px auto 8px;border-radius:2px;background:var(--border-3,#3a424e)}
+.ui-sheet .ui-mi{min-height:44px;font-size:14.5px}
+.ui-sheet .ui-mi:focus:not(:focus-visible){box-shadow:none}
+.ui-sheet .ui-mh{max-width:none}
+
+/* ---------- 列上露出的 1～2 項＋⋯（hover／聚焦才出現，觸控常駐 ⋯） ---------- */
+/* ⋯ 所在的格子一律是定位容器：固定欄（sticky）時由 ssot-ui 那條更具體的規則接手，其餘（含固定欄被關掉的窄螢幕）用 relative，
+   每列的 ⋯ 才會留在自己那一列，不會全部疊到同一點 */
+tr[data-obj-ty]>td:has(>.ui-rowacts){position:relative}
+/* 固定欄被關掉（.ssot-stk-off）時 ssot-ui 仍給固定欄位移量 left：改成 relative 之後會真的被推走，這裡歸零 */
+.ssot-stk-off>.ssot-tbl>tbody>tr[data-obj-ty]>td[data-stk]:has(>.ui-rowacts){left:auto}
+/* 照 after G-17：列尾只是幾顆無框圖示，左側淡出蓋住格子裡的字，不是一塊浮起來的卡 */
+.ui-rowacts{position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:2;display:none;align-items:center;gap:2px;padding:2px 2px 2px 16px;background:linear-gradient(to right,transparent,var(--surface,#111418) 14px)}
+tr[data-obj-ty]:hover .ui-rowacts,tr[data-obj-ty]:focus-within .ui-rowacts,tr[data-obj-ty].ui-menu-on .ui-rowacts{display:inline-flex}
+.ui-ra{display:inline-grid;place-items:center;width:var(--btn-h-sm);height:var(--btn-h-sm);padding:0;border:0;border-radius:6px;background:none;color:var(--text-2,#99a2af);cursor:pointer}
+.ui-ra:hover{background:var(--hover-overlay,rgba(255,255,255,.06));color:var(--text,#e9ecf1)}
+.ui-ra svg{width:14px;height:14px;stroke-width:1.8}
+.ui-ra[aria-expanded="true"]{color:var(--pri,#6cb6ff)}
+/* 列聚焦時（Tab 到列內）⋯ 本身也要看得見：舊的 .if-rowact 只在 hover／選取時不透明 */
+.ui-rowacts .if-rowact{opacity:1}
+/* 觸控或窄螢幕：⋯ 常駐（長按是主要入口，⋯ 是看得到的那一個） */
+@media (hover:none),(pointer:coarse),(max-width:820px){
+  /* 不加 padding：按鈕所在的格子會隨欄寬換位置，加寬格子會讓表格重排、按鈕又換格（來回跳） */
+  .ui-rowacts{display:inline-flex;background:transparent;box-shadow:none}
+  .ui-rowacts .ui-ra:not([data-ui-more]){display:none}
+  .ui-rowacts .ui-ra{width:30px;height:30px}
+  /* 觸控目標 40×40：看起來仍是 30 的圖示，用透明外圈把點擊區撐大 */
+  .ui-rowacts .ui-ra[data-ui-more]{width:40px;height:40px;margin:-5px}
+  [data-obj-ty]{-webkit-touch-callout:none}
+}
+/* 長按回饋 */
+[data-obj-ty].ui-lp{transition:transform .5s ease,background-color .2s;transform:scale(.985);background:var(--hover-overlay,rgba(255,255,255,.05))}
+@media (prefers-reduced-motion:reduce){[data-obj-ty].ui-lp{transform:none}}
+
+/* ---------- 就地加一句 ---------- */
+.gs-pop.ui-prompt{width:min(340px,calc(100vw - 16px));padding:10px;border-radius:12px}
+.ui-ph{font-size:12px;color:var(--text-3,#626b77);margin:0 2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ui-prompt textarea{width:100%;box-sizing:border-box;min-height:52px;resize:vertical;padding:7px 9px;border:1px solid var(--border-2,#2e3540);border-radius:8px;background:var(--surface-2,#161a20);color:var(--text,#e9ecf1);font:inherit;font-size:13px;line-height:1.5}
+.ui-prompt textarea:focus{outline:none;border-color:var(--pri,#6cb6ff)}
+.ui-pa{display:flex;align-items:center;gap:6px;margin-top:8px}
+.ui-perr{flex:1;font-size:12px;color:var(--danger,#ef8a82)}
+
+/* ---------- hover 卡（uiTip）：一套樣式，取代 awTip／flTip ---------- */
+.ui-tip{position:fixed;z-index:70;display:none;max-width:320px;padding:9px 12px;border-radius:10px;background:var(--surface,#111418);color:var(--text,#e9ecf1);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.35)),0 0 0 1px var(--border,#232931);font-size:12.5px;line-height:1.6;pointer-events:auto}
+.ui-tip.on{display:block}
+.ui-tip kbd{margin-left:6px;padding:0 4px;border-radius:4px;background:var(--surface-3,#1d232b);color:var(--text-3,#626b77);font:11px/16px var(--mono,ui-monospace,monospace)}
+.ui-tip .fl-tip-r{display:flex;align-items:center;gap:8px;margin-top:6px}
+.ui-tip .fl-tip-s{margin-top:4px;font-size:11.5px;color:var(--text-3,#626b77)}
+/* 舊的三套 hover 卡（AI 工作台、金流、圖表）外觀對齊 uiTip：同底色、圓角、陰影、字級 */
+.vtip,.aw-tip,.fl-tip{background:var(--surface,#111418);color:var(--text,#e9ecf1);border:0;border-radius:10px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.35)),0 0 0 1px var(--border,#232931);font-size:12.5px;line-height:1.6}
+.aw-tip,.fl-tip{padding:9px 12px}
+
+/* ---------- 表格取得焦點時的一行快捷鍵 ---------- */
+.ui-kbd{display:none;flex-wrap:wrap;gap:4px 14px;padding:6px 2px 0;font-size:11.5px;color:var(--text-3,#626b77)}
+.ui-kbd.on{display:flex}
+.ui-kbd span{display:inline-flex;align-items:center;gap:5px}
+.ui-kbd kbd{padding:0 5px;border-radius:4px;background:var(--surface-3,#1d232b);color:var(--text-2,#99a2af);font:11px/17px var(--mono,ui-monospace,monospace)}
+
+/* ---------- 檢查器標題列 ---------- */
+.ui-ih{display:flex;align-items:center;gap:6px;min-height:32px;font-size:12.5px;color:var(--text-3,#626b77)}
+.ui-ih svg{width:12px;height:12px}
+.ui-ih-c{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ui-ih-sp{flex:1}
+.ui-ib{display:inline-grid;place-items:center}
+.ssot-insp-crumb>.ui-ih{flex:1;min-width:0}

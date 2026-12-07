@@ -248,7 +248,8 @@ function pickMilestone(db: DBish) {
   proto.getBoundingClientRect = function (this: Element) {
     if (this === r.root.ownerDocument.documentElement) return R(0, 0, 1440, 900)
     if (this.closest('[inert], [hidden]')) return R(0, 0, 0, 0)
-    if (this.matches('.fb-more button')) return chevronRect
+    // assert-change: Owner #72 第 49 輪 帳本列尾的 ⌄ 換成全站動作選單的 ⋯（同一個位置、同一個錨點規則）
+    if (this.matches('.fb-more [data-ui-more]')) return chevronRect
     return R(100, 100, 60, 20)
   }
   r.workbench.navigate('money', 0)
@@ -256,8 +257,9 @@ function pickMilestone(db: DBish) {
   await click(one('[data-cf-tree] [data-cf-node="ledger"]'), 60)
   const pickRow = async () => {
     for (const row of all('table[data-fb-ledger] tr[data-tx]')) {
-      await click(row.querySelector('.fb-more button'), 30)
-      const del = all('#fbPop .fb-menu button').find((b) => /刪除/.test(text(b)))
+      // assert-change: Owner #72 第 49 輪 選單是全站同一份（.gs-pop.ui-menu），刪除那一項照舊找「刪除」
+      await click(row.querySelector('.fb-more [data-ui-more]'), 30)
+      const del = all('.gs-pop.ui-menu .ui-mi').find((b) => /刪除/.test(text(b)))
       if (del) return { row, del }
       k.win.document.dispatchEvent(new k.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       ;(one('#fbPopWrap') as HTMLElement | null)?.click()
@@ -266,7 +268,8 @@ function pickMilestone(db: DBish) {
     return null
   }
   const hit = await pickRow()
-  check('（帳本有可以刪的交易，選單是 #fbPop）', !!hit && !!one('#fbPop .fb-menu'))
+  // assert-change: Owner #72 第 49 輪 帳本列尾選單改成全站動作選單
+  check('（帳本有可以刪的交易，選單是全站動作選單）', !!hit && !!one('.gs-pop.ui-menu'))
   const id = hit?.row.getAttribute('data-tx') || ''
   await click(hit?.del, 60)
   const pop = one('.gs-pop.if-confirm')

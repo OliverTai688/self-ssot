@@ -444,7 +444,8 @@ function sitvCard(o) {
          render();
        })}</div>`
     : `<div class="sitv-acts">${state === 'confirmed' || state === 'edited' ? `<span class="ssot-chip ok">${state === 'edited' ? '已修改' : '已確認'}</span>` : state === 'hidden' ? '<span class="ssot-chip">已隱藏</span>' : ''}${
-        state === 'confirmed' || state === 'edited' ? '' : btn('確認', () => decide('confirm', '', '已確認'), 'pri')
+        // 第 49 輪 C-08：實況卡片一疊，每張的「確認」是列內重複動作（次要），不是這個畫面的主按鈕
+        state === 'confirmed' || state === 'edited' ? '' : btn('確認', () => decide('confirm', '', '已確認'), '')
       }${btn('修改', () => {
         SITV.editing = o.id;
         SITV.editText = o.value;

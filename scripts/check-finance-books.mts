@@ -288,9 +288,10 @@ async function main() {
     const rowNo = flat(m.one('tr[data-tx="T2"] .fb-rn'))
     await m.click(m.button('金額', 'table[data-fb-ledger] thead'))
     check('F 排序後列號不變', flat(m.one('tr[data-tx="T2"] .fb-rn')) === rowNo)
-    await m.click(m.one('tr[data-tx="T2"] .fb-more button'))
-    check('F 已勾稽的交易，更多選單沒有「刪除」（要先解除勾稽）', !!m.one('#fbPop .fb-menu') && !/刪除/.test(m.text('#fbPop')), m.text('#fbPop'))
-    m.key(m.one('#fbPop'), 'Escape')
+    // assert-change: Owner #72 第 49 輪 帳本列尾的 ⌄ 收進全站同一份動作選單（⋯ 與右鍵同清單）；斷言內容不變：已勾稽的沒有「刪除」
+    await m.click(m.one('tr[data-tx="T2"] .fb-more [data-ui-more]'))
+    check('F 已勾稽的交易，更多選單沒有「刪除」（要先解除勾稽）', !!m.one('.gs-pop.ui-menu') && !/刪除/.test(m.text('.gs-pop.ui-menu')), m.text('.gs-pop.ui-menu'))
+    m.key(m.one('.gs-pop.ui-menu .ui-mi'), 'Escape')
     await tick(10)
     check('F 已勾稽的金額鎖定，hover 說明要先解除', m.one('tr[data-tx="T2"] [data-fb-lock="matched"]')?.getAttribute('title')?.includes('已和銀行勾稽，金額鎖定') === true && !m.one('tr[data-tx="T2"] button[aria-label*="金額"]'))
     await m.click(m.one('tr[data-tx="T2"] .fb-rn'))
