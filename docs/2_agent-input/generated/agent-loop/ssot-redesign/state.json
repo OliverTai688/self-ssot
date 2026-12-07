@@ -821,8 +821,19 @@
         "F-25",
         "P-19"
       ],
-      "status": "todo",
-      "scope": "#64 部分確認；#65 報價單、驗收單兩種確認文件；RES-048 ART-6 雲端轉 PDF（用既有 Google Drive 連線匯出，只下載、不寄出，連線不可用時退回瀏覽器列印）；第 15 輪 carry：定稿原檔存 R2（OperatingAsset）、並發抽取費用漏記改預留帳、formData 大小先驗、AI 草稿交接檢查已結帳月份；完整帳號規則再收緊（NFKC 後刪 \\p{Cf}、中文數字）"
+      "status": "done",
+      "scope": "#64 部分確認；#65 報價單、驗收單兩種確認文件；RES-048 ART-6 雲端轉 PDF（用既有 Google Drive 連線匯出，只下載、不寄出，連線不可用時退回瀏覽器列印）；第 15 輪 carry：定稿原檔存 R2（OperatingAsset）、並發抽取費用漏記改預留帳、formData 大小先驗、AI 草稿交接檢查已結帳月份；完整帳號規則再收緊（NFKC 後刪 \\p{Cf}、中文數字）",
+      "result": "安全驗證 PASS（三種身分打 API＋DB 實測，部分確認守門、確認值只負責人、下載 11 種非法皆同一句 404、20MB chunked 413、14 種帳號繞法皆拒）；畫面驗證 PASS（F-24、F-25、P-19 五種寬度 × 負責人／成員）。",
+      "carry": [
+        "保險庫用 NODE_ENV=production 判斷，Vercel 預覽也會寫 R2——改用 VERCEL_ENV==='production' 並確認 Preview 環境沒有正式 R2 金鑰",
+        "reports/pdf 的 HTML 由瀏覽器送來，內容沒綁核准快照",
+        "兩條下載路由補 nosniff",
+        "帳號規則字母 O 當 0、數字間隔 4 個以上空白仍繞得過（第 34 輪既有）",
+        "抽取預留並發 10 個以上可能 20 秒逾時（不漏帳）",
+        "F-24 核准後主按鈕樣式與 after 不同；來源快照長清單膠囊被裁；P-19 驗收列 1440 堆三行",
+        "部分確認說明句精簡；退回列印時行內標示與 toast 重複（375 蓋住）",
+        "驗收單多里程碑時加「請選里程碑」空白預設"
+      ]
     },
     {
       "n": 44,
@@ -879,8 +890,9 @@
       "phase": "安全補強 H2",
       "lane": "S",
       "ids": [],
-      "status": "todo",
-      "scope": "頻道建立／更新權限：非負責人改既有頻道沿用 createdByProfileId、kind 不可改（不可改成或改掉 MAIN）、只有建立者能改、新建 author 必須本人；刪頻道限制不可繞；畫面 pm-chat 刪除入口與伺服器一致；禁止管線外呼叫 withSoftDeleteScope 的斷言"
+      "status": "done",
+      "scope": "頻道建立／更新權限：非負責人改既有頻道沿用 createdByProfileId、kind 不可改（不可改成或改掉 MAIN）、只有建立者能改、新建 author 必須本人；刪頻道限制不可繞；畫面 pm-chat 刪除入口與伺服器一致；禁止管線外呼叫 withSoftDeleteScope 的斷言",
+      "note": "併入第 47 輪（安全補強 H1）一起上線"
     },
     {
       "n": 49,
@@ -1081,6 +1093,11 @@
     {
       "round": 22,
       "at": "2026-12-07T09:01",
+      "verdict": "PASS"
+    },
+    {
+      "round": 43,
+      "at": "2026-12-07T09:14",
       "verdict": "PASS"
     }
   ]
