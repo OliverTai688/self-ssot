@@ -17,36 +17,6 @@
       "count": 1
     },
     {
-      "key": "訊號/詢問與回覆|1440|closed|clipped|td.ssot-d-html>span.sr-src>span.sr-src-t \"日誌 · 戴宇星 #/# · L\"",
-      "severe": true,
-      "detail": "需要 118px、只有 103px：「日誌 · 戴宇星 9/12 · L14」",
-      "count": 1
-    },
-    {
-      "key": "訊號/詢問與回覆|1440|closed|clipped|td.ssot-d-html>span.sr-who>span \"王志明會計師\"",
-      "severe": true,
-      "detail": "需要 73px、只有 40px：「王志明會計師」",
-      "count": 1
-    },
-    {
-      "key": "訊號/詢問與回覆|1440|closed|clipped|td.ssot-d-html>span.sr-who>span.sr-arr \"→\"",
-      "severe": true,
-      "detail": "需要 22px、只有 7px：「→」",
-      "count": 1
-    },
-    {
-      "key": "訊號/詢問與回覆|1440|closed|clipped|tr.ssot-r>td.ssot-d-html>span.sr-rp \"已 # 小時沒有我方發言\"",
-      "severe": true,
-      "detail": "需要 120px、只有 88px：「已 11 小時沒有我方發言」",
-      "count": 1
-    },
-    {
-      "key": "訊號/詢問與回覆|1440|closed|narrow|td.ssot-d-html>span.sr-who>span \"公司\"",
-      "severe": true,
-      "detail": "寬 13.3px、1 行：「公司」",
-      "count": 1
-    },
-    {
       "key": "金流/財務節奏|1024|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
       "severe": true,
       "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",

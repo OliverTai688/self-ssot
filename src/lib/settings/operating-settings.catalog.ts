@@ -37,7 +37,7 @@ export type SettingField = BaseField &
         aliases?: Record<string, string>
       }
     | { kind: "boolean"; defaultValue: boolean }
-    | { kind: "text"; defaultValue: string; maxLength: number; placeholder?: string }
+    | { kind: "text"; defaultValue: string; maxLength: number; placeholder?: string; /** 有填就要整串符合（第 45 輪 notice.prefs）；空字串一律可以。 */ pattern?: string }
   )
 
 export const OPERATING_SETTING_FIELDS: SettingField[] = [
@@ -148,6 +148,18 @@ export const OPERATING_SETTING_FIELDS: SettingField[] = [
     help: "訊號 › 通知裡留言類的已讀（每個人各自一份）：since:<開始記錄的時刻>|讀過的留言 id。",
     defaultValue: "",
     maxLength: 4000,
+    hidden: true,
+  },
+  {
+    key: "notice.prefs",
+    section: "personal",
+    kind: "text",
+    // 只收可以關掉的種類（與畫面 SD_NT_MUTABLE 同一份）：要你回覆、做決定、提醒的不能關（D1）
+    pattern: "^mute:((notice|line|reply|task|agverdict|agclosed)(,(notice|line|reply|task|agverdict|agclosed))*)?\\|unread:[^|]*$",
+    label: "通知的個人設定",
+    help: "訊號 › 通知的「這類不再通知」與「標為未讀」（每個人各自一份）：mute:<種類,…>|unread:<種類:id,…>。只影響自己的通知列表與鈴鐺，不改對方看到的已讀。",
+    defaultValue: "",
+    maxLength: 2000,
     hidden: true,
   },
   {
@@ -283,6 +295,9 @@ export function parseSettingValue(field: SettingField, raw: unknown): ParsedSett
   const trimmed = raw.trim()
   if (trimmed.length > field.maxLength) {
     return { ok: false, error: `${field.label}最多 ${field.maxLength} 個字。` }
+  }
+  if (field.pattern && trimmed && !new RegExp(field.pattern).test(trimmed)) {
+    return { ok: false, error: `${field.label}的格式不對。` }
   }
   return { ok: true, value: trimmed }
 }

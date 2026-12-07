@@ -122,7 +122,8 @@ check('F 待確認預設只露 1 則（點標題展開）', /顯示 1 則，點�
 const style = String((await import(runtimePath ? runtimePath.replace(/runtime\.js$/, 'styles.ts') : '../src/components/yuanzhan/v5/styles.ts').catch(() => ({ v5Styles: '' }))).v5Styles || '')
 check('F 「問了什麼」是最寬的一欄、一列一行（固定欄寬、內容欄拿剩下的，hover 看全文）', /\[data-ssot-tbl="srMaster"\]\{table-layout:fixed\}/.test(style) && /td\[data-col="text"\] \.sr-q\{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap/.test(style))
 check('F 型別化表格的頭像有尺寸（圓形，不是細框字母）', /\.ssot-avs \.av,\.sr-who \.av\{width:20px;height:20px;border-radius:50%/.test(style))
-check('F 欄寬：誰 → 向誰 136、來源 136、回覆 104（原本 190／200／140 把內容欄擠到 160px）', /data-col="who" style="width:136px"/.test(one('[data-ssot-tbl="srMaster"] thead')?.innerHTML || '') && /data-col="src" style="width:136px"/.test(one('[data-ssot-tbl="srMaster"] thead')?.innerHTML || '') && /data-col="reply" style="width:104px"/.test(one('[data-ssot-tbl="srMaster"] thead')?.innerHTML || ''))
+// assert-change: Owner r45-1（2026-12-07 第 45 輪）1440 寬「誰 → 向誰」「來源」不截字：136 → 152（內容欄仍是最寬的一欄，1180 以下來源欄照舊收起）
+check('F 欄寬：誰 → 向誰 152、來源 152、回覆 104（原本 190／200／140 把內容欄擠到 160px）', /data-col="who" style="width:152px"/.test(one('[data-ssot-tbl="srMaster"] thead')?.innerHTML || '') && /data-col="src" style="width:152px"/.test(one('[data-ssot-tbl="srMaster"] thead')?.innerHTML || '') && /data-col="reply" style="width:104px"/.test(one('[data-ssot-tbl="srMaster"] thead')?.innerHTML || ''))
 
 /* A. S-04 提醒 --------------------------------------------------------- */
 await click(tree('remind'), 60)

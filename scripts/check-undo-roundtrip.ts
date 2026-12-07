@@ -346,6 +346,39 @@ async function main() {
     await settingsSvc.updateOperatingSetting(owner, ownerSeat, "ai.dailyNotes", true)
     check("P2 打開回來：排程照跑", (await notesSvc.dailyNotesEnabled()) === true)
 
+    /* U45 議題結案的 ⌘Z（第 45 輪）：重開要明確意圖；通過復原守門的復原算意圖，舊副本不算 ------------ */
+    {
+      const agId = `AG-R45U-${ts}`
+      const agRow = (doneAt: number) => ({ id: agId, type: "agenda", subType: "agenda", title: "復原結案測試", titleAuto: false, author: "lily", day: "2026-12-07", space: "team", secs: [{ h: "說明", blocks: [] }, { h: "結論", blocks: [{ id: "c1", t: "p", text: "結論" }] }], agenda: { owner: "", due: "", bornDay: "2026-12-07", carried: [], doneAt, watcher: "", msgs: [], files: [], fileIds: [], issueId: "" } })
+      const agCmd = (r: string, op: "create" | "update", doneAt: number, extra?: Partial<Cmd>): Cmd => ({ clientRef: r, op, ent: "議題物件", label: agId, changes: [{ collection: "docObjects", id: agId, op, after: agRow(doneAt) }], ...extra })
+      const agDone = async () => Number((((await db.operatingDocObject.findUnique({ where: { id: resolveWorkbenchRowId("docObjects", agId) }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { doneAt?: number } }).agenda?.doneAt ?? 0)
+      try {
+        const rMk = ref("u45-mk"), rClose = ref("u45-close"), rStale = ref("u45-stale")
+        await send("lily", [agCmd(rMk, "create", 0)])
+        await send("lily", [agCmd(rClose, "update", 1764902000000)])
+        await send("lily", [agCmd(rStale, "update", 0)])
+        check("U45 建立者的舊副本（doneAt 0、沒有重開標記、不是復原）不算重開", (await agDone()) === 1764902000000)
+        const rOpen = ref("u45-open"), rClose3 = ref("u45-close3"), und3Ref = ref("u45-undo3")
+        const marked = { ...agRow(0), agenda: { ...agRow(0).agenda, reopenOf: await agDone(), reopenedAt: Date.now() } }
+        await send("lily", [{ ...agCmd(rOpen, "update", 0), changes: [{ collection: "docObjects", id: agId, op: "update", after: marked }] }])
+        check("U45 建立者按重開（帶標記）→ 重開", (await agDone()) === 0)
+        await send("lily", [agCmd(rClose3, "update", 1764902200000)])
+        const und3 = await send("lily", [agCmd(und3Ref, "update", 0, { undoOf: rClose3 })])
+        check("U45 結案後 ⌘Z（通過復原守門）→ 議題重開，跟畫面一致", !rejected(und3, und3Ref) && (await agDone()) === 0, rejected(und3, und3Ref) ?? null)
+        // 負責人結案別人（lily）的議題會寫結案通知；負責人 ⌘Z 復原 → 議題重開、通知一起拿掉
+        const rOwnClose = ref("u45-ownclose"), rOwnUndo = ref("u45-ownundo")
+        await send("owner", [agCmd(rOwnClose, "update", 1764902300000)])
+        const noticeNow = async () => ((((await db.operatingDocObject.findUnique({ where: { id: resolveWorkbenchRowId("docObjects", agId) }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { closedNotice?: unknown } }).agenda?.closedNotice ?? null)
+        const hadNotice = !!(await noticeNow())
+        const ownUndo = await send("owner", [{ ...agCmd(rOwnUndo, "update", 0, { undoOf: rOwnClose }), changes: [{ collection: "docObjects", id: agId, op: "update", after: { ...agRow(0), agenda: { ...agRow(0).agenda, verdict: { act: "close", to: "lily", by: "yz", at: 1764902300000, seenAt: 0 } } } }] }])
+        const verdictNow = ((((await db.operatingDocObject.findUnique({ where: { id: resolveWorkbenchRowId("docObjects", agId) }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { verdict?: unknown } }).agenda?.verdict ?? null)
+        check("U45 負責人結案別人的議題後 ⌘Z：議題重開、結案通知拿掉（建立者不再看到）", hadNotice && !rejected(ownUndo, rOwnUndo) && (await agDone()) === 0 && (await noticeNow()) === null, { hadNotice, rej: rejected(ownUndo, rOwnUndo) ?? null })
+        check("U45 ⌘Z 復原結案時，送回來的 verdict（act:close）也一起清掉", verdictNow === null, verdictNow)
+      } finally {
+        await db.operatingDocObject.deleteMany({ where: { id: resolveWorkbenchRowId("docObjects", agId) } }).catch(() => {})
+      }
+    }
+
     /* P3 登入落點舊值對照 ------------------------------------------------ */
     const land = await settingsSvc.updateOperatingSetting(owner, ownerSeat, "ui.landingWorkbench", "commit")
     check("P3 送舊值 commit：存成新結構的 project", land.basic["ui.landingWorkbench"] === "project", land.basic)

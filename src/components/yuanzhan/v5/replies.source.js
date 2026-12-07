@@ -574,22 +574,19 @@ VIEWS.signal=tab=>{const out=rqBaseSignal(tab);return tab===0&&space==='team'?rq
 /* ---- 收工檢查 ---- */
 function rqNudgedAfterLate(r){return r.nudges.some(n=>n.at>=r.sentAt+REPLY_HOURS*HOUR)}
 function rqBlockers(){return rqLate().filter(r=>r.to===DB.me?!r.deferReason:!rqNudgedAfterLate(r))}
+/* 收工檢查（第 45 輪 S-b）：不再開「收工前，還有 N 件」對話框。收工的家是訊號 › 收工檢查分頁
+   （日誌「今天」由 journal-assist 開右側分頁）；延後在列內寫理由（詢問展開、收工檢查那一列），不必等到收工。
+   個人空間、手機日誌也一律到收工分頁。 */
 function rqOpenClose(){
- const late=rqLate(),today=rqTodayOpen(),agendas=agOpenToday(),blockers=rqBlockers();
- const lateRows=late.map(r=>{const mine=r.to===DB.me;return `<div class="rq-row"><span class="rq-pill late">${mine?'待我':'等 '+esc(rqName(r.to))}</span><span class="rq-row-t">${esc(rqText(r))}</span>
-  ${mine?`<button class="btn sm red" onclick="rqJump('${r.id}',true)">現在回</button>${r.deferReason?`<span class="rq-meta">已延後：${esc(r.deferReason)}</span>`:`<input data-rq-defer="${r.id}" aria-label="延後理由" placeholder="延後理由（只能一次）" value="${esc(rqDeferDrafts.get(r.id)||'')}" oninput="rqDeferDrafts.set('${r.id}',this.value)"><button class="btn sm" onclick="rqDefer('${r.id}')">延後</button>`}`
-   :rqNudgedAfterLate(r)?'<span class="rq-meta">'+svg('check',11)+' 已追蹤</span>':`<button class="btn sm red" onclick="rqNudge('${r.id}');rqOpenClose()">${svg('bell',12)} 提醒他</button>`}</div>`}).join('');
- const todayRows=agCloseRows()+today.map(t=>`<div class="rq-row"><span class="rq-pill today">今日</span><span class="rq-row-t">${esc(rqTodayText(t))}</span><button class="btn sm" onclick="rqCompleteToday('${t.id}');rqOpenClose()">${svg('check',12)} 完成</button><button class="btn sm pri" onclick="rqDeferToday('${t.id}');rqOpenClose()">${svg('goto',11)} 明天</button></div>`).join('');
- const moved=today[0];
- openModal(late.length||today.length||agendas.length?`收工前，還有 ${late.length+today.length+agendas.length} 件事沒結束`:'收工檢查',
-  blockers.length?'逾期項目必須先回覆、追蹤，或寫下延後理由才能收工；今日議題沒動的會自動延到明天。':'逐項決定怎麼處理，沒動的今日議題會自動延到明天。',
-  `<div class="rq-close">${lateRows}${todayRows}${!lateRows&&!todayRows?'<div class="rq-empty">都處理完了</div>':''}${moved?`<div class="rq-carry">明天 ${rqShortDay(dadd(TODAY,1))} 日誌的開頭會出現：<br><span class="rq-pill today">${svg('refresh',11)} 從昨天帶來 · ${esc(moved.text)}</span></div>`:''}</div>`,
-  `<button class="btn" onclick="closeModal()">返回</button><button class="btn ${blockers.length?'':'pri'}" ${blockers.length?'disabled title="先處理逾期項目"':''} onclick="rqConfirmClose()">確認收工</button>`);
+ if(typeof closeModal==='function')closeModal();
+ if(space!=='team')switchSpace('team');
+ if(typeof srGo==='function')return srGo('close');
+ nav('signal',0);
 }
 function rqConfirmClose(){
  if(rqBlockers().length)return rqOpenClose();
  const moved=rqTodayOpen();
- closeModal();
+ if(typeof closeModal==='function')closeModal();
  commit('update','收工',person(DB.me)+' '+TODAY,()=>{moved.forEach(t=>{t.day=dadd(TODAY,1);t.deferred=(t.deferred||0)+1});
   // 議題物件也一起帶到明天，但改到期日之前先把今天記進 carried，原本是哪天提出的才留得下來。
   const ag=agCarryAllOpen();(DB.dayClose[DB.me]??={})[TODAY]=nowts().slice(0,5);

@@ -1883,6 +1883,154 @@ async function main() {
       const self = await run("lily", `rt-h50-self-${ts}`, [{ collection: "docObjects", id: YC, op: "update", after: ag(YC, "yz", "lily", [s0, s1("")]) }])
       const ycAfter = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: YC }, select: { payload: true } })
       check("H50 · 成員不能把別人議題的負責人改成自己", !self.applied && self.rejected?.code === "forbidden" && ((ycAfter?.payload ?? {}) as { agenda?: { owner?: string } }).agenda?.owner === "yz", JSON.stringify(self.rejected ?? "applied"))
+      // 第 45 輪（Owner 2026-12-07）：負責人結案別人建立的議題 → 伺服器在 agenda.closedNotice 寫一則站內通知給建立者
+      {
+        type CN = { to?: string; by?: string; at?: number; seenAt?: number; conclusion?: boolean } | undefined
+        const noticeOf = async (ref: string) => (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: ref }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { closedNotice?: CN } }).agenda?.closedNotice
+        const lcN = await noticeOf(LC)
+        check("H45 · 負責人結 Lily 的議題：通知只給建立者（to=lily、by=yz），只寫結論段有沒有寫、不帶原文", lcN?.to === "lily" && lcN.by === "yz" && lcN.conclusion === true && lcN.seenAt === 0 && Number(lcN.at) > 0 && !JSON.stringify(lcN).includes("負責人寫的結論"), JSON.stringify(lcN))
+        const again = await run("yz", `rt-h45-again-${ts}`, [{ collection: "docObjects", id: LC, op: "update", after: ag(LC, "lily", "lily", [{ h: "說明", blocks: [] }, s1("負責人寫的結論")], 1764900500000) }])
+        const lcN2 = await noticeOf(LC)
+        check("H45 · 重送同一次結案不重發（通知時間不變）", again.applied && lcN2?.at === lcN?.at && lcN2?.seenAt === 0, JSON.stringify(lcN2))
+        const ownerSeen = await run("yz", `rt-h45-oseen-${ts}`, [{ collection: "docObjects", id: LC, op: "update", after: { ...ag(LC, "lily", "lily", [s0, s1("負責人寫的結論")], 1764900500000), agenda: { ...ag(LC, "lily", "lily", [], 1764900500000).agenda, closedNotice: { to: "ken", by: "lily", at: 1, seenAt: 99, conclusion: false } } } }])
+        const lcN3 = await noticeOf(LC)
+        check("H45 · 工作台送來的通知副本不算：負責人改不了對象、也不能替建立者標已讀；沒帶的寫入也不會清掉它", ownerSeen.applied && lcN3?.to === "lily" && lcN3.by === "yz" && lcN3.seenAt === 0 && lcN3.at === lcN?.at, JSON.stringify(lcN3))
+        const lilySeen = await run("lily", `rt-h45-lseen-${ts}`, [{ collection: "docObjects", id: LC, op: "update", after: { ...ag(LC, "lily", "lily", [s0, s1("負責人寫的結論")], 1764900500000), agenda: { ...ag(LC, "lily", "lily", [], 1764900500000).agenda, closedNotice: { to: "ken", by: "lily", at: 1, seenAt: 1764900700000, conclusion: false } } } }])
+        const lcN4 = await noticeOf(LC)
+        check("H45 · 建立者本人標已讀：只收 seenAt（對象、結案者、時間照伺服器的）", lilySeen.applied && Number(lcN4?.seenAt) > 0 && lcN4?.to === "lily" && lcN4.by === "yz" && lcN4.at === lcN?.at, JSON.stringify(lcN4))
+        const ownSelf = `DOC-${J}-YS`
+        await run("yz", `rt-h45-ys-${ts}`, [{ collection: "docObjects", id: ownSelf, op: "create", after: ag(ownSelf, "yz", "", [s0, s1("")]) }])
+        const ysClose = await run("yz", `rt-h45-ysc-${ts}`, [{ collection: "docObjects", id: ownSelf, op: "update", after: ag(ownSelf, "yz", "", [s0, s1("自己的結論")], 1764900800000) }])
+        check("H45 · 負責人結自己的議題不發通知", ysClose.applied && !(await noticeOf(ownSelf)), JSON.stringify(await noticeOf(ownSelf)))
+        check("H45 · 被指派的成員送結案（非負責人）不發通知", !(await noticeOf(AC)))
+        const spoof = `DOC-${J}-SP`
+        const sp = await run("lily", `rt-h45-sp-${ts}`, [{ collection: "docObjects", id: spoof, op: "create", after: { ...ag(spoof, "lily", "", [s0, s1("")]), agenda: { ...ag(spoof, "lily", "", []).agenda, closedNotice: { to: "lily", by: "yz", at: 5, seenAt: 0, conclusion: true } } } }])
+        check("H45 · 成員自己偽造的結案通知不會存進去（只由伺服器寫）", sp.applied && !(await noticeOf(spoof)), JSON.stringify(await noticeOf(spoof)))
+        const priv = `DOC-${J}-PV`
+        await run("lily", `rt-h45-pv-${ts}`, [{ collection: "docObjects", id: priv, op: "create", after: { ...ag(priv, "lily", "", [s0, s1("")]), space: "personal" } }])
+        await run("yz", `rt-h45-pvc-${ts}`, [{ collection: "docObjects", id: priv, op: "update", after: { ...ag(priv, "lily", "", [s0, s1("負責人寫的")], 1764900900000), space: "personal" } }])
+        check("H45 · 私人議題不產生通知（負責人看不到的標題不會經由通知外流）", !(await noticeOf(priv)), JSON.stringify(await noticeOf(priv)))
+        const noLc = await db.operatingRequest.count({ where: { workspaceId, text: { contains: "結論測試" } } })
+        check("H45 · 站內通知寫在議題上，不建立請求（不走 LINE 推播的提及路徑）", noLc === 0)
+        // 讀取端：建立者看得到自己的通知；負責人看到的也只是同一份（to=lily）
+        const lilyStore = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, unknown>
+        const lilyDoc = ((lilyStore.docObjects as Array<{ id: string; agenda?: { closedNotice?: CN } }>) ?? []).find((d) => d.id === LC)
+        check("H45 · 建立者讀回 closedNotice（重新整理後還在、已讀也在）", lilyDoc?.agenda?.closedNotice?.to === "lily" && Number(lilyDoc.agenda.closedNotice.seenAt) > 0, JSON.stringify(lilyDoc?.agenda ?? null).slice(0, 200))
+        // 畫面複驗：議題重開（建立者按重開，帶標記）→ 結案通知失效、拿掉；舊副本（不帶標記）不會讓通知消失
+        {
+          const LN = `DOC-${J}-LN`
+          await run("lily", `rt-h45-ln-${ts}`, [{ collection: "docObjects", id: LN, op: "create", after: ag(LN, "lily", "", [s0, s1("")]) }])
+          await run("yz", `rt-h45-lnc-${ts}`, [{ collection: "docObjects", id: LN, op: "update", after: ag(LN, "lily", "", [s0, s1("負責人的結論")], 1764902500000) }])
+          const lnBefore = await noticeOf(LN)
+          await run("lily", `rt-h45-lns-${ts}`, [{ collection: "docObjects", id: LN, op: "update", after: ag(LN, "lily", "", [s0, s1("負責人的結論")], 0) }])
+          const lnStale = await noticeOf(LN)
+          const lnRow = ag(LN, "lily", "", [s0, s1("負責人的結論")], 0)
+          // 負責人結案時工作台會一起寫 verdict（act:'close'，給建立者）；重開時它要跟著清掉，建立者的通知列才沒有這則
+          await run("yz", `rt-h45-lnv-${ts}`, [{ collection: "docObjects", id: LN, op: "update", after: { ...lnRow, agenda: { ...lnRow.agenda, doneAt: 1764902500000, verdict: { act: "close", to: "lily", by: "yz", at: 1764902500000, seenAt: 0 } } } }])
+          await run("lily", `rt-h45-lnr-${ts}`, [{ collection: "docObjects", id: LN, op: "update", after: { ...lnRow, agenda: { ...lnRow.agenda, reopenOf: 1764902500000, reopenedAt: Date.now(), closedNotice: lnBefore, verdict: { act: "close", to: "lily", by: "yz", at: 1764902500000, seenAt: 0 } } } }])
+          const lnAfter = await noticeOf(LN)
+          const lnVerdict = (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: LN }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { verdict?: unknown; doneAt?: number } }).agenda
+          check("H45 · 按重開後 verdict（act:close）一起清掉：建立者通知列不會再有「結案了你建立的議題」", !!lnVerdict && Number(lnVerdict.doneAt) === 0 && (lnVerdict.verdict == null), JSON.stringify(lnVerdict).slice(0, 200))
+          check("H45 · 議題重開後結案通知失效（伺服器拿掉 closedNotice，工作台送回舊的也不算）；舊副本不算重開、通知照留", !!lnBefore && !!lnStale && !lnAfter, JSON.stringify({ lnBefore: !!lnBefore, lnStale: !!lnStale, lnAfter }))
+          await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: LN } })
+        }
+        // 第 45 輪新守門：誰能結案（doneAt 0 → 非 0）與重開（非 0 → 0）與畫面一致（agCanClose／agReopen）
+        const doneOf = async (ref: string) => Number((((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: ref }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { doneAt?: number } }).agenda?.doneAt ?? 0)
+        const GA = `DOC-${J}-GA`, GN = `DOC-${J}-GN`, GL = `DOC-${J}-GL`
+        const g1 = await run("yz", `rt-h45-ga-${ts}`, [{ collection: "docObjects", id: GA, op: "create", after: ag(GA, "yz", "lily", [s0, s1("作者的結論")]) }])
+        const g2 = await run("yz", `rt-h45-gn-${ts}`, [{ collection: "docObjects", id: GN, op: "create", after: ag(GN, "yz", "", [s0, s1("作者的結論")]) }])
+        const g3 = await run("lily", `rt-h45-gl-${ts}`, [{ collection: "docObjects", id: GL, op: "create", after: ag(GL, "lily", "", [s0, s1("Lily 的結論")]) }])
+        check("H45 · 結案守門 setup", g1.applied && g2.applied && g3.applied, JSON.stringify([g1.rejected, g2.rejected, g3.rejected]))
+        const asgClose = await run("lily", `rt-h45-asgc-${ts}`, [{ collection: "docObjects", id: GA, op: "update", after: ag(GA, "yz", "lily", [s0, s1("作者的結論")], 1764901000000) }])
+        check("H45 · 被指派的人結案別人的議題被拒（走提出結論）", !asgClose.applied && asgClose.rejected?.code === "forbidden" && /只有建立的人或負責人可以結案/.test(asgClose.rejected?.message ?? "") && (await doneOf(GA)) === 0, JSON.stringify(asgClose.rejected ?? "applied"))
+        const memClose = await run("lily", `rt-h45-memc-${ts}`, [{ collection: "docObjects", id: GN, op: "update", after: ag(GN, "yz", "", [s0, s1("作者的結論")], 1764901000000) }])
+        check("H45 · 沒被指派的成員結案別人的議題被拒（同一句拒絕訊息）", !memClose.applied && memClose.rejected?.code === "forbidden" && memClose.rejected?.message === asgClose.rejected?.message && (await doneOf(GN)) === 0, JSON.stringify(memClose.rejected ?? "applied"))
+        const selfClose = await run("lily", `rt-h45-selfc-${ts}`, [{ collection: "docObjects", id: GL, op: "update", after: ag(GL, "lily", "", [s0, s1("Lily 的結論")], 1764901000000) }])
+        check("H45 · 建立者可以結自己的議題", selfClose.applied && (await doneOf(GL)) > 0, JSON.stringify(selfClose.rejected ?? ""))
+        const ownerClose = await run("yz", `rt-h45-ownc-${ts}`, [{ collection: "docObjects", id: GA, op: "update", after: ag(GA, "yz", "lily", [s0, s1("作者的結論")], 1764901100000) }])
+        const ownerCloseN = await run("yz", `rt-h45-owncn-${ts}`, [{ collection: "docObjects", id: GN, op: "update", after: ag(GN, "yz", "", [s0, s1("作者的結論")], 1764901100000) }])
+        check("H45 · 公司負責人可以結案（自己的、別人的都可以；LC 見上）", ownerClose.applied && ownerCloseN.applied && (await doneOf(GA)) > 0 && (await doneOf(GN)) > 0, JSON.stringify([ownerClose.rejected, ownerCloseN.rejected]))
+        // 重開要「有權限＋明確意圖」（畫面 agReopen 帶 reopenOf＝看到的那次結案時間、reopenedAt）；其他 doneAt 0 的寫入一律不動
+        const reopenMark = async (ref: string) => { const t = await doneOf(ref); return { doneAt: 0, reopenOf: t, reopenedAt: Date.now() } }
+        const withAgenda = (base: ReturnType<typeof ag>, extra: Record<string, unknown>) => ({ ...base, agenda: { ...base.agenda, ...extra } })
+        const memReopen = await run("lily", `rt-h45-memr-${ts}`, [{ collection: "docObjects", id: GN, op: "update", after: ag(GN, "yz", "", [s0, s1("作者的結論")], 0) }])
+        check("H45 · 重開：沒有權限的成員送 doneAt 0 不算重開（照收、議題仍是結案）", memReopen.applied && (await doneOf(GN)) > 0, JSON.stringify(memReopen.rejected ?? ""))
+        const memMarked = await run("lily", `rt-h45-memm-${ts}`, [{ collection: "docObjects", id: GN, op: "update", after: withAgenda(ag(GN, "yz", "", [s0, s1("作者的結論")]), await reopenMark(GN)) }])
+        check("H45 · 重開：沒有權限的成員就算帶了重開標記，議題仍是結案", memMarked.applied && (await doneOf(GN)) > 0, JSON.stringify(memMarked.rejected ?? ""))
+        // 舊副本：議題已結案後，成員還拿著 doneAt 0 的副本在議題裡加討論留言 → 留言寫進去、議題仍是結案（不整列換回）
+        const stale = withAgenda(ag(GN, "yz", "", [s0, s1("作者的結論")], 0), { msgs: [{ w: "lily", x: "舊副本上的討論留言", at: 1764901300000 }] })
+        const staleRes = await run("lily", `rt-h45-stale-${ts}`, [{ collection: "docObjects", id: GN, op: "update", after: stale }])
+        const gnRow = (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: GN }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { doneAt?: number; msgs?: Array<{ x?: string }> } }).agenda
+        check("H45 · 舊副本（doneAt 0）送討論留言：留言寫入成功、議題仍是結案", staleRes.applied && (gnRow?.msgs ?? []).some((m) => m.x === "舊副本上的討論留言") && Number(gnRow?.doneAt) > 0, JSON.stringify({ rej: staleRes.rejected ?? null, gnRow }).slice(0, 300))
+        // 被指派的人：舊副本送留言 → 留言寫入、仍結案；按重開（帶標記）→ 重開
+        const asgStale = await run("lily", `rt-h45-asgs-${ts}`, [{ collection: "docObjects", id: GA, op: "update", after: withAgenda(ag(GA, "yz", "lily", [s0, s1("作者的結論")], 0), { msgs: [{ w: "lily", x: "被指派者舊副本的留言", at: 1764901350000 }] }) }])
+        const gaRow = (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: GA }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { doneAt?: number; msgs?: Array<{ x?: string }> } }).agenda
+        check("H45 · 被指派的人拿舊副本（doneAt 0）送留言：留言寫入、議題仍是結案（不會誤重開）", asgStale.applied && (gaRow?.msgs ?? []).some((m) => m.x === "被指派者舊副本的留言") && Number(gaRow?.doneAt) > 0, JSON.stringify({ rej: asgStale.rejected ?? null, gaRow }).slice(0, 300))
+        const oldMark = { doneAt: 0, reopenOf: 1, reopenedAt: 2 }
+        const asgOldMark = await run("lily", `rt-h45-asgo-${ts}`, [{ collection: "docObjects", id: GA, op: "update", after: withAgenda(ag(GA, "yz", "lily", [s0, s1("作者的結論")]), oldMark) }])
+        check("H45 · 被指派的人帶的是舊的重開標記（對不上這一次結案）→ 仍是結案", asgOldMark.applied && (await doneOf(GA)) > 0, JSON.stringify(asgOldMark.rejected ?? ""))
+        const asgReopen = await run("lily", `rt-h45-asgr-${ts}`, [{ collection: "docObjects", id: GA, op: "update", after: withAgenda(ag(GA, "yz", "lily", [s0, s1("作者的結論")]), await reopenMark(GA)) }])
+        check("H45 · 重開：被指派的負責人按重開（帶標記）→ 重開（與畫面 agReopen 一致）", asgReopen.applied && (await doneOf(GA)) === 0, JSON.stringify(asgReopen.rejected ?? ""))
+        const ownerReopen = await run("yz", `rt-h45-ownr-${ts}`, [{ collection: "docObjects", id: GL, op: "update", after: withAgenda(ag(GL, "lily", "", [s0, s1("Lily 的結論")]), await reopenMark(GL)) }])
+        check("H45 · 重開：公司負責人按重開（帶標記）→ 重開別人的議題", ownerReopen.applied && (await doneOf(GL)) === 0, JSON.stringify(ownerReopen.rejected ?? ""))
+        const selfReclose = await run("lily", `rt-h45-selfr-${ts}`, [{ collection: "docObjects", id: GL, op: "update", after: ag(GL, "lily", "", [s0, s1("Lily 的結論")], 1764901200000) }])
+        const selfStale = await run("lily", `rt-h45-selfs-${ts}`, [{ collection: "docObjects", id: GL, op: "update", after: ag(GL, "lily", "", [s0, s1("Lily 的結論")], 0) }])
+        check("H45 · 建立者的舊副本（doneAt 0、沒帶標記）也不算重開", selfReclose.applied && selfStale.applied && (await doneOf(GL)) > 0, JSON.stringify([selfReclose.rejected, selfStale.rejected]))
+        const selfReopen = await run("lily", `rt-h45-selfo-${ts}`, [{ collection: "docObjects", id: GL, op: "update", after: withAgenda(ag(GL, "lily", "", [s0, s1("Lily 的結論")]), await reopenMark(GL)) }])
+        check("H45 · 重開：建立者按重開（帶標記）→ 重開自己的議題", selfReopen.applied && (await doneOf(GL)) === 0, JSON.stringify(selfReopen.rejected ?? ""))
+        const noKey = await run("lily", `rt-h45-nokey-${ts}`, [{ collection: "docObjects", id: GN, op: "update", after: { ...ag(GN, "yz", "", [s0, s1("作者的結論")]), agenda: (({ doneAt: _d, ...rest }) => rest)(ag(GN, "yz", "", []).agenda) } }])
+        check("H45 · 沒帶 doneAt 的協作寫入不算結案或重開（照常收、結案狀態不動）", noKey.applied && (await doneOf(GN)) > 0, JSON.stringify(noKey.rejected ?? ""))
+        // 安全複驗 1：沒帶 agenda、或 agenda 是陣列／null／字串／數字 → 一律沿用資料庫值，不能把議題的 agenda 清掉（等於繞過守門重開）
+        await run("yz", `rt-h45-reclose-${ts}`, [{ collection: "docObjects", id: GA, op: "update", after: ag(GA, "yz", "lily", [s0, s1("作者的結論")], 1764901400000) }])
+        const agendaOf = async (ref: string) => (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: ref }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { doneAt?: number; owner?: string; msgs?: unknown[] } | null }).agenda
+        const shapes: Array<[string, (b: ReturnType<typeof ag>) => Record<string, unknown>]> = [
+          ["不帶 agenda", (b) => { const { agenda: _a, ...rest } = b; return rest }],
+          ["agenda: []", (b) => ({ ...b, agenda: [] })],
+          ["agenda: null", (b) => ({ ...b, agenda: null })],
+          ["agenda: \"x\"", (b) => ({ ...b, agenda: "x" })],
+          ["agenda: 5", (b) => ({ ...b, agenda: 5 })],
+        ]
+        for (const [label, shape] of shapes) {
+          for (const [who, ref, base] of [["沒被指派的成員", GN, ag(GN, "yz", "", [s0, s1("作者的結論")])], ["被指派的人", GA, ag(GA, "yz", "lily", [s0, s1("作者的結論")])]] as const) {
+            const before = await agendaOf(ref)
+            const res = await run("lily", `rt-h45-shape-${label.length}-${ref.slice(-2)}-${shapes.indexOf(shapes.find((x) => x[0] === label)!)}-${ts}`, [{ collection: "docObjects", id: ref, op: "update", after: shape(base) }])
+            const after = await agendaOf(ref)
+            check(`H45 · ${who}送「${label}」：agenda 沿用資料庫值（仍是結案、負責人與討論都在）`, !!after && Number(after.doneAt) > 0 && Number(after.doneAt) === Number(before?.doneAt) && after.owner === before?.owner && JSON.stringify(after.msgs ?? []) === JSON.stringify(before?.msgs ?? []), JSON.stringify({ applied: res.applied, rej: res.rejected ?? null, after }).slice(0, 300))
+          }
+        }
+        // 安全複驗（合併第 41 輪後）：沒有管理權限的人送怪的 doneAt（-1、"-5"、0.5、別的正數）→ 全部不動，結案通知與 verdict 都在
+        {
+          const GX = `DOC-${J}-GX`
+          const gx = ag(GX, "yz", "", [s0, s1("作者的結論")], 1764903000000)
+          await run("yz", `rt-h45-gx-${ts}`, [{ collection: "docObjects", id: GX, op: "create", after: ag(GX, "yz", "", [s0, s1("作者的結論")]) }])
+          await run("yz", `rt-h45-gxc-${ts}`, [{ collection: "docObjects", id: GX, op: "update", after: gx }])
+          const gxRow = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: GX }, select: { id: true, payload: true } })
+          const gxPayload = (gxRow?.payload ?? {}) as Record<string, unknown>
+          const notice = { to: "ken", by: "yz", at: 1764903000000, seenAt: 0, conclusion: true }
+          const verdict = { act: "close", to: "ken", by: "yz", at: 1764903000000, seenAt: 0 }
+          if (gxRow) await db.operatingDocObject.update({ where: { id: gxRow.id }, data: { payload: { ...gxPayload, agenda: { ...(gxPayload.agenda as Record<string, unknown>), closedNotice: notice, verdict } } as never } })
+          for (const [label, value] of [["-1", -1], ['"-5"', "-5"], ["0.5", 0.5], ["別的正數", 1764909999999]] as const) {
+            const res = await run("lily", `rt-h45-gxv-${label.length}-${String(value).length}-${ts}`, [{ collection: "docObjects", id: GX, op: "update", after: { ...gx, agenda: { ...gx.agenda, doneAt: value, verdict } } }])
+            const a = (((await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: GX }, select: { payload: true } }))?.payload ?? {}) as { agenda?: { doneAt?: unknown; closedNotice?: unknown; verdict?: { act?: string } | null } }).agenda
+            check(`H45 · 沒有管理權限的成員送 doneAt ${label}：不動（仍是原本的結案時間），結案通知與 verdict 都在`, a?.doneAt === 1764903000000 && !!a?.closedNotice && a?.verdict?.act === "close", JSON.stringify({ applied: res.applied, rej: res.rejected ?? null, a }).slice(0, 300))
+          }
+          await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: GX } })
+        }
+        // 安全複驗 a：私人物件只有建立的人能寫（負責人知道代號也不行）
+        const PV2 = `DOC-${J}-PV2`
+        await run("lily", `rt-h45-pv2-${ts}`, [{ collection: "docObjects", id: PV2, op: "create", after: { ...ag(PV2, "lily", "", [s0, s1("")]), space: "personal" } }])
+        const pvClose = await run("yz", `rt-h45-pv2c-${ts}`, [{ collection: "docObjects", id: PV2, op: "update", after: { ...ag(PV2, "lily", "", [s0, s1("負責人寫的")], 1764901500000), space: "personal" } }])
+        const pvSelf = await run("lily", `rt-h45-pv2s-${ts}`, [{ collection: "docObjects", id: PV2, op: "update", after: { ...ag(PV2, "lily", "", [s0, s1("自己的結論")], 1764901600000), space: "personal" } }])
+        check("H45 · 別人的私人議題：負責人寫（結案）被拒，議題沒被動到", !pvClose.applied && pvClose.rejected?.code === "forbidden" && /私人物件/.test(pvClose.rejected?.message ?? ""), JSON.stringify(pvClose.rejected ?? "applied"))
+        check("H45 · 私人議題：建立者本人照常可寫", pvSelf.applied && Number((await agendaOf(PV2))?.doneAt) === 1764901600000, JSON.stringify(pvSelf.rejected ?? ""))
+        await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: PV2 } })
+        // 安全複驗 5：結案通知只給通知對象本人讀到（負責人讀到的議題沒有 closedNotice；建立者有）
+        const yzView = ((await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, unknown>).docObjects as Array<{ id: string; agenda?: Record<string, unknown> }>
+        const lilyView = ((await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, unknown>).docObjects as Array<{ id: string; agenda?: Record<string, unknown> }>
+        check("H45 · closedNotice 只給通知對象：建立者讀得到、負責人（寫通知的人）讀不到", !!lilyView.find((d) => d.id === LC)?.agenda?.closedNotice && !!yzView.find((d) => d.id === LC)?.agenda && !("closedNotice" in (yzView.find((d) => d.id === LC)?.agenda ?? {})), JSON.stringify({ y: yzView.find((d) => d.id === LC)?.agenda ?? null }).slice(0, 200))
+        await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [GA, GN, GL] } } })
+        await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [ownSelf, spoof, priv] } } })
+      }
       await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: { in: [LC, YC, AC] } } })
     }
     await db.operatingComment.deleteMany({ where: { workspaceId, workbenchRef: { in: [`CMT-${J}`, `CMT-${J}-L`, `CMT-${J}-L2`] } } })
@@ -4640,6 +4788,18 @@ async function main() {
         const fwRow = await db.operatingAiSession.findUniqueOrThrow({ where: { id: fullwidth.id } })
         const fwRead = JSON.stringify((await ai.listMessages(lilyA, fullwidth.id)).messages) + JSON.stringify(ai.historyFor(fwRows, lilyA, fwRow))
         check("AI-20 · 全形數字、負號、表格、小數：讀者的答案與送模型的歷史都沒有數字", !/[0-9０-９]/.test(fwRead.replace(/"seq":\d+|"createdAt":"[^"]*"|"id":"[^"]*"|"chars":\d+|"proposals"|R20-\d+/g, "")), fwRead.slice(0, 300))
+        // 第 45 輪（A-09 代號繞法）：緊貼英文字、緊貼幣別、拆開的千分位。只比訊息本文（不含帶時間戳的對話代號），避免代號裡的數字誤報
+        const glued = await session(yzA, { title: `${R} 代號繞法` })
+        await say(glued.id, yzA, 1, "assistant", "版本 v93000、合計 total93,000、交通 NT4500、共兩筆：93、000；代號 PRJ2026 與 ISO9001 不是金額，共 3 件")
+        await ai.setShared(yzA, glued.id, true, true, true)
+        const gRows = await db.operatingAiMessage.findMany({ where: { sessionId: glued.id }, orderBy: { seq: "asc" } })
+        const gRow = await db.operatingAiSession.findUniqueOrThrow({ where: { id: glued.id } })
+        const gTexts = (await ai.listMessages(lilyA, glued.id)).messages.map((x) => x.text).join("\n")
+        const gHist = JSON.stringify(ai.historyFor(gRows, lilyA, gRow))
+        const gLeak = ["93000", "93,000", "4500", "93、000"].filter((n) => gTexts.includes(n) || gHist.includes(n))
+        check("AI-45 · 遮蔽繞法：v93000、total93,000、NT4500、93、000 在讀者的答案與送模型的歷史都遮掉", gLeak.length === 0 && gTexts.includes("v▇▇") && gTexts.includes("total▇▇") && gTexts.includes("NT▇▇"), JSON.stringify({ gLeak, gTexts }))
+        check("AI-45 · 遮蔽繞法：代號（PRJ2026、ISO9001）與小數字（3 件）不誤遮", gTexts.includes("PRJ2026") && gTexts.includes("ISO9001") && gTexts.includes("共 3 件"), gTexts)
+        check("AI-45 · 建立者自己讀原文（緊貼的數字不動）", (await ai.listMessages(yzA, glued.id)).messages.map((x) => x.text).join("").includes("v93000"))
         const rowsYz = await db.operatingAiMessage.findMany({ where: { sessionId: yzS.id }, orderBy: { seq: "asc" } })
         const sRow = await db.operatingAiSession.findUniqueOrThrow({ where: { id: yzS.id } })
         check("AI-20 · 讀者接著問時，送給模型的歷史也遮（前端遮、伺服器也遮）", !JSON.stringify(ai.historyFor(rowsYz, lilyA, sRow)).includes("93,000") && JSON.stringify(ai.historyFor(rowsYz, lilyA, sRow)).includes("▇▇"), JSON.stringify(ai.historyFor(rowsYz, lilyA, sRow)).slice(0, 300))

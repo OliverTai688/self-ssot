@@ -1084,17 +1084,36 @@ export async function loadOperatingStoreWithPrivacy(
   Object.assign(store, await loadConfirmationLayer(workspaceId))
   // 過濾前的快照（字串）：editors 只給過濾前後一字不差的列（editorRowIds，第 33 輪 E33）
   const rawRows = snapshotCollections(store)
-  const visible = redactCommentLineOrigins(redactRequestOrigins(
+  const visible = stripOthersClosedNotices(redactCommentLineOrigins(redactRequestOrigins(
     hideOthersPersonalRequests(hidePrivateDocObjects(store, privateDocOwners, viewerSeatKeys, peerPrivateBlocks), viewerSeatKeys),
     viewerSeatKeys,
     viewerScope.full,
-  ), viewerSeatKeys, viewerScope.full)
+  ), viewerSeatKeys, viewerScope.full), viewerSeatKeys)
   // 可見性集中關卡（第 39 輪）：席位過濾＋沒參與專案的子列與獎金，集合採白名單（viewer-gate.ts）
   const scoped = presentStoreForViewer(visible, viewerScope)
   // AI 共享對話：所有非負責人席位可見集合的交集（viewer-gate.ts commonViewerFor）
   const memberSeats = [...new Set(seats.filter((seat) => seat.role !== "owner").map((seat) => seat.actor))]
   const commonViewer = () => commonViewerFor(scoped as Record<string, unknown>, memberSeats, { org: viewerScope.org, ownerSeats })
   return { store: scoped, privateDocOwners, editorRows: () => editorRowIds(rawRows, scoped as Record<string, unknown>, viewerScope), viewerSeatKeys, commonViewer }
+}
+
+/**
+ * 議題的結案通知（payload.agenda.closedNotice，第 45 輪）只給通知的對象本人：其他人（包括負責人）讀到的議題拿掉這個欄位，
+ * 免得看得到建立者有沒有讀（已讀回條）。寫入端（withAgendaClosedNotice）沒收到這個欄位時沿用資料庫值，不會被清掉。
+ */
+function stripOthersClosedNotices<T extends Record<string, unknown>>(store: T, viewerSeatKeys: readonly string[]): T {
+  if (!Array.isArray(store.docObjects)) return store
+  const mine = new Set(viewerSeatKeys)
+  return {
+    ...store,
+    docObjects: (store.docObjects as Array<Record<string, unknown>>).map((doc) => {
+      const agenda = doc && doc.agenda && typeof doc.agenda === "object" && !Array.isArray(doc.agenda) ? (doc.agenda as Record<string, unknown>) : null
+      const notice = agenda && agenda.closedNotice && typeof agenda.closedNotice === "object" ? (agenda.closedNotice as Record<string, unknown>) : null
+      if (!agenda || !("closedNotice" in agenda) || (notice && mine.has(String(notice.to ?? "")))) return doc
+      const { closedNotice: _hidden, ...rest } = agenda
+      return { ...doc, agenda: rest }
+    }),
+  }
 }
 
 /** 每一列最後的編輯者：{ 集合: { 列 id: { actor, at } } } */

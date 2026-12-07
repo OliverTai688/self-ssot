@@ -9990,43 +9990,19 @@ function rqNudgedAfterLate(r) {
 function rqBlockers() {
   return rqLate().filter(r => r.to === DB.me ? !r.deferReason : !rqNudgedAfterLate(r));
 }
+/* 收工檢查（第 45 輪 S-b）：不再開「收工前，還有 N 件」對話框。收工的家是訊號 › 收工檢查分頁
+   （日誌「今天」由 journal-assist 開右側分頁）；延後在列內寫理由（詢問展開、收工檢查那一列），不必等到收工。
+   個人空間、手機日誌也一律到收工分頁。 */
 function rqOpenClose() {
-  const late = rqLate(),
-    today = rqTodayOpen(),
-    agendas = agOpenToday(),
-    blockers = rqBlockers();
-  const lateRows = late.map(r => {
-    const mine = r.to === DB.me;
-    return `<div class="rq-row"><span class="rq-pill late">${mine ? '待我' : '等 ' + esc(rqName(r.to))}</span><span class="rq-row-t">${esc(rqText(r))}</span>
-  ${mine ? `<button class="btn sm red" ${bind("click", (event, element) => {
-      rqJump(r.id, true);
-    })}>現在回</button>${r.deferReason ? `<span class="rq-meta">已延後：${esc(r.deferReason)}</span>` : `<input data-rq-defer="${r.id}" aria-label="延後理由" placeholder="延後理由（只能一次）" value="${esc(rqDeferDrafts.get(r.id) || '')}" ${bind("input", (event, element) => {
-      rqDeferDrafts.set(r.id, element.value);
-    })}><button class="btn sm" ${bind("click", (event, element) => {
-      rqDefer(r.id);
-    })}>延後</button>`}` : rqNudgedAfterLate(r) ? '<span class="rq-meta">' + svg('check', 11) + ' 已追蹤</span>' : `<button class="btn sm red" ${bind("click", (event, element) => {
-      rqNudge(r.id);
-      rqOpenClose();
-    })}>${svg('bell', 12)} 提醒他</button>`}</div>`;
-  }).join('');
-  const todayRows = agCloseRows() + today.map(t => `<div class="rq-row"><span class="rq-pill today">今日</span><span class="rq-row-t">${esc(rqTodayText(t))}</span><button class="btn sm" ${bind("click", (event, element) => {
-    rqCompleteToday(t.id);
-    rqOpenClose();
-  })}>${svg('check', 12)} 完成</button><button class="btn sm pri" ${bind("click", (event, element) => {
-    rqDeferToday(t.id);
-    rqOpenClose();
-  })}>${svg('goto', 11)} 明天</button></div>`).join('');
-  const moved = today[0];
-  openModal(late.length || today.length || agendas.length ? `收工前，還有 ${late.length + today.length + agendas.length} 件事沒結束` : '收工檢查', blockers.length ? '逾期項目必須先回覆、追蹤，或寫下延後理由才能收工；今日議題沒動的會自動延到明天。' : '逐項決定怎麼處理，沒動的今日議題會自動延到明天。', `<div class="rq-close">${lateRows}${todayRows}${!lateRows && !todayRows ? '<div class="rq-empty">都處理完了</div>' : ''}${moved ? `<div class="rq-carry">明天 ${rqShortDay(dadd(TODAY, 1))} 日誌的開頭會出現：<br><span class="rq-pill today">${svg('refresh', 11)} 從昨天帶來 · ${esc(moved.text)}</span></div>` : ''}</div>`, `<button class="btn" ${bind("click", (event, element) => {
-    closeModal();
-  })}>返回</button><button class="btn ${blockers.length ? '' : 'pri'}" ${blockers.length ? 'disabled title="先處理逾期項目"' : ''} ${bind("click", (event, element) => {
-    rqConfirmClose();
-  })}>確認收工</button>`);
+  if (typeof closeModal === 'function') closeModal();
+  if (space !== 'team') switchSpace('team');
+  if (typeof srGo === 'function') return srGo('close');
+  nav('signal', 0);
 }
 function rqConfirmClose() {
   if (rqBlockers().length) return rqOpenClose();
   const moved = rqTodayOpen();
-  closeModal();
+  if (typeof closeModal === 'function') closeModal();
   commit('update', '收工', person(DB.me) + ' ' + TODAY, () => {
     moved.forEach(t => {
       t.day = dadd(TODAY, 1);
@@ -40204,10 +40180,13 @@ function srSource(r) {
   };
   const s = rqFindLine(r);
   const day = s.day || r.day;
+  const line = rqLine(r);
+  // 表格格子裡的短標（第 45 輪：1440 寬不截字）：圖示已經說了是日誌，「原行已刪除」寫成「已刪除」；完整標籤給 aria-label、篩選與搜尋。
   return {
     k: 'journal',
     kind: 'journal',
-    label: `日誌 · ${person(r.from)} ${srMd(day) || '日期不明'} · ${rqLine(r)}`
+    label: `日誌 · ${person(r.from)} ${srMd(day) || '日期不明'} · ${line}`,
+    short: `${person(r.from)} ${srMd(day) || '日期不明'} · ${line === '原行已刪除' ? '已刪除' : line}`
   };
 }
 /** 原行前後各一則（hover 來源欄）。只讀已經在畫面上的日誌，不另外抓。 */
@@ -40263,10 +40242,14 @@ function srDue(r) {
     tone: ''
   };
   const st = rqState(r);
-  if (st === 'late') return {
-    text: '超過 ' + rqOver(r),
-    tone: 'danger'
-  };
+  // 逾期很久（48 小時以上）改寫天數，期限欄不被極端值撐出右緣（第 45 輪畫面修正）
+  if (st === 'late') {
+    const h = rqAge(r) - REPLY_HOURS;
+    return {
+      text: h >= 48 ? '超過 ' + Math.floor(h / 24) + ' 天' : '超過 ' + rqOver(r),
+      tone: 'danger'
+    };
+  }
   return {
     text: '剩 ' + rqLeft(r),
     tone: st === 'warn' ? 'warn' : ''
@@ -40327,8 +40310,8 @@ function srCandRow(c) {
       label: 'LINE · ' + c.group
     },
     reply: {
-      text: c.hint || '',
-      full: ''
+      text: srHintShort(c.hint),
+      full: c.hint || ''
     },
     due: {
       text: c.due ? srMd(c.due) : '—',
@@ -40336,6 +40319,14 @@ function srCandRow(c) {
     },
     title: c.quote
   };
+}
+/** 回覆欄的短標（第 45 輪：1440 寬不截字）：「已 11 小時沒有我方發言」→「11 小時未回」；完整的一句放 title。 */
+function srHintShort(hint) {
+  const h = String(hint || '');
+  const m = h.match(/^已 (\d+) (小時|天)沒有我方發言$/);
+  if (m) return `${m[1]} ${m[2]}未回`;
+  if (/沒有我方發言$/.test(h)) return '我方未回';
+  return h;
 }
 /** 承諾是說給誰聽的：原話前一則不是我方的那位。 */
 function srPrevOther(c) {
@@ -40401,7 +40392,7 @@ function srSrcCell(x) {
     rqJump(x.id);
   })}>${x.src.kind === 'line' ? '展開這一列' : '跳到那一行'}</button>` : '';
   const lines = ctx.length ? ctx.map(l => `<div class="sr-pl${l.hit ? ' hit' : ''}"><em>${esc(l.n)}</em><span>${esc(l.text)}</span></div>`).join('') : `<div class="sr-pl"><span class="ssot-dim">${x.hidden ? '原話只給當事人與負責人' : '找不到原行'}</span></div>`;
-  return `<span class="sr-src" tabindex="0">${svg(ic, 12)}<span class="sr-src-t">${esc(x.src.label)}</span><span class="sr-pop" role="tooltip"><span class="sr-pop-h"><b>${head}</b>${jump}</span>${lines}</span></span>`;
+  return `<span class="sr-src" tabindex="0" aria-label="${esc('來源：' + x.src.label)}">${svg(ic, 12)}<span class="sr-src-t">${esc(x.src.short || x.src.label)}</span><span class="sr-pop" role="tooltip"><span class="sr-pop-h"><b>${head}</b>${jump}</span>${lines}</span></span>`;
 }
 const SR_COLS = [{
   k: 'st',
@@ -40413,8 +40404,8 @@ const SR_COLS = [{
   k: 'who',
   label: '誰 → 向誰',
   type: 'html',
-  w: '136px',
-  get: x => `<span class="sr-who">${srAvatar(x.asker, x.askerName)}<span class="${x.asker === DB.me ? 'me' : ''}">${esc(x.askerName)}</span><span class="sr-arr">→</span>${x.to === '*' ? srAvatar('*') : ''}<span class="${x.to === DB.me ? 'me' : ''}">${esc(x.toName)}</span></span>`
+  w: '152px',
+  get: x => `<span class="sr-who" title="${esc(x.askerName + ' → ' + x.toName)}">${srAvatar(x.asker, x.askerName)}<span class="${x.asker === DB.me ? 'me' : ''}">${esc(x.askerName)}</span><span class="sr-arr">→</span>${x.to === '*' ? srAvatar('*') : ''}<span class="sr-to${x.to === DB.me ? ' me' : ''}">${esc(x.toName)}</span></span>`
 }, {
   k: 'text',
   label: '問了什麼 / 提了什麼',
@@ -40430,7 +40421,7 @@ const SR_COLS = [{
   k: 'src',
   label: '來源',
   type: 'html',
-  w: '136px',
+  w: '152px',
   get: srSrcCell
 }, {
   k: 'reply',
@@ -40444,7 +40435,7 @@ const SR_COLS = [{
   label: '期限',
   type: 'html',
   w: '64px',
-  get: x => `<span class="ssot-date ${x.due.tone ? ssotTone(x.due.tone) : ''}">${esc(x.due.text)}</span>`
+  get: x => `<span class="ssot-date sr-due ${x.due.tone ? ssotTone(x.due.tone) : ''}" title="${esc(x.due.text)}">${esc(x.due.text)}</span>`
 }];
 function srStIcon(x) {
   if (x.kind === 'cand') return 'sparkles';
@@ -40483,6 +40474,110 @@ function srFocus(id) {
   setTimeout(() => root.querySelector('[data-ssot-key="r:' + CSS.escape(id) + '"]')?.scrollIntoView?.({
     block: 'center'
   }), 0);
+}
+/* ------------------------------------------------------------------ */
+/* 第 45 輪（S-a）：詢問列的動作                                         */
+/* 列帶 data-obj-ty="request" data-obj-id="<請求 id>"（signal-desk 的 sdMarkObjRows）；                  */
+/* 動作清單 srRequestUiDef() 給第 49a 輪的共用動作核心登記（⋯、右鍵、Shift+F10、長按共用），這裡不做選單。 */
+/* can() 只沿用展開區（srReqActs）本來的判斷；伺服器（applyRequest）照樣再擋。                           */
+/* ------------------------------------------------------------------ */
+/** 動作：回覆（展開那一列、游標放進回覆框）。 */
+function srActReply(id) {
+  srFocus(id);
+  setTimeout(() => root.querySelector('[data-sr-input="' + CSS.escape(id) + '"]')?.focus(), 30);
+}
+/** 動作：延後（展開那一列、打開延後理由，只能一次）。 */
+function srActDefer(id) {
+  const r = rqFind(id);
+  if (!r || !rqCanAnswer(r)) return deny();
+  if (r.deferReason) return toast('每個請求只能延後一次');
+  srFocus(id);
+  S.sr.defer = id;
+  render();
+  setTimeout(() => root.querySelector('[data-sr-defer="' + CSS.escape(id) + '"]')?.focus(), 30);
+}
+/** 給第 49a 輪的動作核心：UI_ACTIONS.register('request', srRequestUiDef())（ui-actions.source.js 的完整寫法；
+    函式宣告會提升，載入順序不影響）。物件形狀與 49a 相同：{ ty:'request', id, r }。g：1 更新、3 導航；star＝列 hover 露出。 */
+function srRequestUiDef() {
+  const pending = x => !x.r.firstReplyAt && !x.r.resolvedAt;
+  const kindOf = x => ({
+    promise: x.r.kind === 'promise',
+    discuss: x.r.kind === 'discuss',
+    line: srLine(x.r)
+  });
+  return {
+    name: '詢問',
+    title: o => rqText(o.r),
+    resolve: id => {
+      const r = rqFind(id);
+      return r && r.kind !== 'notice' ? {
+        ty: 'request',
+        id,
+        r
+      } : null;
+    },
+    actions: o => [{
+      id: 'reply',
+      label: kindOf(o).line ? '加站內備註' : '回覆',
+      icon: 'message',
+      key: 'R',
+      g: 1,
+      star: true,
+      can: x => !x.r.resolvedAt && !kindOf(x).promise && (rqInvolves(x.r) || rqCanAnswer(x.r) || srAsker(x.r) === DB.me),
+      run: x => srActReply(x.id)
+    }, {
+      id: 'ack',
+      label: '收到，晚點處理',
+      icon: 'clock',
+      g: 1,
+      can: x => rqCanAnswer(x.r) && pending(x) && !kindOf(x).promise && !kindOf(x).discuss && !(x.r.kind === 'decision' && x.r.choice != null),
+      run: x => rqAck(x.id)
+    }, {
+      id: 'defer',
+      label: '延後（寫理由，只能一次）',
+      icon: 'calendar',
+      g: 1,
+      can: x => rqCanAnswer(x.r) && pending(x) && !kindOf(x).promise && !kindOf(x).discuss && !x.r.deferReason,
+      // 從選單開（有錨點）：貼著選單寫理由，不換頁（第 49a 輪 uiPrompt）；沒有錨點：展開那一列的延後理由
+      run: (x, ctx) => ctx && ctx.anchor && typeof uiPrompt === 'function' ? uiPrompt(ctx.anchor, {
+        title: '延後的理由（只能延一次，逾期紀錄保留）',
+        max: 200,
+        verb: '延後',
+        onSubmit: v => {
+          rqDeferDrafts.set(x.id, v);
+          rqDeferStay = true;
+          try {
+            rqDefer(x.id);
+          } finally {
+            rqDeferStay = false;
+          }
+        }
+      }) : srActDefer(x.id)
+    }, {
+      id: 'resolve',
+      label: kindOf(o).discuss ? '確認結論並結案' : '結案',
+      icon: 'check',
+      key: 'D',
+      g: 1,
+      star: true,
+      can: x => !x.r.resolvedAt && (kindOf(x).discuss ? x.r.from === DB.me : rqInvolves(x.r) || rqCanAnswer(x.r)),
+      run: x => rqResolve(x.id)
+    }, {
+      id: 'nudge',
+      label: rqState(o.r) === 'late' ? '追蹤回覆' : '輕推',
+      icon: 'bell',
+      g: 1,
+      can: x => x.r.from === DB.me && pending(x) && !rqCanAnswer(x.r) && !kindOf(x).promise && !kindOf(x).discuss,
+      run: x => rqNudge(x.id)
+    }, {
+      id: 'jump',
+      label: '跳到那一行',
+      icon: 'goto',
+      g: 3,
+      can: x => !kindOf(x).line && !!x.r.blockId,
+      run: x => rqJump(x.id)
+    }, ...(typeof uaCopyItem === 'function' ? [uaCopyItem(o.id)] : [])]
+  };
 }
 function srOpenCands() {
   Object.assign(S.sr, {
@@ -50504,6 +50599,10 @@ function sdNtWho(i) {
   if (i.kind === 'line') return ((DB.lineComments || []).find(c => c.id === i.ref) || {}).w || '';
   if (i.kind === 'remind') return (sdRm(i.ref) || {}).by || '';
   if (i.kind === 'page') return ((DB.journalComments || []).find(c => c.id === i.ref) || {}).w || '';
+  if (i.kind === 'agclosed') {
+    const d = typeof agFind === 'function' ? agFind(i.ref) : null;
+    return (sdAgClosed(d) || {}).by || '';
+  }
   const d = typeof agFind === 'function' ? agFind(i.ref) : null;
   if (!d) return '';
   const st = agState(d);
@@ -50580,13 +50679,245 @@ function sdRmSeen(id) {
 }
 const sdBaseNtItems = ntItems;
 ntItems = function () {
-  const items = sdBaseNtItems().concat(sdRmNotices()).sort((a, b) => (b.at || 0) - (a.at || 0));
-  if (!SD_SEEN) return items;
-  return items.map(i => sdNtComment(i) ? {
+  // 第 45 輪：伺服器寫的議題結案通知（給建立者）；同一次結案的「結案了你建立的議題」（工作台推導的 verdict）不重複列
+  const closed = sdAgClosedNotices();
+  const closedDocs = new Set(closed.map(i => i.ref));
+  // 已重開（doneAt 0）的議題不列結案類通知（verdict 的結案／同意並結案）：伺服器重開時也會清掉 act:'close'
+  const base = sdBaseNtItems().filter(i => !(i.kind === 'agverdict' && (closedDocs.has(i.ref) && sdAgVerdictIsClose(i.ref) || sdAgReopenedClosure(i.ref))));
+  const all = base.concat(sdRmNotices(), closed).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const items = SD_SEEN ? all.map(i => sdNtComment(i) ? {
     ...i,
     seen: (i.at || 0) < SD_SEEN.since || SD_SEEN.ids.has(sdNtKey(i))
+  } : i) : all;
+  // 通知動作（S-e）：這類不再通知、標為未讀（個人設定 notice.prefs）
+  // 只認可以關掉的種類（D1 縱深：設定被手動改成 mute:ask 也不會把「請你回覆」藏起來；伺服器也只收這幾種）
+  return items.filter(i => !(SD_NT_PREF.mute.has(sdNtMuteKey(i.kind)) && SD_NT_MUTABLE[sdNtMuteKey(i.kind)])).map(i => SD_NT_PREF.unread.has(sdNtKey(i)) ? {
+    ...i,
+    seen: false
   } : i);
 };
+/* ------------------------------------------------------------------ */
+/* 第 45 輪：議題結案通知（Owner 2026-12-07）                            */
+/* 負責人結案了別人建立的議題：伺服器在 agenda.closedNotice 寫一則給建立者（operating-commands.service.ts       */
+/* withAgendaClosedNotice）。這裡只讀：內容是議題標題、誰結的、結論段有沒有寫；結論本身留在議題裡。       */
+/* 站內通知，不走 LINE／Email。已讀寫回 closedNotice.seenAt（伺服器只收通知對象本人寫的）。                  */
+/* ------------------------------------------------------------------ */
+NT_LABEL.agclosed = '你建立的議題已結案';
+SD_NT_KIND.agclosed = {
+  label: '議題結案',
+  tone: 'ok'
+};
+function sdAgClosed(d) {
+  const n = d && d.agenda && d.agenda.closedNotice;
+  return n && typeof n === 'object' ? n : null;
+}
+function sdAgReopenedClosure(id) {
+  const d = typeof agFind === 'function' ? agFind(id) : null;
+  const v = d && d.agenda && d.agenda.verdict;
+  return !!v && (v.act === 'close' || v.act === 'accept') && !(Number(d.agenda.doneAt) > 0);
+}
+function sdAgVerdictIsClose(id) {
+  const d = typeof agFind === 'function' ? agFind(id) : null;
+  const v = d && d.agenda && d.agenda.verdict;
+  return !!v && v.act === 'close';
+}
+function sdAgClosedNotices(who = DB.me) {
+  if (typeof agAll !== 'function') return [];
+  // 重開了（含 ⌘Z 復原結案）就不再列這則結案通知；伺服器也在重開時拿掉 closedNotice
+  return agAll().filter(d => {
+    const n = sdAgClosed(d);
+    return n && n.to === who && n.by !== who && Number(agState(d).doneAt) > 0;
+  }).map(d => {
+    const n = sdAgClosed(d);
+    return {
+      kind: 'agclosed',
+      ref: d.id,
+      at: Number(n.at) || 0,
+      seen: !!n.seenAt,
+      tone: 'replied',
+      title: `${person(n.by)} 結案了你建立的議題`,
+      text: docObjectName(d) + (n.conclusion ? ' · 有寫結論' : ' · 沒有寫結論')
+    };
+  });
+}
+function sdAgClosedSeen(id) {
+  const d = typeof agFind === 'function' ? agFind(id) : null;
+  const n = sdAgClosed(d);
+  if (!n || n.to !== DB.me || n.seenAt) return false;
+  n.seenAt = Date.now();
+  return true;
+}
+const sdBaseMarkAll45 = ntMarkAllSeen;
+ntMarkAllSeen = function () {
+  let n = sdBaseMarkAll45();
+  let k = 0;
+  sdAgClosedNotices().forEach(i => {
+    if (!i.seen && sdAgClosedSeen(i.ref)) k++;
+  });
+  if (k && typeof opTouch === 'function') opTouch();
+  if (SD_NT_PREF.unread.size) {
+    SD_NT_PREF.unread.clear();
+    sdNtPrefSave();
+  }
+  return n + k;
+};
+
+/* ------------------------------------------------------------------ */
+/* 第 45 輪（S-e）：通知動作——開來源、標已讀／未讀、這類不再通知                                 */
+/* 列帶 data-obj-ty="notice" data-obj-id="<種類>:<ref>"；動作清單 sdNoticeUiDef() 給第 49a 輪的共用動作核心登記  */
+/* （⋯、右鍵、Shift+F10、長按共用），這裡不自己做選單。                                              */
+/* ------------------------------------------------------------------ */
+const SD_NT_PREF_KEY = 'notice.prefs';
+const SD_NT_PREF = (() => {
+  const raw = typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.personal ? String(SETTINGS.personal[SD_NT_PREF_KEY] || '') : '';
+  const m = raw.match(/^mute:([^|]*)\|unread:(.*)$/);
+  return {
+    mute: new Set(m ? m[1].split(',').filter(Boolean) : []),
+    unread: new Set(m ? m[2].split(',').filter(Boolean) : [])
+  };
+})();
+/** 可以關掉的種類（要你回覆、做決定、提醒的不能關：那是要做的事，不只是通知）。留言兩種一起算。 */
+const SD_NT_MUTABLE = {
+  notice: '@ 我',
+  line: '留言',
+  reply: '回覆我的',
+  task: '指派給我',
+  agverdict: '議題結論',
+  agclosed: '議題結案'
+};
+const sdNtMuteKey = kind => kind === 'page' ? 'line' : kind;
+function sdNtPrefSave() {
+  const unread = [...SD_NT_PREF.unread];
+  let value = `mute:${[...SD_NT_PREF.mute].join(',')}|unread:${unread.join(',')}`;
+  while (value.length > 1900 && unread.length) {
+    unread.shift();
+    value = `mute:${[...SD_NT_PREF.mute].join(',')}|unread:${unread.join(',')}`;
+  }
+  SD_NT_PREF.unread = new Set(unread);
+  if (typeof SETTINGS === 'undefined' || !SETTINGS || !SETTINGS.personal) return;
+  SETTINGS.personal[SD_NT_PREF_KEY] = value;
+  if ((initialState.dataSource || 'prototype') !== 'database') return;
+  fetch('/api/company/settings', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      key: SD_NT_PREF_KEY,
+      value
+    })
+  }).then(res => {
+    if (!res.ok) throw new Error(String(res.status));
+  }).catch(() => toast('通知設定沒有存起來，重新整理後會回到原本的樣子'));
+}
+/** 找回一則（列上的 data-obj-id＝種類:ref）。 */
+function sdNtFind(objId) {
+  const k = String(objId || '');
+  // 用畫面上的那一份（已套用留言已讀、標為未讀、這類不再通知），選單的「標為已讀／未讀」才跟列上的藍點一致
+  return ntItems().find(i => sdNtKey(i) === k) || null;
+}
+/** 標為已讀：照種類寫回各自的已讀欄位（請你回覆的要打開那一列才算，D1）。 */
+function sdNtMarkOne(i) {
+  SD_NT_PREF.unread.delete(sdNtKey(i));
+  if (i.kind === 'notice') {
+    const r = rqFind(i.ref);
+    if (r && !r.seenAt) commit('update', '通知已讀', rqText(r), () => {
+      r.seenAt = Date.now();
+      return ['標為已讀'];
+    });
+  } else if (i.kind === 'remind') sdRmSeen(i.ref);else if (sdNtComment(i)) sdNtSeenSave([sdNtKey(i)]);else if (i.kind === 'agclosed') {
+    if (sdAgClosedSeen(i.ref) && typeof opTouch === 'function') opTouch();
+  } else if (i.kind === 'task' || i.kind === 'agclose' || i.kind === 'agverdict') {
+    const d = typeof agFind === 'function' ? agFind(i.ref) : null;
+    const st = d ? agState(d) : null;
+    const slot = !st ? null : i.kind === 'task' ? null : i.kind === 'agclose' ? st.proposal : st.verdict;
+    if (st && i.kind === 'task' && !st.assignSeenAt) {
+      st.assignSeenAt = Date.now();
+      if (typeof opTouch === 'function') opTouch();
+    }
+    if (slot && !slot.seenAt) {
+      slot.seenAt = Date.now();
+      if (typeof opTouch === 'function') opTouch();
+    }
+  }
+}
+/** 動作：開來源（同點一列）。 */
+function sdNtActOpen(i) {
+  SD_NT_PREF.unread.delete(sdNtKey(i));
+  sdNtPrefSave();
+  return sdNtOpen(i);
+}
+/** 動作：標為已讀／未讀。未讀只記在自己的通知設定（不改對方看到的「已讀」）。 */
+function sdNtActToggleSeen(i) {
+  const k = sdNtKey(i);
+  if (sdNtDot(i)) {
+    if (i.kind === 'ask' && !SD_NT_PREF.unread.has(k)) return toast('請你回覆的要打開那一列才算已讀');
+    sdNtMarkOne(i);
+    if (S.sd.ntFresh) S.sd.ntFresh.delete(k);
+  } else {
+    SD_NT_PREF.unread.add(k);
+  }
+  sdNtPrefSave();
+  render();
+  if (typeof paintNoticeBadge === 'function') paintNoticeBadge();
+}
+/** 動作：這類不再通知（可復原：toast 的復原，或通知頁標題列的「恢復」）。 */
+function sdNtActMute(i) {
+  const key = sdNtMuteKey(i.kind);
+  if (!SD_NT_MUTABLE[key]) return toast('要你回覆、做決定或提醒的通知不能關');
+  SD_NT_PREF.mute.add(key);
+  sdNtPrefSave();
+  render();
+  if (typeof paintNoticeBadge === 'function') paintNoticeBadge();
+  toast(`「${SD_NT_MUTABLE[key]}」不再通知`, () => sdNtUnmute(key));
+}
+function sdNtUnmute(key) {
+  if (key) SD_NT_PREF.mute.delete(key);else SD_NT_PREF.mute.clear();
+  sdNtPrefSave();
+  render();
+  if (typeof paintNoticeBadge === 'function') paintNoticeBadge();
+}
+/** 給第 49a 輪的動作核心：UI_ACTIONS.register('notice', sdNoticeUiDef())（完整寫法；函式宣告會提升）。
+    物件 { ty:'notice', id:'<種類>:<ref>', i }；id 就是列上的 data-obj-id。 */
+function sdNoticeUiDef() {
+  return {
+    name: '通知',
+    title: o => o.i.title,
+    resolve: id => {
+      const i = sdNtFind(id);
+      return i ? {
+        ty: 'notice',
+        id,
+        i
+      } : null;
+    },
+    actions: o => [{
+      id: 'seen',
+      label: sdNtDot(o.i) ? '標為已讀' : '標為未讀',
+      icon: sdNtDot(o.i) ? 'check' : 'dot',
+      key: 'U',
+      g: 1,
+      star: true,
+      can: x => !(x.i.kind === 'ask' && sdNtDot(x.i) && !SD_NT_PREF.unread.has(sdNtKey(x.i))),
+      run: x => sdNtActToggleSeen(x.i)
+    }, {
+      id: 'mute',
+      label: '這類不再通知',
+      icon: 'bell',
+      g: 1,
+      can: x => !!SD_NT_MUTABLE[sdNtMuteKey(x.i.kind)],
+      run: x => sdNtActMute(x.i)
+    }, {
+      id: 'open',
+      label: '開來源',
+      icon: 'goto',
+      key: '↵',
+      g: 3,
+      star: true,
+      run: x => sdNtActOpen(x.i)
+    }]
+  };
+}
 const sdBaseMarkAll = ntMarkAllSeen;
 ntMarkAllSeen = function () {
   const unreadComments = SD_SEEN ? ntItems().filter(i => sdNtComment(i) && !i.seen).map(sdNtKey) : [];
@@ -50605,6 +50936,11 @@ ntMarkAllSeen = function () {
 };
 const sdBaseNtOpen = ntOpen;
 ntOpen = function (kind, ref) {
+  if (kind === 'agclosed') {
+    if (sdAgClosedSeen(ref) && typeof opTouch === 'function') opTouch();
+    if (typeof closeDrawer === 'function') closeDrawer();
+    return openDocPage(ref);
+  }
   if (kind !== 'remind') return sdBaseNtOpen(kind, ref);
   if (typeof closeDrawer === 'function') closeDrawer();
   sdRmSeen(ref);
@@ -50614,6 +50950,7 @@ ntOpen = function (kind, ref) {
 };
 /** 點一則：請你回覆／回覆我的打開詢問與回覆那一列；只通知標已讀後跳到那一行；其他照原本的落點。 */
 function sdNtOpen(i) {
+  if (SD_NT_PREF.unread.delete(sdNtKey(i))) sdNtPrefSave();
   if (i.kind === 'ask' || i.kind === 'reply') return srFocus(i.ref);
   if (sdNtComment(i) && !i.seen) sdNtSeenSave([sdNtKey(i)]);
   if (i.kind === 'notice') {
@@ -50647,7 +50984,7 @@ const SD_NT_COLS = [{
   label: '什麼事',
   type: 'html',
   w: '260px',
-  get: x => `<span class="sd-q${sdNtDot(x.i) ? ' b' : ''}">${esc(x.i.title)}</span>`
+  get: x => `<span class="sd-q${sdNtDot(x.i) ? ' b' : ''}">${esc(x.i.title)}</span><span class="sd-q sd-q2">${esc(x.i.text || '')}</span>`
 }, {
   k: 'text',
   label: '內容',
@@ -50706,7 +51043,9 @@ function sdNotifyView() {
   });
   const more = shown.length > page.length ? `<div class="sd-more"><button type="button" class="btn sm" data-sd-nt-more ${bind('click', () => sdSet('ntShow', S.sd.ntShow + 30))}>載入更早的（還有 ${shown.length - page.length} 則）</button></div>` : '';
   const all = `<button class="btn sm sd-soft" type="button" data-sd-nt-all ${bind('click', () => sdNtMarkAll())}>全部標為已讀</button>`;
-  return sdHead('跟我有關、不一定要我做事', '通知', esc(`${unread} 則未讀 · 請你回覆 / 做決定的另外在「詢問與回覆」計時`), sdHeadR([], '', () => {}, all)) + filters + table + more + '<div class="ssot-hint">點一列：請你回覆的會跳到「詢問與回覆」並展開那一列；留言跳到那一天的日誌那一行</div>';
+  const muted = [...SD_NT_PREF.mute].filter(k => SD_NT_MUTABLE[k]);
+  const restore = muted.length ? ` <button type="button" class="sd-link" data-sd-nt-unmute ${bind('click', () => sdNtUnmute(''))}>恢復「${esc(muted.map(k => SD_NT_MUTABLE[k]).join('、'))}」通知</button>` : '';
+  return sdHead('跟我有關、不一定要我做事', '通知', esc(`${unread} 則未讀 · 請你回覆 / 做決定的另外在「詢問與回覆」計時`) + restore, sdHeadR([], '', () => {}, all)) + filters + table + more + '<div class="ssot-hint">點一列：請你回覆的會跳到「詢問與回覆」並展開那一列；留言跳到那一天的日誌那一行</div>';
 }
 /* 鈴鐺（-b）：小浮層，不再蓋住半頁。打開＝讀過只通知那幾種（與原本的通知匣相同），這一次仍看得出哪幾則是新的。 */
 function sdBell() {
@@ -50837,7 +51176,7 @@ function sdClActs(x) {
         S.sd.clReply = S.sd.clReply === r.id ? '' : r.id;
         render();
         setTimeout(() => root.querySelector('[data-sr-input="' + CSS.escape(r.id) + '"]')?.focus(), 0);
-      }, 'pri', `data-sd-reply="${esc(r.id)}"`) + `<input type="text" class="om-in sd-defer" maxlength="200" data-sd-defer="${esc(r.id)}" placeholder="延後理由（一次）" aria-label="延後理由" value="${esc(rqDeferDrafts.get(r.id) || '')}" ${bind('input', (event, element) => rqDeferDrafts.set(r.id, element.value))} ${bind('keydown', event => {
+      }, S.sd.clMain === r.id ? 'pri sd-main' : 'sd-soft', `data-sd-reply="${esc(r.id)}"`) + `<input type="text" class="om-in sd-defer" maxlength="200" data-sd-defer="${esc(r.id)}" placeholder="延後理由（一次）" aria-label="延後理由" value="${esc(rqDeferDrafts.get(r.id) || '')}" ${bind('input', (event, element) => rqDeferDrafts.set(r.id, element.value))} ${bind('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
         sdClDefer(r.id);
@@ -50864,6 +51203,50 @@ function sdClActs(x) {
     event.stopPropagation();
     rqDeferToday(x.t.id);
   })}>明天</button>`;
+}
+/** 收工檢查的窄版（第 45 輪畫面修正）：1280 以下（含 1180 右側「收工後」開著）處理欄不放在表格欄裡橫捲，
+    改成列下方一行（理由輸入＋按鈕）；狀態欄也收窄。 */
+const sdClNarrow = () => typeof gsMedia === 'function' ? gsMedia('(max-width: 1279px)') === true : false;
+let sdClWasNarrow = null;
+doc.defaultView && doc.defaultView.addEventListener('resize', () => {
+  const now = sdClNarrow();
+  if (sdClWasNarrow !== null && now !== sdClWasNarrow && S.wb === 'signal' && S.sr && S.sr.node === 'close') render();
+  sdClWasNarrow = now;
+}, {
+  signal: controller.signal
+});
+/* 量容器：寬版畫出來後處理欄撐出橫捲 → 記下需要的寬度、改窄版；容器之後夠寬（≥ 記下的寬度）→ 回寬版。
+   ResizeObserver 看的是外框裡高度 0 的探針（ssotTable 自帶），寬度變了才叫，下一個畫面再量，不會觸發 ResizeObserver 迴圈。 */
+function sdClFitCheck() {
+  if (!(S.wb === 'signal' && S.sr && S.sr.node === 'close')) return;
+  const t = root.querySelector('[data-ssot-tbl="sdClose"]');
+  const w = t && t.closest('.ssot-tbl-wrap');
+  if (!w || !w.clientWidth) return;
+  if (!S.sd.clNarrow && !sdClNarrow() && w.scrollWidth > w.clientWidth + 1) {
+    S.sd.clNeed = w.scrollWidth;
+    S.sd.clNarrow = true;
+    render();
+    return;
+  }
+  if (S.sd.clNarrow && S.sd.clNeed && w.clientWidth >= S.sd.clNeed) {
+    S.sd.clNarrow = false;
+    render();
+  }
+}
+// 量測放到下一個畫面（版面排完，字型、側欄都到位）再做，不在重畫的當下量到過渡中的寬度
+const sdClNextFrame = f => doc.defaultView && doc.defaultView.requestAnimationFrame ? doc.defaultView.requestAnimationFrame(() => f()) : setTimeout(f, 16);
+const sdClRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => sdClNextFrame(sdClFitCheck)) : null;
+let sdClRoProbe = null;
+if (sdClRo) controller.signal.addEventListener('abort', () => sdClRo.disconnect());
+function sdClWatch() {
+  const t = root.querySelector('[data-ssot-tbl="sdClose"]');
+  const probe = t && t.closest('.ssot-tbl-wrap') ? t.closest('.ssot-tbl-wrap').querySelector(':scope > .ssot-fit-probe') : null;
+  if (sdClRo && probe && probe !== sdClRoProbe) {
+    if (sdClRoProbe) sdClRo.unobserve(sdClRoProbe);
+    sdClRo.observe(probe);
+    sdClRoProbe = probe;
+  }
+  sdClNextFrame(sdClFitCheck);
 }
 const SD_CL_COLS = [{
   k: 'ck',
@@ -50913,16 +51296,25 @@ function sdCloseView() {
       onClick: () => sdSet('clChip', g.k)
     }))]
   });
+  // 依表格容器的實際寬度決定（第 45 輪畫面複驗）：放不下完整處理欄（含右側「收工後」、檢查器等任何面板組合）就改列下方一行
+  const narrow = sdClNarrow() || S.sd.clNarrow === true;
+  sdClWasNarrow = sdClNarrow();
+  // 一個畫面一顆實心主按鈕：擋收工時，第一件「要我回」的「現在回」；不擋時是底部的「確認收工」
+  S.sd.clMain = blockers.length ? (blockers.find(r => r.to === DB.me && !r.deferReason) || {}).id || '' : '';
+  const cols = narrow ? SD_CL_COLS.filter(c => c.k !== 'act').map(c => c.k === 'st' ? {
+    ...c,
+    w: '104px'
+  } : c) : SD_CL_COLS;
   const table = ssotTable({
     id: 'sdClose',
     label: '收工檢查',
-    cols: SD_CL_COLS,
+    cols,
     rows: shown,
     groups: SD_CL_GROUPS,
     keyNav: false,
     empty: '都處理完了',
     onRow: () => {},
-    after: (x, span) => x.kind === 'late' && S.sd.clReply === x.r.id ? `<tr class="sr-xr"><td colspan="${span}"><div class="sr-x">${rqMsgs(x.r)}${srCompose(x.r)}</div></td></tr>` : ''
+    after: (x, span) => (narrow ? `<tr class="sd-cl-ar" data-sd-cl-ar="${esc(x.key)}"><td colspan="${span}"><div class="sd-acts sd-acts-row">${sdClActs(x)}</div></td></tr>` : '') + (x.kind === 'late' && S.sd.clReply === x.r.id ? `<tr class="sr-xr"><td colspan="${span}"><div class="sr-x">${rqMsgs(x.r)}${srCompose(x.r)}</div></td></tr>` : '')
   });
   const d = new Date(TODAY + 'T00:00:00');
   const cap = `${srMd(TODAY)}（${SD_WD[d.getDay()]}）· ${person(DB.me)}`;
@@ -50931,7 +51323,7 @@ function sdCloseView() {
     S.sd.clChip = 'all';
     render();
   })}>再檢查一次</button></div>` : '';
-  const bar = blockers.length ? `<div class="sd-closebar block" data-sd-closebar>${svg('lock', 14)}<b>還差 ${blockers.length} 件才能收工：回覆或寫下延後理由</b><span class="ssot-fsp"></span><button type="button" class="btn" disabled data-sd-confirm-close>確認收工</button></div>` : `<div class="sd-closebar" data-sd-closebar>${svg(closed ? 'moon' : 'check', 14)}<b>${closed ? '已收工；有新的事再按一次' : '擋收工的都處理完了，可以收工'}</b><span class="ssot-fsp"></span><button type="button" class="btn pri" data-sd-confirm-close ${bind('click', () => rqConfirmClose())}>確認收工</button></div>`;
+  const bar = blockers.length ? `<div class="sd-closebar block" data-sd-closebar>${svg('lock', 14)}<b id="sdCloseWhy">還差 ${blockers.length} 件才能收工：回覆或寫下延後理由</b><span class="ssot-fsp"></span>${sdDisabledWhy('<button type="button" class="btn" disabled aria-describedby="sdCloseWhy" data-sd-confirm-close>確認收工</button>', sdCloseWhyText(blockers))}</div>` : `<div class="sd-closebar" data-sd-closebar>${svg(closed ? 'moon' : 'check', 14)}<b>${closed ? '已收工；有新的事再按一次' : '擋收工的都處理完了，可以收工'}</b><span class="ssot-fsp"></span><button type="button" class="btn pri" data-sd-confirm-close ${bind('click', () => rqConfirmClose())}>確認收工</button></div>`;
   const carried = rqTodayOpen();
   const side = `<aside class="ssot-insp sd-insp" aria-label="收工後">
     <div class="sd-tabs"><button type="button" class="on">收工後</button><button type="button" disabled title="AI 還沒接上">AI <span class="ssot-tag info">未接上</span></button></div>
@@ -50941,6 +51333,17 @@ function sdCloseView() {
     <div class="sd-carry">${carried.map(t => `<span class="ssot-tag warn">從昨天帶來 · ${esc(rqTodayText(t))}</span>`).join('') || '<span class="ssot-dim">沒有要帶過去的</span>'}</div>
   </aside>`;
   return `<div class="ssot-split open sd-split"><div class="ssot-main">${top}${sdHead(cap, title, esc('擋收工的要先處理；其他逐項決定，沒動的今日議題會自動延到明天'), '')}${filters}${table}${bar}</div>${side}</div>`;
+}
+/* 停用的按鈕要說原因（第 45 輪 S-c · C-12；第 37 輪 G-20 的共用機制上線前的接點）：
+   外層 span 可聚焦、hover／聚焦時貼著按鈕出現原因；data-disabled-why 帶同一句，給第 37 輪的機制接手。 */
+function sdDisabledWhy(buttonHtml, why) {
+  return `<span class="sd-why" tabindex="0" data-disabled-why="${esc(why)}">${buttonHtml}<span class="sd-why-t" role="tooltip">${esc(why)}</span></span>`;
+}
+/** 收工停用的原因：擋著的是哪幾件、要怎麼解（自己回覆或延後；對方的就提醒他）。 */
+function sdCloseWhyText(blockers) {
+  const name = r => `「${String(rqText(r)).slice(0, 18)}」${r.to === DB.me ? '要回覆或寫延後理由' : '要提醒 ' + rqName(r.to)}`;
+  const head = blockers.slice(0, 2).map(name).join('；');
+  return `還不能收工：${head}${blockers.length > 2 ? `，還有 ${blockers.length - 2} 件` : ''}`;
 }
 /* 收工的家在訊號（J-14、S-07）：⌘K「我收工了」、延後理由送出後、看板舊入口都打開這一頁。
    日誌今天的右側收工分頁（A 線 journal-assist）維持原樣，只有別處改成到這裡。 */
@@ -51261,9 +51664,91 @@ function sdHandledView() {
 /* 掛上：訊號頁不再多一條紅色逾期橫幅（S-01 稽核）；離開通知頁就清掉「這一次的新的」；
    G 然後 N 到通知；⌘K「通知」開到 S-06。                                */
 /* ------------------------------------------------------------------ */
+/* 動作清單的接點（第 45 輪 S-a／S-e）：第 49a 輪的 ui-actions.source.js 用 UI_ACTIONS.register('request', srRequestUiDef())、
+   register('notice', sdNoticeUiDef()) 登記同一份；在那之前（與檢查腳本）從 root.uiActionSources 讀，
+   排序照 49a 的組（g）、只列 can() 成立的，執行前再判斷一次。 */
+const SD_ACTION_DEFS = {
+  request: () => srRequestUiDef(),
+  notice: () => sdNoticeUiDef()
+};
+function sdActionItems(type, id) {
+  const def = SD_ACTION_DEFS[type] ? SD_ACTION_DEFS[type]() : null;
+  const obj = def ? def.resolve(id) : null;
+  if (!obj) return {
+    obj: null,
+    items: []
+  };
+  const items = def.actions(obj, {
+    surface: 'row'
+  }).map((a, k) => ({
+    a,
+    k
+  })).filter(({
+    a
+  }) => !a.can || a.can(obj, {
+    surface: 'row'
+  }));
+  items.sort((p, q) => (p.a.g || 9) - (q.a.g || 9) || p.k - q.k);
+  return {
+    obj,
+    items: items.map(({
+      a
+    }) => a)
+  };
+}
+root.uiActionSources = Object.freeze({
+  list: (type, id) => sdActionItems(type, id).items.map(a => ({
+    id: a.id,
+    label: a.label || '',
+    icon: a.icon || '',
+    key: a.key || '',
+    g: a.g || 0,
+    star: !!a.star
+  })),
+  run: (type, id, actionId) => {
+    const {
+      obj,
+      items
+    } = sdActionItems(type, id);
+    const a = items.find(x => x.id === actionId);
+    if (!obj || !a || !a.run) return false;
+    a.run(obj, {
+      surface: 'row'
+    });
+    return true;
+  }
+});
+/* 接上第 49a 輪的動作核心（ui-actions.source.js 最後載入）：等整個工作台跑完再登記，蓋掉核心裡 request 的暫時版本，
+   通知與收工檢查的列也交給核心加標記。⋯、右鍵、Shift+F10、長按都讀這一份。 */
+queueMicrotask(() => {
+  if (typeof UI_ACTIONS !== 'object' || !UI_ACTIONS || typeof UI_ACTIONS.register !== 'function') return;
+  UI_ACTIONS.register('request', srRequestUiDef());
+  UI_ACTIONS.register('notice', sdNoticeUiDef());
+  UI_ACTIONS.table('sdNotify', x => x && x.i ? {
+    ty: 'notice',
+    id: sdNtKey(x.i)
+  } : null);
+  UI_ACTIONS.table('sdClose', x => x && x.kind === 'late' && x.r ? {
+    ty: 'request',
+    id: x.r.id
+  } : null);
+});
+/** 列的物件標記（principles §2.1；第 49a 輪的動作核心用事件委派讀 data-obj-ty／data-obj-id）。 */
+function sdMarkObjRows() {
+  root.querySelectorAll('[data-ssot-tbl="srMaster"] tr[data-ssot-key^="r:"], [data-ssot-tbl="sdClose"] tr[data-ssot-key^="l:"]').forEach(tr => {
+    tr.dataset.objTy = 'request';
+    tr.dataset.objId = tr.dataset.ssotKey.slice(2);
+  });
+  root.querySelectorAll('[data-ssot-tbl="sdNotify"] tr[data-ssot-key]').forEach(tr => {
+    tr.dataset.objTy = 'notice';
+    tr.dataset.objId = tr.dataset.ssotKey;
+  });
+}
 const sdBaseEnhance = enhanceView;
 enhanceView = function () {
   sdBaseEnhance();
+  if (S.wb === 'signal' && space === 'team') sdMarkObjRows();
+  if (S.wb === 'signal' && space === 'team' && S.sr && S.sr.node === 'close') sdClWatch();
   const alarm = getById('rqAlarm');
   if (alarm && S.wb === 'signal' && space === 'team') alarm.innerHTML = '';
   if (!(S.wb === 'signal' && S.sr && S.sr.node === 'notify')) S.sd.ntFresh = null;

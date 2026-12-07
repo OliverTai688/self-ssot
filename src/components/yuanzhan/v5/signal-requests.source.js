@@ -136,7 +136,9 @@ function srSource(r) {
   if (!r.blockId) return { k: '', kind: '', label: '—' };
   const s = rqFindLine(r);
   const day = s.day || r.day;
-  return { k: 'journal', kind: 'journal', label: `日誌 · ${person(r.from)} ${srMd(day) || '日期不明'} · ${rqLine(r)}` };
+  const line = rqLine(r);
+  // 表格格子裡的短標（第 45 輪：1440 寬不截字）：圖示已經說了是日誌，「原行已刪除」寫成「已刪除」；完整標籤給 aria-label、篩選與搜尋。
+  return { k: 'journal', kind: 'journal', label: `日誌 · ${person(r.from)} ${srMd(day) || '日期不明'} · ${line}`, short: `${person(r.from)} ${srMd(day) || '日期不明'} · ${line === '原行已刪除' ? '已刪除' : line}` };
 }
 /** 原行前後各一則（hover 來源欄）。只讀已經在畫面上的日誌，不另外抓。 */
 function srContext(r) {
@@ -165,7 +167,8 @@ function srDue(r) {
   if (r.kind === 'discuss') return { text: r.due ? srMd(r.due) : '—', tone: '' };
   if (r.firstReplyAt) return { text: '花 ' + rqDur((r.firstReplyAt - r.sentAt) / HOUR), tone: '' };
   const st = rqState(r);
-  if (st === 'late') return { text: '超過 ' + rqOver(r), tone: 'danger' };
+  // 逾期很久（48 小時以上）改寫天數，期限欄不被極端值撐出右緣（第 45 輪畫面修正）
+  if (st === 'late') { const h = rqAge(r) - REPLY_HOURS; return { text: h >= 48 ? '超過 ' + Math.floor(h / 24) + ' 天' : '超過 ' + rqOver(r), tone: 'danger' }; }
   return { text: '剩 ' + rqLeft(r), tone: st === 'warn' ? 'warn' : '' };
 }
 
@@ -211,10 +214,18 @@ function srCandRow(c) {
     text: c.quote,
     type: { k: what[0], label: c.kind === 'question' ? '一次性' : what[1], tone: what[0] === 'promise' ? 'warn' : what[0] === 'deliverable' ? 'pri' : 'muted' },
     src: { k: 'line:' + c.group, kind: 'line', label: 'LINE · ' + c.group },
-    reply: { text: c.hint || '', full: '' },
+    reply: { text: srHintShort(c.hint), full: c.hint || '' },
     due: { text: c.due ? srMd(c.due) : '—', tone: '' },
     title: c.quote
   };
+}
+/** 回覆欄的短標（第 45 輪：1440 寬不截字）：「已 11 小時沒有我方發言」→「11 小時未回」；完整的一句放 title。 */
+function srHintShort(hint) {
+  const h = String(hint || '');
+  const m = h.match(/^已 (\d+) (小時|天)沒有我方發言$/);
+  if (m) return `${m[1]} ${m[2]}未回`;
+  if (/沒有我方發言$/.test(h)) return '我方未回';
+  return h;
 }
 /** 承諾是說給誰聽的：原話前一則不是我方的那位。 */
 function srPrevOther(c) {
@@ -274,7 +285,7 @@ function srSrcCell(x) {
   const lines = ctx.length
     ? ctx.map(l => `<div class="sr-pl${l.hit ? ' hit' : ''}"><em>${esc(l.n)}</em><span>${esc(l.text)}</span></div>`).join('')
     : `<div class="sr-pl"><span class="ssot-dim">${x.hidden ? '原話只給當事人與負責人' : '找不到原行'}</span></div>`;
-  return `<span class="sr-src" tabindex="0">${svg(ic, 12)}<span class="sr-src-t">${esc(x.src.label)}</span><span class="sr-pop" role="tooltip"><span class="sr-pop-h"><b>${head}</b>${jump}</span>${lines}</span></span>`;
+  return `<span class="sr-src" tabindex="0" aria-label="${esc('來源：' + x.src.label)}">${svg(ic, 12)}<span class="sr-src-t">${esc(x.src.short || x.src.label)}</span><span class="sr-pop" role="tooltip"><span class="sr-pop-h"><b>${head}</b>${jump}</span>${lines}</span></span>`;
 }
 const SR_COLS = [
   { k: 'st', label: '狀態', type: 'html', w: '100px', get: x => `<span class="ssot-st ${ssotTone(x.st.tone)} sr-st">${svg(srStIcon(x), 11)}${esc(x.st.label)}</span>` },
@@ -282,11 +293,11 @@ const SR_COLS = [
     k: 'who',
     label: '誰 → 向誰',
     type: 'html',
-    w: '136px',
+    w: '152px',
     get: x =>
-      `<span class="sr-who">${srAvatar(x.asker, x.askerName)}<span class="${x.asker === DB.me ? 'me' : ''}">${esc(x.askerName)}</span><span class="sr-arr">→</span>${
+      `<span class="sr-who" title="${esc(x.askerName + ' → ' + x.toName)}">${srAvatar(x.asker, x.askerName)}<span class="${x.asker === DB.me ? 'me' : ''}">${esc(x.askerName)}</span><span class="sr-arr">→</span>${
         x.to === '*' ? srAvatar('*') : ''
-      }<span class="${x.to === DB.me ? 'me' : ''}">${esc(x.toName)}</span></span>`
+      }<span class="sr-to${x.to === DB.me ? ' me' : ''}">${esc(x.toName)}</span></span>`
   },
   {
     k: 'text',
@@ -295,9 +306,9 @@ const SR_COLS = [
     get: x => `<span class="sr-q" title="${esc(x.text)}">${esc(x.text)}</span>${x.hidden ? `<span class="ssot-lock" title="原話只給當事人與負責人">${svg('lock', 11)} 摘要</span>` : ''}`
   },
   { k: 'type', label: '類型', type: 'html', w: '92px', get: x => `<span class="ssot-tag ${ssotTone(x.type.tone)}">${esc(x.type.label)}</span>` },
-  { k: 'src', label: '來源', type: 'html', w: '136px', get: srSrcCell },
+  { k: 'src', label: '來源', type: 'html', w: '152px', get: srSrcCell },
   { k: 'reply', label: '回覆', type: 'html', w: '104px', opt: true, get: x => `<span class="sr-rp" title="${esc(x.reply.full || '')}">${esc(x.reply.text)}</span>` },
-  { k: 'due', label: '期限', type: 'html', w: '64px', get: x => `<span class="ssot-date ${x.due.tone ? ssotTone(x.due.tone) : ''}">${esc(x.due.text)}</span>` }
+  { k: 'due', label: '期限', type: 'html', w: '64px', get: x => `<span class="ssot-date sr-due ${x.due.tone ? ssotTone(x.due.tone) : ''}" title="${esc(x.due.text)}">${esc(x.due.text)}</span>` }
 ];
 function srStIcon(x) {
   if (x.kind === 'cand') return 'sparkles';
@@ -326,6 +337,57 @@ function srFocus(id) {
   Object.assign(S.sr, { chip: 'all', src: '', to: '', type: '', q: '', sel: 'r:' + id, open: 'r:' + id });
   srGo('rq');
   setTimeout(() => root.querySelector('[data-ssot-key="r:' + CSS.escape(id) + '"]')?.scrollIntoView?.({ block: 'center' }), 0);
+}
+/* ------------------------------------------------------------------ */
+/* 第 45 輪（S-a）：詢問列的動作                                         */
+/* 列帶 data-obj-ty="request" data-obj-id="<請求 id>"（signal-desk 的 sdMarkObjRows）；                  */
+/* 動作清單 srRequestUiDef() 給第 49a 輪的共用動作核心登記（⋯、右鍵、Shift+F10、長按共用），這裡不做選單。 */
+/* can() 只沿用展開區（srReqActs）本來的判斷；伺服器（applyRequest）照樣再擋。                           */
+/* ------------------------------------------------------------------ */
+/** 動作：回覆（展開那一列、游標放進回覆框）。 */
+function srActReply(id) {
+  srFocus(id);
+  setTimeout(() => root.querySelector('[data-sr-input="' + CSS.escape(id) + '"]')?.focus(), 30);
+}
+/** 動作：延後（展開那一列、打開延後理由，只能一次）。 */
+function srActDefer(id) {
+  const r = rqFind(id);
+  if (!r || !rqCanAnswer(r)) return deny();
+  if (r.deferReason) return toast('每個請求只能延後一次');
+  srFocus(id);
+  S.sr.defer = id;
+  render();
+  setTimeout(() => root.querySelector('[data-sr-defer="' + CSS.escape(id) + '"]')?.focus(), 30);
+}
+/** 給第 49a 輪的動作核心：UI_ACTIONS.register('request', srRequestUiDef())（ui-actions.source.js 的完整寫法；
+    函式宣告會提升，載入順序不影響）。物件形狀與 49a 相同：{ ty:'request', id, r }。g：1 更新、3 導航；star＝列 hover 露出。 */
+function srRequestUiDef() {
+  const pending = x => !x.r.firstReplyAt && !x.r.resolvedAt;
+  const kindOf = x => ({ promise: x.r.kind === 'promise', discuss: x.r.kind === 'discuss', line: srLine(x.r) });
+  return {
+    name: '詢問',
+    title: o => rqText(o.r),
+    resolve: id => {
+      const r = rqFind(id);
+      return r && r.kind !== 'notice' ? { ty: 'request', id, r } : null;
+    },
+    actions: o => [
+      { id: 'reply', label: kindOf(o).line ? '加站內備註' : '回覆', icon: 'message', key: 'R', g: 1, star: true, can: x => !x.r.resolvedAt && !kindOf(x).promise && (rqInvolves(x.r) || rqCanAnswer(x.r) || srAsker(x.r) === DB.me), run: x => srActReply(x.id) },
+      { id: 'ack', label: '收到，晚點處理', icon: 'clock', g: 1, can: x => rqCanAnswer(x.r) && pending(x) && !kindOf(x).promise && !kindOf(x).discuss && !(x.r.kind === 'decision' && x.r.choice != null), run: x => rqAck(x.id) },
+      {
+        id: 'defer', label: '延後（寫理由，只能一次）', icon: 'calendar', g: 1,
+        can: x => rqCanAnswer(x.r) && pending(x) && !kindOf(x).promise && !kindOf(x).discuss && !x.r.deferReason,
+        // 從選單開（有錨點）：貼著選單寫理由，不換頁（第 49a 輪 uiPrompt）；沒有錨點：展開那一列的延後理由
+        run: (x, ctx) => (ctx && ctx.anchor && typeof uiPrompt === 'function'
+          ? uiPrompt(ctx.anchor, { title: '延後的理由（只能延一次，逾期紀錄保留）', max: 200, verb: '延後', onSubmit: v => { rqDeferDrafts.set(x.id, v); rqDeferStay = true; try { rqDefer(x.id); } finally { rqDeferStay = false; } } })
+          : srActDefer(x.id))
+      },
+      { id: 'resolve', label: kindOf(o).discuss ? '確認結論並結案' : '結案', icon: 'check', key: 'D', g: 1, star: true, can: x => !x.r.resolvedAt && (kindOf(x).discuss ? x.r.from === DB.me : rqInvolves(x.r) || rqCanAnswer(x.r)), run: x => rqResolve(x.id) },
+      { id: 'nudge', label: rqState(o.r) === 'late' ? '追蹤回覆' : '輕推', icon: 'bell', g: 1, can: x => x.r.from === DB.me && pending(x) && !rqCanAnswer(x.r) && !kindOf(x).promise && !kindOf(x).discuss, run: x => rqNudge(x.id) },
+      { id: 'jump', label: '跳到那一行', icon: 'goto', g: 3, can: x => !kindOf(x).line && !!x.r.blockId, run: x => rqJump(x.id) },
+      ...(typeof uaCopyItem === 'function' ? [uaCopyItem(o.id)] : [])
+    ]
+  };
 }
 function srOpenCands() {
   Object.assign(S.sr, { chip: 'cand', src: '', to: '', type: '', q: '' });

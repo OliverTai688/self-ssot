@@ -108,6 +108,7 @@ const KINDS: Record<string, string> = {
   SITVMS: "負責人的里程碑回顧原文與待確認觀察（第 44 輪 #69）",
   MEDIAPX: "成員沒參與的節奏紀錄上的錄音（第 44 輪 #68：檔名與 object_key）",
   PRIVDOING: "負責人私人日誌裡正在做的一行（第 41 輪：轉任務也不帶原文、不留連結）",
+  AGCLOSED: "給別人的議題結案通知（第 45 輪：closedNotice 只給通知對象本人）",
 }
 
 /**
@@ -275,9 +276,27 @@ async function main() {
   await seed("privdoc", [{ collection: "docObjects", id: `DOC-${MARK("PRIVDOC")}`, op: "create", after: { id: `DOC-${MARK("PRIVDOC")}`, type: "doc", title: MARK("PRIVDOC"), space: "personal", author: "yz", day: "2026-11-20", secs: [{ h: MARK("PRIVDOC"), body: MARK("PRIVDOC") }] } }])
   await seed("privfile", [{ collection: "files", id: `LIB-${MARK("PRIVFILE")}`, op: "create", after: { id: `LIB-${MARK("PRIVFILE")}`, name: MARK("PRIVFILE"), space: "personal", author: "yz", category: "其他", tags: [MARK("PRIVFILE")], versions: [] } }])
 
+  // 第 45 輪：議題的結案通知（payload.agenda.closedNotice）只給通知對象本人。成員看得到的公司議題上，
+  // 給別人的通知＝標記（成員不該看到）；給成員自己的＝對照（成員要看得到）。closedNotice 只由伺服器寫，所以直接寫進資料庫。
+  const agDoc = (id: string, t: string) => ({ id, type: "agenda", subType: "agenda", title: t, titleAuto: false, space: "team", author: "yz", day: "2026-11-20", secs: [{ h: "內文", blocks: [] }, { h: "結論", blocks: [] }], agenda: { due: "", bornDay: "2026-11-20", carried: [], doneAt: 0, watcher: "", msgs: [], files: [], fileIds: [], issueId: "", owner: "" } })
+  await seed("agclosed", [
+    { collection: "docObjects", id: `DOC-${TAG}-AGX`, op: "create", after: agDoc(`DOC-${TAG}-AGX`, `${TAG} 議題（給別人的結案通知）`) },
+    { collection: "docObjects", id: `DOC-${TAG}-AGL`, op: "create", after: agDoc(`DOC-${TAG}-AGL`, `${TAG} 議題（給成員的結案通知）`) },
+  ])
+
   // ---- 植入：Prisma 直接寫（上傳與 AI 不走命令管線） ----
   const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
   if (!workspaceId) throw new Error("工作區不存在（命令管線第一次寫入應該會建立）")
+  for (const [ref, notice] of [
+    [`DOC-${TAG}-AGX`, { to: "ken", by: MARK("AGCLOSED"), at: Date.now(), seenAt: 0, conclusion: true }],
+    [`DOC-${TAG}-AGL`, { to: "lily", by: CTRL("AGCLOSEDMINE"), at: Date.now(), seenAt: 0, conclusion: true }],
+  ] as const) {
+    const row = await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: ref }, select: { id: true, payload: true } })
+    if (!row) { seedErrors.push(`agclosed: ${ref} 沒建立`); continue }
+    const payload = (row.payload ?? {}) as Record<string, unknown>
+    const agenda = (payload.agenda ?? {}) as Record<string, unknown>
+    await db.operatingDocObject.update({ where: { id: row.id }, data: { payload: { ...payload, agenda: { ...agenda, closedNotice: notice } } as never } })
+  }
   const projectUuid = async (ref: string) => {
     const id = resolveWorkbenchRowId("projects", ref)
     const row = await db.project.findUnique({ where: { id }, select: { id: true } })
@@ -689,7 +708,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", ...(personalLive ? ["PAIMINE"] : [])]
+    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

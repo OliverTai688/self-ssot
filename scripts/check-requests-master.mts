@@ -208,7 +208,8 @@ await click(all('#ssotPop .ssot-po').find((b) => text(b).startsWith('全部')))
 
 /* C. 來源欄 ---------------------------------------------------------- */
 const src1 = rowKey('r:REQ-DEMO-1')?.querySelector('.sr-src')
-check('C 來源欄：日誌 · Lily 哪天 · 第幾行', /日誌 · Lily \d+\/\d+ · L\d+/.test(text(src1?.querySelector('.sr-src-t'))), text(src1))
+// assert-change: Owner r45-1（2026-12-07 第 45 輪）1440 寬來源欄不截字：格子裡的短標省掉「日誌 · 」（圖示已說是日誌），完整標籤仍在 aria-label，斷言同時查兩者
+check('C 來源欄：日誌 · Lily 哪天 · 第幾行', /^Lily \d+\/\d+ · L\d+$/.test(text(src1?.querySelector('.sr-src-t'))) && /^來源：日誌 · Lily \d+\/\d+ · L\d+$/.test(src1?.getAttribute('aria-label') || ''), text(src1))
 check('C hover 出原行（被問的那一行標出來）與跳到那一行', !!src1?.querySelector('.sr-pop .sr-pl.hit') && /週一拍攝要不要多加一台補光燈/.test(text(src1?.querySelector('.sr-pl.hit'))) && /跳到那一行/.test(text(src1?.querySelector('.sr-jump'))))
 check('C 向公司：我 → 公司', /我\s*→\s*公司/.test(text(rowKey('r:REQ-T-CO')?.querySelector('.sr-who'))), text(rowKey('r:REQ-T-CO')?.querySelector('.sr-who')))
 check('C LINE 列：來源是哪個群，誰問的是群組裡的人', /LINE · 柏翰內部群/.test(text(rowKey('r:REQ-T-LINE'))) && /王志明會計師\s*→\s*公司/.test(text(rowKey('r:REQ-T-LINE')?.querySelector('.sr-who'))), text(rowKey('r:REQ-T-LINE')))

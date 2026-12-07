@@ -266,6 +266,8 @@ type ApplyContext = {
   closedPeriods?: Set<string>
   /** 伺服器自己補進命令紀錄 detail 的事實（例如報帳金額前後值）；每一筆命令重新開始。 */
   auditNotes?: string[]
+  /** 這一筆是通過復原守門（assertUndoAllowed）的 ⌘Z；議題的重開把它當成明確意圖（第 45 輪）。每一筆命令重新設定。 */
+  undoing?: boolean
 }
 
 /** 已結帳月份的交易只能加註、補憑證；金額、日期、歸屬唯讀（RES-032 §5.4 B-3）。 */
@@ -2366,11 +2368,12 @@ async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<v
   await q().operatingLibraryFile.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
+
 async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("docObjects", change.id)
   // JRN-12：文件物件只有作者能刪；內容（區段、種類）只有作者能改，標題作者或負責人能改（與畫面的改名規則一致）；
   // 別人只能動議題的協作狀態（payload.agenda：討論、負責、到期、結案），那是議題物件本來的用途。
-  const existingDoc = await q().operatingDocObject.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, kind: true, subKind: true, title: true, payload: true } })
+  const existingDoc = await q().operatingDocObject.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { authorKey: true, kind: true, subKind: true, title: true, payload: true, visibility: true } })
   const docMine = !existingDoc || existingDoc.authorKey === ctx.actorKey
   if (change.op === "delete") {
     if (!docMine) throw new ForbiddenChangeError("只有建立的人可以刪除這個物件。")
@@ -2380,6 +2383,12 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
 
   const row = (change.after ?? {}) as Record<string, unknown>
   if (!existingDoc && str(row.author) !== ctx.actorKey) throw new ForbiddenChangeError("物件只能用自己的名義建立。")
+  // 私人物件（visibility private）只有建立的人本人能寫（第 45 輪安全複驗 a）：別人知道代號也不能動它的協作狀態，負責人也一樣。
+  if (existingDoc && !docMine && existingDoc.visibility === "private") throw new ForbiddenChangeError("這是別人的私人物件，只有建立的人能修改。")
+  // 議題的 agenda 不能被清掉、結案／重開／到期日的權限與畫面一致：第 41 輪的 agendaStateGuard（agendaWithProject 裡）
+  // 與第 45 輪同一套規則，只在那裡判斷一次（重開要有權限＋明確意圖 reopenOf／reopenedAt／⌘Z 的 ctx.undoing）。
+  // 結案通知（第 45 輪 · Owner 2026-12-07）：負責人這一次把別人建立的議題結案時，由伺服器寫一則給建立者的站內通知
+  let closedNoticeNow = false
   if (existingDoc && !docMine) {
     // 別人只能動議題的協作狀態（結案、負責、到期…）。2026-12-07 Owner 回報：負責人在收工檢查結案時，
     // 工作台帶著較舊的內容一起送來就整筆被拒——改成內容一律沿用資料庫現值，只套用協作狀態，不再因舊內容拒絕。
@@ -2398,8 +2407,14 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     const mayConclude = existingDoc.kind === "agenda" && isOwnerActor(ctx) && closingNow
     if (mayConclude && sentSecs.length > 1 && dbSecs.length >= 1) dbSecs[1] = sentSecs[1]
     row.secs = dbSecs
+    // 結案通知只在上面那個結案判斷之後追加（不改守門）：建立者存在、不是私人物件（負責人結自己的議題不會走到這一段）
+    closedNoticeNow = mayConclude && !!existingDoc.authorKey && existingDoc.visibility !== "private"
   }
-  const agenda = await agendaWithProject(row.agenda, existingDoc, ctx)
+  const guarded = await agendaWithProject(row.agenda, existingDoc, ctx)
+  // 這一次真的重開了（守門只在有權限＋明確意圖時才讓 doneAt 從非 0 變 0）：結案通知與 verdict close 跟著失效
+  const doneBeforeAll = agendaDoneAt(((((existingDoc?.payload ?? {}) as Record<string, unknown>).agenda ?? {}) as Record<string, unknown>).doneAt)
+  const reopenedNow = !!guarded && doneBeforeAll > 0 && agendaDoneAt(guarded.doneAt) === 0
+  const agenda = withAgendaClosedNotice(guarded, existingDoc, ctx, closedNoticeNow, row.secs, reopenedNow)
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -2423,6 +2438,61 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     create: { id, ...data, ...(visibility ? { visibility } : {}) },
     update: { ...data, ...(mayChange ? { visibility } : {}) },
   })
+}
+
+/**
+ * 議題結案通知（第 45 輪 · Owner 2026-12-07）：存在 payload.agenda.closedNotice，只由伺服器寫。
+ *   - 這一次是負責人把別人建立的議題結案（closedNoticeNow）：寫 { to: 建立者, by, at, seenAt: 0, conclusion }。
+ *     conclusion 只是「結論段有沒有寫」；內容留在物件裡，建立者打開自己的議題就看得到，通知不帶原文。
+ *   - 其他寫入：一律沿用資料庫現值（工作台送來的副本不算，免得被清掉或偽造）；只有通知的對象本人能標已讀。
+ *   - 議題這一次真的重開了（reopenedNow，含 ⌘Z）：通知失效、拿掉。之後再結案會寫新的一則。
+ * 同一次結案重送時 doneAt 已經不是 0，不會再寫一則（重送不重發）。站內通知，不走 LINE／Email。
+ */
+function withAgendaClosedNotice(
+  agenda: Record<string, unknown> | null,
+  existingDoc: { authorKey: string | null; kind: string; payload: unknown } | null,
+  ctx: ApplyContext,
+  closedNoticeNow: boolean,
+  secs: unknown,
+  reopenedNow = false,
+): Record<string, unknown> | null {
+  if (!agenda) return agenda
+  // 議題重開了（含 ⌘Z 復原結案）：這則結案通知失效，拿掉（建立者不再看到）；
+  // 工作台推導的「結案了你建立的議題」（verdict act:'close'）也一起清掉，通知列才不會留著它
+  if (reopenedNow) {
+    const { closedNotice: _gone, ...rest } = agenda
+    const verdict = rest.verdict && typeof rest.verdict === "object" ? (rest.verdict as Record<string, unknown>) : null
+    if (verdict && verdict.act === "close") rest.verdict = null
+    return rest
+  }
+  const before = (((existingDoc?.payload ?? {}) as Record<string, unknown>).agenda ?? {}) as Record<string, unknown>
+  const prev = before.closedNotice && typeof before.closedNotice === "object" ? (before.closedNotice as Record<string, unknown>) : null
+  const sent = agenda.closedNotice && typeof agenda.closedNotice === "object" ? (agenda.closedNotice as Record<string, unknown>) : null
+  const next: Record<string, unknown> = { ...agenda }
+  delete next.closedNotice
+  if (closedNoticeNow && existingDoc?.authorKey) {
+    const conclusion = Array.isArray(secs) && secs.length > 1 && sectionHasText(secs[1])
+    next.closedNotice = { to: existingDoc.authorKey, by: ctx.actorKey, at: Date.now(), seenAt: 0, conclusion }
+    return next
+  }
+  if (!prev) return next
+  const seenAt = Number(prev.seenAt) || 0
+  const marking = !seenAt && prev.to === ctx.actorKey && Number(sent?.seenAt) > 0
+  next.closedNotice = { ...prev, seenAt: marking ? Date.now() : seenAt }
+  return next
+}
+
+/** 議題一段（{ blocks:[{ t, text }] } 或舊的 { text }）有沒有寫字。 */
+function sectionHasText(sec: unknown): boolean {
+  if (!sec || typeof sec !== "object") return false
+  const s = sec as Record<string, unknown>
+  if (Array.isArray(s.blocks)) {
+    return s.blocks.some((b) => {
+      const block = b && typeof b === "object" ? (b as Record<string, unknown>) : {}
+      return block.t !== "divider" && block.t !== "obj" && typeof block.text === "string" && block.text.trim().length > 0
+    })
+  }
+  return typeof s.text === "string" && s.text.trim().length > 0
 }
 
 /**
@@ -4131,6 +4201,7 @@ export async function applyOperatingCommands(
               ? await assertUndoAllowed(tx, { workspaceId, profileId: user.id, clientRef: command.undoOf, changes: command.changes })
               : null
             ctx.auditNotes = []
+            ctx.undoing = !!undoOfId
             // 第 40 輪（#57）：刪除一律是軟刪除，記下刪除者；同代號重建已刪的列要留在稽核（只記數量，不記內容）。
             const revived: string[] = []
             // 安全線 H1：非負責人用同代號重建（＝復活）已刪的列，要先過「還原」的同一條規則（revivePermitted）。
@@ -4600,7 +4671,12 @@ async function agendaLineLink(
   else next.lineLink = { day, bid }
 }
 
-/** 與第 45 輪 applyDocObject 的拒絕訊息一致（45 上 main 後以那邊為準，這裡的同一條判斷會變成不動作）。 */
+/** 議題的結案時間：正數＝已結案，其他（0、負數、非數字）一律 0。守門與 applyDocObject 的「這次重開了」用同一個判斷。 */
+function agendaDoneAt(value: unknown): number {
+  return Math.max(0, Number(value) || 0)
+}
+
+/** 結案拒絕訊息（第 41、45 輪同一句）。第 45 輪合併後只在 agendaStateGuard 判斷一次。 */
 const AGENDA_CLOSE_DENIED_R41 = "只有建立的人或負責人可以結案這個議題；其他人請在議題裡「提出結論」。"
 
 /**
@@ -4629,15 +4705,20 @@ function agendaStateGuard(
     }
   }
   if (!("doneAt" in next)) keep(["doneAt"])
-  const doneBefore = Number(before.doneAt) || 0
-  const doneNow = Number(next.doneAt) || 0
+  // 結案時間一律正數語意（第 45 輪安全複驗：-1、"-5" 不能被當成「仍結案」放行、又被當成重開）
+  const doneBefore = agendaDoneAt(before.doneAt)
+  const doneNow = agendaDoneAt(next.doneAt)
   if (!doneBefore && doneNow && !creator && !isOwnerActor(ctx)) throw new ForbiddenChangeError(AGENDA_CLOSE_DENIED_R41)
-  if (doneBefore && !doneNow) {
+  // 沒有管理權限的人送來的 doneAt 只要與資料庫不同（負數、字串、小數、別的正數）就換回資料庫值
+  if (!mayManage && next.doneAt !== before.doneAt) keep(["doneAt", "closedBy", "concBy", "concAt"])
+  else if (doneBefore && !doneNow) {
     // 重開要「有權限＋明確意圖」（同第 45 輪）：畫面按「重新開啟」時帶 reopenOf（＝看到的那一次結案時間）或比結案晚的 reopenedAt，
     // 或是通過復原守門的 ⌘Z（第 45 輪加的 ctx.undoing）。只是還沒收到「已結案」的舊副本，結案狀態沿用資料庫值。
-    const intent = (ctx as { undoing?: boolean }).undoing === true || Number(next.reopenOf) === doneBefore || Number(next.reopenedAt) > doneBefore
+    const intent = ctx.undoing === true || Number(next.reopenOf) === doneBefore || Number(next.reopenedAt) > doneBefore
     if (!(mayManage && intent)) keep(["doneAt", "closedBy", "concBy", "concAt"])
   }
+  // 存進去的也是正數語意（沒結案＝0）；換回資料庫值的照原樣
+  if ("doneAt" in next && next.doneAt !== before.doneAt) next.doneAt = agendaDoneAt(next.doneAt)
   if (!("due" in next)) keep(["due"])
   const dueChanged = String(next.due ?? "") !== String(before.due ?? "")
   const carriedChanged = JSON.stringify(next.carried ?? []) !== JSON.stringify(before.carried ?? [])

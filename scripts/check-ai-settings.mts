@@ -51,9 +51,15 @@ const moneyLeaks = MONEY_CASES.map((c) => [c, maskFinanceNumbers(c)]).filter(([,
 check(`L 遮蔽：${MONEY_CASES.length} 種金額寫法（含中文數字、字母前綴、檔名裡的金額、底線／空白／撇號分組）都遮到沒有數字`, MONEY_CASES.length >= 39 && moneyLeaks.length === 0, moneyLeaks)
 check('L 遮蔽：負號與數字一起遮（餘額 -4,500 元 不留前段）', maskFinanceNumbers('餘額 -4,500 元') === '餘額 ▇▇ 元' && maskFinanceNumbers('-93000') === '▇▇')
 check('L 遮蔽：多行表格儲存格裡的數字一律遮（含兩位數）', maskFinanceNumbers('| 項目 | 金額 |\n|---|---|\n| 人力 | 45 |\n| 雜支 | 4500 |') === '| 項目 | 金額 |\n|---|---|\n| 人力 | ▇▇ |\n| 雜支 | ▇▇ |')
-const KEEP_CASES = ['12.5%', '2026-12-06', 'PRJ-2026-011', '11/20', '10:00', '2026 年', '共 3 件', 'Claude Sonnet 5.5', 'GPT-6.2', '簽約 50%、驗收 50%', 'rt 團隊檔1796573689074.pdf', '會議_20261120_摘要.docx', '報價_20261120.pdf', '2026/12/06', 'v2.3.1', 'claude-opus-5-5', '第 12 期', '13:45', '十一月', '三十天', 'v93000', 'NT 2', 'EUR 5']
+// assert-change: Owner r45-2（2026-12-07 第 45 輪 A-09 代號繞法）'v93000' 從「不動」移到下面的「要遮」清單；其餘不動的例子照舊，另加代號類
+const KEEP_CASES = ['12.5%', '2026-12-06', 'PRJ-2026-011', '11/20', '10:00', '2026 年', '共 3 件', 'Claude Sonnet 5.5', 'GPT-6.2', '簽約 50%、驗收 50%', 'rt 團隊檔1796573689074.pdf', '會議_20261120_摘要.docx', '報價_20261120.pdf', '2026/12/06', 'v2.3.1', 'claude-opus-5-5', '第 12 期', '13:45', '十一月', '三十天', 'NT 2', 'EUR 5', 'PRJ2026', 'ISO9001', 'gpt4o', 'port3051', 'EUR5', 'TXN-R20', 'R20-3', 'A1', 'B12', 'v2', '1、2、3 件', 'cmh3k9x0000001abcd', 'total 3 件', 'Q3 2026', 'Q4 2026', 'H1 2026', 'FY 2026', 'Y2K', 'present 3', 'amount 93', 'paint4500']
 const keepBroken = KEEP_CASES.filter((c) => maskFinanceNumbers(c) !== c)
 check('L 遮蔽：日期、時間、百分比、年份、代號、一兩位數不動', keepBroken.length === 0, keepBroken)
+// 第 45 輪（A-09 代號繞法，安全驗證第 20 輪 non_blocking）：前面緊貼英文字、拆開寫的千分位
+const GLUED_CASES = ['v93000', 'v93,000', 'v930元', 'x93000', 'A93000', 'total93,000', 'NT4500', 'NT930', 'fee1200', 'amount 93、000', '尾款：93、000', '93 、 000', '尾款93、000元', 'USD93,000', 'amount93000', 'payment 93000', 'rent 30,000', 'account 93,000', 'client 12345', 'amount4500']
+const gluedLeaks = GLUED_CASES.map((c) => [c, maskFinanceNumbers(c)]).filter(([, r]) => /[0-9０-９]/.test(r))
+check(`L 遮蔽：代號繞法 ${GLUED_CASES.length} 例（v93000、total93,000、NT4500 緊貼、93、000 拆開）都遮到沒有數字`, gluedLeaks.length === 0, gluedLeaks)
+check('L 遮蔽：緊貼英文字只換數字那一段（v▇▇、total▇▇、NT▇▇），拆開的千分位整段換掉', maskFinanceNumbers('v93000') === 'v▇▇' && maskFinanceNumbers('total93,000') === 'total▇▇' && maskFinanceNumbers('NT4500') === 'NT▇▇' && maskFinanceNumbers('共 2 筆：93、000') === '共 2 筆：▇▇', [maskFinanceNumbers('v93000'), maskFinanceNumbers('共 2 筆：93、000')])
 check('L 遮蔽：只換被遮的那一段，其他全形標點原樣保留', maskFinanceNumbers('尾款：９３，０００元，下週付。') === '尾款：▇▇元，下週付。')
 check('L 金流引用：交易、期、發票、月結快照是金流；日誌行、議題不是', ['txn:T1', 'period:2026-11', 'invoice:I1', 'close:2026-11', 'project_budget:P1'].every(isFinanceCite) && !['line:2026-12-01:yz:b1', 'issue:I1', 'asset:A1'].some(isFinanceCite))
 

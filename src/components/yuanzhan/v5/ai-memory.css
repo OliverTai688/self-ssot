@@ -89,6 +89,14 @@ button.aw-sw:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:1280px){[data-ssot-tbl="amMem"] [data-col="src"]{display:none}}
 @media (max-width:1180px){[data-ssot-tbl="amMem"] [data-col="last"],[data-ssot-tbl="amLib"] [data-col="who"]{display:none}}
 @media (max-width:1100px){[data-ssot-tbl="amMem"] [data-col="owner"],[data-ssot-tbl="amLib"] [data-col="pre"]{display:none}.am-acts{opacity:1}}
+/* 第 45 輪：820～1024 寬（左邊還有 AI 的樹）表格比可用寬度寬，右側固定的動作欄會蓋住「範圍」「狀態」膠囊。
+   這段寬度收掉次要的數字欄（工具數、用過幾次），表格不再撐到外殼給的 600px，膠囊完整露出 */
+@media (min-width:601px) and (max-width:1024px){
+  .v5-root.gs-on [data-ssot-tbl="amMem"],.v5-root.gs-on [data-ssot-tbl="amLib"]{min-width:0}
+  [data-ssot-tbl="amMem"] [data-col="uses"],[data-ssot-tbl="amLib"] [data-col="n"]{display:none}
+  [data-ssot-tbl="amMem"] td[data-col="title"]{min-width:140px}
+  [data-ssot-tbl="amMem"] td[data-col="scope"] .ssot-tag,[data-ssot-tbl="amLib"] td .ssot-tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
 @media (max-width:600px){
   [data-ssot-tbl="amMem"] thead,[data-ssot-tbl="amLib"] thead{display:none}
   /* 外殼給表格的 min-width:600px（global-shell.css）在卡片列不適用 */

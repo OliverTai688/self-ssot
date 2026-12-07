@@ -140,3 +140,24 @@
   [data-ssot-tbl="sdRemind"] [data-col="who"],[data-ssot-tbl="sdNotify"] [data-col="text"],[data-ssot-tbl="sdHandled"] [data-col="who"],[data-ssot-tbl="sdFind"] [data-col="who"]{display:none}
 }
 @media(max-width:1180px){.sd-acts{flex-wrap:wrap;white-space:normal}}
+
+/* 第 45 輪（S-c）：停用按鈕的原因——hover／聚焦外層時貼著按鈕出現（第 37 輪 G-20 共用機制上線前的接點） */
+.sd-why{position:relative;display:inline-flex;outline:none;border-radius:8px}
+.sd-why:focus-visible{box-shadow:0 0 0 2px var(--pri-br,#2d5a7d)}
+.sd-why-t{display:none;position:absolute;right:0;bottom:calc(100% + 8px);z-index:7;width:max-content;max-width:min(320px,80vw);padding:8px 10px;border-radius:10px;background:var(--surface-2,#161a20);box-shadow:var(--shadow,0 18px 44px rgba(0,0,0,.55));color:var(--text,#e9ecf1);font-size:12.5px;font-weight:400;line-height:1.5;white-space:normal}
+.sd-why:hover .sd-why-t,.sd-why:focus-within .sd-why-t{display:block}
+/* 第 45 輪：通知表的未讀點是 span，在表格格子裡要 inline-block 才有大小（after 的藍點） */
+[data-ssot-tbl="sdNotify"] .nt-dot{display:inline-block;vertical-align:middle}
+/* 第 45 輪畫面修正：收工檢查窄版——處理動作在列下方一行（不在表格欄裡橫捲） */
+[data-ssot-tbl="sdClose"] tr.ssot-r:has(+ tr.sd-cl-ar)>td{border-bottom:0}
+[data-ssot-tbl="sdClose"] tr.sd-cl-ar>td{padding:0 8px 10px 42px;border-bottom:1px solid var(--border,#232931)}
+.sd-acts.sd-acts-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;white-space:normal}
+.sd-acts.sd-acts-row .om-in.sd-defer{flex:1 1 140px;min-width:120px;max-width:280px;width:auto}
+/* 一個畫面一顆實心主按鈕（擋收工時第一件「現在回」） */
+.sd-acts .btn.pri.sd-main{background:var(--pri,#6cb6ff);color:var(--on-pri,#07121b);border-color:transparent}
+/* 通知表：手機寬收掉「內容」欄時，內容（議題名）改在「什麼事」下面一行，可截斷但不整段消失 */
+.sd-q2{display:none}
+@media(max-width:480px){
+  [data-ssot-tbl="sdNotify"] td[data-col="title"] .sd-q{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  [data-ssot-tbl="sdNotify"] td[data-col="title"] .sd-q2{display:block;font-size:12px;font-weight:400;color:var(--text-2,#99a2af)}
+}
