@@ -248,9 +248,11 @@ check('E 時間軸：每個專案一列、每期一條、今天紅線', all('[da
 await click(one('[data-pmm-view="table"]'))
 const aRow = all('[data-ssot-tbl="pmMt"] tr.ssot-r').find((tr) => /柏翰/.test(text(tr)))
 await click(aRow?.querySelector('.ssot-stb'))
-await click(all('#pmPop .pm-pop-o').find((b) => text(b).startsWith('已結案')))
-await click(one('#pmPopSave'), 40)
-check('E #36 改成已結案：理由可略過', (db().projects.find((p) => p.id === A) as Row)?.status === '已結案', text(one('#pmPop')))
+// assert-change: Owner #72（第 49 輪盤點 P-a，第 42 輪做）：專案狀態改用 ssotStatusPop；選一次＝選起來，再點一次＝送出（理由照 #36 可略過）
+const closeOpt = () => all('#ssotPop .ssot-po').find((b) => text(b.querySelector('.ssot-st')) === '已結案')
+await click(closeOpt())
+await click(closeOpt(), 40)
+check('E #36 改成已結案：理由可略過', (db().projects.find((p) => p.id === A) as Row)?.status === '已結案', text(one('#ssotPop')))
 
 /* F. P-18 備註 ------------------------------------------------------- */
 await click(one(`.pm-tree [data-pm-tree-proj="${A}"]`), 60)

@@ -573,29 +573,24 @@ function pmmCols() {
       label: '專案 · 客戶',
       type: 'html',
       sort: true,
-      get: r => `<button type="button" class="pm-ix-row pm-mt-name" data-pm-open="${esc(r.p.id)}" ${bind('click', event => {
+      get: r => `<button type="button" class="pm-ix-row pm-mt-name" data-pm-open="${esc(r.p.id)}" data-obj-ty="project" data-obj-id="${esc(r.p.id)}" ${bind('click', event => {
         event.stopPropagation();
         pmOpen(r.p.id);
       })}><b>${r.p.no ? `<span class="pm-ix-no">${esc(r.p.no)}</span>` : ''}${esc(r.p.t)}</b><em>${esc(r.p.client || '未填客戶')}</em></button>`
     },
-    {
-      k: 'st',
-      label: '狀態',
-      type: 'status',
-      w: '104px',
-      get: r => ({ label: r.p.status || '商機', tone: PM_ST_TONE[r.p.status] || 'muted' }),
-      pop: r => (pmCanEditProject(r.p) ? { open: el => pmStatusOpen(el, 'project', r.p.id) } : null)
-    },
-    { k: 'stage', label: '期 · 階段', type: 'html', w: '112px', opt: true, get: r => `<span class="${pmStageLine(r.p) ? '' : 'ssot-dim'}">${esc(pmStageLine(r.p) || '未分期')}</span>` },
-    { k: 'who', label: '負責', type: 'person', w: '96px', sort: true, get: r => (r.p.owner ? [r.p.owner] : []) },
-    { k: 'tier', label: '重要度', type: 'html', w: '92px', sort: true, get: r => pmmTier(r.p) },
-    { k: 'todo', label: '待處理', type: 'html', w: '86px', sort: true, get: r => pmmTodoCell(r) },
+    // 第 42 輪（Owner 2026-12-07）：欄位照 after 不增加；健康收在狀態下一行、下一個里程碑與進度收在期 · 階段下一行（pm-after.source.js）
+    pmaStatusCol(),
+    pmaStageCol(),
+    { k: 'who', label: '負責', type: 'person', w: '88px', sort: true, get: r => (r.p.owner ? [r.p.owner] : []) },
+    { k: 'tier', label: '重要度', type: 'html', w: '76px', sort: true, get: r => pmmTier(r.p) },
+    { k: 'todo', label: '待處理', type: 'html', w: '76px', sort: true, get: r => pmmTodoCell(r) },
     { k: 'next', label: '下一步', type: 'html', sort: true, get: r => pmmNext(r.p) },
     {
       k: 'note',
       label: '最新備註',
       type: 'html',
       opt: true,
+      priority: 3,
       // 備註只給參與的人（伺服器同一條）；點了進這個專案的備註串。
       get: r =>
         pmIsMember(r.p)
@@ -607,7 +602,7 @@ function pmmCols() {
     },
     // 財務欄位：負責人全部，成員只有自己參與的專案（伺服器 operating-store-scope 本來就不給其他的）。
     // 第 10 輪多出評估：保留（第 3 輪已驗證的財務可見範圍；opt 欄，右側批次面板開著時收起）。
-    ...(money ? [{ k: 'budget', label: '預算', type: 'money', w: '90px', opt: true, get: r => (pmIsMember(r.p) && r.p.budget ? r.p.budget : '') }] : [])
+    ...(money ? [{ k: 'budget', label: '預算', type: 'money', w: '90px', opt: true, priority: 0, get: r => (pmIsMember(r.p) && r.p.budget ? r.p.budget : '') }] : [])
   ];
 }
 
@@ -692,7 +687,7 @@ PMV.index = function () {
   const view = mt.view === 'board' || mt.view === 'time' ? mt.view : 'table';
   const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表</span></nav><span class="pmd-sp"></span>${
     typeof pmdSaved === 'function' ? pmdSaved() : ''
-  }<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[
+  }<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[
     ['table', '表格'],
     ['board', '看板'],
     ['time', '時間軸']
@@ -706,7 +701,7 @@ PMV.index = function () {
       const n = DB.projects.filter(p => !pmIsClosed(p)).reduce((sum, p) => sum + pmLinked(p.id).filter(x => !x.done).length, 0);
       return n ? ' · 待處理 ' + n + ' 件' : '';
     })()}</div><h3 class="om-title">所有專案</h3></div><span class="pm-mt-acts">
-      <button type="button" class="btn" ${bind('click', () => openFiles())}>${svg('file', 13)} 文件庫</button>
+      <button type="button" class="btn" data-pm-lib-btn ${bind('click', () => (typeof pmrFace === 'function' ? pmrFace('lib') : openFiles()))}>${svg('file', 13)} 文件庫</button>
       <button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
     ${filters}${body}
     ${view === 'board' || view === 'time' || typeof kbdHint !== 'function'

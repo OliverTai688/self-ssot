@@ -5199,6 +5199,227 @@ async function main() {
       const leftovers = (await db.occasion.count({ where: { id: occId } })) + (await db.project.count({ where: { id: prId } })) + (await db.operatingTransaction.count({ where: { id: txId } }))
       check("R40 · test cleanup really removes the rows (hard-delete channel)", leftovers === 0, String(leftovers))
     }
+
+    // ---- 第 42 輪：里程碑負責人（#63）、需求書出處（#73）、專案健康、承諾只剩名稱與狀態、節奏紀錄（本人或負責人）、
+    //      AI 草稿沒改過不給存（伺服器用雜湊分辨）、頻道（檢視者不能建、一個專案一個主頻道、主頻道不能封存） ----
+    {
+      const { paragraphHash } = await import("../src/lib/services/milestone-source")
+      const { sessionDraftHash } = await import("../src/lib/services/session-draft-hash")
+      const K = `R42-${ts}`
+      const PA = `PRJ-${K}-A` // yz 帶、lily 有工作（可以整理）
+      const PL = `PRJ-${K}-L` // lily 帶
+      const PX = `PRJ-${K}-X` // yz 帶、lily 沒參與
+      const PV = `PRJ-${K}-V` // yz 帶、lily 被設成「檢視」
+      const storeOf = async (profileId: string) => (await loadOperatingStore(workspaceId, profileId)) as Record<string, Array<Record<string, unknown>>>
+      const setup = await run("yz", `rt-r42-setup-${ts}`, [
+        { collection: "projects", id: PA, op: "create", after: project(PA, "yz", "R42 甲") },
+        { collection: "projects", id: PL, op: "create", after: project(PL, "lily", "R42 乙") },
+        { collection: "projects", id: PX, op: "create", after: project(PX, "yz", "R42 丙") },
+        { collection: "projects", id: PV, op: "create", after: { ...project(PV, "yz", "R42 丁"), members: { lily: "view" } } },
+        { collection: "issues", id: `ISS-${K}-A`, op: "create", after: issue(`ISS-${K}-A`, PA, "lily", "Todo") },
+      ])
+      check("R42 setup: four projects and lily's task in A", setup.applied, JSON.stringify(setup.rejected ?? ""))
+      const pid = (ref: string) => resolveWorkbenchRowId("projects", ref)
+
+      // 里程碑負責人
+      const M = `MS-${K}-A`
+      const msRow = (extra: Record<string, unknown> = {}) => ({ id: M, projectId: PA, title: "R42 驗收", dueOn: "2026-12-28", accept: "客戶簽回", state: "open", ...extra })
+      const msId = resolveWorkbenchRowId("milestones", M)
+      const mc = await run("yz", `rt-r42-ms-${ts}`, [{ collection: "milestones", id: M, op: "create", after: msRow() }])
+      check("R42 · a milestone without an owner stores NULL (shows the project lead)", mc.applied && (await db.projectMilestone.findUnique({ where: { id: msId } }))?.ownerKey === null)
+      const lOwn = await run("lily", `rt-r42-ms-lily-own-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ owner: "lily" }) }])
+      check("R42 · a participant who is not the lead cannot set the milestone owner (DB unchanged)", !lOwn.applied && (await db.projectMilestone.findUnique({ where: { id: msId } }))?.ownerKey === null, JSON.stringify(lOwn.rejected ?? ""))
+      const yOwn = await run("yz", `rt-r42-ms-yz-own-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ owner: "lily" }) }])
+      const ownRead = (await storeOf(yzProfile.id)).milestones.find((m) => m.id === M)
+      check("R42 · the owner sets it; it reads back as owner=lily", yOwn.applied && ownRead?.owner === "lily", JSON.stringify([yOwn.rejected, ownRead?.owner]))
+      const keep = await run("lily", `rt-r42-ms-keep-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ accept: "客戶簽回＋測試報告" }) }])
+      check("R42 · a row without the owner key (older tab) keeps the stored owner", keep.applied && (await db.projectMilestone.findUnique({ where: { id: msId } }))?.ownerKey === "lily", JSON.stringify(keep.rejected ?? ""))
+      const bad = await run("yz", `rt-r42-ms-bad-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ owner: "nobody" }) }])
+      check("R42 · an owner outside the team is refused", !bad.applied && (await db.projectMilestone.findUnique({ where: { id: msId } }))?.ownerKey === "lily")
+      const ML = `MS-${K}-L`
+      const leadOwn = await run("lily", `rt-r42-ms-lead-${ts}`, [{ collection: "milestones", id: ML, op: "create", after: { id: ML, projectId: PL, title: "R42 乙的里程碑", dueOn: "", accept: "", state: "open", owner: "yz" } }])
+      check("R42 · the project lead (lily on her own project) can set the milestone owner", leadOwn.applied && (await db.projectMilestone.findUnique({ where: { id: resolveWorkbenchRowId("milestones", ML) } }))?.ownerKey === "yz", JSON.stringify(leadOwn.rejected ?? ""))
+
+      // 安全複驗：只能檢視的成員（PV）不能建立里程碑、不能改名稱等內容；可以標達成
+      const MV = `MS-${K}-V`
+      const mvRow = (extra: Record<string, unknown> = {}) => ({ id: MV, projectId: PV, title: "R42 丁的里程碑", dueOn: "2026-12-30", accept: "", state: "open", ...extra })
+      await run("yz", `rt-r42-mv-${ts}`, [{ collection: "milestones", id: MV, op: "create", after: mvRow() }])
+      const mvId = resolveWorkbenchRowId("milestones", MV)
+      const vt = await run("lily", `rt-r42-mv-title-${ts}`, [{ collection: "milestones", id: MV, op: "update", after: mvRow({ title: "檢視者改的名稱" }) }])
+      const vd = await run("lily", `rt-r42-mv-date-${ts}`, [{ collection: "milestones", id: MV, op: "update", after: mvRow({ dueOn: "2027-01-05" }) }])
+      const vrm = await run("lily", `rt-r42-mv-remind-${ts}`, [{ collection: "milestones", id: MV, op: "update", after: mvRow({ remind: "前 3 日" }) }])
+      check("R42 · a view-only member cannot change the milestone reminder either", !vrm.applied && ((await db.projectMilestone.findUnique({ where: { id: mvId } }))?.remind ?? null) === null, JSON.stringify(vrm.rejected ?? ""))
+      // 沒參與的專案（PX）：成員的 store 不帶它的里程碑名稱與日期（成員總表的外加列只顯示名稱與狀態）
+      const MXN = `MS-${K}-XN`
+      await run("yz", `rt-r42-mxn-${ts}`, [{ collection: "milestones", id: MXN, op: "create", after: { id: MXN, projectId: PX, title: "R42 丙的下一個里程碑", dueOn: "2026-12-31", accept: "", state: "open" } }])
+      const lilyJsonX = JSON.stringify(await storeOf(lilyProfile.id))
+      check("R42 · the member's store carries no milestone name/date of a project she is not in", !lilyJsonX.includes("R42 丙的下一個里程碑") && !lilyJsonX.includes(MXN), String(lilyJsonX.includes("R42 丙的下一個里程碑")))
+      check("R42 · a view-only member cannot change the milestone title or date", !vt.applied && !vd.applied && (await db.projectMilestone.findUnique({ where: { id: mvId } }))?.title === "R42 丁的里程碑", JSON.stringify([vt.rejected, vd.rejected]))
+      const vs = await run("lily", `rt-r42-mv-state-${ts}`, [{ collection: "milestones", id: MV, op: "update", after: mvRow({ state: "done" }) }])
+      check("R42 · a view-only member can still mark it achieved (Owner 12/05 #2)", vs.applied && (await db.projectMilestone.findUnique({ where: { id: mvId } }))?.status === "COMPLETED", JSON.stringify(vs.rejected ?? ""))
+      const MV2 = `MS-${K}-V2`
+      const vc = await run("lily", `rt-r42-mv-create-${ts}`, [{ collection: "milestones", id: MV2, op: "create", after: { id: MV2, projectId: PV, title: "檢視者新增", dueOn: "", accept: "", state: "open" } }])
+      check("R42 · a view-only member cannot create a milestone", !vc.applied && !(await db.projectMilestone.findUnique({ where: { id: resolveWorkbenchRowId("milestones", MV2) } })), JSON.stringify(vc.rejected ?? ""))
+      // 安全複驗：檢視者的刪除也一樣擋——里程碑、里程碑的目標、專案會議、專案議題串
+      const vdel = await run("lily", `rt-r42-mv-del-${ts}`, [{ collection: "milestones", id: MV, op: "delete" }])
+      check("R42 · a view-only member cannot delete a milestone (deletedAt stays null)", !vdel.applied && (await db.projectMilestone.findUnique({ where: { id: mvId } }))?.deletedAt === null, JSON.stringify(vdel.rejected ?? ""))
+      const OBJ = `OBJ-${K}-V`
+      const objc = await run("yz", `rt-r42-obj-${ts}`, [{ collection: "objectives", id: OBJ, op: "create", after: { id: OBJ, milestoneId: MV, title: "R42 判準" } }])
+      const objId = resolveWorkbenchRowId("objectives", OBJ)
+      const objd = await run("lily", `rt-r42-obj-del-${ts}`, [{ collection: "objectives", id: OBJ, op: "delete" }])
+      const OBJ2 = `OBJ-${K}-V2`
+      const objn = await run("lily", `rt-r42-obj-new-${ts}`, [{ collection: "objectives", id: OBJ2, op: "create", after: { id: OBJ2, milestoneId: MV, title: "檢視者加的判準" } }])
+      check("R42 · a view-only member cannot delete or add milestone objectives", objc.applied && !objd.applied && !objn.applied && (await db.projectObjective.findUnique({ where: { id: objId } }))?.deletedAt === null && !(await db.projectObjective.findUnique({ where: { id: resolveWorkbenchRowId("objectives", OBJ2) } })), JSON.stringify([objc.rejected, objd.rejected, objn.rejected]))
+      const OCV = `OCC-${K}-V`
+      const occv = await run("yz", `rt-r42-occ-${ts}`, [{ collection: "occasions", id: OCV, op: "create", after: { id: OCV, title: "R42 丁的會議", cat: "客戶會議", onDate: "2026-12-29", actorIds: ["yz", "lily"], projectId: PV, prep: [] } }])
+      const occd = await run("lily", `rt-r42-occ-del-${ts}`, [{ collection: "occasions", id: OCV, op: "delete" }])
+      check("R42 · a view-only member (even as attendee) cannot delete the project meeting", occv.applied && !occd.applied && (await db.occasion.findUnique({ where: { id: resolveWorkbenchRowId("occasions", OCV) } }))?.deletedAt === null, JSON.stringify([occv.rejected, occd.rejected]))
+      const THV = `TH-${K}-V`
+      const thv = await run("yz", `rt-r42-th-${ts}`, [{ collection: "threads", id: THV, op: "create", after: { id: THV, p: PV, t: "R42 丁的議題", closed: false, msgs: [], close: null, files: [] } }])
+      const thd = await run("lily", `rt-r42-th-del-${ts}`, [{ collection: "threads", id: THV, op: "delete" }])
+      check("R42 · a view-only member cannot delete the project thread", thv.applied && !thd.applied && (await db.operatingThread.findUnique({ where: { id: resolveWorkbenchRowId("threads", THV) } }))?.deletedAt === null, JSON.stringify([thv.rejected, thd.rejected]))
+      // 對照：可以整理的參與者（PA）照舊能刪自己建的里程碑
+      const MPA = `MS-${K}-PA`
+      const mpc = await run("lily", `rt-r42-mpa-${ts}`, [{ collection: "milestones", id: MPA, op: "create", after: { id: MPA, projectId: PA, title: "lily 建的里程碑", dueOn: "", accept: "", state: "open" } }])
+      const mpd = await run("lily", `rt-r42-mpa-del-${ts}`, [{ collection: "milestones", id: MPA, op: "delete" }])
+      check("R42 · a participant who can organise still deletes a milestone", mpc.applied && mpd.applied, JSON.stringify([mpc.rejected, mpd.rejected]))
+
+      // 需求書出處：檔案直接建在資料庫（上傳管線另有測試）
+      const asset = async (key: string, projectRef: string, extra: Record<string, unknown> = {}) =>
+        db.operatingAsset.create({
+          data: {
+            workspaceId, refCode: `AST-${K}-${key}`, workbenchRef: `AST-${K}-${key}`, kind: "pdf", displayName: `R42 ${key}.pdf`, bucket: "rt-proof",
+            objectKey: `operating/${workspaceId}/asset/rt/${ts}-r42-${key}.pdf`, mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team",
+            authorKey: "yz", origin: "library", projectId: pid(projectRef), extractedText: "需求書 v2\n一、目標：帳號移轉\n二、驗收條件：客戶簽回驗收單", ...extra,
+          },
+        })
+      await asset("OPEN", PA)
+      await asset("CONF", PA, { sensitivity: "confidential", displayName: "R42 機密報價.pdf" })
+      await asset("OTHER", PX)
+      const src = (assetKey: string, para: number) => ({ asset: `AST-${K}-${assetKey}`, para, h: "deadbeef", text: "偽造的原文" })
+      const s1 = await run("lily", `rt-r42-src-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ src: src("OPEN", 3) }) }])
+      const s1Row = (await db.projectMilestone.findUnique({ where: { id: msId } }))?.sourceRef as Record<string, unknown> | null
+      check("R42 · a participant links a paragraph of a doc in the same project; the server reads it back (hash of the real paragraph, forged text/hash ignored)",
+        s1.applied && s1Row?.asset === `AST-${K}-OPEN` && s1Row?.para === 3 && s1Row?.h === paragraphHash("二、驗收條件：客戶簽回驗收單") && !JSON.stringify(s1Row).includes("偽造"), JSON.stringify([s1.rejected, s1Row]))
+      const s2 = await run("lily", `rt-r42-src-other-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ src: src("OTHER", 1) }) }])
+      check("R42 · a doc from another project is refused (cannot jump to another project); DB unchanged", !s2.applied && ((await db.projectMilestone.findUnique({ where: { id: msId } }))?.sourceRef as Record<string, unknown>)?.asset === `AST-${K}-OPEN` && !JSON.stringify(s2.rejected ?? "").includes("R42 丙"), JSON.stringify(s2.rejected ?? ""))
+      const s3 = await run("lily", `rt-r42-src-conf-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ src: src("CONF", 1) }) }])
+      check("R42 · a confidential doc the member cannot see is refused, and the message does not name it", !s3.applied && !JSON.stringify(s3.rejected ?? "").includes("機密報價"), JSON.stringify(s3.rejected ?? ""))
+      const s4 = await run("lily", `rt-r42-src-para-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ src: src("OPEN", 99) }) }])
+      check("R42 · a paragraph beyond the document is refused", !s4.applied)
+      const s5 = await run("lily", `rt-r42-src-view-${ts}`, [{ collection: "issues", id: `ISS-${K}-V`, op: "create", after: issue(`ISS-${K}-V`, PV, "yz", "Todo") }])
+      void s5
+      const s6 = await run("yz", `rt-r42-src-conf-yz-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ src: src("CONF", 2) }) }])
+      const yzMs = (await storeOf(yzProfile.id)).milestones.find((m) => m.id === M)
+      const lilyMs = (await storeOf(lilyProfile.id)).milestones.find((m) => m.id === M)
+      check("R42 · the owner links the confidential doc; the owner reads it back", s6.applied && (yzMs?.src as Record<string, unknown>)?.asset === `AST-${K}-CONF`, JSON.stringify(yzMs?.src))
+      // Owner #79：連有沒有獎金都不透露——這個里程碑沒設獎金，非帶領人的成員拿到的仍是 bonusHidden、沒有 bonus 欄
+      check("R42 · Owner #79: a non-lead member gets bonusHidden (no bonus field) even when the milestone has no bonus", !!lilyMs && !("bonus" in lilyMs) && lilyMs.bonusHidden === true && (yzMs?.bonus === 0), JSON.stringify([lilyMs?.bonus, lilyMs?.bonusHidden, yzMs?.bonus]))
+      check("R42 · the member's store drops the source pointing at a doc she cannot see (no refCode, no file name)", !!lilyMs && !("src" in lilyMs) && !JSON.stringify(await storeOf(lilyProfile.id)).includes(`AST-${K}-CONF`) && !JSON.stringify(await storeOf(lilyProfile.id)).includes("R42 機密報價"), JSON.stringify(lilyMs))
+      const s7 = await run("lily", `rt-r42-src-keep-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ owner: "lily", accept: "成員改驗收方式" }) }])
+      check("R42 · the member's later edit (row without src) keeps the owner's hidden source", s7.applied && ((await db.projectMilestone.findUnique({ where: { id: msId } }))?.sourceRef as Record<string, unknown>)?.asset === `AST-${K}-CONF`, JSON.stringify(s7.rejected ?? ""))
+      // 安全驗證 B（第一次修正）：成員不能清空或換掉自己看不到的出處
+      const s8 = await run("lily", `rt-r42-src-clear-hidden-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ owner: "lily", accept: "成員改驗收方式", src: null }) }])
+      const s9 = await run("lily", `rt-r42-src-swap-hidden-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ owner: "lily", accept: "成員改驗收方式", src: src("OPEN", 2) }) }])
+      check("R42 · a member cannot clear or replace a source pointing at a doc she cannot see", !s8.applied && !s9.applied && ((await db.projectMilestone.findUnique({ where: { id: msId } }))?.sourceRef as Record<string, unknown>)?.asset === `AST-${K}-CONF`, JSON.stringify([s8.rejected, s9.rejected]))
+      // B4：別人私人空間的檔（掛在同一個專案）不能拿來當出處；段落在不在範圍內都回同一句（不能探段數）
+      await asset("PRIV", PA, { space: "personal", authorKey: "yz", displayName: "R42 私人筆記.pdf" })
+      const MP = `MS-${K}-P`
+      const mp = (extra: Record<string, unknown>) => ({ id: MP, projectId: PA, title: "R42 私人檔測試", dueOn: "", accept: "", state: "open", ...extra })
+      await run("yz", `rt-r42-mp-${ts}`, [{ collection: "milestones", id: MP, op: "create", after: mp({}) }])
+      const p1 = await run("lily", `rt-r42-src-priv-${ts}`, [{ collection: "milestones", id: MP, op: "update", after: mp({ src: src("PRIV", 1) }) }])
+      const p2 = await run("lily", `rt-r42-src-priv99-${ts}`, [{ collection: "milestones", id: MP, op: "update", after: mp({ src: src("PRIV", 99) }) }])
+      check("R42 · someone else's personal-space doc is refused, with the same message whatever the paragraph (no paragraph-count oracle)", !p1.applied && !p2.applied && p1.rejected?.message === p2.rejected?.message && !String(p1.rejected?.message ?? "").includes("私人筆記"), JSON.stringify([p1.rejected, p2.rejected]))
+      // B1：用 projectId 偷換繞過守門——既有里程碑改送成自己帶的專案、或用別專案的階段種新里程碑，一律拒
+      const sw1 = await run("lily", `rt-r42-swap-owner-${ts}`, [{ collection: "milestones", id: M, op: "update", after: msRow({ projectId: PL, owner: "lily" }) }])
+      const swRow = await db.projectMilestone.findUnique({ where: { id: msId }, include: { phaseNode: { select: { projectId: true } } } })
+      check("R42 · swapping projectId to a project she leads does not let her change owner/source of a milestone in another project", !sw1.applied && swRow?.phaseNode.projectId === pid(PA), JSON.stringify([sw1.rejected, swRow?.ownerKey]))
+      const PHX = `PH-${K}-X`
+      await run("yz", `rt-r42-phx-${ts}`, [{ collection: "phases", id: PHX, op: "create", after: { id: PHX, projectId: PX, phase: "EXECUTION", label: "R42 丙階段", startOn: "2026-11-01", endOn: "2026-12-31" } }])
+      const MS2 = `MS-${K}-SEED`
+      const sw2 = await run("lily", `rt-r42-swap-seed-${ts}`, [{ collection: "milestones", id: MS2, op: "create", after: { id: MS2, projectId: PL, phaseId: PHX, title: "種進丙", dueOn: "", accept: "", state: "open", owner: "lily" } }])
+      check("R42 · a new milestone cannot be planted into a project she is not in via another project's phase", !sw2.applied && !(await db.projectMilestone.findUnique({ where: { id: resolveWorkbenchRowId("milestones", MS2) } })), JSON.stringify(sw2.rejected ?? ""))
+
+      // 專案健康
+      const h1 = await run("yz", `rt-r42-health-${ts}`, [{ collection: "projects", id: PX, op: "update", after: { ...project(PX, "yz", "R42 丙"), health: "risk" } }])
+      check("R42 · the lead/owner sets project health; it reads back", h1.applied && (await db.project.findUnique({ where: { id: pid(PX) } }))?.health === "RISK" && (await storeOf(yzProfile.id)).projects.find((p) => p.id === PX)?.health === "risk")
+      const h2 = await run("lily", `rt-r42-health-lily-${ts}`, [{ collection: "projects", id: PA, op: "update", after: { ...project(PA, "yz", "R42 甲"), health: "watch" } }])
+      check("R42 · a member who is not the lead cannot change health", !h2.applied && (await db.project.findUnique({ where: { id: pid(PA) } }))?.health === "GOOD")
+      const lilyProjects = (await storeOf(lilyProfile.id)).projects
+      check("R42 · the member's store: health for projects she takes part in, none for the others", lilyProjects.find((p) => p.id === PA)?.health === "good" && !("health" in (lilyProjects.find((p) => p.id === PX) ?? {})), JSON.stringify(lilyProjects.filter((p) => [PA, PX].includes(String(p.id))).map((p) => [p.id, p.health])))
+
+      // 承諾：沒參與的只剩名稱與狀態
+      const CM = `CM-${K}`
+      const cmc = await run("yz", `rt-r42-cm-${ts}`, [{ collection: "commitments", id: CM, op: "create", after: { id: CM, doc: "", clause: "", dir: "外部", t: "R42 對帳", owner: "yz", st: "履行中", due: "每月", projectId: PX, logs: [{ d: "2026-11-20", t: "R42 紀錄內容", ok: true, author: "yz" }] } }])
+      const lilyCm = (await storeOf(lilyProfile.id)).commitments.find((c) => c.id === CM)
+      check("R42 · a commitment in a project the member is not part of: only id, name and status leave the server", cmc.applied && !!lilyCm && JSON.stringify(Object.keys(lilyCm).sort()) === JSON.stringify(["id", "limited", "logs", "st", "t"]) && !JSON.stringify(lilyCm).includes("每月") && !JSON.stringify(lilyCm).includes(PX), JSON.stringify(lilyCm))
+
+      // 節奏紀錄
+      const RH = `RH-${K}`
+      const day1 = "2026-11-02", day2 = "2026-11-09"
+      const rh = await run("yz", `rt-r42-rh-${ts}`, [
+        { collection: "rhythms", id: RH, op: "create", after: { id: RH, title: "R42 週會", kind: "ritual", scope: "company", ownerIds: ["yz", "lily"], rrule: "FREQ=WEEKLY", dtstart: "2026-11-02" } },
+        { collection: "sessions", id: `${RH}|${day1}`, op: "create", after: { rhythmId: RH, occurrenceDate: day1, state: "done", note: "負責人記的紀錄" } },
+      ])
+      check("R42 setup: a shared rhythm and the owner's record", rh.applied, JSON.stringify(rh.rejected ?? ""))
+      const sesKey = { rhythmId_occurrenceDate: { rhythmId: resolveWorkbenchRowId("rhythms", RH), occurrenceDate: new Date(`${day1}T00:00:00.000Z`) } }
+      const d1 = await run("lily", `rt-r42-ses-del-${ts}`, [{ collection: "sessions", id: `${RH}|${day1}`, op: "delete" }])
+      check("R42 · a participant cannot delete the record someone else wrote", !d1.applied && (await db.rhythmSession.findUnique({ where: sesKey }))?.note === "負責人記的紀錄", JSON.stringify(d1.rejected ?? ""))
+      const d2 = await run("lily", `rt-r42-ses-clear-${ts}`, [{ collection: "sessions", id: `${RH}|${day1}`, op: "update", after: { rhythmId: RH, occurrenceDate: day1, state: "done", note: "" } }])
+      check("R42 · nor clear its note", !d2.applied && (await db.rhythmSession.findUnique({ where: sesKey }))?.note === "負責人記的紀錄")
+      // 安全驗證 B3：只有空白也算清空；改寫也不行；能照舊標狀態，但紀錄者不轉移，之後刪除、刪整個節奏仍被擋
+      const d3 = await run("lily", `rt-r42-ses-blank-${ts}`, [{ collection: "sessions", id: `${RH}|${day1}`, op: "update", after: { rhythmId: RH, occurrenceDate: day1, state: "done", note: "   " } }])
+      const d4 = await run("lily", `rt-r42-ses-rewrite-${ts}`, [{ collection: "sessions", id: `${RH}|${day1}`, op: "update", after: { rhythmId: RH, occurrenceDate: day1, state: "done", note: "." } }])
+      check("R42 · blank or rewritten note on someone else's record is refused", !d3.applied && !d4.applied && (await db.rhythmSession.findUnique({ where: sesKey }))?.note === "負責人記的紀錄", JSON.stringify([d3.rejected, d4.rejected]))
+      const d5 = await run("lily", `rt-r42-ses-mark-${ts}`, [{ collection: "sessions", id: `${RH}|${day1}`, op: "update", after: { rhythmId: RH, occurrenceDate: day1, state: "skip", note: "負責人記的紀錄" } }])
+      const d5Row = await db.rhythmSession.findUnique({ where: sesKey })
+      check("R42 · a co-participant can still mark the status, but the recorder stays the original one", d5.applied && d5Row?.state === "SKIP" && d5Row?.recordedById === yzProfile.id && d5Row?.note === "負責人記的紀錄", JSON.stringify([d5.rejected, d5Row?.recordedById]))
+      const d6 = await run("lily", `rt-r42-ses-del-after-mark-${ts}`, [{ collection: "sessions", id: `${RH}|${day1}`, op: "delete" }])
+      check("R42 · after marking it she still cannot delete it (no two-step bypass)", !d6.applied && !softDeleted(await db.rhythmSession.findUnique({ where: sesKey })))
+      const rhDel = await run("lily", `rt-r42-rh-del-${ts}`, [{ collection: "rhythms", id: RH, op: "delete" }])
+      check("R42 · nor delete the whole rhythm while it holds someone else's record (owner can; participants use 停用)", !rhDel.applied && !!(await db.rhythm.findUnique({ where: { id: resolveWorkbenchRowId("rhythms", RH) } })))
+      const own = await run("lily", `rt-r42-ses-own-${ts}`, [{ collection: "sessions", id: `${RH}|${day2}`, op: "create", after: { rhythmId: RH, occurrenceDate: day2, state: "done", note: "lily 自己記的" } }])
+      const ownDel = await run("lily", `rt-r42-ses-own-del-${ts}`, [{ collection: "sessions", id: `${RH}|${day2}`, op: "delete" }])
+      check("R42 · the participant can delete her own record", own.applied && ownDel.applied, JSON.stringify([own.rejected, ownDel.rejected]))
+      // AI 草稿沒改過：伺服器記得發出的草稿雜湊（session-draft 寫在 AI 帳本），一字不差（空白不計）就拒
+      await db.operatingAiDraft.create({ data: { workspaceId, ownerId: lilyProfile.id, ownerKey: "lily", kind: "session_draft", subjectType: "rhythm", subjectRef: `${RH}|${day2}`, title: "R42 草稿", status: "applied", fields: [{ key: "draftHash", value: sessionDraftHash("11/9：談了驗收時程； 決定下週交報告。") }], sources: [], usage: [] } })
+      const dr1 = await run("lily", `rt-r42-draft-raw-${ts}`, [{ collection: "sessions", id: `${RH}|${day2}`, op: "create", after: { rhythmId: RH, occurrenceDate: day2, state: "done", note: "  11/9：談了驗收時程；\n  決定下週交報告。 " } }])
+      const dr1Row = await db.rhythmSession.findUnique({ where: { rhythmId_occurrenceDate: { rhythmId: sesKey.rhythmId_occurrenceDate.rhythmId, occurrenceDate: new Date(`${day2}T00:00:00.000Z`) } } })
+      check("R42 · an unedited AI draft is refused by the server (not just the screen)", !dr1.applied && (!dr1Row || softDeleted(dr1Row)), JSON.stringify([dr1.rejected, dr1Row?.note]))
+      const dr2 = await run("lily", `rt-r42-draft-edit-${ts}`, [{ collection: "sessions", id: `${RH}|${day2}`, op: "create", after: { rhythmId: RH, occurrenceDate: day2, state: "done", note: "11/9：談了驗收時程；決定下週三交報告。" } }])
+      check("R42 · an edited draft is saved", dr2.applied, JSON.stringify(dr2.rejected ?? ""))
+      const rhOwnerDel = await run("yz", `rt-r42-rh-owner-del-${ts}`, [{ collection: "rhythms", id: RH, op: "delete" }])
+      check("R42 · the owner can delete the rhythm with everyone's records", rhOwnerDel.applied, JSON.stringify(rhOwnerDel.rejected ?? ""))
+
+      // 頻道
+      const ch = (id: string, projectId: string, kind: string, author: string, extra: Record<string, unknown> = {}) => ({ id, projectId, kind, name: `R42 ${id}`, topic: "", readOnly: false, archived: false, sortOrder: 0, author, ...extra })
+      const cv = await run("lily", `rt-r42-ch-view-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-V`, op: "create", after: ch(`CH-${K}-V`, PV, "TOPIC", "lily") }])
+      check("R42 · a member set to view-only cannot create a channel in that project", !cv.applied && !(await db.projectChatChannel.findUnique({ where: { id: resolveWorkbenchRowId("chatChannels", `CH-${K}-V`) } })), JSON.stringify(cv.rejected ?? ""))
+      const cm1 = await run("yz", `rt-r42-ch-main-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-M1`, op: "create", after: ch(`CH-${K}-M1`, PA, "MAIN", "yz") }])
+      const cm2 = await run("yz", `rt-r42-ch-main2-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-M2`, op: "create", after: ch(`CH-${K}-M2`, PA, "MAIN", "yz") }])
+      const cm3 = await run("lily", `rt-r42-ch-main3-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-M3`, op: "create", after: ch(`CH-${K}-M3`, PA, "MAIN", "lily") }])
+      check("R42 · one project, one main channel (owner and member alike)", cm1.applied && !cm2.applied && !cm3.applied, JSON.stringify([cm1.rejected, cm2.rejected, cm3.rejected]))
+      const ct = await run("lily", `rt-r42-ch-topic-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-T`, op: "create", after: ch(`CH-${K}-T`, PA, "TOPIC", "lily") }])
+      check("R42 · a participant who can organise still creates topic channels", ct.applied, JSON.stringify(ct.rejected ?? ""))
+      const lm = await run("lily", `rt-r42-ch-lmain-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-LM`, op: "create", after: ch(`CH-${K}-LM`, PL, "MAIN", "lily") }])
+      const la = await run("lily", `rt-r42-ch-larch-${ts}`, [{ collection: "chatChannels", id: `CH-${K}-LM`, op: "update", after: ch(`CH-${K}-LM`, PL, "MAIN", "lily", { archived: true }) }])
+      check("R42 · a member cannot archive a main channel (even her own)", lm.applied && !la.applied && (await db.projectChatChannel.findUnique({ where: { id: resolveWorkbenchRowId("chatChannels", `CH-${K}-LM`) } }))?.isArchived === false, JSON.stringify([lm.rejected, la.rejected]))
+
+      // 收拾
+      await db.projectChatChannel.deleteMany({ where: { projectId: { in: [PA, PL, PX, PV].map(pid) } } }).catch(() => {})
+      await db.operatingAiDraft.deleteMany({ where: { workspaceId, subjectRef: { startsWith: RH } } }).catch(() => {})
+      await db.rhythmSession.deleteMany({ where: { rhythmId: resolveWorkbenchRowId("rhythms", RH) } }).catch(() => {})
+      await db.rhythm.deleteMany({ where: { id: resolveWorkbenchRowId("rhythms", RH) } }).catch(() => {})
+      await db.operatingCommitment.deleteMany({ where: { id: resolveWorkbenchRowId("commitments", CM) } }).catch(() => {})
+      await db.operatingAsset.deleteMany({ where: { refCode: { startsWith: `AST-${K}-` } } }).catch(() => {})
+      await db.projectMilestone.deleteMany({ where: { id: { in: [M, ML, `MS-${K}-P`, `MS-${K}-SEED`, `MS-${K}-V`, `MS-${K}-V2`, `MS-${K}-PA`, `MS-${K}-XN`].map((x) => resolveWorkbenchRowId("milestones", x)) } } }).catch(() => {})
+      await db.projectObjective.deleteMany({ where: { id: { in: [`OBJ-${K}-V`, `OBJ-${K}-V2`].map((x) => resolveWorkbenchRowId("objectives", x)) } } }).catch(() => {})
+      await db.occasion.deleteMany({ where: { id: resolveWorkbenchRowId("occasions", `OCC-${K}-V`) } }).catch(() => {})
+      await db.operatingThread.deleteMany({ where: { id: resolveWorkbenchRowId("threads", `TH-${K}-V`) } }).catch(() => {})
+      await db.projectPhaseNode.deleteMany({ where: { projectId: { in: [PA, PL, PX, PV].map(pid) } } }).catch(() => {})
+      await db.projectTask.deleteMany({ where: { projectId: { in: [PA, PL, PX, PV].map(pid) } } }).catch(() => {})
+      await db.project.deleteMany({ where: { id: { in: [PA, PL, PX, PV].map(pid) } } }).catch(() => {})
+    }
     // ---- 第 37 輪（G-18 稽核紀錄）：前後值、遮蔽、被拒的寫入、成員只看自己的、垃圾桶只列能還原的 ----
     {
       const { listAuditTrail, listTrash } = await import("../src/lib/services/operating-audit-trail.service")

@@ -108,6 +108,9 @@ check("議題串、會議、節奏、節奏紀錄跟著專案：參與的照給"
 check("文件物件本身掛在沒參與專案（p）也不給", !ids(member, "docObjects").has("DOCP-PX") && ids(member, "docObjects").has("DOCP-PA"))
 const cm = (store: Row, id: string) => ((store.commitments as Row[]) ?? []).find((c) => c.id === id) ?? {}
 check("沒參與專案的承諾：名稱與狀態照給、logs 拿掉（預檢 36-5）", cm(member, "CM-PX").t === "承諾名稱-PX" && cm(member, "CM-PX").st === "履行中" && JSON.stringify(cm(member, "CM-PX").logs) === "[]")
+// 第 42 輪（預檢 36-5 收緊）：只剩名稱與狀態——負責、週期、專案、文件、條文都不出伺服器（不只是畫面藏）
+check("沒參與專案的承諾：列上只有 id、t、st、logs:[]、limited（第 42 輪）", JSON.stringify(Object.keys(cm(member, "CM-PX")).sort()) === JSON.stringify(["id", "limited", "logs", "st", "t"]) && cm(member, "CM-PX").limited === true)
+check("自己負責的承諾整列照給（第 42 輪不影響）", cm(member, "CM-PX-LILY").owner === "lily" && cm(member, "CM-PX-LILY").projectId === "PX")
 check("參與專案的承諾 logs 照給", JSON.stringify(cm(member, "CM-PA").logs) === JSON.stringify([{ t: "承諾紀錄 PA" }]))
 // 第 36 輪安全驗證：承諾的來源文件（docs）跟著承諾——只被沒參與專案的承諾引用的整列不給（名稱也是合約名）
 {
@@ -145,6 +148,13 @@ check("自己的工作照給", ids(member, "issues").has("ISS-PA-LILY"))
 const ms = (store: Row, p: string) => (store.milestones as Row[]).find((m) => m.id === `MS-${p}`) ?? {}
 check("帶領人看得到自己專案的里程碑獎金", ms(member, "PL").bonus === 5000 && ms(member, "PL").bonusHidden === undefined)
 check("參與但不是帶領人：獎金金額拿掉，標 bonusHidden", !("bonus" in ms(member, "PA")) && ms(member, "PA").bonusHidden === true && !("bonus" in ms(member, "PV")))
+// Owner #79（第 42 輪）：連有沒有獎金都不透露——不是帶領人的人，沒設獎金的里程碑也拿到一樣的形狀（沒有 bonus、bonusHidden:true）
+{
+  const st79: Row = { projects: [{ id: "PA", owner: "yz", members: { lily: "edit" } }], issues: [], milestones: [{ id: "M-1", projectId: "PA", title: "有獎金", bonus: 7000 }, { id: "M-0", projectId: "PA", title: "沒獎金", bonus: 0 }] }
+  const g79 = presentStoreForViewer(JSON.parse(JSON.stringify(st79)), { full: false, seatKeys: ["lily"], ownerSeats: ["yz"] }) as Row
+  const shape = (id: string) => { const m = ((g79.milestones as Row[]) ?? []).find((x) => x.id === id) ?? {}; return JSON.stringify(Object.fromEntries(Object.entries(m).filter(([k]) => k !== "id" && k !== "title").sort())) }
+  check("Owner #79：有獎金與沒設獎金的里程碑，成員拿到的形狀一模一樣", shape("M-1") === shape("M-0") && !shape("M-0").includes('"bonus"') && shape("M-0").includes('"bonusHidden":true'), JSON.stringify([shape("M-1"), shape("M-0")]))
+}
 // assert-change: Owner §20.4 org.memberSeesOwnerCapacity 由伺服器生效
 check("週配置：§20.4 開關打開時，成員拿得到負責人那一列", JSON.stringify(member.capacity) === JSON.stringify(makeStore().capacity))
 {

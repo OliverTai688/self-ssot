@@ -93,17 +93,31 @@ const TS_LOCKED_NOTE = '這個月的出勤已在發薪後鎖定，不能再改�
 
 function tsLockMonth(ym) {
   if (!isOwner()) return deny();
-  const open = tsSeats().reduce((n, k) => n + tsWeeks(k).filter(w => tsWeekInMonth(w, ym) && w.st === 'draft').length, 0);
-  openModal(`鎖定${tsYmLabel(ym)}出勤`, `鎖定後，${tsYmLabel(ym)}每一天的出勤時間都不能再改，也不能更正。發薪後再鎖定。` +
-    (open ? `<br><b style="color:var(--warn)">還有 ${open} 週沒有確認</b>，鎖定後這幾週的時間也會一起凍結。` : ''), '',
-    `<button class="btn" ${bind('click', () => closeModal())}>取消</button>
-     <button class="btn pri" ${bind('click', () => {
-      closeModal();
-      tsSaveCfg(`鎖定${tsYmLabel(ym)}`, c => {
-        c.locks = { ...(c.locks || {}), [ym]: { at: TODAY, by: DB.me } };
-        c.lockLog = [...(c.lockLog || []), { month: ym, action: 'lock', at: new Date().toISOString(), by: DB.me }];
-      }, [`${tsYmLabel(ym)}出勤改為唯讀`, '解鎖要填原因，會留下紀錄']);
-    })}>${svg('lock', 12)} 鎖定</button>`);
+  // 第 42 輪（第 49 輪盤點 O-c）：置中彈窗改成貼著按鈕的確認（ifConfirm），一步步寫出會發生什麼；鎖定本身走 O-14 同一條 oplLock。
+  const open = [];
+  tsSeats().forEach(k => tsWeeks(k).filter(w => tsWeekInMonth(w, ym) && w.st === 'draft').forEach(w => open.push(person(k) + ' ' + tsWk(w))));
+  const steps = [`${tsYmLabel(ym)}每一天的出勤都改成唯讀，也不能更正`, ...(open.length ? [`還有 ${open.length} 週沒確認（${open.join('、')}），會一起凍結`] : []), '要再改得先解鎖，解鎖要寫原因、會留下紀錄'];
+  const go = () =>
+    typeof oplLock === 'function'
+      ? oplLock(ym)
+      : tsSaveCfg(`鎖定${tsYmLabel(ym)}`, c => {
+          c.locks = { ...(c.locks || {}), [ym]: { at: TODAY, by: DB.me } };
+          c.lockLog = [...(c.lockLog || []), { month: ym, action: 'lock', at: new Date().toISOString(), by: DB.me }];
+        }, [`${tsYmLabel(ym)}出勤改為唯讀`, '解鎖要填原因，會留下紀錄']);
+  const anchor = typeof IF !== 'undefined' && IF.lastClick && IF.lastClick.isConnected ? IF.lastClick : null;
+  if (!anchor || typeof ifConfirm !== 'function') {
+    // 找不到按鈕（鍵盤、程式呼叫）：開 O-14 的鎖定浮層（同樣貼在頁面上、不是置中彈窗）
+    S.oplPop = { kind: 'lock' };
+    return render();
+  }
+  ifConfirm(anchor, {
+    title: `鎖定 ${+ym.slice(5)} 月出勤？`,
+    bodyHtml: true,
+    body: `<ol class="if-steps">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`,
+    verb: open.length ? '仍然鎖定' : '鎖定',
+    danger: false,
+    onConfirm: go
+  });
 }
 function tsUnlockForm(ym) {
   if (!isOwner()) return deny();
@@ -136,14 +150,14 @@ amendWeek = function (who, wi) {
   if (!w) return;
   if (tsFullyLocked(w)) return toast(TS_LOCKED_NOTE);
   openForm({
-    crumb: '更正', title: '更正出勤紀錄', sub: `${w.wk}　理由會和更正前的時間一起保存`,
+    crumb: '更正', title: '更正出勤紀錄', sub: `${tsWk(w)}　理由會和更正前的時間一起保存`,
     fields: [{ k: 'why', label: '更正理由', req: true, ph: '例如：週三實際到 19:30，原紀錄漏登' }],
     values: { why: '' },
     onSave: v => {
       const why = String(v.why || '').trim();
       if (why.length < 2) throw Error('請寫更正理由');
       const before = { st: w.st, amends: (w.amends || []).slice() };
-      commit('update', '出勤紀錄', w.wk + ' 更正', () => {
+      commit('update', '出勤紀錄', tsWk(w) + ' 更正', () => {
         w.amends = [...before.amends, { at: new Date().toISOString(), by: DB.me, why, days: w.days.slice() }];
         w.st = 'draft';
         return ['退回填寫中，改完再確認一次', '更正理由與更正前的時間已保存'];
@@ -183,7 +197,7 @@ function tsAllocForm(who, wi) {
   const ids = myProjects();
   if (!ids.length) return toast('你目前沒有參與的專案；這週的時間都算公司層級');
   openForm({
-    crumb: '出勤', title: '分配到專案', sub: `${w.wk}　合計 ${hm(total)}；沒分配的時間算公司層級。可填 H:MM 或小時數`,
+    crumb: '出勤', title: '分配到專案', sub: `${tsWk(w)}　合計 ${hm(total)}；沒分配的時間算公司層級。可填 H:MM 或小時數`,
     fields: ids.map(p => ({ k: 'p_' + p, label: P(p)?.t || p, ph: '0:00' })),
     values: Object.fromEntries(ids.map(p => [`p_${p}`, (w.alloc || {})[p] ? hm(w.alloc[p]) : ''])),
     onSave: v => {
@@ -198,23 +212,27 @@ function tsAllocForm(who, wi) {
       });
       if (sum > total) throw Error(`分配合計 ${hm(sum)} 超過這週的 ${hm(total)}`);
       const before = JSON.parse(JSON.stringify(w.alloc || {}));
-      commit('update', '出勤紀錄', w.wk + ' 專案分配', () => {
+      commit('update', '出勤紀錄', tsWk(w) + ' 專案分配', () => {
         w.alloc = alloc;
         return [`${Object.keys(alloc).length} 個專案、公司層級 ${hm(total - sum)}`, '專案的人力成本讀這份分配'];
       }, () => { w.alloc = before; });
     }
   });
 }
+/** 週次文案全站同一種（W38），不用資料裡的 2026-W38（第 22 輪畫面 carry，第 42 輪收）。 */
+function tsWk(w) {
+  return 'W' + String((w && w.wk) || '').replace(/^.*-W/, '');
+}
 doConfirmWeek = function (who, wi) {
   if (who !== DB.me) return deny();
   const w = tsWeeks(who)[wi];
   if (!w || w.st === 'locked') return deny();
   const ym = w.from.slice(0, 7);
-  commit('update', '出勤紀錄', w.wk + ' 已確認', () => {
+  commit('update', '出勤紀錄', tsWk(w) + ' 已確認', () => {
     w.st = 'confirmed';
     w.conf = TODAY;
     const mo = tsMonth(who, ym), normal = tsNormal(who);
-    const ef = [`${w.wk} 標記為本人已確認`, `${tsYmLabel(ym)}累計 → <b>${(mo / 60).toFixed(1)} h</b>`];
+    const ef = [`${tsWk(w)} 標記為本人已確認`, `${tsYmLabel(ym)}累計 → <b>${(mo / 60).toFixed(1)} h</b>`];
     if (normal && mo > normal * 1.1) ef.push(`<b style="color:var(--warn)">已超過約定工時的 110%</b>（${(normal * 1.1 / 60).toFixed(1)} h）`);
     else if (normal && mo > normal) ef.push(`超過約定工時 ${((mo - normal) / 60).toFixed(1)} h`);
     return ef;

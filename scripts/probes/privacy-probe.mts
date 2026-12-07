@@ -92,6 +92,7 @@ const KINDS: Record<string, string> = {
   PXOCC: "沒參與專案的會議紀要／注意事項",
   PXREPO: "沒參與專案的 Evidence Repo",
   PXCMTLOG: "沒參與專案的承諾紀錄（logs）",
+  PXCMTDUE: "沒參與專案的承諾週期（第 42 輪：只剩名稱與狀態）",
   PXDOC: "只被沒參與專案的承諾引用的來源文件（合約名稱與條文原文，第 36 輪）",
   CAPOWNER: "負責人的週配置（§20.4 開關關閉時）",
   CAPNOTE: "負責人的配置備註串（cap:yz，第 22 輪）",
@@ -114,6 +115,8 @@ const KINDS: Record<string, string> = {
  */
 const NUM_KINDS: Record<string, { label: string; value: number }> = {
   MSBONUS: { label: "沒參與專案的里程碑獎金", value: 1_300_000_000 + Math.floor(Math.random() * 99_999_999) },
+  // Owner #79（第 42 輪）：參與但不是帶領人——金額不給，連「有沒有獎金」都分不出來（形狀比對見 MSSHAPE）
+  MSBONUSPA: { label: "參與但不是帶領人的里程碑獎金", value: 1_400_000_000 + Math.floor(Math.random() * 99_999_999) },
   CTTOTAL: { label: "沒參與專案的合約總額", value: 1_500_000_000 + Math.floor(Math.random() * 99_999_999) },
 }
 for (const [k, v] of Object.entries(NUM_KINDS)) KINDS[k] = v.label
@@ -192,6 +195,11 @@ async function main() {
     { collection: "issues", id: `ISS-${TAG}-PAL`, op: "create", after: issue(`ISS-${TAG}-PAL`, PA, "lily", CTRL("TASK")) },
   ])
   await seed("phases", [{ collection: "phases", id: `PH-${MARK("PXPHASE")}`, op: "create", after: { id: `PH-${MARK("PXPHASE")}`, projectId: PX, phase: "EXECUTION", label: MARK("PXPHASE"), startOn: "2026-11-01", endOn: "2026-12-31" } }])
+  // Owner #79 對照：同一個參與專案裡一個有獎金、一個沒設獎金的里程碑；成員拿到的兩列除了 id 與名稱要一模一樣
+  await seed("msbonuspa", [
+    { collection: "milestones", id: `MS-${TAG}-B1`, op: "create", after: { id: `MS-${TAG}-B1`, projectId: PA, title: `${TAG} 有獎金`, dueOn: "2026-12-21", accept: "", state: "open", bonus: NUM_KINDS.MSBONUSPA.value } },
+    { collection: "milestones", id: `MS-${TAG}-B0`, op: "create", after: { id: `MS-${TAG}-B0`, projectId: PA, title: `${TAG} 沒獎金`, dueOn: "2026-12-21", accept: "", state: "open", bonus: 0 } },
+  ])
   await seed("milestones", [{ collection: "milestones", id: `MS-${MARK("PXMS")}`, op: "create", after: { id: `MS-${MARK("PXMS")}`, projectId: PX, title: MARK("PXMS"), dueOn: "2026-12-20", accept: MARK("PXMS"), state: "open", bonus: NUM_KINDS.MSBONUS.value } }])
   const noteTs = "2026-11-20T10:00:00.000Z"
   await seed("note", [{ collection: "objectComments", id: `${PX}|yz|${noteTs}`, op: "create", after: { parent: PX, w: "yz", ts: noteTs, x: MARK("PXNOTE"), kind: "note" } }])
@@ -211,6 +219,8 @@ async function main() {
   await seed("pxocc", [{ collection: "occasions", id: `OCC-${MARK("PXOCC")}`, op: "create", after: { id: `OCC-${MARK("PXOCC")}`, title: `${TAG} 會議`, cat: "客戶會議", onDate: "2026-12-10", actorIds: ["yz"], projectId: PX, recap: MARK("PXOCC"), cautions: MARK("PXOCC"), prep: [] } }])
   await seed("pxrepo", [{ collection: "repos", id: PX, op: "create", after: { version: "v0.1", frozen: false, readme: MARK("PXREPO"), versions: [], tree: [] } }])
   await seed("pxcmt", [{ collection: "commitments", id: `CMT-${TAG}-X`, op: "create", after: { id: `CMT-${TAG}-X`, doc: "", clause: "", dir: "內部", t: `${TAG} 承諾`, owner: "yz", st: "履行中", due: "", logs: [{ t: MARK("PXCMTLOG") }], projectId: PX } }])
+  // 第 42 輪：沒參與專案的承諾只剩名稱與狀態——週期（due）也不能出伺服器
+  await seed("pxcmtdue", [{ collection: "commitments", id: `CMT-${TAG}-XDUE`, op: "create", after: { id: `CMT-${TAG}-XDUE`, doc: "", clause: "", dir: "內部", t: `${TAG} 週期承諾`, owner: "yz", st: "履行中", due: MARK("PXCMTDUE"), logs: [], projectId: PX } }])
   // 第 36 輪：只被沒參與專案的承諾引用的來源文件（合約名與條文原文都是標記）；對照：參與專案的承諾引用的文件要照給
   await seed("pxdoc", [
     { collection: "docs", id: `DOC-${TAG}-PX`, op: "create", after: { id: `DOC-${TAG}-PX`, dir: "外部", t: MARK("PXDOC"), clauses: [{ id: "C1", ref: "第 3 條", text: MARK("PXDOC") }] } },
@@ -619,6 +629,28 @@ async function main() {
           if (url.includes(tail) && status !== 404) leaks.push({ kind: tail.startsWith("?rec=") ? "SITVREC" : "MEDIAPX", label: "別人的錄音沒有回 404", route: route.path, url, status, paths: [`status ${status}`] })
         }
         for (const m of body.matchAll(CTRL_RE)) controlsSeen.add(m[1])
+        // Owner #79：有獎金與沒設獎金的兩個里程碑，成員拿到的形狀要一樣（不分 bonus:0 與 bonusHidden）
+        if (body.includes(`MS-${TAG}-B1`) && body.includes(`MS-${TAG}-B0`)) {
+          try {
+            const found: Record<string, Record<string, unknown>> = {}
+            const walk = (v: unknown) => {
+              if (Array.isArray(v)) return v.forEach(walk)
+              if (v && typeof v === "object") {
+                const o = v as Record<string, unknown>
+                if (o.id === `MS-${TAG}-B1` || o.id === `MS-${TAG}-B0`) found[String(o.id)] = o
+                Object.values(o).forEach(walk)
+              }
+            }
+            walk(JSON.parse(body))
+            const shape = (o?: Record<string, unknown>) => JSON.stringify(Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => k !== "id" && k !== "title").sort()))
+            if (found[`MS-${TAG}-B1`] && found[`MS-${TAG}-B0`]) {
+              if (shape(found[`MS-${TAG}-B1`]) === shape(found[`MS-${TAG}-B0`])) controlsSeen.add("MSSHAPE")
+              else leaks.push({ kind: "MSSHAPE", label: "有沒有獎金分得出來（Owner #79）", route: route.path, url, status, paths: [shape(found[`MS-${TAG}-B1`]).slice(0, 120), shape(found[`MS-${TAG}-B0`]).slice(0, 120)] })
+            }
+          } catch {
+            /* 不是 JSON：HTML 頁面不比 */
+          }
+        }
         const kinds = new Set([...body.matchAll(MARK_RE)].map((m) => m[1]))
         for (const [k, v] of Object.entries(NUM_KINDS)) {
           if (!numHit(body, v.value)) continue
@@ -646,7 +678,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", ...(personalLive ? ["PAIMINE"] : [])]
+    const expectedControls = ["TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

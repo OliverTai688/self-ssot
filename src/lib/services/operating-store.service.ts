@@ -1,5 +1,6 @@
 import "server-only"
 
+import { storedSource } from "@/lib/services/milestone-source"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactCommentLineOrigins, redactRequestOrigins } from "@/lib/services/operating-private-objects"
@@ -473,6 +474,8 @@ export async function loadOperatingStoreWithPrivacy(
       no: row.project.legacyFolderNo ?? "",
       tier: row.project.priorityTier ?? 0,
       next: row.project.nextAction ?? "",
+      // 第 42 輪（Owner 2026-12-07 專案列表）：專案健康 good｜watch｜risk；沒參與的成員由 operating-store-scope.ts 拿掉。
+      health: row.project.health.toLowerCase(),
       desc: row.project.description ?? "",
       // 專案參與者與權限（PROJ-03）：{ 席位: view|edit }，負責人在專案頁「成員」調整
       members: normalizeMemberAccess(row.memberAccess),
@@ -531,6 +534,10 @@ export async function loadOperatingStoreWithPrivacy(
       bonus: row.bonusAmount,
       state: row.status === "COMPLETED" ? "done" : "open",
       folderId: folderRef(row.folderId),
+      // 第 42 輪（Owner #63）：里程碑自己的負責人；空字串＝沿用專案帶領人。
+      owner: row.ownerKey ?? "",
+      // 第 42 輪（Owner #73）：需求書出處 { asset, para, h }；看不到那份檔案的成員由 operating-store-scope.ts 拿掉。
+      ...(storedSource(row.sourceRef) ? { src: storedSource(row.sourceRef) } : {}),
     })),
 
     objectives: withRef(objectiveRows).map((row) => ({
@@ -566,6 +573,8 @@ export async function loadOperatingStoreWithPrivacy(
         state: row.state.toLowerCase(),
         movedTo: row.movedTo ? iso(row.movedTo) : "",
         note: row.note ?? "",
+        // 誰記的（第 42 輪）：別人記的那一次只有本人或負責人能刪或清掉，畫面據此不給入口
+        author: row.recordedById ? (seatByProfile.get(row.recordedById) ?? "") : "",
         media: [],
       })),
 

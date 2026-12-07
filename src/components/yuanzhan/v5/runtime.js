@@ -14536,7 +14536,8 @@ function formRhythm(id, presetDate) {
       remind: '前 1 日'
     },
     effects: ['未來實例由規則即時展開，<b>不預存資料列</b>', '日曆上未來以虛線顯示、已履行轉實線', '節奏（ritual）進履行率 heatmap；行政週期走「行政佔用」那一列'],
-    onDelete: e ? () => {
+    // 第 42 輪：有別人記的那一次時，只有負責人能刪（伺服器 applyRhythm 同一條）
+    onDelete: e && (isOwner() || typeof omRhOthersLogged !== 'function' || !omRhOthersLogged(e)) ? () => {
       if (!opGuard(e)) return;
       commit('delete', '節奏', e.title, () => {
         DB.rhythms = DB.rhythms.filter(r => r.id !== id);
@@ -26320,9 +26321,15 @@ const PM_CH_KIND = {
   LINE_MIRROR: 'LINE 鏡射',
   CLIENT: '客戶'
 };
+
+/** 建頻道＝整理專案（第 42 輪，與伺服器 applyChatChannel 同一條）：負責人，或可以整理的參與者；只能檢視的成員不行。 */
+function pmCanNewChannel(p) {
+  return !!p && (isOwner() || polishJoins(p.id));
+}
 function pmChatOpen() {
   const p = P(S.proj);
   if (!p || pmChannels(p.id).length) return;
+  if (!pmCanNewChannel(p)) return polishRefuse('你在這個專案只能檢視，不能開聊天室；請專案帶領人開。');
   const cid = nid('CH');
   commit('create', '聊天室', p.t, () => {
     DB.chatChannels.push({
@@ -26347,6 +26354,7 @@ function formPmChannel(id) {
   const e = id ? DB.chatChannels.find(c => c.id === id) : null;
   // 改設定與刪除：負責人或建立這個頻道的人（與伺服器 applyChatChannel 同一條；安全線 H1 B5）。
   if (e && !(isOwner() || e.author === DB.me)) return deny();
+  if (!e && !pmCanNewChannel(p)) return polishRefuse('你在這個專案只能檢視，不能建頻道。');
   openForm({
     crumb: e ? '頻道 · ' + e.name : '新頻道',
     title: e ? '頻道設定' : '新增主題頻道',
@@ -26610,9 +26618,9 @@ PMV.chat = function (p) {
   return `<div class="pm-dv pm-chat">
     <nav class="pm-dv-tree pm-mt-list" aria-label="頻道">
       ${list}
-      <button type="button" class="pm-mt-i add" ${bind("click", (event, element) => {
+      ${pmCanNewChannel(p) ? `<button type="button" class="pm-mt-i add" ${bind("click", (event, element) => {
     formPmChannel();
-  })}><span class="pm-mt-d">${svg('plus', 12)}</span><span class="pm-mt-t">新增主題頻道</span></button>
+  })}><span class="pm-mt-d">${svg('plus', 12)}</span><span class="pm-mt-t">新增主題頻道</span></button>` : ''}
       <div class="pm-mt-i off" aria-disabled="true"><span class="pm-mt-d">${svg('lock', 12)}</span><span class="pm-mt-t">LINE 群導入<small>本階段未開放</small></span></div>
     </nav>
     <div class="pm-dv-main">${pmChatRoom(p, cur)}</div>
@@ -32941,26 +32949,41 @@ function tsFullyLocked(w) {
 const TS_LOCKED_NOTE = '這個月的出勤已在發薪後鎖定，不能再改；需要時請負責人先解鎖。';
 function tsLockMonth(ym) {
   if (!isOwner()) return deny();
-  const open = tsSeats().reduce((n, k) => n + tsWeeks(k).filter(w => tsWeekInMonth(w, ym) && w.st === 'draft').length, 0);
-  openModal(`鎖定${tsYmLabel(ym)}出勤`, `鎖定後，${tsYmLabel(ym)}每一天的出勤時間都不能再改，也不能更正。發薪後再鎖定。` + (open ? `<br><b style="color:var(--warn)">還有 ${open} 週沒有確認</b>，鎖定後這幾週的時間也會一起凍結。` : ''), '', `<button class="btn" ${bind('click', () => closeModal())}>取消</button>
-     <button class="btn pri" ${bind('click', () => {
-    closeModal();
-    tsSaveCfg(`鎖定${tsYmLabel(ym)}`, c => {
-      c.locks = {
-        ...(c.locks || {}),
-        [ym]: {
-          at: TODAY,
-          by: DB.me
-        }
-      };
-      c.lockLog = [...(c.lockLog || []), {
-        month: ym,
-        action: 'lock',
-        at: new Date().toISOString(),
+  // 第 42 輪（第 49 輪盤點 O-c）：置中彈窗改成貼著按鈕的確認（ifConfirm），一步步寫出會發生什麼；鎖定本身走 O-14 同一條 oplLock。
+  const open = [];
+  tsSeats().forEach(k => tsWeeks(k).filter(w => tsWeekInMonth(w, ym) && w.st === 'draft').forEach(w => open.push(person(k) + ' ' + tsWk(w))));
+  const steps = [`${tsYmLabel(ym)}每一天的出勤都改成唯讀，也不能更正`, ...(open.length ? [`還有 ${open.length} 週沒確認（${open.join('、')}），會一起凍結`] : []), '要再改得先解鎖，解鎖要寫原因、會留下紀錄'];
+  const go = () => typeof oplLock === 'function' ? oplLock(ym) : tsSaveCfg(`鎖定${tsYmLabel(ym)}`, c => {
+    c.locks = {
+      ...(c.locks || {}),
+      [ym]: {
+        at: TODAY,
         by: DB.me
-      }];
-    }, [`${tsYmLabel(ym)}出勤改為唯讀`, '解鎖要填原因，會留下紀錄']);
-  })}>${svg('lock', 12)} 鎖定</button>`);
+      }
+    };
+    c.lockLog = [...(c.lockLog || []), {
+      month: ym,
+      action: 'lock',
+      at: new Date().toISOString(),
+      by: DB.me
+    }];
+  }, [`${tsYmLabel(ym)}出勤改為唯讀`, '解鎖要填原因，會留下紀錄']);
+  const anchor = typeof IF !== 'undefined' && IF.lastClick && IF.lastClick.isConnected ? IF.lastClick : null;
+  if (!anchor || typeof ifConfirm !== 'function') {
+    // 找不到按鈕（鍵盤、程式呼叫）：開 O-14 的鎖定浮層（同樣貼在頁面上、不是置中彈窗）
+    S.oplPop = {
+      kind: 'lock'
+    };
+    return render();
+  }
+  ifConfirm(anchor, {
+    title: `鎖定 ${+ym.slice(5)} 月出勤？`,
+    bodyHtml: true,
+    body: `<ol class="if-steps">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`,
+    verb: open.length ? '仍然鎖定' : '鎖定',
+    danger: false,
+    onConfirm: go
+  });
 }
 function tsUnlockForm(ym) {
   if (!isOwner()) return deny();
@@ -33015,7 +33038,7 @@ amendWeek = function (who, wi) {
   openForm({
     crumb: '更正',
     title: '更正出勤紀錄',
-    sub: `${w.wk}　理由會和更正前的時間一起保存`,
+    sub: `${tsWk(w)}　理由會和更正前的時間一起保存`,
     fields: [{
       k: 'why',
       label: '更正理由',
@@ -33032,7 +33055,7 @@ amendWeek = function (who, wi) {
         st: w.st,
         amends: (w.amends || []).slice()
       };
-      commit('update', '出勤紀錄', w.wk + ' 更正', () => {
+      commit('update', '出勤紀錄', tsWk(w) + ' 更正', () => {
         w.amends = [...before.amends, {
           at: new Date().toISOString(),
           by: DB.me,
@@ -33103,7 +33126,7 @@ function tsAllocForm(who, wi) {
   openForm({
     crumb: '出勤',
     title: '分配到專案',
-    sub: `${w.wk}　合計 ${hm(total)}；沒分配的時間算公司層級。可填 H:MM 或小時數`,
+    sub: `${tsWk(w)}　合計 ${hm(total)}；沒分配的時間算公司層級。可填 H:MM 或小時數`,
     fields: ids.map(p => ({
       k: 'p_' + p,
       label: P(p)?.t || p,
@@ -33128,7 +33151,7 @@ function tsAllocForm(who, wi) {
       });
       if (sum > total) throw Error(`分配合計 ${hm(sum)} 超過這週的 ${hm(total)}`);
       const before = JSON.parse(JSON.stringify(w.alloc || {}));
-      commit('update', '出勤紀錄', w.wk + ' 專案分配', () => {
+      commit('update', '出勤紀錄', tsWk(w) + ' 專案分配', () => {
         w.alloc = alloc;
         return [`${Object.keys(alloc).length} 個專案、公司層級 ${hm(total - sum)}`, '專案的人力成本讀這份分配'];
       }, () => {
@@ -33137,17 +33160,21 @@ function tsAllocForm(who, wi) {
     }
   });
 }
+/** 週次文案全站同一種（W38），不用資料裡的 2026-W38（第 22 輪畫面 carry，第 42 輪收）。 */
+function tsWk(w) {
+  return 'W' + String(w && w.wk || '').replace(/^.*-W/, '');
+}
 doConfirmWeek = function (who, wi) {
   if (who !== DB.me) return deny();
   const w = tsWeeks(who)[wi];
   if (!w || w.st === 'locked') return deny();
   const ym = w.from.slice(0, 7);
-  commit('update', '出勤紀錄', w.wk + ' 已確認', () => {
+  commit('update', '出勤紀錄', tsWk(w) + ' 已確認', () => {
     w.st = 'confirmed';
     w.conf = TODAY;
     const mo = tsMonth(who, ym),
       normal = tsNormal(who);
-    const ef = [`${w.wk} 標記為本人已確認`, `${tsYmLabel(ym)}累計 → <b>${(mo / 60).toFixed(1)} h</b>`];
+    const ef = [`${tsWk(w)} 標記為本人已確認`, `${tsYmLabel(ym)}累計 → <b>${(mo / 60).toFixed(1)} h</b>`];
     if (normal && mo > normal * 1.1) ef.push(`<b style="color:var(--warn)">已超過約定工時的 110%</b>（${(normal * 1.1 / 60).toFixed(1)} h）`);else if (normal && mo > normal) ef.push(`超過約定工時 ${((mo - normal) / 60).toFixed(1)} h`);
     return ef;
   }, () => {
@@ -36374,8 +36401,8 @@ function omRows() {
       star: true,
       sub: [p.t, m.derivedFrom ? '契約推導' : !m.dueOn ? '由交付項轉入' : m.accept].filter(Boolean).join(' · '),
       date: m.dueOn || '',
-      // 里程碑沒有自己的負責人：顯示專案帶領人（「我的」也照這個）。
-      who: p.owner ? [p.owner] : [],
+      // 里程碑負責人（第 42 輪 Owner #63）：自己的欄位，沒填沿用專案帶領人（「我的」也照這個）。
+      who: m.owner ? [m.owner] : p.owner ? [p.owner] : [],
       projectId: m.projectId || '',
       derivedFrom: m.derivedFrom || '',
       remind: m.remind || '',
@@ -36655,7 +36682,8 @@ function omCanOwner(r) {
 /** 日期能不能改：推導列不能改內容（SSOT-10）；節奏與承諾的日期由規則決定。 */
 function omCanDate(r) {
   if (r.kind === 'task') return omCanTask(ISS(r.id));
-  if (r.kind === 'milestone') return !!MS(r.id) && !MS(r.id).derivedFrom;
+  // 第 42 輪安全複驗：只能檢視的成員不能改里程碑日期（伺服器 applyMilestone 同一條）
+  if (r.kind === 'milestone') return !!MS(r.id) && !MS(r.id).derivedFrom && (isOwner() || polishJoins(MS(r.id).projectId));
   if (r.kind === 'occasion') return omCanOccasion(OCC(r.id)) && !OCC(r.id).derivedFrom;
   return false;
 }
@@ -38154,48 +38182,31 @@ function pmmCols() {
     label: '專案 · 客戶',
     type: 'html',
     sort: true,
-    get: r => `<button type="button" class="pm-ix-row pm-mt-name" data-pm-open="${esc(r.p.id)}" ${bind('click', event => {
+    get: r => `<button type="button" class="pm-ix-row pm-mt-name" data-pm-open="${esc(r.p.id)}" data-obj-ty="project" data-obj-id="${esc(r.p.id)}" ${bind('click', event => {
       event.stopPropagation();
       pmOpen(r.p.id);
     })}><b>${r.p.no ? `<span class="pm-ix-no">${esc(r.p.no)}</span>` : ''}${esc(r.p.t)}</b><em>${esc(r.p.client || '未填客戶')}</em></button>`
-  }, {
-    k: 'st',
-    label: '狀態',
-    type: 'status',
-    w: '104px',
-    get: r => ({
-      label: r.p.status || '商機',
-      tone: PM_ST_TONE[r.p.status] || 'muted'
-    }),
-    pop: r => pmCanEditProject(r.p) ? {
-      open: el => pmStatusOpen(el, 'project', r.p.id)
-    } : null
-  }, {
-    k: 'stage',
-    label: '期 · 階段',
-    type: 'html',
-    w: '112px',
-    opt: true,
-    get: r => `<span class="${pmStageLine(r.p) ? '' : 'ssot-dim'}">${esc(pmStageLine(r.p) || '未分期')}</span>`
-  }, {
+  },
+  // 第 42 輪（Owner 2026-12-07）：欄位照 after 不增加；健康收在狀態下一行、下一個里程碑與進度收在期 · 階段下一行（pm-after.source.js）
+  pmaStatusCol(), pmaStageCol(), {
     k: 'who',
     label: '負責',
     type: 'person',
-    w: '96px',
+    w: '88px',
     sort: true,
     get: r => r.p.owner ? [r.p.owner] : []
   }, {
     k: 'tier',
     label: '重要度',
     type: 'html',
-    w: '92px',
+    w: '76px',
     sort: true,
     get: r => pmmTier(r.p)
   }, {
     k: 'todo',
     label: '待處理',
     type: 'html',
-    w: '86px',
+    w: '76px',
     sort: true,
     get: r => pmmTodoCell(r)
   }, {
@@ -38209,6 +38220,7 @@ function pmmCols() {
     label: '最新備註',
     type: 'html',
     opt: true,
+    priority: 3,
     // 備註只給參與的人（伺服器同一條）；點了進這個專案的備註串。
     get: r => pmIsMember(r.p) ? `<button type="button" class="pm-mt-note" data-pm-note-of="${esc(r.p.id)}" ${bind('click', event => {
       event.stopPropagation();
@@ -38226,6 +38238,7 @@ function pmmCols() {
     type: 'money',
     w: '90px',
     opt: true,
+    priority: 0,
     get: r => pmIsMember(r.p) && r.p.budget ? r.p.budget : ''
   }] : [])];
 }
@@ -38328,7 +38341,7 @@ PMV.index = function () {
   });
   const side = picked.length ? pmmBatch(picked) : '';
   const view = mt.view === 'board' || mt.view === 'time' ? mt.view : 'table';
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表</span></nav><span class="pmd-sp"></span>${typeof pmdSaved === 'function' ? pmdSaved() : ''}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['board', '看板'], ['time', '時間軸']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmm-view="${k}" ${bind('click', () => (mt.view = k, mt.pick = {}, render()))}>${nm}</button>`).join('')}</span></div>`;
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表</span></nav><span class="pmd-sp"></span>${typeof pmdSaved === 'function' ? pmdSaved() : ''}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['board', '看板'], ['time', '時間軸']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmm-view="${k}" ${bind('click', () => (mt.view = k, mt.pick = {}, render()))}>${nm}</button>`).join('')}</span></div>`;
   const body = view === 'board' ? pmmBoard(rows) : view === 'time' ? pmmTimeline(rows) : table;
   return `${top}<div class="pm-view pm-view-index pm-mt"><div class="ssot-split${side ? ' open' : ''}"><div class="ssot-main">
     <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(TODAY)}${(() => {
@@ -38336,7 +38349,7 @@ PMV.index = function () {
     const n = DB.projects.filter(p => !pmIsClosed(p)).reduce((sum, p) => sum + pmLinked(p.id).filter(x => !x.done).length, 0);
     return n ? ' · 待處理 ' + n + ' 件' : '';
   })()}</div><h3 class="om-title">所有專案</h3></div><span class="pm-mt-acts">
-      <button type="button" class="btn" ${bind('click', () => openFiles())}>${svg('file', 13)} 文件庫</button>
+      <button type="button" class="btn" data-pm-lib-btn ${bind('click', () => typeof pmrFace === 'function' ? pmrFace('lib') : openFiles())}>${svg('file', 13)} 文件庫</button>
       <button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
     ${filters}${body}
     ${view === 'board' || view === 'time' || typeof kbdHint !== 'function' ? `<div class="ssot-hint">${view === 'board' ? '拖到另一欄＝改狀態，會走同一個狀態視窗' : view === 'time' ? '每一條是一期；紅線是今天' : '勾選多個專案可以一次改狀態或重要度 · 表頭可排序 · J／K 上下一列、Enter 進專案'}</div>` : kbdHint([['J／K', '上下一列'], ['Enter', '進專案'], ['X', '勾選'], ['⇧F10', '動作']])}
@@ -47981,7 +47994,10 @@ function pmdMsChip(m, where) {
   })}><span>${done ? '已達成' : '未達成'}</span>${svg('chevronRight', 10)}</button>`;
 }
 const pmdCanMarkMs = m => !!m && (isOwner() || pmIsMember(P(m.projectId)));
-const pmdCanEditMs = m => !!m && !m.derivedFrom && (!m.author || editable(m) || isOwner() || pmCanEditProject(P(m.projectId)));
+/** 交付夾、提醒：可以整理的人（推導的里程碑也可以改這兩欄）。只能檢視的成員不行。 */
+const pmdCanTidyMs = m => !!m && (isOwner() || polishJoins(m.projectId));
+// 第 42 輪安全複驗：只能檢視的成員不能改里程碑內容（伺服器 applyMilestone 同一條）；標達成另由 pmdCanMarkMs 決定
+const pmdCanEditMs = m => !!m && !m.derivedFrom && (isOwner() || polishJoins(m.projectId) && (!m.author || editable(m) || pmCanEditProject(P(m.projectId))));
 // 里程碑狀態：推導的也能標（伺服器 guardDerived 只擋名稱、日期、階段），參與這個專案的人都能按。
 PM_ST.milestone.guard = m => pmdCanMarkMs(m) || (toast('只有參與這個專案的人可以標記里程碑'), false);
 function pmdMsAsk(m, where) {
@@ -48089,6 +48105,7 @@ function pmdQuickTask(p, msId) {
   })}><span class="ssot-seg pmd-qk">${[['TODO', 'TODO'], ['REVIEW', '審核']].map(([k, nm]) => `<button type="button" class="${kind === k ? 'on' : ''}" aria-pressed="${kind === k}" ${bind('click', () => (S.pmd.qk = k, render()))}>${nm}</button>`).join('')}</span></div></td></tr>`;
 }
 function pmdQuickMs(ph) {
+  if (ph && !isOwner() && !polishJoins(ph.projectId)) return '';
   return `<tr class="pmd-tr pmd-q"><td colspan="4" style="padding-left:${10 + 2 * 22}px">${pmQuickInput('ms', ph ? ph.id : '', '新增里程碑，Enter 建立')}</td></tr>`;
 }
 function pmdTaskRow(t, level) {
@@ -48240,7 +48257,8 @@ function pmdSetMs(m, patch, what) {
   const free = keys.every(k => k === 'folderId' || k === 'remind');
   if (m.derivedFrom && !free) return toast(`這是由 <b>${esc(m.derivedFrom)}</b> 推導的里程碑，<b>不能改也不能刪</b>；只能標記達成、改交付夾與提醒`);
   if (!free && !pmdCanEditMs(m)) return deny();
-  if (free && !pmdCanMarkMs(m)) return deny();
+  // 第 42 輪：交付夾與提醒也要可以整理的人（只能檢視的成員只能標達成；伺服器 applyMilestone 同一條）
+  if (free && !pmdCanTidyMs(m)) return deny();
   const before = {};
   keys.forEach(k => before[k] = m[k]);
   commit('update', '里程碑', m.title, () => {
@@ -48302,7 +48320,7 @@ function pmdStageInsp(p, ph) {
     ${pmdKv('任務', esc(tasks.length + ' 件' + (reviewing ? '，' + reviewing + ' 件審核中' : '')))}
   </dl>
   <p class="pmd-rule">狀態由日期與里程碑推導：開始日已過＝進行中；結束日已過仍有未達成里程碑＝逾期；里程碑都達成且結束日已過＝已完成。</p>
-  <div class="pm-tk-acts">${st === 'now' || st === 'late' ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
+  <div class="pm-tk-acts">${(st === 'now' || st === 'late') && polishJoins(ph.projectId) ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
   ${can ? pmdBtn('刪除階段（里程碑回到未分階段）', () => pmdStageDelete(ph), 'pmd-del', 'data-pmd-stage-del') : ''}
   <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${can ? '' : '你目前只能看。'}</p></div></div>`;
 }
@@ -48378,16 +48396,19 @@ function pmdGantt(p) {
     if (!a || !b) return '';
     const left = x(a);
     const width = Math.max(0.8, x(dadd(b, 1)) - left);
-    return `<button type="button" class="pmd-gbar ${cls}${S.pmd.pl.sel === key ? ' on' : ''}" data-pmd-gbar="${esc(key)}" style="left:${left}%;width:${width}%" title="${esc(tip)}" aria-label="${esc(label + '：' + tip)}" ${bind('click', () => {
+    // 第 42 輪（P-09-b）：可拖的橫條兩端各有一個把手，拖邊緣只改開始或結束；拖中間整條平移。
+    const grips = draggable ? `<i class="pmd-gh l" data-pmd-gh="start" aria-hidden="true"></i><i class="pmd-gh r" data-pmd-gh="end" aria-hidden="true"></i>` : '';
+    return `<button type="button" class="pmd-gbar ${cls}${draggable ? ' drag-ok' : ''}${S.pmd.pl.sel === key ? ' on' : ''}" data-pmd-gbar="${esc(key)}" style="left:${left}%;width:${width}%" title="${esc(tip)}" aria-label="${esc(label + '：' + tip)}" ${bind('click', () => {
       if (PMD.dragged) return PMD.dragged = false;
       S.pmd.pl.sel = key;
       S.pmd.pl.gside = key;
       render();
-    })} ${draggable ? bind('pointerdown', (event, element) => pmdDragStart(event, element, key, total)) : ''}></button>`;
+    })} ${draggable ? bind('pointerdown', (event, element) => pmdDragStart(event, element, key, total)) : ''}>${grips}</button>`;
   };
   const rows = [];
   cycles.forEach(c => {
-    rows.push(`<div class="pmd-grow pmd-gcy"><span class="pmd-gl">${esc(pmCycleName(c))}</span><div class="pmd-gt">${bar('cy:' + c.id, c.startOn, c.endOn, 'cy ' + (c.status || '').toLowerCase(), [c.startOn, c.endOn].join(' → ') + ' · ' + (PM_CYCLE_ST[c.status] || ''), pmCycleName(c), false)}</div></div>`);
+    // 期的起訖只有專案帶領人與負責人能拖（伺服器 applyPhaseCycle 同一條）
+    rows.push(`<div class="pmd-grow pmd-gcy"><span class="pmd-gl">${esc(pmCycleName(c))}</span><div class="pmd-gt">${bar('cy:' + c.id, c.startOn, c.endOn, 'cy ' + (c.status || '').toLowerCase(), [c.startOn, c.endOn].join(' → ') + ' · ' + (PM_CYCLE_ST[c.status] || ''), pmCycleName(c), polishLeads(p.id))}</div></div>`);
     pmStages(c.id).forEach(ph => {
       const st = pmStageState(ph);
       const list = pmMsOf(ph.id);
@@ -48416,32 +48437,54 @@ function pmdGantt(p) {
 const PMD = {
   dragged: false
 };
-/** 拖階段橫條：整條平移，放開時一次存起訖。 */
+/** 拖橫條：拖中間整條平移；拖左右把手只改開始或結束（第 42 輪 P-09-b）。放開時一次存。
+ *  階段：參與這個專案的人（pmdSetPhase）；期：專案帶領人與負責人（pmdSetCycle）。伺服器同一條。 */
 function pmdDragStart(event, el, key, total) {
-  if (!key.startsWith('ph:') || event.button > 0) return;
-  const ph = pmPhase(key.slice(3));
-  if (!ph) return;
+  if (event.button > 0) return;
+  const isPh = key.startsWith('ph:');
+  const node = isPh ? pmPhase(key.slice(3)) : key.startsWith('cy:') ? pmCycle(key.slice(3)) : null;
+  if (!node || !node.startOn || !node.endOn) return;
   const track = el.parentElement;
   const width = track ? track.getBoundingClientRect().width : 0;
   if (!width) return;
+  const grip = event.target && event.target.closest ? event.target.closest('[data-pmd-gh]') : null;
+  const mode = grip ? grip.getAttribute('data-pmd-gh') : 'move';
+  const span = pmdDays(node.startOn, node.endOn);
   const x0 = event.clientX;
+  const w0 = el.getBoundingClientRect().width;
   let delta = 0;
   const move = e => {
-    delta = Math.round((e.clientX - x0) / width * total);
-    el.style.transform = `translateX(${delta / total * width}px)`;
+    let d = Math.round((e.clientX - x0) / width * total);
+    // 邊緣不能拖過另一端（至少留一天）
+    if (mode === 'start') d = Math.min(d, span);
+    if (mode === 'end') d = Math.max(d, -span);
+    delta = d;
+    const px = delta / total * width;
+    if (mode === 'move') el.style.transform = `translateX(${px}px)`;else if (mode === 'start') {
+      el.style.transform = `translateX(${px}px)`;
+      el.style.width = Math.max(4, w0 - px) + 'px';
+    } else el.style.width = Math.max(4, w0 + px) + 'px';
     el.classList.toggle('drag', delta !== 0);
   };
   const up = () => {
     doc.removeEventListener('pointermove', move);
     doc.removeEventListener('pointerup', up);
     el.style.transform = '';
+    el.style.width = '';
     if (!delta) return;
     PMD.dragged = true;
     setTimeout(() => PMD.dragged = false, 0);
-    pmdSetPhase(ph, {
-      startOn: dadd(ph.startOn, delta),
-      endOn: dadd(ph.endOn, delta)
-    }, `${ph.label} ${delta > 0 ? '往後' : '往前'} ${Math.abs(delta)} 天`);
+    const patch = mode === 'start' ? {
+      startOn: dadd(node.startOn, delta)
+    } : mode === 'end' ? {
+      endOn: dadd(node.endOn, delta)
+    } : {
+      startOn: dadd(node.startOn, delta),
+      endOn: dadd(node.endOn, delta)
+    };
+    const name = isPh ? node.label : pmCycleName(node);
+    const what = mode === 'move' ? `${name} ${delta > 0 ? '往後' : '往前'} ${Math.abs(delta)} 天` : `${name} ${mode === 'start' ? '開始' : '結束'}改到 ${pmdMd(patch.startOn || patch.endOn)}`;
+    if (isPh) pmdSetPhase(node, patch, what);else pmdSetCycle(node, patch, what);
   };
   doc.addEventListener('pointermove', move);
   doc.addEventListener('pointerup', up);
@@ -48456,7 +48499,8 @@ function pmdObjectives(m) {
 function pmdGoalCell(m) {
   const objs = pmdObjectives(m);
   if (objs.length) return objs.map(o => pmdBtn(esc(pmCut(o.title, 14)), () => formObjective(o.id), 'pmd-link pmd-goal-l', `title="${esc(o.title + ' · ' + DB.issues.filter(i => i.objectiveId === o.id && i.st === 'Done').length + '/' + DB.issues.filter(i => i.objectiveId === o.id).length + ' 件完成')}"`)).join(' ');
-  return pmdBtn('補掛目標', () => formObjective(null, m.id), 'pmd-link dim', 'data-pmd-goal-add');
+  // 第 42 輪安全複驗：只能檢視的成員不能新增目標（伺服器 applyObjective 同一條）
+  return isOwner() || polishJoins(m.projectId) ? pmdBtn('補掛目標', () => formObjective(null, m.id), 'pmd-link dim', 'data-pmd-goal-add') : '<span class="ssot-dim">—</span>';
 }
 function pmdMsRows(p) {
   const order = new Map(pmCycles(p.id).flatMap(c => pmStages(c.id)).map((ph, n) => [ph.id, n]));
@@ -48496,6 +48540,16 @@ const PMD_MS_COLS = p => [{
   type: 'html',
   w: '64px',
   get: r => r.m ? r.m.dueOn ? `<span class="${r.m.state !== 'done' && r.m.dueOn < TODAY ? 'pmd-late' : ''}">${esc(pmdMd(r.m.dueOn))}</span>` : '<span class="pmd-late">待補</span>' : '<span class="pmd-late">待補</span>'
+},
+// 第 42 輪（Owner #63）：里程碑自己的負責人，預設帶領人；帶領人或負責人就地改
+{
+  k: 'own',
+  label: '負責',
+  type: 'html',
+  w: '104px',
+  get: r => r.m ? pmaMsOwnerCell(r.m, {
+    compact: true
+  }) : ''
 }, {
   k: 'tk',
   label: '任務',
@@ -48533,7 +48587,8 @@ function pmdMsView(p) {
       render();
     }
   });
-  return `<div class="om-head"><div><div class="ssot-cap">里程碑是對外承諾的交付點；對齊公司目標</div><h3 class="om-title">里程碑</h3></div><div class="pm-tk-acts">${pmdBtn(svg('plus', 13) + ' 新增里程碑', () => formPmMilestone(null), 'btn pri', 'data-pmd-new-ms')}</div></div>${table}<p class="ssot-dim pmd-none">鎖頭＝由合約條文推導，不能改也不能刪；日期待補的不進日曆。</p>`;
+  // 第 42 輪：「新增里程碑」只給可以整理的人（只能檢視的成員看不到；伺服器 applyMilestone 同一條）
+  return `<div class="om-head"><div><div class="ssot-cap">里程碑是對外承諾的交付點；對齊公司目標</div><h3 class="om-title">里程碑</h3></div><div class="pm-tk-acts">${isOwner() || polishJoins(p.id) ? pmdBtn(svg('plus', 13) + ' 新增里程碑', () => formPmMilestone(null), 'btn pri', 'data-pmd-new-ms') : ''}</div></div>${table}<p class="ssot-dim pmd-none">鎖頭＝由合約條文推導，不能改也不能刪；日期待補的不進日曆。</p>`;
 }
 function pmdMsSide(p) {
   const id = S.pmd.ms.sel;
@@ -48546,11 +48601,10 @@ function pmdMsSide(p) {
 function pmdMsEffects(p, m) {
   const out = [];
   const bonus = Number(m.bonus) || 0;
-  /* bonusHidden：伺服器的可見性關卡（viewer-gate.ts）對不是負責人、也不是帶領人的席位拿掉了金額 */
-  if (bonus > 0 || m.bonusHidden === true) {
-    const see = (isOwner() || p.owner === DB.me) && !m.bonusHidden;
-    out.push(see ? `計入 ${person(p.owner)} 的里程碑獎金（系統試算 ${nt(bonus)}）` : `計入專案負責人的里程碑獎金（金額只有本人與負責人看得到）`);
-  } else out.push('這個里程碑沒有設定獎金，不影響獎金');
+  /* bonusHidden：伺服器的可見性關卡（viewer-gate.ts）對不是負責人、也不是帶領人的席位拿掉了金額。
+     Owner #79：連「有沒有獎金」都不透露——沒權限的人不論這個里程碑有沒有獎金，都只看到同一句。 */
+  const see = (isOwner() || p.owner === DB.me) && m.bonusHidden !== true;
+  if (!see) out.push(PMA_BONUS_HIDDEN);else if (bonus > 0) out.push(`計入 ${person(p.owner)} 的里程碑獎金（系統試算 ${nt(bonus)}）`);else out.push('這個里程碑沒有設定獎金，不影響獎金');
   out.push('月結時以獎金單確認後才算數（這裡的數字只是系統試算）');
   if (m.dueOn && m.dueOn < TODAY) out.push('月結逾期清單移除這一筆');
   out.push(m.dueOn ? '日曆與甘特標為已達成' : '日期待補，不進日曆');
@@ -48598,14 +48652,14 @@ function pmdMsInsp(p, m) {
   }, '階段已更新'))}>${pmStageOptions(p.id).map(([v, l]) => `<option value="${esc(v)}" ${String(m.phaseId || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : esc(m.phaseId && pmPhase(m.phaseId) ? pmPhase(m.phaseId).label : '未分階段');
   const folderHtml = (folder ? pmdBtn(svg('folder', 12) + ' ' + esc(pmTrail(folder).map(f => f.name).join(' › ')), () => pmJump('drive', 'tree', '里程碑', {
     folder: folder.id
-  }), 'pmd-link', 'data-pmd-folder') : '<span class="ssot-dim">沒有連結</span>') + (canMark && folders.length ? `<select class="om-in pmd-in" data-pmd-f="folderId" aria-label="交付夾" ${bind('change', (event, element) => pmdSetMs(m, {
+  }), 'pmd-link', 'data-pmd-folder') : '<span class="ssot-dim">沒有連結</span>') + (pmdCanTidyMs(m) && folders.length ? `<select class="om-in pmd-in" data-pmd-f="folderId" aria-label="交付夾" ${bind('change', (event, element) => pmdSetMs(m, {
     folderId: element.value
   }, '交付夾已更新'))}>${[['', '（不連結）'], ...folders.map(f => [f.id, pmTrail(f).slice(1).map(x => x.name).join(' / ')])].map(([v, l]) => `<option value="${esc(v)}" ${String(m.folderId || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '');
-  const remind = canMark ? `<select class="om-in pmd-in" data-pmd-f="remind" aria-label="提醒" ${bind('change', (event, element) => pmdSetMs(m, {
+  const remind = pmdCanTidyMs(m) ? `<select class="om-in pmd-in" data-pmd-f="remind" aria-label="提醒" ${bind('change', (event, element) => pmdSetMs(m, {
     remind: element.value
   }, '提醒已更新'))}>${opRemindOpts.map(o => `<option value="${esc(o)}" ${m.remind === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : esc(m.remind || '—');
   const objs = pmdObjectives(m);
-  const goalHtml = (objs.length ? objs.map(o => pmdBtn(esc(o.title), () => formObjective(o.id), 'pmd-link pmd-goal-l')).join('<br>') : '<span class="ssot-dim">還沒有目標</span>') + ` ${pmdBtn(svg('plus', 11) + ' 目標', () => formObjective(null, m.id), 'pmd-link', 'data-pmd-obj-add')}` + (goal ? `<div class="ssot-dim pmd-goal-ctx" title="${esc(goal.period)}">專案目標：${esc(goal.t)}（${goal.pct}%）</div>` : '');
+  const goalHtml = (objs.length ? objs.map(o => pmdBtn(esc(o.title), () => formObjective(o.id), 'pmd-link pmd-goal-l')).join('<br>') : '<span class="ssot-dim">還沒有目標</span>') + (isOwner() || polishJoins(m.projectId) ? ` ${pmdBtn(svg('plus', 11) + ' 目標', () => formObjective(null, m.id), 'pmd-link', 'data-pmd-obj-add')}` : '') + (goal ? `<div class="ssot-dim pmd-goal-ctx" title="${esc(goal.period)}">專案目標：${esc(goal.t)}（${goal.pct}%）</div>` : '');
   const taskList = tasks.length ? tasks.map(t => `<div class="pmd-mst">${pmdBtn(esc(t.t), () => pmdGoPlan('tk:' + t.id), 'pmd-link pmd-mst-t')}${pmTaskChip(t)}</div>`).join('') : '<div class="ssot-dim pmd-none">還沒有掛任務</div>';
   const action = m.state === 'done' ? pmdBtn('改回未達成', el => pmStatusOpen(el, 'milestone', m.id), 'btn sm', 'data-pmd-ms-undo') : pmdBtn(svg('check', 12) + ' 標為已達成', () => pmdMsAsk(m, S.pmd.ms.sel === m.id ? 'ms' : 'plan'), 'btn sm pri', 'data-pmd-ms-done');
   return `<div class="pmd-ms" data-pmd-ms="${esc(m.id)}"><h4>${esc(m.title)}${m.derivedFrom ? ` <span class="ssot-lock">${svg('lock', 11)} ${esc(m.derivedFrom)}</span>` : ''}</h4>
@@ -48613,7 +48667,9 @@ function pmdMsInsp(p, m) {
       ${pmdKv('名稱', inp('title', '名稱'))}
       ${pmdKv('階段', stageSel)}
       ${pmdKv('期限', canEdit ? inp('dueOn', '期限', 'date') : m.dueOn ? esc(m.dueOn) : '<span class="pmd-late">待補 · 不進日曆</span>')}
+      ${pmdKv('負責', pmaMsOwnerCell(m))}
       ${pmdKv('驗收方式', inp('accept', '驗收方式'))}
+      ${pmdKv('需求書出處', pmaSrcField(m))}
       ${pmdKv('交付夾', folderHtml)}
       ${pmdKv('提醒', remind)}
       ${pmdKv('對齊目標', goalHtml)}
@@ -63580,8 +63636,8 @@ PMV.index = function () {
   }
   const side = !picked && (S.pmr.draft ? pmrEditor(null) : editing ? pmrEditor(editing) : '');
   if (side) html = html.replace('<div class="ssot-split">', '<div class="ssot-split open">').replace(/<\/div><\/div>\s*$/, side + '</div></div>');
-  // 「新專案」主按鈕照 after 放右上；文件庫入口已在左樹，標題列不再重複
-  html = html.replace(/<button type="button" class="btn"[^>]*>[^<]*<svg[\s\S]*?<\/svg>\s*文件庫<\/button>/, '');
+  // 第 42 輪（Owner 2026-12-07 專案列表照 after P-01 逐項對照）：標題列右上是「文件庫」次要按鈕＋「新專案」主按鈕，
+  // 左樹也有文件庫（functions_kept：右上次要按鈕＋左樹）。之前把標題列的文件庫拿掉，這輪照 after 放回來。
   return html;
 };
 
@@ -63852,19 +63908,9 @@ function pmrMemberIndex() {
       event.stopPropagation();
       pmOpen(r.p.id);
     })}><b>${esc(r.p.t)}</b><em>${esc(r.p.client || '未填客戶')}</em></button>`
-  }, {
-    k: 'st',
-    label: '狀態',
-    type: 'status',
-    w: '104px',
-    get: r => ({
-      label: r.p.status || '商機',
-      tone: PM_ST_TONE[r.p.status] || 'muted'
-    }),
-    pop: r => pmCanEditProject(r.p) ? {
-      open: el => pmStatusOpen(el, 'project', r.p.id)
-    } : null
-  }, {
+  },
+  // 第 42 輪：成員的總表也帶專案狀態——健康在狀態下一行、下一個里程碑與進度在期 · 階段（只列參與的專案，健康伺服器只給參與者）
+  pmaStatusCol(), pmaStageCol(true), {
     k: 'role',
     label: '我的角色',
     type: 'html',
@@ -63901,10 +63947,19 @@ function pmrMemberIndex() {
   const side = `<aside class="ssot-insp pmr-insp" aria-label="我的待處理" data-pmr-mytodo>${pmrSeg([['todo', '我的待處理'], ['ai', 'AI']], S.pmr.my, k => (S.pmr.my = k, render()))}${S.pmr.my === 'ai' ? `<div class="pmf-ai-off"><span class="ssot-chip muted">進專案後在檢查器問 AI</span></div>` : todo.length ? todo.map(x => `<div class="pmr-todo" data-pmr-todo="${esc(x.k)}"><div class="pmr-todo-t"><b>${esc(x.t)}</b><em class="${x.crit ? 'crit' : ''}">${esc(x.sub)}</em></div>${pmrBtn(esc(x.act), () => x.go(), 'btn sm pmr-act')}</div>`).join('') : '<div class="ssot-dim pmd-none">沒有要你處理的事</div>'}</aside>`;
   // 視圖列（照 after）：表格｜看板；看板與負責人的 P-01 同一個元件，只放參與的專案
   const view = mt.view === 'board' ? 'board' : 'table';
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表（${esc(person(DB.me))}）</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['board', '看板']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmm-view="${k}" ${bind('click', () => (mt.view = k, render()))}>${nm}</button>`).join('')}</span></div>`;
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表（${esc(person(DB.me))}）</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['board', '看板']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmm-view="${k}" ${bind('click', () => (mt.view = k, render()))}>${nm}</button>`).join('')}</span></div>`;
   const draftSide = S.pmr.draft ? pmrEditor(null) : '';
+  // 第 42 輪畫面驗證：手機上右側欄會變成底部抽屜（第 37 輪 G-22），「我的待處理」常駐抽屜會蓋住總表與快覽；
+  // 手機改放在總表下面（同一份內容），只有新專案草稿才開抽屜。
+  const phone = (doc.defaultView && doc.defaultView.innerWidth ? doc.defaultView.innerWidth : 1440) <= 760;
+  const inlineTodo = phone && !draftSide ? side.replace(/^<aside class="ssot-insp pmr-insp"/, '<section class="pmr-insp pmr-mytodo-inline"').replace(/<\/aside>$/, '</section>') : '';
+  if (inlineTodo) {
+    return `${top}<div class="pm-view pm-view-index pm-mt pmr-mine"><div class="ssot-split"><div class="ssot-main">
+    <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(person(DB.me))} · 成員</div><h3 class="om-title">我參與的專案</h3></div><span class="pm-mt-acts"><button type="button" class="btn" data-pm-lib-btn ${bind('click', () => typeof pmrFace === 'function' ? pmrFace('lib') : openFiles())}>${svg('file', 13)} 文件庫</button><button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
+    ${filters}${view === 'board' ? pmmBoard(rows) : table}${lock}${inlineTodo}</div></div></div>`;
+  }
   return `${top}<div class="pm-view pm-view-index pm-mt pmr-mine"><div class="ssot-split open"><div class="ssot-main">
-    <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(person(DB.me))} · 成員</div><h3 class="om-title">我參與的專案</h3></div><span class="pm-mt-acts"><button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
+    <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(person(DB.me))} · 成員</div><h3 class="om-title">我參與的專案</h3></div><span class="pm-mt-acts"><button type="button" class="btn" data-pm-lib-btn ${bind('click', () => typeof pmrFace === 'function' ? pmrFace('lib') : openFiles())}>${svg('file', 13)} 文件庫</button><button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
     ${filters}${view === 'board' ? pmmBoard(rows) : table}${lock}</div>${draftSide || side}</div></div>`;
 }
 
@@ -64277,7 +64332,7 @@ function pmrCommitView() {
   });
   const sel = rows.find(r => r.key === cm.sel);
   const view = cm.view === 'heat' ? 'heat' : 'table';
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">承諾</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['heat', '熱圖']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmr-cm-view="${k}" ${bind('click', () => (cm.view = k, render()))}>${nm}</button>`).join('')}</span></div>`;
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">承諾</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['heat', '熱圖']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmr-cm-view="${k}" ${bind('click', () => (cm.view = k, render()))}>${nm}</button>`).join('')}</span></div>`;
   const body = view === 'heat' ? `<div class="pmr-heat" data-pmr-heat>${typeof vHeat === 'function' ? vHeat('內部') + vHeat('外部') : ''}</div>` : table;
   const add = `<button type="button" class="btn pri" data-pmr-add-doc ${bind('click', () => formSourceDoc(cm.f === 'out' ? '外部' : '內部'))}>${svg('plus', 13)} 新增文件</button>`;
   return `${top}<div class="pm-view pm-view-index pm-mt pmr-cm"><div class="ssot-split${sel ? ' open' : ''}"><div class="ssot-main">
@@ -64524,7 +64579,7 @@ function pmrLibView() {
     onRow: r => (lib.sel = r.key, S.pmf.ptab = 'preview', render())
   });
   const sel = rows.find(r => r.key === lib.sel);
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">文件庫</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['grid', '縮圖']].map(([k, nm]) => `<button type="button" class="${(lib.view || 'table') === k ? 'on' : ''}" aria-pressed="${(lib.view || 'table') === k}" data-pmr-lib-view="${k}" ${bind('click', () => (lib.view = k, render()))}>${nm}</button>`).join('')}</span></div>`;
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">文件庫</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['grid', '縮圖']].map(([k, nm]) => `<button type="button" class="${(lib.view || 'table') === k ? 'on' : ''}" aria-pressed="${(lib.view || 'table') === k}" data-pmr-lib-view="${k}" ${bind('click', () => (lib.view = k, render()))}>${nm}</button>`).join('')}</span></div>`;
   const grid = `<div class="pmr-grid-v" data-pmr-lib-grid>${rows.map(r => `<button type="button" class="pmr-tile${r.key === lib.sel ? ' on' : ''}" data-pmr-tile="${esc(r.key)}" title="${esc(r.a.original || r.a.originalName || r.a.name)}" ${bind('click', () => (lib.sel = r.key, S.pmf.ptab = 'preview', render()))}><span class="pmr-tile-ic">${svg(kindIc(r.a), 30)}</span><b>${esc(r.a.name)}</b><em>${esc((r.a.projectId ? pmdShort(P(r.a.projectId) || {
     t: ''
   }) : '公司') + ' · ' + r.type)}</em></button>`).join('') || '<div class="ssot-dim pmd-none">沒有符合的檔案</div>'}</div>`;
@@ -64874,11 +64929,13 @@ PMV.meeting = function (p) {
     label: '會議',
     type: 'html',
     get: r => `<b class="pmt-mt-t" title="${esc(r.o.title)}">${esc(r.o.title)}</b>`
-  }, {
+  },
+  // 第 42 輪畫面驗證（P-15 照 after）：參與者欄給固定寬度、最後才收（之前沒寬度、最先被收，1440 開檢查器就看不到）
+  {
     k: 'who',
     label: '參與者',
     type: 'html',
-    opt: true,
+    w: '112px',
     get: r => `<span class="pmt-who" title="${esc(pmMeetingPeople(r.o).join('、'))}">${esc(pmCut(pmMeetingPeople(r.o).join(' · '), 14) || '—')}</span>`
   }, {
     k: 'kit',
@@ -64889,10 +64946,14 @@ PMV.meeting = function (p) {
       label: r.o.folderId ? r.kit.have + ' / 4' : '沒有資料夾',
       tone: !r.o.folderId ? 'muted' : r.kit.have === 4 ? 'ok' : 'warn'
     })
-  }, {
+  },
+  // 第 42 輪畫面驗證：寬度不夠時結論先收（參與者欄要留著）
+  {
     k: 'recap',
     label: '結論',
     type: 'html',
+    opt: true,
+    priority: 0,
     get: r => pmtNoRecap(r.o) ? '<span class="crit" data-pmt-norecap>還沒寫</span>' : `<span title="${esc(r.o.recap || '')}">${esc(pmCut(r.o.recap || (r.o.onDate > TODAY ? '還沒開' : ''), 22) || '—')}</span>`
   }, {
     k: 'todo',
@@ -65010,19 +65071,6 @@ function pmtMeetingCreate(p) {
   S.pmr.mtNew = '';
   render();
 }
-function pmtKitDrop(p, o, folderId) {
-  return `${bind('dragover', event => {
-    event.preventDefault();
-    event.currentTarget.classList.add('drag');
-  })} ${bind('dragleave', event => event.currentTarget.classList.remove('drag'))} ${bind('drop', event => {
-    event.preventDefault();
-    event.currentTarget.classList.remove('drag');
-    const files = event.dataTransfer && event.dataTransfer.files ? [...event.dataTransfer.files] : [];
-    if (!files.length) return;
-    if (!OP_LIVE) return toast('示範站不保存檔案；正式站拖進來會上傳到這場會議的資料夾');
-    pmUploadFiles(p, folderId, files);
-  })}`;
-}
 function pmtMeetingInsp(p, o) {
   const mt = S.pmt.mt;
   const tab = ['meet', 'kit', 'todo'].includes(mt.tab) ? mt.tab : 'meet';
@@ -65078,16 +65126,29 @@ function pmtMeetingInsp(p, o) {
   }, 'btn sm pri', 'data-pmt-adopt')}${pmtBtn('不要', () => (delete mt.draft[oid], render()), 'btn sm', 'data-pmt-reject')}</div></div>` : ''}</section>`;
   const cautions = pmdKv('注意事項', `<input class="om-in pmt-inl" type="text" maxlength="400" value="${esc(o.cautions || '')}" placeholder="沒有特別要注意的事" aria-label="注意事項" ${can ? '' : 'disabled'} ${set('cautions', '注意事項')}>`);
   const kit = pmKitState(o);
-  const kitHtml = `<section class="pmt-kit" data-pmt-kit><div class="pmd-sec-h"><b>四件套 ${folder ? kit.have + ' / 4' : ''}</b></div>${folder ? PM_KIT.map(k => {
-    const list = kit.files.filter(a => pmKitOf(a) === k[0]);
-    return `<div class="pmt-kit-i ${list.length ? 'has' : ''}" data-pmt-kit-i="${k[0]}" ${list.length || !can ? '' : pmtKitDrop(p, o, folder.id)}>${svg(list.length ? 'check' : 'upload', 13)}<b>${esc(k[1])}</b>${list.length ? list.map(a => pmtBtn(esc(a.name), () => pmAssetDrawer(a.id), 'pmd-link pmt-kit-f', `title="${esc(a.name)}"`)).join('') : can ? pmtBtn('拖檔到這格', () => pmUploadPick(folder.id), 'pmt-kit-drop', `title="或點一下選檔，上傳到 ${esc(folder.name)}"`) : '<span class="ssot-dim">還沒有</span>'}</div>`;
-  }).join('') : '<div class="ssot-dim pmd-none">這場會議還沒有資料夾，四件套沒有地方放</div>'}</section>`;
+  const kitHtml = `<section class="pmt-kit" data-pmt-kit><div class="pmd-sec-h"><b>四件套 ${folder ? kit.have + ' / 4' : ''}</b></div>${folder ?
+  // 第 42 輪（第 49 輪盤點 P-e）：四件套每格是一個佐證上傳位（evidenceSlot）：上傳 → 讀回第一段 → 附出處
+  PM_KIT.map(k => evidenceSlot({
+    key: 'kit:' + oid + ':' + k[0],
+    label: k[1],
+    files: kit.files.filter(a => pmKitOf(a) === k[0]),
+    can,
+    project: p,
+    folderId: folder.id,
+    match: name => k[2]({
+      name,
+      kind: ''
+    }),
+    hint: '上傳到 ' + folder.name + '（' + k[1] + '）',
+    attrs: `data-pmt-kit-i="${k[0]}"`
+  })).join('') : '<div class="ssot-dim pmd-none">這場會議還沒有資料夾，四件套沒有地方放</div>'}</section>`;
   const todoHtml = `<section class="pmt-todo" data-pmt-todo><div class="pmd-sec-h"><b>會議待辦 ${todos.length || ''}</b></div>${todos.map(x => `<div class="pmt-todo-i ${x.done ? 'done' : ''}"><button type="button" class="pm-pl-check ${x.done ? 'on' : ''}" aria-pressed="${!!x.done}" aria-label="${x.done ? '改回未完成' : '標為完成'}" ${can ? '' : 'disabled'} ${bind('click', () => pmMeetingTodoToggle(oid, x.id))}>${x.done ? svg('check', 11) : ''}</button><span>${esc(x.t)}</span>${x.issueId ? pmtBtn(`${svg('goto', 10)} 已轉任務`, () => openDrawer('issue', x.issueId), 'ssot-chip pri') : can ? pmtBtn('轉任務', () => pmMeetingTodoPromote(oid, x.id), 'btn sm pmr-act', 'data-pmt-promote') : ''}${can ? pmtBtn(svg('trash', 12), () => pmMeetingTodoDrop(oid, x.id), 'pmf-ic dgr', 'aria-label="刪除待辦"') : ''}</div>`).join('')}${can ? `<input id="pmMtTodo" class="om-in" type="text" maxlength="200" aria-label="新增會議待辦" placeholder="記下待辦，按 Enter 新增" ${bind('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     pmMeetingTodoAdd(oid);
   })}>` : ''}</section>`;
-  const del = can && (isOwner() || editable(o)) ? `<div class="pmr-foot"><span class="pmd-sp"></span>${pmtBtn('刪除會議', () => confirmDelete('會議', o.title, o.folderId ? '會議資料夾與裡面的檔案不會被刪除，只解除連結。' : '', () => commit('delete', '會議', o.title, () => {
+  // 第 42 輪安全複驗：專案會議只有可以整理的人能刪（伺服器 applyOccasion 同一條）
+  const del = can && (isOwner() || editable(o)) && (isOwner() || !o.projectId || polishJoins(o.projectId)) ? `<div class="pmr-foot"><span class="pmd-sp"></span>${pmtBtn('刪除會議', () => confirmDelete('會議', o.title, o.folderId ? '會議資料夾與裡面的檔案不會被刪除，只解除連結。' : '', () => commit('delete', '會議', o.title, () => {
     DB.occasions = DB.occasions.filter(x => x.id !== oid);
     return ['時間序與日曆移除這場會議'];
   })), 'pmd-link dgr', 'data-pmt-mt-del')}</div>` : '';
@@ -65168,7 +65229,7 @@ function pmtSetChannel(p, c, patch, label) {
 PMV.chat = function (p) {
   if (!p) return '';
   const channels = pmChannels(p.id);
-  if (!channels.length) return pmdSplit(pmEmpty('這個專案還沒有聊天室。開啟之後會有一個主頻道，之後可以再加主題頻道。', pmtBtn(`${svg('message', 13)} 開啟專案聊天室`, () => pmChatOpen(), 'btn pri')), '');
+  if (!channels.length) return pmdSplit(pmEmpty('這個專案還沒有聊天室。開啟之後會有一個主頻道，之後可以再加主題頻道。', pmCanNewChannel(p) ? pmtBtn(`${svg('message', 13)} 開啟專案聊天室`, () => pmChatOpen(), 'btn pri') : ''), '');
   const sel = pmSel(p.id);
   const c = channels.find(x => x.id === sel.channel) || channels[0];
   const cid = c.id;
@@ -65222,7 +65283,7 @@ PMV.chat = function (p) {
     } : null), 'pmd-link', 'data-pmt-drop'))}${pmdKv('成員', esc(members.map(person).join('、')))}</dl>
       <div class="pmd-sec-h"><b>其他頻道</b></div>${others.map(x => `<button type="button" class="pmt-och" ${bind('click', () => (sel.channel = x.id, render()))}><b># ${esc(x.name)}</b><em>${esc((PM_CH_KIND[x.kind] || '主題') + '頻道' + (x.topic ? ' · ' + x.topic : ''))}</em></button>`).join('')}
       <div class="pmt-och off"><b>LINE 群導入</b><em>唯讀鏡射 · 本階段未開放</em></div>
-      ${pmtBtn(`${svg('plus', 12)} 新增主題頻道`, () => formPmChannel(), 'pmd-link pmt-newch', 'data-pmt-newch')}`;
+      ${pmCanNewChannel(p) ? pmtBtn(`${svg('plus', 12)} 新增主題頻道`, () => formPmChannel(), 'pmd-link pmt-newch', 'data-pmt-newch') : ''}`;
   }
   return pmdSplit(main, `<aside class="ssot-insp pmr-insp" aria-label="頻道" data-pmt-ch-side="${tab}">${seg}${side}</aside>`, 'pmt-chat');
 };
@@ -70039,10 +70100,13 @@ function omCrumbNodes() {
 /* ================================================================== */
 /* O-07 里程碑檢查器                                                    */
 /* ================================================================== */
+/** 看得到里程碑獎金金額的人：負責人與這個專案的帶領人（伺服器 viewer-gate 同一條；Owner #9、#79）。 */
+function omMsBonusSee(m) {
+  if (!m || m.bonusHidden === true) return false;
+  return isOwner() || (P(m.projectId) || {}).owner === DB.me;
+}
 function omMsBonusVisible(m) {
-  if (!m || !(Number(m.bonus) > 0)) return false;
-  if (isOwner()) return true;
-  return typeof myProjects === 'function' && myProjects().includes(m.projectId);
+  return omMsBonusSee(m) && Number(m.bonus) > 0;
 }
 /**
  * 獎金確認單有沒有確認（第 15 輪確認層 · RES-048）：確認層以「專案 × 席位 × 月份」的專案獎金為單位，
@@ -70096,7 +70160,7 @@ function omMsInspector(r) {
   const dateField = derived || !canDate ? locked(m.dueOn ? omMd(m.dueOn) + '（' + omWd(m.dueOn) + '）' : '日期待補') : `<input type="date" class="om-in" aria-label="目標日" value="${esc(m.dueOn || '')}" ${bind('change', (event, element) => {
     if (omIso(element.value)) omMoveDate(r, element.value);
   })}>`;
-  const acceptField = derived ? '' : `<input type="text" class="om-in" maxlength="200" aria-label="驗收方式" value="${esc(m.accept || '')}" placeholder="—" ${bind('change', (event, element) => {
+  const acceptField = derived ? '' : !(isOwner() || polishJoins(m.projectId)) ? esc(m.accept || '—') : `<input type="text" class="om-in" maxlength="200" aria-label="驗收方式" value="${esc(m.accept || '')}" placeholder="—" ${bind('change', (event, element) => {
     const v = element.value.trim();
     if (v === (m.accept || '')) return;
     commit('update', '里程碑', m.title + ' 驗收方式', () => {
@@ -70105,7 +70169,9 @@ function omMsInspector(r) {
       return ['驗收方式已更新'];
     });
   })}>`;
-  const remindField = `<select class="om-in" aria-label="提醒" ${bind('change', (event, element) => {
+  // 第 42 輪：提醒只給可以整理的人（只能檢視的成員、別人專案的里程碑只顯示；伺服器 applyMilestone 同一條）
+  const canTidy = isOwner() || polishJoins(m.projectId);
+  const remindField = !canTidy ? esc(m.remind || '不提醒') : `<select class="om-in" aria-label="提醒" ${bind('change', (event, element) => {
     const v = element.value;
     if (v === (m.remind || '')) return;
     commit('update', '里程碑', m.title + ' 提醒 → ' + (v || '不提醒'), () => {
@@ -70114,6 +70180,10 @@ function omMsInspector(r) {
       return ['提醒已更新'];
     });
   })}>${['', ...opRemindOpts.filter(o => o !== '不提醒')].map(o => `<option value="${esc(o)}" ${o === (m.remind || '') ? 'selected' : ''}>${esc(o || '不提醒')}</option>`).join('')}</select>`;
+  // 第 42 輪畫面驗證（O-07 照 after）：獎金參考一直在。有權看金額（負責人、這個專案的參與者，伺服器 viewer-gate 同一條）
+  // 但這個里程碑沒設獎金：寫「沒有設獎金」；伺服器把金額拿掉（bonusHidden）：只寫「金額只有本人與負責人看得到」，沒有數字。
+  // Owner #79：沒權限的人不論有沒有設獎金都只看到同一句；有權看的人才分「金額／沒有設獎金」
+  const bonusLine = !omMsBonusVisible(m) ? !omMsBonusSee(m) ? `<div class="om-bonus" data-om-bonus data-om-bonus-hidden><div class="om-bonus-r"><span class="om-bonus-l">獎金參考</span><span class="ssot-dim">${svg('lock', 12)} ${esc(PMA_BONUS_HIDDEN)}</span></div></div>` : `<div class="om-bonus" data-om-bonus data-om-bonus-none><div class="om-bonus-r"><span class="om-bonus-l">獎金參考</span><span class="ssot-dim">這個里程碑沒有設獎金，按「已達成」不影響獎金</span></div></div>` : '';
   const bonus = omMsBonusVisible(m) ? `<div class="om-bonus" data-om-bonus title="${esc('參考來源：里程碑上設定的試算金額（不入帳）。' + omBonusConfirm(m) + '。')}" data-om-bonus-confirm="${esc(omBonusConfirm(m))}"><div class="om-bonus-r"><span class="om-bonus-l">獎金參考</span><b>NT$ ${esc(Number(m.bonus).toLocaleString('en-US'))}</b><span class="ssot-chip muted">參考 · 試算</span><button class="om-full" type="button" ${bind('click', () => typeof cfGo === 'function' ? cfGo('people') : nav('money', 0))}>金流 › 獎金 ${svg('chevronRight', 12)}</button></div><div class="ssot-dim">不因按「已達成」自動入帳；以獎金確認單為準</div></div>` : '';
   const clash = !done && m.dueOn ? omClashOn(m.dueOn) : null;
   const doc = derived ? omDerivedDoc(m) : null;
@@ -70152,20 +70222,13 @@ function omMsInspector(r) {
       ${derived ? kv('名稱', locked(m.title)) : ''}
       ${kv('目標日', dateField)}
       ${kv('驗收方式', acceptField)}
-      ${kv('負責', `<span class="om-lead" title="里程碑跟著專案帶領人；要換人請到專案改帶領人">${p.owner ? av(p.owner) + esc(person(p.owner)) : '<span class="ssot-dim">未指定</span>'}</span>`)}
+      ${kv('負責', pmaMsOwnerCell(m))}
+      ${kv('需求書出處', pmaSrcField(m))}
       ${kv('提醒', remindField)}
       ${derived ? '' : kv('進度', `<div class="om-prog"><i><b style="width:${pct}%"></b></i><span>工作 ${tDone} / ${tasks.length}${objs ? ' · 目標 ' + objs : ''}</span></div>`)}
     </dl>
-    ${bonus}
-    ${clash && clash.suggestion && clash.suggestion.id === m.id ? omClashCard(clash, {
-    title: '建議 · 跟「' + clash.nodes.filter(n => n.id !== m.id).map(n => n.title).join('、') + '」同一天'
-  }) : ''}
-    ${ssotNotes({
-    parent: r.parent
-  }, {
-    onApply: ai => omApplySuggestion(r, ai),
-    placeholder: '加備註…　@ 提及、/ 叫 AI'
-  })}
+    ${bonus || bonusLine}
+    ${omMsNotesWithClash(r, m, clash)}
     ${derived ? '<div class="ssot-dim om-ms-foot">推導紀錄不能刪除；可以加備註、標已達成</div>' : ''}
   </aside>`;
 }
@@ -71185,6 +71248,34 @@ if (demoInjectAllowed()) {
       if (ritual && occ.length) firstRitual = false;
     });
   }
+}
+
+/**
+ * O-07 照 after：衝期建議是備註串裡的一則「AI 備註」（紫色、附規則來源、套用／不要），不是串外的紅色卡片。
+ * 這一則是規則即時算出來的（不存進資料庫），所以放在串的最上面；套用／不要沿用衝期卡的 omApplyClash／omIgnoreClash。
+ */
+function omMsNotesWithClash(r, m, clash) {
+  const notes = ssotNotes({
+    parent: r.parent
+  }, {
+    onApply: ai => omApplySuggestion(r, ai),
+    placeholder: '加備註…　@ 提及、/ 叫 AI'
+  });
+  const s = clash && clash.suggestion && clash.suggestion.id === m.id ? clash.suggestion : null;
+  if (!s || SSOT.noteFilter === 'human') return notes;
+  const others = clash.nodes.filter(n => n.id !== m.id).map(n => n.title).join('、');
+  const item = `<div class="ssot-n ai" data-note-kind="ai" data-om-clash="${esc(clash.date)}"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
+      <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span><span class="ssot-n-t">${esc(ssotMd(TODAY))}</span></div>
+      <div class="ssot-n-x">跟「${esc(others)}」同一天，${esc(s.text)}</div>
+      <span class="ssot-src" title="${esc(OM_CLASH_RULE)}">${svg('link', 12)} ${esc(OM_CLASH_RULE)}</span>
+      <span class="ssot-n-acts"><button class="btn sm pri" type="button" data-om-apply-clash="${esc(s.key)}" ${bind('click', event => {
+    event.stopPropagation();
+    omApplyClash(s);
+  })}>套用：${esc(s.label)}</button><button class="btn sm" type="button" ${bind('click', event => {
+    event.stopPropagation();
+    omIgnoreClash(s);
+  })}>不要</button></span></div></div>`;
+  return notes.replace('<div class="ssot-nl">', '<div class="ssot-nl">' + item).replace(/<div class="ssot-dim ssot-n-empty">[^<]*<\/div>/, '');
 }
 
 /* ==================================================================
@@ -74473,8 +74564,13 @@ function omRhEnable(x) {
     until: null
   }, '恢復啟用');
 }
+/** 這個節奏有沒有別人記的那一次（第 42 輪：只有記的本人或負責人能刪；刪節奏會連紀錄一起刪）。 */
+function omRhOthersLogged(x) {
+  return (DB.sessions || []).some(s => s.rhythmId === x.id && s.author && s.author !== DB.me);
+}
 function omRhDelete(x, anchor) {
   if (!opGuard(x) || !omCanRhEdit(x)) return;
+  if (!isOwner() && omRhOthersLogged(x)) return toast('這個節奏有別人記的紀錄，只有負責人能刪；不想再產生新的一次請用「停用」');
   ssotStatusPop(anchor, {
     title: '刪除節奏',
     options: [{
@@ -74566,7 +74662,7 @@ function omRhRuleInsp(r) {
   })}>${[['', '不用記'], ['note', '質性紀錄'], ['note,audio', '質性紀錄 ＋ 錄音']].map(([v, nm]) => `<option value="${v}" ${v === media ? 'selected' : ''}>${nm}</option>`).join('')}</select>`;
   const menuKey = 'rh:' + x.id;
   // ⋯：只有刪除（推導的不能刪）。欄位都在檢查器裡，不放「開完整表單」這種重複入口（第 36 輪畫面驗證）
-  const menuItems = can ? [['刪除節奏', () => omRhDelete(x, root.querySelector('[data-om-more="' + CSS.escape(menuKey) + '"]')), true, 'data-om-rh-delete']] : [];
+  const menuItems = can && (isOwner() || !omRhOthersLogged(x)) ? [['刪除節奏', () => omRhDelete(x, root.querySelector('[data-om-more="' + CSS.escape(menuKey) + '"]')), true, 'data-om-rh-delete']] : [];
   const stateLink = !can ? '' : on ? `<button class="om-full" type="button" data-om-rh-off ${bind('click', (event, element) => omRhDisable(x, element))}>停用…</button>` : `<button class="om-full" type="button" data-om-rh-on ${bind('click', () => omRhEnable(x))}>恢復啟用</button>`;
   return `<aside class="ssot-insp om-insp om-rhr" aria-label="節奏檢查器" data-om-insp="${esc(r.key)}" data-om-rh-rule="${esc(x.id)}">
     <div class="ssot-insp-crumb">${svg('refresh', 12)}<span class="om-crumbt">節奏 · ${x.scope === 'personal' ? '個人' : '公司'} · ${on ? '啟用中' : '已停用'}</span>${stateLink}${omCrumbMenu(menuKey, menuItems)}${omCloseInsp()}</div>${omMenuList(menuKey, menuItems)}
@@ -75063,6 +75159,8 @@ function omOcInsp(r) {
 /* ================================================================== */
 /** 沒參與承諾所在的專案（也不是承諾的負責人）：只看名稱與狀態（預檢 36-5）。 */
 function omCmHidden(c) {
+  // 第 42 輪：伺服器對沒參與的成員只送名稱與狀態（limited），負責、週期、專案都不在列上
+  if (c && c.limited) return true;
   if (!c || isOwner() || c.owner === DB.me || !c.projectId) return false;
   const p = P(c.projectId);
   return !p || !pmIsMember(p);
@@ -84724,6 +84822,641 @@ root.addEventListener('mousedown', () => setTimeout(() => {
 }, 0), {
   signal: controller.signal
 });
+
+/* ==================================================================
+   專案 · 第 42 輪（PLN-077 · Owner 2026-12-07 專案頁回報＋#63、#72、#73）
+     - 專案總表每一列帶專案狀態：健康（帶領人就地改）、下一個里程碑、進度（里程碑達成數）；里程碑本身收在專案裡。
+     - 里程碑負責人（#63）：可空＝沿用專案帶領人；只有專案帶領人或負責人能改（伺服器 applyMilestone 同一條）。
+     - 需求書出處（#73）：里程碑的達成條件可以對應同一個專案裡已上傳文件的一段原文；段落文字由這裡從檔案
+       抽出的文字讀回（不手打、不讓 AI 改）。看不到那份檔案的成員，伺服器連這一欄都不給。沒有文件時欄位旁直接上傳。
+   段落規則與伺服器 src/lib/services/milestone-source.ts 同一條：依換行切開、去空白、空行不算；第 0 段＝整份文件。
+   圖示只用 svg()、顏色只用 token。
+   ================================================================== */
+
+var PMA = PMA || {
+  srcOpen: ''
+};
+/** Owner #79：沒權限看金額的人，對每個里程碑都只看到這一句（不透露有沒有獎金）。 */
+const PMA_BONUS_HIDDEN = '里程碑獎金只有本人與負責人看得到';
+
+/* ---------- 共用：段落與雜湊（與 milestone-source.ts 同一份規則） ---------- */
+function pmaParas(text) {
+  return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+}
+function pmaHash(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/* ================================================================== */
+/* 專案總表：健康、下一個里程碑、進度                                    */
+/* ================================================================== */
+const PMA_HEALTH = [['good', '正常', 'ok'], ['watch', '注意', 'warn'], ['risk', '有風險', 'danger']];
+/** 健康：沒有值（舊資料、沒參與的成員）回 null，畫面顯示「—」。 */
+function pmaHealth(p) {
+  const h = p && PMA_HEALTH.find(x => x[0] === p.health);
+  return h ? {
+    v: h[0],
+    label: h[1],
+    tone: h[2]
+  } : null;
+}
+function pmaHealthCell(p) {
+  const h = pmaHealth(p);
+  return h ? {
+    label: h.label,
+    tone: h.tone
+  } : {
+    label: '—',
+    tone: 'muted'
+  };
+}
+function pmaHealthPop(p) {
+  if (!p || !pmCanEditProject(p) || !pmIsMember(p)) return null;
+  return {
+    open: el => ssotStatusPop(el, {
+      title: '專案健康 · ' + pmCut(p.t, 14),
+      options: PMA_HEALTH.map(([v, label, tone]) => ({
+        v,
+        label,
+        tone
+      })),
+      current: (pmaHealth(p) || {}).v || '',
+      reasonField: true,
+      onPick: (v, reason) => pmaSetHealth(p, v, reason)
+    })
+  };
+}
+function pmaSetHealth(p, v, reason) {
+  if (!pmCanEditProject(p)) return deny();
+  if (!PMA_HEALTH.some(x => x[0] === v) || p.health === v) return;
+  const before = p.health;
+  const label = PMA_HEALTH.find(x => x[0] === v)[1];
+  commit('update', '專案', p.t + ' 健康 → ' + label, () => {
+    p.health = v;
+    if (reason && typeof ssotAddNote === 'function') ssotAddNote(p.id, '健康改為「' + label + '」：' + reason);
+    return [`健康 → <b>${esc(label)}</b>`];
+  }, () => p.health = before);
+}
+
+/** 下一個沒達成的里程碑：有日期的依日期，日期待補的排最後。 */
+function pmaNextMs(p) {
+  return pmMilestones(p.id).filter(m => m.state !== 'done').slice().sort((a, b) => String(a.dueOn || '9999').localeCompare(String(b.dueOn || '9999')) || String(a.title).localeCompare(String(b.title), 'zh-Hant'))[0] || null;
+}
+function pmaOpenMs(p, m) {
+  S.pmd.ms.sel = m.id;
+  S.pmd.ms.confirm = '';
+  pmmGo(p.id, 'plan', null, 'milestone');
+}
+function pmaNextMsCell(p) {
+  // 沒參與的專案（成員總表第 37 輪 #77 的外加列）：只有名稱與狀態，不顯示里程碑（伺服器本來就不送；示範站資料沒過濾，畫面也守這一條）
+  if (!isOwner() && !pmIsMember(p)) return '';
+  const m = pmaNextMs(p);
+  if (!m) return pmMilestones(p.id).length ? '<span class="pma-ms-none ssot-dim">里程碑都已達成</span>' : '';
+  const late = m.dueOn && m.dueOn < TODAY;
+  const when = m.dueOn ? late ? '逾期 ' + pmmLateDays(m.dueOn) + ' 天' : pmmMd(m.dueOn) : '日期待補';
+  return `<button type="button" class="pma-ms" data-pma-next-ms="${esc(m.id)}" data-obj-ty="milestone" data-obj-id="${esc(m.id)}" title="${esc(m.title + ' · ' + (m.dueOn || '日期待補') + ' · 負責 ' + person(pmaMsOwner(m) || ''))}" ${bind('click', event => {
+    event.stopPropagation();
+    pmaOpenMs(p, m);
+  })}><span class="pma-ms-t">${svg('diamond', 11)}${esc(pmCut(m.title, 16))}</span><em class="${late ? 'late' : m.dueOn ? '' : 'none'}">${esc(when)}</em></button>`;
+}
+
+/** 進度：里程碑達成數＋細條。沒有里程碑時看任務完成數。 */
+function pmaProgress(p) {
+  const ms = pmMilestones(p.id);
+  if (ms.length) {
+    const done = ms.filter(m => m.state === 'done').length;
+    return {
+      done,
+      all: ms.length,
+      unit: '里程碑'
+    };
+  }
+  const tk = pmTasks(p.id);
+  if (tk.length) return {
+    done: tk.filter(t => t.st === 'Done').length,
+    all: tk.length,
+    unit: '任務'
+  };
+  return null;
+}
+function pmaProgressCell(p) {
+  if (!isOwner() && !pmIsMember(p)) return '';
+  const g = pmaProgress(p);
+  if (!g) return '';
+  const pct = Math.round(g.done / g.all * 100);
+  return `<span class="pma-prog" data-pma-prog="${esc(p.id)}" title="${esc(g.unit + ' ' + g.done + ' / ' + g.all + ' 完成')}"><i><b style="width:${pct}%"></b></i><em>${g.done}/${g.all}</em></span>`;
+}
+
+/**
+ * 欄位照 after P-01 不增加（專案 · 客戶、狀態、期 · 階段、負責、重要度、待處理、下一步、最新備註），
+ * Owner 要的專案狀態收進既有兩欄的第二行：
+ *   狀態欄：狀態 chip ＋ 下一行「● 健康」（帶領人點了就地改，會一起寫一則備註＝理由）；
+ *   期 · 階段欄：期 · 階段 ＋ 里程碑進度 n/m 細條，下一行「◇ 下一個里程碑 · 日期」（點了進專案那個里程碑）。
+ * 這樣 1440 寬也放得下 after 的最新備註欄（加欄會把它擠掉）。
+ */
+function pmaHealthLine(p) {
+  // 健康只給參與的人（伺服器 operating-store-scope 同一條；示範站切成員視角時畫面也照這條）
+  if (!isOwner() && !pmIsMember(p)) return '';
+  const h = pmaHealth(p);
+  if (!h) return '';
+  const pop = pmaHealthPop(p);
+  const inner = `<i class="pma-dot ${h.tone}" aria-hidden="true"></i>${esc(h.label)}`;
+  if (!pop) return `<span class="pma-hl" data-pma-health="${esc(p.id)}" title="專案健康">${inner}</span>`;
+  return `<button type="button" class="pma-hl ed" data-pma-health="${esc(p.id)}" aria-label="${esc('專案健康：' + h.label + '，點一下改')}" ${bind('click', (event, element) => {
+    event.stopPropagation();
+    pop.open(element);
+  })}>${inner}</button>`;
+}
+function pmaStatusCol() {
+  return {
+    k: 'st',
+    label: '狀態',
+    type: 'html',
+    w: '100px',
+    get: r => `<span class="pma-stcell">${ssotCell({
+      type: 'status',
+      get: () => ({
+        label: r.p.status || '商機',
+        tone: PM_ST_TONE[r.p.status] || 'muted'
+      }),
+      pop: () => pmCanEditProject(r.p) ? {
+        open: el => pmStatusOpen(el, 'project', r.p.id)
+      } : null
+    }, r, 'pmMt')}${pmaHealthLine(r.p)}<span class="pma-st-m">${pmaNextMsCell(r.p)}</span></span>`
+  };
+}
+function pmaStageCell(p) {
+  // 成員總表裡沒參與的專案（第 37 輪 #77）：伺服器不送期、階段與里程碑，這裡不寫「未分期」以免誤會
+  if (!isOwner() && !pmIsMember(p)) return '<span class="ssot-dim">—</span>';
+  const line = pmStageLine(p);
+  return `<span class="pma-stage"><span class="pma-stage-h"><span class="${line ? '' : 'ssot-dim'}">${esc(line || '未分期')}</span>${pmaProgressCell(p)}</span>${pmaNextMsCell(p)}</span>`;
+}
+function pmaStageCol(member) {
+  // 成員總表：第 37 輪 G-20 的兩欄金額（鎖格）優先，期 · 階段放不下先收（下一個里程碑改跟著狀態欄）
+  return {
+    k: 'stage',
+    label: '期 · 階段',
+    type: 'html',
+    w: '148px',
+    opt: true,
+    priority: member ? -1 : 4,
+    get: r => pmaStageCell(r.p)
+  };
+}
+
+/* ================================================================== */
+/* 里程碑負責人（Owner #63）                                           */
+/* ================================================================== */
+/** 里程碑的負責人：自己的欄位，沒有就沿用專案帶領人。 */
+function pmaMsOwner(m) {
+  if (!m) return '';
+  return m.owner || (P(m.projectId) || {}).owner || '';
+}
+/** 改里程碑負責人：專案帶領人或負責人（與伺服器 applyMilestone 同一條）。 */
+function pmaCanMsOwner(m) {
+  const p = m && P(m.projectId);
+  return !!p && (isOwner() || p.owner === DB.me);
+}
+function pmaSetMsOwner(m, who) {
+  if (!pmaCanMsOwner(m)) return deny();
+  const p = P(m.projectId) || {};
+  const next = who && who !== p.owner ? who : '';
+  if ((m.owner || '') === next) return;
+  const before = m.owner || '';
+  commit('update', '里程碑', m.title + ' 負責 → ' + person(next || p.owner || ''), () => {
+    m.owner = next;
+    if (typeof omChangeNote === 'function') omChangeNote({
+      parent: m.id
+    }, '負責改為 ' + person(next || p.owner || '') + (next ? '' : '（帶領人）'));
+    return [`負責 <b>${esc(person(next || p.owner || ''))}</b>`, '營運總表「我的」跟著換'];
+  }, () => m.owner = before);
+}
+function pmaMsOwnerPick(el, m) {
+  if (!pmaCanMsOwner(m)) return deny();
+  const p = P(m.projectId) || {};
+  const people = Object.keys(DB.people || {});
+  ssotStatusPop(el, {
+    title: '里程碑負責人',
+    options: people.map(k => ({
+      v: k,
+      label: person(k),
+      tone: 'muted',
+      hint: k === p.owner ? '專案帶領人（預設）' : ''
+    })),
+    current: pmaMsOwner(m),
+    onPick: v => pmaSetMsOwner(m, v)
+  });
+}
+/** 一格：頭像＋名字；預設帶領人時多一行淡字。能改的人點了開選單。 */
+function pmaMsOwnerCell(m, opts) {
+  const who = pmaMsOwner(m);
+  const dflt = !m.owner;
+  const inner = `${who ? av(who) : ''}<span>${esc(who ? person(who) : '未指定')}</span>${dflt && who && !(opts && opts.compact) ? '<em class="ssot-dim">帶領人</em>' : ''}`;
+  if (!pmaCanMsOwner(m)) return `<span class="pma-own" data-pma-ms-owner="${esc(m.id)}" data-obj-ty="milestone" data-obj-id="${esc(m.id)}" title="${esc(dflt ? '沿用專案帶領人；只有帶領人或負責人能改' : '只有帶領人或負責人能改')}">${inner}</span>`;
+  return `<button type="button" class="pma-own ed" data-pma-ms-owner="${esc(m.id)}" data-obj-ty="milestone" data-obj-id="${esc(m.id)}" aria-label="${esc('改 ' + m.title + ' 的負責人')}" ${bind('click', (event, element) => {
+    event.stopPropagation();
+    pmaMsOwnerPick(element, m);
+  })}>${inner}${svg('chevronDown', 11)}</button>`;
+}
+
+/* ================================================================== */
+/* 需求書出處（Owner #73）                                             */
+/* ================================================================== */
+/** 這個專案可以拿來對應的文件：同一專案、讀得到、已完成上傳。 */
+function pmaSrcDocs(m) {
+  // 抽得出文字的文件排前面（需求書、確認文件），錄音、影片、圖片排後面；同一級新的在前
+  const rank = a => pmaParas(a.text).length ? 0 : /^(pdf|doc|sheet|slide)$/.test(a.kind || '') ? 1 : 2;
+  return (DB.assets || []).filter(a => a && a.projectId === m.projectId && a.status !== 'failed' && a.status !== 'uploading').sort((a, b) => rank(a) - rank(b) || (Number(b.bornAt) || 0) - (Number(a.bornAt) || 0));
+}
+/** 讀回：檔案、段落、原文、有沒有改過。檔案不在（看不到或已刪）回 null。 */
+function pmaSrcRead(m) {
+  const src = m && m.src;
+  if (!src || !src.asset) return null;
+  const a = astOf(src.asset);
+  // 原文段落連結只在同一個專案裡（伺服器也只收同一專案的檔案）
+  if (!a || a.projectId !== m.projectId) return {
+    missing: true
+  };
+  const paras = pmaParas(a.text);
+  const para = Number(src.para) || 0;
+  const text = para ? paras[para - 1] || '' : '';
+  const drift = para > 0 && (!text || src.h && pmaHash(text) !== src.h);
+  return {
+    a,
+    para,
+    text,
+    paras,
+    drift
+  };
+}
+function pmaCanSrc(m) {
+  const p = m && P(m.projectId);
+  return !!p && (isOwner() || polishJoins(p.id));
+}
+/** 變更紀錄與存檔回報只寫段落、不寫檔名（第 42 輪安全驗證 B2：變更備註掛在里程碑上，看不到那份檔的參與者也讀得到）。 */
+function pmaSrcWhat(para) {
+  return '已對應需求書出處' + (para ? ' 第 ' + para + ' 段' : '（整份）');
+}
+function pmaSetSrc(m, src, what) {
+  if (!pmaCanSrc(m)) return polishRefuse(POLISH_JOIN_ONLY);
+  const before = m.src || null;
+  commit('update', '里程碑', m.title + ' 需求書出處', () => {
+    if (src) {
+      const a = astOf(src.asset);
+      const paras = pmaParas(a && a.text);
+      m.src = {
+        asset: src.asset,
+        para: src.para,
+        h: src.para && paras[src.para - 1] ? pmaHash(paras[src.para - 1]) : ''
+      };
+    } else delete m.src;
+    if (typeof omChangeNote === 'function') omChangeNote({
+      parent: m.id
+    }, what);
+    return [esc(what)];
+  }, () => {
+    if (before) m.src = before;else delete m.src;
+  });
+}
+/** 對應文件：先選文件，再選段落（或整份）。 */
+function pmaSrcPick(el, m) {
+  if (!pmaCanSrc(m)) return polishRefuse(POLISH_JOIN_ONLY);
+  const docs = pmaSrcDocs(m);
+  if (!docs.length) return toast('這個專案還沒有上傳文件，按旁邊的「上傳」先放一份需求書或確認文件');
+  ssotStatusPop(el, {
+    title: '對應哪一份文件',
+    options: docs.slice(0, 9).map(a => ({
+      v: a.id,
+      label: pmCut(a.name, 18),
+      tone: 'muted',
+      hint: pmaParas(a.text).length ? pmaParas(a.text).length + ' 段' : '無文字'
+    })),
+    current: (m.src || {}).asset || '',
+    onPick: rid => setTimeout(() => pmaSrcParaPick(el, m, rid), 0)
+  });
+  pmaPopOneLine();
+}
+/** 對應文件的兩層選單：每個選項一行（名稱不換行、右邊說明省略），選單高度跟著選項數，不會被擠成一字一行。 */
+function pmaPopOneLine() {
+  const pop = getById('ssotPop');
+  if (!pop) return;
+  pop.querySelectorAll('.ssot-po').forEach(b => b.classList.add('pma-po'));
+  pop.classList.add('pma-pop-wide');
+  const r = pop.getBoundingClientRect();
+  const vw = window.innerWidth || 1200;
+  if (r.width && r.right > vw - 12) pop.style.left = Math.max(12, vw - 12 - r.width) + 'px';
+  // 別的浮層換掉內容（沒有 pma-po 了）就把寬度改回共用的 260
+  const obs = new MutationObserver(() => {
+    if (pop.querySelector('.pma-po')) return;
+    pop.classList.remove('pma-pop-wide');
+    obs.disconnect();
+  });
+  obs.observe(pop, {
+    childList: true
+  });
+}
+function pmaSrcParaPick(el, m, rid) {
+  const a = astOf(rid);
+  if (!a) return;
+  const paras = pmaParas(a.text);
+  const opts = [{
+    v: '0',
+    label: '整份文件',
+    tone: 'muted',
+    hint: paras.length ? '' : '文字還沒抽出來，先對應整份'
+  }].concat(paras.slice(0, 8).map((t, i) => ({
+    v: String(i + 1),
+    label: '第 ' + (i + 1) + ' 段',
+    tone: 'pri',
+    hint: pmCut(t, 40)
+  })));
+  ssotStatusPop(el, {
+    title: pmCut(a.name, 20) + ' · 哪一段',
+    options: opts,
+    current: m.src && m.src.asset === rid ? String(m.src.para || 0) : '',
+    onPick: v => {
+      const para = Number(v) || 0;
+      pmaSetSrc(m, {
+        asset: rid,
+        para
+      }, pmaSrcWhat(para));
+    }
+  });
+  pmaPopOneLine();
+}
+/** 沒有文件時欄位旁直接上傳：先進專案收件匣，上傳完就對應整份（文字抽出後可以再選段落）。 */
+function pmaSrcUpload(m) {
+  if (!pmaCanSrc(m)) return polishRefuse(POLISH_JOIN_ONLY);
+  const p = P(m.projectId);
+  if (!p) return;
+  if (S.proj !== p.id) S.proj = p.id;
+  if (!pmInbox(p.id)) return toast('這個專案還沒有啟用系統上傳；到專案「檔案」先啟用');
+  pmUploadPick('', done => {
+    const a = done && done[0];
+    if (a) pmaSetSrc(m, {
+      asset: a.id,
+      para: 0
+    }, pmaSrcWhat(0));
+  });
+}
+/** 檢查器裡的一格。 */
+function pmaSrcField(m) {
+  const r = pmaSrcRead(m);
+  const can = pmaCanSrc(m);
+  const acts = can ? `<span class="pma-src-a">${pmdBtn(svg('link', 12) + (r ? ' 換' : ' 對應文件'), el => pmaSrcPick(el, m), 'pmd-link', 'data-pma-src-pick')}${pmdBtn(svg('upload', 12) + ' 上傳', () => pmaSrcUpload(m), 'pmd-link', 'data-pma-src-up')}${r ? pmdBtn(svg('x', 12), () => pmaSetSrc(m, null, '移除需求書出處'), 'pmd-link', 'aria-label="移除需求書出處" data-pma-src-del') : ''}</span>` : '';
+  if (!r) return `<div class="pma-src" data-pma-src="${esc(m.id)}"><span class="ssot-dim">還沒有對應文件</span>${acts}</div>`;
+  if (r.missing) return `<div class="pma-src" data-pma-src="${esc(m.id)}"><span class="ssot-dim">原文件已不在這個專案</span>${acts}</div>`;
+  const open = PMA.srcOpen === m.id;
+  const head = `<button type="button" class="pma-src-c" data-pma-src-open="${esc(m.id)}" aria-expanded="${open}" ${bind('click', event => {
+    event.stopPropagation();
+    PMA.srcOpen = open ? '' : m.id;
+    render();
+  })}>${svg('file', 12)}<b>${esc(pmCut(r.a.name, 24))}</b><span>${esc(r.para ? '第 ' + r.para + ' 段' : '整份')}</span>${r.drift ? '<em class="ssot-chip warn">原文已改過</em>' : ''}</button>`;
+  const quote = r.para && r.text && !open ? `<q class="pma-src-q">${esc(pmCut(r.text, 90))}</q>` : '';
+  const ctx = open && r.para ? `<div class="pma-src-ctx" data-pma-src-ctx>${[r.para - 1, r.para, r.para + 1].filter(n => n >= 1 && n <= r.paras.length).map(n => `<p class="${n === r.para ? 'on' : ''}"><span>${n}</span>${esc(r.paras[n - 1])}</p>`).join('')}${pmdBtn(svg('goto', 12) + ' 開原文', () => pmaSrcOpenFile(m), 'pmd-link', 'data-pma-src-file')}</div>` : open ? `<div class="pma-src-ctx">${pmdBtn(svg('goto', 12) + ' 開原文', () => pmaSrcOpenFile(m), 'pmd-link', 'data-pma-src-file')}</div>` : '';
+  return `<div class="pma-src" data-pma-src="${esc(m.id)}">${head}${acts}${quote}${ctx}</div>`;
+}
+function pmaSrcOpenFile(m) {
+  const r = pmaSrcRead(m);
+  if (!r || r.missing) return toast('原文件已不在這個專案');
+  if (r.a.projectId !== m.projectId) return deny();
+  pmAssetDrawer(r.a.id);
+}
+
+/* ---------- 示範資料（只在示範站，demoInjectAllowed）：健康、柏翰的需求書與一個里程碑的出處 ---------- */
+if (demoInjectAllowed() && !DB.__pmaR42) {
+  DB.__pmaR42 = true;
+  (DB.projects || []).forEach(p => {
+    if (!p.health) p.health = /柏翰/.test(p.t || '') ? 'watch' : 'good';
+  });
+  const bo = (DB.projects || []).find(p => /柏翰/.test(p.t || ''));
+  // 放在「合約」資料夾（已整理），不動收件匣的待整理數
+  const inbox = bo ? (DB.folders || []).find(f => f.projectId === bo.id && /合約/.test(f.name || '') && f.kind !== 'INBOX') || null : null;
+  if (bo && inbox && !(DB.assets || []).some(a => a.id === 'AST-DEMO-R42-REQ')) {
+    DB.assets = DB.assets || [];
+    DB.assets.push({
+      id: 'AST-DEMO-R42-REQ',
+      assetId: '',
+      name: '柏翰_導入需求書_v2.pdf',
+      kind: 'pdf',
+      objectKey: '',
+      bytes: 182000,
+      mime: 'application/pdf',
+      status: 'ready',
+      space: 'team',
+      author: bo.owner || DB.me,
+      day: dadd(TODAY, -40),
+      bornAt: Date.parse(dadd(TODAY, -40) + 'T10:00:00+08:00'),
+      local: true,
+      text: ['柏翰印刷 Google Workspace 導入需求書 v2', '一、專案目標：全公司 18 個帳號移轉到 Google Workspace，舊信件與共用檔案完整搬移。', '二、驗收條件：所有帳號可登入、舊信件可搜尋、共用雲端資料夾權限與舊系統一致，並由客戶簽回驗收單。', '三、教育訓練：上線後兩週內完成兩場教育訓練，簡報與錄影交付客戶。', '四、成效追蹤：導入後 30 日回收使用問卷，回收率達八成。'].join('\n'),
+      projectId: bo.id,
+      folderId: inbox.id,
+      filedAt: Date.parse(dadd(TODAY, -40) + 'T10:05:00+08:00'),
+      credit: '',
+      sensitivity: ''
+    });
+    const ms = (DB.milestones || []).filter(m => m.projectId === bo.id && m.state !== 'done' && !m.derivedFrom).sort((a, b) => String(a.dueOn || '9999').localeCompare(String(b.dueOn || '9999')))[0];
+    if (ms && !ms.src) ms.src = {
+      asset: 'AST-DEMO-R42-REQ',
+      para: 3,
+      h: pmaHash('二、驗收條件：所有帳號可登入、舊信件可搜尋、共用雲端資料夾權限與舊系統一致，並由客戶簽回驗收單。')
+    };
+  }
+}
+
+/* ================================================================== */
+/* P-a（第 49 輪盤點）：專案狀態改用營運同一個 ssotStatusPop                */
+/*   數字鍵 1～4 直選；選了先列出「會一起發生」，可寫理由（往回走要寫，     */
+/*   規則同 pmStatusMust）；Enter 或再點一次才改。寫入照舊走 pmStatusApply。 */
+/* ================================================================== */
+const PMA_PROJECT_ORDER = ['商機', '進行中', '驗收中', '已結案'];
+function pmaProjectFx(p, to) {
+  const box = getById('ssotPop');
+  if (!box) return;
+  let fx = box.querySelector('[data-pma-fx]');
+  const eff = to && to !== (p.status || '商機') ? pmmProjectEffects(p, to) : [];
+  const html = eff.length ? `<span class="pm-eyebrow">會一起發生</span>${eff.map(t => `<div>${esc(t)}</div>`).join('')}` : '';
+  if (!fx) {
+    fx = doc.createElement('div');
+    fx.className = 'pma-fx';
+    fx.setAttribute('data-pma-fx', p.id);
+    fx.setAttribute('aria-live', 'polite');
+    box.append(fx);
+  }
+  fx.innerHTML = html;
+  fx.hidden = !html;
+  // after P-01-b 的「取消｜更新」：更新＝送出選起來的那一個（同 Enter）；取消＝關掉、不寫入
+  if (!box.querySelector('[data-pma-pop-acts]')) {
+    const acts = doc.createElement('div');
+    acts.className = 'pma-pop-acts';
+    acts.setAttribute('data-pma-pop-acts', '');
+    acts.innerHTML = '<button type="button" class="btn sm" data-pma-pop-cancel>取消</button><button type="button" class="btn sm pri" data-pma-pop-ok>更新</button>';
+    acts.querySelector('[data-pma-pop-cancel]').addEventListener('click', () => ssotPopClose());
+    acts.querySelector('[data-pma-pop-ok]').addEventListener('click', () => {
+      const cfg = SSOT.pop;
+      if (!cfg) return;
+      ssotPopPick(cfg.pending != null ? cfg.pending : cfg.current, true);
+    });
+    box.append(acts);
+  } else box.append(box.querySelector('[data-pma-pop-acts]'));
+  // 內容變長（會一起發生）之後，下面放不下就往上收，整個浮層留在視窗內
+  const r = box.getBoundingClientRect();
+  const vh = window.innerHeight || 800;
+  if (r.height && r.bottom > vh - 12) box.style.top = Math.max(12, vh - 12 - r.height) + 'px';
+}
+const pmaBaseStatusOpen = pmStatusOpen;
+pmStatusOpen = function (el, ent, id) {
+  if (ent !== 'project') return pmaBaseStatusOpen.apply(this, arguments);
+  const cfg = PM_ST.project;
+  const p = cfg.get(id);
+  if (!p) return;
+  if (cfg.guard && !cfg.guard(p)) return;
+  const cur = cfg.cur(p);
+  const tones = {
+    商機: 'muted',
+    進行中: 'pri',
+    驗收中: 'warn',
+    已結案: 'ok'
+  };
+  ssotStatusPop(el, {
+    title: '改專案狀態',
+    options: PMA_PROJECT_ORDER.map(v => ({
+      v,
+      label: v,
+      tone: tones[v]
+    })),
+    current: cur,
+    reasonField: true,
+    pmaProject: p.id,
+    onPick: (to, reason) => {
+      if (to === cur) return;
+      // 往回走要寫理由（數字鍵直選時也一樣）：沒寫就回到原本的狀態視窗把理由補上
+      if (pmStatusMust(cfg, p, to) && !reason) {
+        toast('改回「' + esc(to) + '」要寫理由');
+        pmaBaseStatusOpen(el && el.isConnected ? el : null, 'project', id);
+        if (PM.pop) {
+          PM.pop.to = to;
+          pmPopPaint();
+        }
+        return;
+      }
+      pmStatusApply('project', id, to, reason);
+    }
+  });
+  pmaProjectFx(p, '');
+};
+// 選項被選起來（還沒送出）時，「會一起發生」跟著換；同一個浮層只掛一次監聽
+{
+  const box = getById('ssotPop');
+  const repaint = () => setTimeout(() => {
+    const cfg = SSOT.pop;
+    if (!cfg || !cfg.pmaProject) return;
+    const p = P(cfg.pmaProject);
+    if (p) pmaProjectFx(p, cfg.pending != null ? cfg.pending : '');
+  }, 0);
+  if (box) {
+    box.addEventListener('click', repaint, {
+      signal: controller.signal
+    });
+    box.addEventListener('keyup', repaint, {
+      signal: controller.signal
+    });
+    // 數字鍵直選（畫面驗證第一次修正）：會連動多處的狀態（「會一起發生」不只狀態紀錄與分組兩件，例如已結案）
+    // 先選起來、列出會一起發生，再按 Enter／更新才寫；沒有其他連動的直接套用（照共用浮層的行為）。
+    box.addEventListener('keydown', e => {
+      const cfg = SSOT.pop;
+      if (!cfg || !cfg.pmaProject || !/^[1-9]$/.test(e.key) || e.target && e.target.id === 'ssotPopReason') return;
+      const o = cfg.options[Number(e.key) - 1];
+      const p = P(cfg.pmaProject);
+      if (!o || !p || o.v === cfg.current || pmmProjectEffects(p, o.v).length <= 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cfg.pending = o.v;
+      box.querySelectorAll('.ssot-po').forEach(b => b.classList.toggle('pick', b.getAttribute('data-v') === o.v));
+      pmaProjectFx(p, o.v);
+      const reason = getById('ssotPopReason');
+      if (reason) reason.focus();
+    }, {
+      capture: true,
+      signal: controller.signal
+    });
+  }
+}
+
+/* ================================================================== */
+/* evidenceSlot（P-e，第 49 輪會收編）：佐證上傳位                          */
+/*   上傳 → 讀回（檔案抽出的文字第一段）→ 附出處（檔名 · 第 1 段，點了開原文）。 */
+/*   只放到指定的資料夾；檔名不像這一格的，上傳時在前面補上格名，之後自動歸位。 */
+/* ================================================================== */
+/**
+ * cfg: { key, label, files:[asset], can, project, folderId, match(name)→bool, hint }
+ * 讀回的那一段只來自畫面已經拿到的檔（伺服器依權限給的 assets），不另外打 API。
+ */
+function evidenceSlot(cfg) {
+  const files = cfg.files || [];
+  const read = a => {
+    const first = pmaParas(a.text)[0] || '';
+    return first ? `<q class="pma-ev-q" title="${esc(a.name + ' · 第 1 段')}">${esc(pmCut(first, 60))}</q><em class="pma-ev-s">${svg('file', 11)}${esc(pmCut(a.name, 22))} · 第 1 段</em>` : `<em class="pma-ev-s">${svg('file', 11)}${esc(pmCut(a.name, 22))} · 文字抽出後在這裡讀回</em>`;
+  };
+  const drop = cfg.can && cfg.folderId ? evidenceDrop(cfg) : '';
+  const can = cfg.can && cfg.folderId;
+  const up = can && files.length ? `<button type="button" class="pma-ev-up" data-ev-up="${esc(cfg.key)}" title="${esc(cfg.hint || '上傳到這一格')}" ${bind('click', () => evidencePick(cfg))}>${svg('upload', 12)}再上傳</button>` : '';
+  const empty = can ? `<button type="button" class="pma-ev-none pmt-kit-drop" title="${esc(cfg.hint || '或點一下選檔')}" ${bind('click', () => evidencePick(cfg))}>拖檔到這格</button>` : '<span class="ssot-dim pma-ev-none">還沒有</span>';
+  return `<div class="pma-ev${files.length ? ' has' : ''}" data-ev-slot="${esc(cfg.key)}" data-obj-ty="evidence" data-obj-id="${esc(cfg.key)}" ${cfg.attrs || ''} ${drop}>
+    <div class="pma-ev-h">${svg(files.length ? 'check' : 'upload', 13)}<b>${esc(cfg.label)}</b>${up}</div>
+    ${files.map(a => `<button type="button" class="pma-ev-f" data-ev-file="${esc(a.id)}" ${bind('click', () => pmAssetDrawer(a.id))}>${read(a)}</button>`).join('') || empty}
+  </div>`;
+}
+/** 上傳時檔名不像這一格（例如「0911.m4a」放進「摘要」）：前面補格名，之後依檔名歸位。 */
+function evidenceName(cfg, file) {
+  if (!cfg.match || cfg.match(file.name)) return file;
+  try {
+    return new File([file], cfg.label + '_' + file.name, {
+      type: file.type,
+      lastModified: file.lastModified
+    });
+  } catch {
+    return file;
+  }
+}
+function evidenceDrop(cfg) {
+  return `${bind('dragover', event => {
+    event.preventDefault();
+    event.currentTarget.classList.add('drag');
+  })} ${bind('dragleave', event => event.currentTarget.classList.remove('drag'))} ${bind('drop', event => {
+    event.preventDefault();
+    event.currentTarget.classList.remove('drag');
+    const files = event.dataTransfer && event.dataTransfer.files ? [...event.dataTransfer.files] : [];
+    if (files.length) evidenceUpload(cfg, files);
+  })}`;
+}
+function evidencePick(cfg) {
+  const input = doc.createElement('input');
+  input.type = 'file';
+  input.setAttribute('aria-label', '選擇要上傳到「' + cfg.label + '」的檔案');
+  input.style.display = 'none';
+  root.append(input);
+  input.onchange = () => {
+    const files = [...(input.files || [])];
+    input.remove();
+    if (files.length) evidenceUpload(cfg, files);
+  };
+  input.click();
+}
+async function evidenceUpload(cfg, files) {
+  if (!cfg.can) return deny();
+  const p = cfg.project;
+  if (!p || !cfg.folderId) return;
+  const done = await pmUploadFiles(p, cfg.folderId, files.map(f => evidenceName(cfg, f)));
+  if (!active) return;
+  if (done.length) toast(`已上傳 <b>${done.length}</b> 個檔案到「${esc(cfg.label)}」` + (OP_LIVE ? '' : '　<span style="color:var(--text-3)">· 預覽模式不保存</span>'));
+  render();
+}
 paintUser();
 renderRail();
 render();

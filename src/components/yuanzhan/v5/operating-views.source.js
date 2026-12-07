@@ -603,10 +603,13 @@ function omCrumbNodes() {
 /* ================================================================== */
 /* O-07 里程碑檢查器                                                    */
 /* ================================================================== */
+/** 看得到里程碑獎金金額的人：負責人與這個專案的帶領人（伺服器 viewer-gate 同一條；Owner #9、#79）。 */
+function omMsBonusSee(m) {
+  if (!m || m.bonusHidden === true) return false;
+  return isOwner() || (P(m.projectId) || {}).owner === DB.me;
+}
 function omMsBonusVisible(m) {
-  if (!m || !(Number(m.bonus) > 0)) return false;
-  if (isOwner()) return true;
-  return typeof myProjects === 'function' && myProjects().includes(m.projectId);
+  return omMsBonusSee(m) && Number(m.bonus) > 0;
 }
 /**
  * 獎金確認單有沒有確認（第 15 輪確認層 · RES-048）：確認層以「專案 × 席位 × 月份」的專案獎金為單位，
@@ -672,6 +675,8 @@ function omMsInspector(r) {
       })}>`;
   const acceptField = derived
     ? ''
+    : !(isOwner() || polishJoins(m.projectId))
+      ? esc(m.accept || '—')
     : `<input type="text" class="om-in" maxlength="200" aria-label="驗收方式" value="${esc(m.accept || '')}" placeholder="—" ${bind('change', (event, element) => {
         const v = element.value.trim();
         if (v === (m.accept || '')) return;
@@ -681,7 +686,9 @@ function omMsInspector(r) {
           return ['驗收方式已更新'];
         });
       })}>`;
-  const remindField = `<select class="om-in" aria-label="提醒" ${bind('change', (event, element) => {
+  // 第 42 輪：提醒只給可以整理的人（只能檢視的成員、別人專案的里程碑只顯示；伺服器 applyMilestone 同一條）
+  const canTidy = isOwner() || polishJoins(m.projectId);
+  const remindField = !canTidy ? esc(m.remind || '不提醒') : `<select class="om-in" aria-label="提醒" ${bind('change', (event, element) => {
     const v = element.value;
     if (v === (m.remind || '')) return;
     commit('update', '里程碑', m.title + ' 提醒 → ' + (v || '不提醒'), () => {
@@ -690,6 +697,14 @@ function omMsInspector(r) {
       return ['提醒已更新'];
     });
   })}>${['', ...opRemindOpts.filter(o => o !== '不提醒')].map(o => `<option value="${esc(o)}" ${o === (m.remind || '') ? 'selected' : ''}>${esc(o || '不提醒')}</option>`).join('')}</select>`;
+  // 第 42 輪畫面驗證（O-07 照 after）：獎金參考一直在。有權看金額（負責人、這個專案的參與者，伺服器 viewer-gate 同一條）
+  // 但這個里程碑沒設獎金：寫「沒有設獎金」；伺服器把金額拿掉（bonusHidden）：只寫「金額只有本人與負責人看得到」，沒有數字。
+  // Owner #79：沒權限的人不論有沒有設獎金都只看到同一句；有權看的人才分「金額／沒有設獎金」
+  const bonusLine = !omMsBonusVisible(m)
+    ? !omMsBonusSee(m)
+      ? `<div class="om-bonus" data-om-bonus data-om-bonus-hidden><div class="om-bonus-r"><span class="om-bonus-l">獎金參考</span><span class="ssot-dim">${svg('lock', 12)} ${esc(PMA_BONUS_HIDDEN)}</span></div></div>`
+      : `<div class="om-bonus" data-om-bonus data-om-bonus-none><div class="om-bonus-r"><span class="om-bonus-l">獎金參考</span><span class="ssot-dim">這個里程碑沒有設獎金，按「已達成」不影響獎金</span></div></div>`
+    : '';
   const bonus = omMsBonusVisible(m)
     ? `<div class="om-bonus" data-om-bonus title="${esc('參考來源：里程碑上設定的試算金額（不入帳）。' + omBonusConfirm(m) + '。')}" data-om-bonus-confirm="${esc(omBonusConfirm(m))}"><div class="om-bonus-r"><span class="om-bonus-l">獎金參考</span><b>NT$ ${esc(Number(m.bonus).toLocaleString('en-US'))}</b><span class="ssot-chip muted">參考 · 試算</span><button class="om-full" type="button" ${bind('click', () =>
         typeof cfGo === 'function' ? cfGo('people') : nav('money', 0)
@@ -734,13 +749,13 @@ function omMsInspector(r) {
       ${derived ? kv('名稱', locked(m.title)) : ''}
       ${kv('目標日', dateField)}
       ${kv('驗收方式', acceptField)}
-      ${kv('負責', `<span class="om-lead" title="里程碑跟著專案帶領人；要換人請到專案改帶領人">${p.owner ? av(p.owner) + esc(person(p.owner)) : '<span class="ssot-dim">未指定</span>'}</span>`)}
+      ${kv('負責', pmaMsOwnerCell(m))}
+      ${kv('需求書出處', pmaSrcField(m))}
       ${kv('提醒', remindField)}
       ${derived ? '' : kv('進度', `<div class="om-prog"><i><b style="width:${pct}%"></b></i><span>工作 ${tDone} / ${tasks.length}${objs ? ' · 目標 ' + objs : ''}</span></div>`)}
     </dl>
-    ${bonus}
-    ${clash && clash.suggestion && clash.suggestion.id === m.id ? omClashCard(clash, { title: '建議 · 跟「' + clash.nodes.filter(n => n.id !== m.id).map(n => n.title).join('、') + '」同一天' }) : ''}
-    ${ssotNotes({ parent: r.parent }, { onApply: ai => omApplySuggestion(r, ai), placeholder: '加備註…　@ 提及、/ 叫 AI' })}
+    ${bonus || bonusLine}
+    ${omMsNotesWithClash(r, m, clash)}
     ${derived ? '<div class="ssot-dim om-ms-foot">推導紀錄不能刪除；可以加備註、標已達成</div>' : ''}
   </aside>`;
 }
@@ -1514,4 +1529,27 @@ if (demoInjectAllowed()) {
       if (ritual && occ.length) firstRitual = false;
     });
   }
+}
+
+/**
+ * O-07 照 after：衝期建議是備註串裡的一則「AI 備註」（紫色、附規則來源、套用／不要），不是串外的紅色卡片。
+ * 這一則是規則即時算出來的（不存進資料庫），所以放在串的最上面；套用／不要沿用衝期卡的 omApplyClash／omIgnoreClash。
+ */
+function omMsNotesWithClash(r, m, clash) {
+  const notes = ssotNotes({ parent: r.parent }, { onApply: ai => omApplySuggestion(r, ai), placeholder: '加備註…　@ 提及、/ 叫 AI' });
+  const s = clash && clash.suggestion && clash.suggestion.id === m.id ? clash.suggestion : null;
+  if (!s || SSOT.noteFilter === 'human') return notes;
+  const others = clash.nodes.filter(n => n.id !== m.id).map(n => n.title).join('、');
+  const item = `<div class="ssot-n ai" data-note-kind="ai" data-om-clash="${esc(clash.date)}"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
+      <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span><span class="ssot-n-t">${esc(ssotMd(TODAY))}</span></div>
+      <div class="ssot-n-x">跟「${esc(others)}」同一天，${esc(s.text)}</div>
+      <span class="ssot-src" title="${esc(OM_CLASH_RULE)}">${svg('link', 12)} ${esc(OM_CLASH_RULE)}</span>
+      <span class="ssot-n-acts"><button class="btn sm pri" type="button" data-om-apply-clash="${esc(s.key)}" ${bind('click', event => {
+        event.stopPropagation();
+        omApplyClash(s);
+      })}>套用：${esc(s.label)}</button><button class="btn sm" type="button" ${bind('click', event => {
+        event.stopPropagation();
+        omIgnoreClash(s);
+      })}>不要</button></span></div></div>`;
+  return notes.replace('<div class="ssot-nl">', '<div class="ssot-nl">' + item).replace(/<div class="ssot-dim ssot-n-empty">[^<]*<\/div>/, '');
 }

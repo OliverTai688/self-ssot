@@ -980,6 +980,10 @@ model ProjectMilestone {
   bonusAmount Int                     @default(0) @map("bonus_amount")
   /// 標成「已達成」的時間（第 44 輪 · Owner #69：里程碑回顧訪談從這個時間開 7 天）。改回進行中清空；之前達成的舊列是 null（不補開訪談）。
   completedAt DateTime?               @map("completed_at")
+  /// 里程碑負責人（第 42 輪 Owner #63）：席位代號；NULL＝沿用專案帶領人。只有專案帶領人或負責人能改。
+  ownerKey    String?                 @map("owner_key")
+  /// 需求書出處（第 42 輪 Owner #73）：{ asset, para, h }。伺服器從同一專案的檔案讀回段落後才寫；看不到檔案的人拿不到。
+  sourceRef   Json?                   @map("source_ref")
 
   /// 交付夾（INTEGRATION-DECISION §5）：`20260411_M04_網站資源一版/` 成為 M04 的交付夾。
   /// 這是**連結**，不是包含 —— 資料夾不會被搬進里程碑，刪掉里程碑也不該動到檔案。

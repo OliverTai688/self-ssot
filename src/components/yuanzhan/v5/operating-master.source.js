@@ -116,8 +116,8 @@ function omRows() {
       star: true,
       sub: [p.t, m.derivedFrom ? '契約推導' : !m.dueOn ? '由交付項轉入' : m.accept].filter(Boolean).join(' · '),
       date: m.dueOn || '',
-      // 里程碑沒有自己的負責人：顯示專案帶領人（「我的」也照這個）。
-      who: p.owner ? [p.owner] : [],
+      // 里程碑負責人（第 42 輪 Owner #63）：自己的欄位，沒填沿用專案帶領人（「我的」也照這個）。
+      who: m.owner ? [m.owner] : p.owner ? [p.owner] : [],
       projectId: m.projectId || '',
       derivedFrom: m.derivedFrom || '',
       remind: m.remind || '',
@@ -263,7 +263,8 @@ function omCanOwner(r) {
 /** 日期能不能改：推導列不能改內容（SSOT-10）；節奏與承諾的日期由規則決定。 */
 function omCanDate(r) {
   if (r.kind === 'task') return omCanTask(ISS(r.id));
-  if (r.kind === 'milestone') return !!MS(r.id) && !MS(r.id).derivedFrom;
+  // 第 42 輪安全複驗：只能檢視的成員不能改里程碑日期（伺服器 applyMilestone 同一條）
+  if (r.kind === 'milestone') return !!MS(r.id) && !MS(r.id).derivedFrom && (isOwner() || polishJoins(MS(r.id).projectId));
   if (r.kind === 'occasion') return omCanOccasion(OCC(r.id)) && !OCC(r.id).derivedFrom;
   return false;
 }

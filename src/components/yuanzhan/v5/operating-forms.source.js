@@ -275,7 +275,8 @@ function formRhythm(id, presetDate) {
       '日曆上未來以虛線顯示、已履行轉實線',
       '節奏（ritual）進履行率 heatmap；行政週期走「行政佔用」那一列'
     ],
-    onDelete: e
+    // 第 42 輪：有別人記的那一次時，只有負責人能刪（伺服器 applyRhythm 同一條）
+    onDelete: e && (isOwner() || typeof omRhOthersLogged !== 'function' || !omRhOthersLogged(e))
       ? () => {
           if (!opGuard(e)) return;
           commit('delete', '節奏', e.title, () => {

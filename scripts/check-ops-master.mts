@@ -357,7 +357,8 @@ await (async () => {
   await tick()
 })()
 const otherInsp = m.root.querySelector('.ssot-insp')
-check('B3 成員：沒參與的專案的里程碑看不到獎金', !!otherInsp && /介面 refactor/.test(text(otherInsp)) && !/45,000/.test(text(otherInsp)) && !otherInsp.querySelector('[data-om-bonus]'), text(otherInsp).slice(0, 200))
+// assert-change: Owner #79：沒權限的人看到同一句「里程碑獎金只有本人與負責人看得到」（不再整格拿掉，但沒有金額、分不出有沒有獎金）
+check('B3 成員：沒參與的專案的里程碑看不到獎金', !!otherInsp && /介面 refactor/.test(text(otherInsp)) && !/45,000/.test(text(otherInsp)) && !otherInsp.querySelector('[data-om-bonus]:not([data-om-bonus-hidden])') && /里程碑獎金只有本人與負責人看得到/.test(text(otherInsp.querySelector('[data-om-bonus-hidden]'))), text(otherInsp).slice(0, 200))
 check('全程沒有 runtime 錯誤（成員）', m.errors.length === 0, m.errors.slice(0, 3))
 m.workbench.destroy()
 

@@ -212,9 +212,11 @@ PMV.meeting = function (p) {
   const cols = [
     { k: 'date', label: '日期', type: 'html', w: '70px', get: r => `<span class="mono">${esc(pmrMd(r.o.onDate))}</span>` },
     { k: 'title', label: '會議', type: 'html', get: r => `<b class="pmt-mt-t" title="${esc(r.o.title)}">${esc(r.o.title)}</b>` },
-    { k: 'who', label: '參與者', type: 'html', opt: true, get: r => `<span class="pmt-who" title="${esc(pmMeetingPeople(r.o).join('、'))}">${esc(pmCut(pmMeetingPeople(r.o).join(' · '), 14) || '—')}</span>` },
+    // 第 42 輪畫面驗證（P-15 照 after）：參與者欄給固定寬度、最後才收（之前沒寬度、最先被收，1440 開檢查器就看不到）
+    { k: 'who', label: '參與者', type: 'html', w: '112px', get: r => `<span class="pmt-who" title="${esc(pmMeetingPeople(r.o).join('、'))}">${esc(pmCut(pmMeetingPeople(r.o).join(' · '), 14) || '—')}</span>` },
     { k: 'kit', label: '四件套', type: 'status', w: '76px', get: r => ({ label: r.o.folderId ? r.kit.have + ' / 4' : '沒有資料夾', tone: !r.o.folderId ? 'muted' : r.kit.have === 4 ? 'ok' : 'warn' }) },
-    { k: 'recap', label: '結論', type: 'html', get: r => (pmtNoRecap(r.o) ? '<span class="crit" data-pmt-norecap>還沒寫</span>' : `<span title="${esc(r.o.recap || '')}">${esc(pmCut(r.o.recap || (r.o.onDate > TODAY ? '還沒開' : ''), 22) || '—')}</span>`) },
+    // 第 42 輪畫面驗證：寬度不夠時結論先收（參與者欄要留著）
+    { k: 'recap', label: '結論', type: 'html', opt: true, priority: 0, get: r => (pmtNoRecap(r.o) ? '<span class="crit" data-pmt-norecap>還沒寫</span>' : `<span title="${esc(r.o.recap || '')}">${esc(pmCut(r.o.recap || (r.o.onDate > TODAY ? '還沒開' : ''), 22) || '—')}</span>`) },
     { k: 'todo', label: '待辦', type: 'html', w: '56px', get: r => (r.todos.length ? `${r.todos.filter(x => x.done).length}/${r.todos.length}` : '<span class="ssot-dim">—</span>') }
   ];
   const table = ssotTable({
@@ -296,19 +298,6 @@ function pmtMeetingCreate(p) {
   S.pmr.mtNew = '';
   render();
 }
-function pmtKitDrop(p, o, folderId) {
-  return `${bind('dragover', event => {
-    event.preventDefault();
-    event.currentTarget.classList.add('drag');
-  })} ${bind('dragleave', event => event.currentTarget.classList.remove('drag'))} ${bind('drop', event => {
-    event.preventDefault();
-    event.currentTarget.classList.remove('drag');
-    const files = event.dataTransfer && event.dataTransfer.files ? [...event.dataTransfer.files] : [];
-    if (!files.length) return;
-    if (!OP_LIVE) return toast('示範站不保存檔案；正式站拖進來會上傳到這場會議的資料夾');
-    pmUploadFiles(p, folderId, files);
-  })}`;
-}
 function pmtMeetingInsp(p, o) {
   const mt = S.pmt.mt;
   const tab = ['meet', 'kit', 'todo'].includes(mt.tab) ? mt.tab : 'meet';
@@ -371,16 +360,20 @@ function pmtMeetingInsp(p, o) {
   const kit = pmKitState(o);
   const kitHtml = `<section class="pmt-kit" data-pmt-kit><div class="pmd-sec-h"><b>四件套 ${folder ? kit.have + ' / 4' : ''}</b></div>${
     folder
-      ? PM_KIT.map(k => {
-          const list = kit.files.filter(a => pmKitOf(a) === k[0]);
-          return `<div class="pmt-kit-i ${list.length ? 'has' : ''}" data-pmt-kit-i="${k[0]}" ${list.length || !can ? '' : pmtKitDrop(p, o, folder.id)}>${svg(list.length ? 'check' : 'upload', 13)}<b>${esc(k[1])}</b>${
-            list.length
-              ? list.map(a => pmtBtn(esc(a.name), () => pmAssetDrawer(a.id), 'pmd-link pmt-kit-f', `title="${esc(a.name)}"`)).join('')
-              : can
-                ? pmtBtn('拖檔到這格', () => pmUploadPick(folder.id), 'pmt-kit-drop', `title="或點一下選檔，上傳到 ${esc(folder.name)}"`)
-                : '<span class="ssot-dim">還沒有</span>'
-          }</div>`;
-        }).join('')
+      ? // 第 42 輪（第 49 輪盤點 P-e）：四件套每格是一個佐證上傳位（evidenceSlot）：上傳 → 讀回第一段 → 附出處
+        PM_KIT.map(k =>
+          evidenceSlot({
+            key: 'kit:' + oid + ':' + k[0],
+            label: k[1],
+            files: kit.files.filter(a => pmKitOf(a) === k[0]),
+            can,
+            project: p,
+            folderId: folder.id,
+            match: name => k[2]({ name, kind: '' }),
+            hint: '上傳到 ' + folder.name + '（' + k[1] + '）',
+            attrs: `data-pmt-kit-i="${k[0]}"`
+          })
+        ).join('')
       : '<div class="ssot-dim pmd-none">這場會議還沒有資料夾，四件套沒有地方放</div>'
   }</section>`;
   const todoHtml = `<section class="pmt-todo" data-pmt-todo><div class="pmd-sec-h"><b>會議待辦 ${todos.length || ''}</b></div>${todos
@@ -394,7 +387,8 @@ function pmtMeetingInsp(p, o) {
     event.preventDefault();
     pmMeetingTodoAdd(oid);
   })}>` : ''}</section>`;
-  const del = can && (isOwner() || editable(o)) ? `<div class="pmr-foot"><span class="pmd-sp"></span>${pmtBtn('刪除會議', () => confirmDelete('會議', o.title, o.folderId ? '會議資料夾與裡面的檔案不會被刪除，只解除連結。' : '', () => commit('delete', '會議', o.title, () => {
+  // 第 42 輪安全複驗：專案會議只有可以整理的人能刪（伺服器 applyOccasion 同一條）
+  const del = can && (isOwner() || editable(o)) && (isOwner() || !o.projectId || polishJoins(o.projectId)) ? `<div class="pmr-foot"><span class="pmd-sp"></span>${pmtBtn('刪除會議', () => confirmDelete('會議', o.title, o.folderId ? '會議資料夾與裡面的檔案不會被刪除，只解除連結。' : '', () => commit('delete', '會議', o.title, () => {
     DB.occasions = DB.occasions.filter(x => x.id !== oid);
     return ['時間序與日曆移除這場會議'];
   })), 'pmd-link dgr', 'data-pmt-mt-del')}</div>` : '';
@@ -468,7 +462,7 @@ PMV.chat = function (p) {
   if (!p) return '';
   const channels = pmChannels(p.id);
   if (!channels.length)
-    return pmdSplit(pmEmpty('這個專案還沒有聊天室。開啟之後會有一個主頻道，之後可以再加主題頻道。', pmtBtn(`${svg('message', 13)} 開啟專案聊天室`, () => pmChatOpen(), 'btn pri')), '');
+    return pmdSplit(pmEmpty('這個專案還沒有聊天室。開啟之後會有一個主頻道，之後可以再加主題頻道。', pmCanNewChannel(p) ? pmtBtn(`${svg('message', 13)} 開啟專案聊天室`, () => pmChatOpen(), 'btn pri') : ''), '');
   const sel = pmSel(p.id);
   const c = channels.find(x => x.id === sel.channel) || channels[0];
   const cid = c.id;
@@ -526,7 +520,7 @@ PMV.chat = function (p) {
     )}${pmdKv('成員', esc(members.map(person).join('、')))}</dl>
       <div class="pmd-sec-h"><b>其他頻道</b></div>${others.map(x => `<button type="button" class="pmt-och" ${bind('click', () => ((sel.channel = x.id), render()))}><b># ${esc(x.name)}</b><em>${esc((PM_CH_KIND[x.kind] || '主題') + '頻道' + (x.topic ? ' · ' + x.topic : ''))}</em></button>`).join('')}
       <div class="pmt-och off"><b>LINE 群導入</b><em>唯讀鏡射 · 本階段未開放</em></div>
-      ${pmtBtn(`${svg('plus', 12)} 新增主題頻道`, () => formPmChannel(), 'pmd-link pmt-newch', 'data-pmt-newch')}`;
+      ${pmCanNewChannel(p) ? pmtBtn(`${svg('plus', 12)} 新增主題頻道`, () => formPmChannel(), 'pmd-link pmt-newch', 'data-pmt-newch') : ''}`;
   }
   return pmdSplit(main, `<aside class="ssot-insp pmr-insp" aria-label="頻道" data-pmt-ch-side="${tab}">${seg}${side}</aside>`, 'pmt-chat');
 };

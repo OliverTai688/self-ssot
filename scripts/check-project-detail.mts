@@ -292,7 +292,8 @@ check('C 點橫條開那個階段的檢查器（可改起訖）', !!one('.pmd-gv
 /* D. P-10 里程碑 ---------------------------------------------------- */
 await sub('里程碑')
 const msRow = (t: string) => all('[data-ssot-tbl="pmdMs"] tr.ssot-r').find((x) => text(x).includes(t))
-check('D 里程碑表：里程碑、階段、期限、任務、對齊目標、狀態', all('[data-ssot-tbl="pmdMs"] thead th').map(text).join('|') === '里程碑|階段|期限|任務|對齊目標|狀態')
+// assert-change: Owner #63（第 42 輪）：里程碑有自己的負責人欄（預設帶領人），排在期限後面；其餘欄位與順序照舊
+check('D 里程碑表：里程碑、階段、期限、負責、任務、對齊目標、狀態', all('[data-ssot-tbl="pmdMs"] thead th').map(text).join('|') === '里程碑|階段|期限|負責|任務|對齊目標|狀態')
 check('D 條文推導的有鎖頭', /契約 §13\.2/.test(text(msRow('柏翰案驗收到期')?.querySelector('.ssot-lock'))))
 check('D 日期待補紅字「待補」', /待補/.test(text(msRow('2 小時教育訓練'))) && !!msRow('2 小時教育訓練')?.querySelector('.pmd-late'))
 check('D 對齊目標欄：沒有目標的「補掛目標」', !!msRow('M03 內部驗收')?.querySelector('[data-pmd-goal-add]'))
@@ -383,7 +384,8 @@ await sub('里程碑')
 await click(all('[data-ssot-tbl="pmdMs"] tr.ssot-r').find((x) => text(x).includes('柏翰案驗收到期')), 40)
 await click(one('[data-pmd-ms-done]'), 40)
 const html = r.root.innerHTML
-check('E 獎金金額只給負責人與本人：成員看到說明、金額不在 DOM／屬性裡', /金額只有本人與負責人看得到/.test(text(one('[data-pmd-confirm]'))) && !html.includes('3,400') && !html.includes('3400'))
+// assert-change: Owner #79：連有沒有獎金都不透露——沒權限的人一律看到「里程碑獎金只有本人與負責人看得到」（不說是否計入獎金）
+check('E 獎金金額只給負責人與本人：成員看到說明、金額不在 DOM／屬性裡', /里程碑獎金只有本人與負責人看得到/.test(text(one('[data-pmd-confirm]'))) && !/計入|沒有設定獎金/.test(text(one('[data-pmd-confirm]'))) && !html.includes('3,400') && !html.includes('3400'))
 check('E 參與（檢視）的人可以標記里程碑（Owner 決定：獎金只是參考）', !!one('[data-pmd-ms-ok]'))
 check('E 全程沒有 runtime 錯誤（成員）', r.errors.length === 0, r.errors.slice(0, 3))
 r.workbench.destroy()

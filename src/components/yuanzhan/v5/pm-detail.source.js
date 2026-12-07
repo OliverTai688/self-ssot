@@ -793,7 +793,10 @@ function pmdMsChip(m, where) {
 }
 
 const pmdCanMarkMs = m => !!m && (isOwner() || pmIsMember(P(m.projectId)));
-const pmdCanEditMs = m => !!m && !m.derivedFrom && (!m.author || editable(m) || isOwner() || pmCanEditProject(P(m.projectId)));
+/** 交付夾、提醒：可以整理的人（推導的里程碑也可以改這兩欄）。只能檢視的成員不行。 */
+const pmdCanTidyMs = m => !!m && (isOwner() || polishJoins(m.projectId));
+// 第 42 輪安全複驗：只能檢視的成員不能改里程碑內容（伺服器 applyMilestone 同一條）；標達成另由 pmdCanMarkMs 決定
+const pmdCanEditMs = m => !!m && !m.derivedFrom && (isOwner() || (polishJoins(m.projectId) && (!m.author || editable(m) || pmCanEditProject(P(m.projectId)))));
 // 里程碑狀態：推導的也能標（伺服器 guardDerived 只擋名稱、日期、階段），參與這個專案的人都能按。
 PM_ST.milestone.guard = m => pmdCanMarkMs(m) || (toast('只有參與這個專案的人可以標記里程碑'), false);
 
@@ -862,6 +865,7 @@ function pmdQuickTask(p, msId) {
     .join('')}</span></div></td></tr>`;
 }
 function pmdQuickMs(ph) {
+  if (ph && !isOwner() && !polishJoins(ph.projectId)) return '';
   return `<tr class="pmd-tr pmd-q"><td colspan="4" style="padding-left:${10 + 2 * 22}px">${pmQuickInput('ms', ph ? ph.id : '', '新增里程碑，Enter 建立')}</td></tr>`;
 }
 
@@ -1057,7 +1061,8 @@ function pmdSetMs(m, patch, what) {
   const free = keys.every(k => k === 'folderId' || k === 'remind');
   if (m.derivedFrom && !free) return toast(`這是由 <b>${esc(m.derivedFrom)}</b> 推導的里程碑，<b>不能改也不能刪</b>；只能標記達成、改交付夾與提醒`);
   if (!free && !pmdCanEditMs(m)) return deny();
-  if (free && !pmdCanMarkMs(m)) return deny();
+  // 第 42 輪：交付夾與提醒也要可以整理的人（只能檢視的成員只能標達成；伺服器 applyMilestone 同一條）
+  if (free && !pmdCanTidyMs(m)) return deny();
   const before = {};
   keys.forEach(k => (before[k] = m[k]));
   commit('update', '里程碑', m.title, () => {
@@ -1123,7 +1128,7 @@ function pmdStageInsp(p, ph) {
     ${pmdKv('任務', esc(tasks.length + ' 件' + (reviewing ? '，' + reviewing + ' 件審核中' : '')))}
   </dl>
   <p class="pmd-rule">狀態由日期與里程碑推導：開始日已過＝進行中；結束日已過仍有未達成里程碑＝逾期；里程碑都達成且結束日已過＝已完成。</p>
-  <div class="pm-tk-acts">${st === 'now' || st === 'late' ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
+  <div class="pm-tk-acts">${(st === 'now' || st === 'late') && polishJoins(ph.projectId) ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
   ${can ? pmdBtn('刪除階段（里程碑回到未分階段）', () => pmdStageDelete(ph), 'pmd-del', 'data-pmd-stage-del') : ''}
   <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${can ? '' : '你目前只能看。'}</p></div></div>`;
 }
@@ -1214,16 +1219,19 @@ function pmdGantt(p) {
     if (!a || !b) return '';
     const left = x(a);
     const width = Math.max(0.8, x(dadd(b, 1)) - left);
-    return `<button type="button" class="pmd-gbar ${cls}${S.pmd.pl.sel === key ? ' on' : ''}" data-pmd-gbar="${esc(key)}" style="left:${left}%;width:${width}%" title="${esc(tip)}" aria-label="${esc(label + '：' + tip)}" ${bind('click', () => {
+    // 第 42 輪（P-09-b）：可拖的橫條兩端各有一個把手，拖邊緣只改開始或結束；拖中間整條平移。
+    const grips = draggable ? `<i class="pmd-gh l" data-pmd-gh="start" aria-hidden="true"></i><i class="pmd-gh r" data-pmd-gh="end" aria-hidden="true"></i>` : '';
+    return `<button type="button" class="pmd-gbar ${cls}${draggable ? ' drag-ok' : ''}${S.pmd.pl.sel === key ? ' on' : ''}" data-pmd-gbar="${esc(key)}" style="left:${left}%;width:${width}%" title="${esc(tip)}" aria-label="${esc(label + '：' + tip)}" ${bind('click', () => {
       if (PMD.dragged) return (PMD.dragged = false);
       S.pmd.pl.sel = key;
       S.pmd.pl.gside = key;
       render();
-    })} ${draggable ? bind('pointerdown', (event, element) => pmdDragStart(event, element, key, total)) : ''}></button>`;
+    })} ${draggable ? bind('pointerdown', (event, element) => pmdDragStart(event, element, key, total)) : ''}>${grips}</button>`;
   };
   const rows = [];
   cycles.forEach(c => {
-    rows.push(`<div class="pmd-grow pmd-gcy"><span class="pmd-gl">${esc(pmCycleName(c))}</span><div class="pmd-gt">${bar('cy:' + c.id, c.startOn, c.endOn, 'cy ' + (c.status || '').toLowerCase(), [c.startOn, c.endOn].join(' → ') + ' · ' + (PM_CYCLE_ST[c.status] || ''), pmCycleName(c), false)}</div></div>`);
+    // 期的起訖只有專案帶領人與負責人能拖（伺服器 applyPhaseCycle 同一條）
+    rows.push(`<div class="pmd-grow pmd-gcy"><span class="pmd-gl">${esc(pmCycleName(c))}</span><div class="pmd-gt">${bar('cy:' + c.id, c.startOn, c.endOn, 'cy ' + (c.status || '').toLowerCase(), [c.startOn, c.endOn].join(' → ') + ' · ' + (PM_CYCLE_ST[c.status] || ''), pmCycleName(c), polishLeads(p.id))}</div></div>`);
     pmStages(c.id).forEach(ph => {
       const st = pmStageState(ph);
       const list = pmMsOf(ph.id);
@@ -1271,29 +1279,52 @@ function pmdGantt(p) {
 }
 
 const PMD = { dragged: false };
-/** 拖階段橫條：整條平移，放開時一次存起訖。 */
+/** 拖橫條：拖中間整條平移；拖左右把手只改開始或結束（第 42 輪 P-09-b）。放開時一次存。
+ *  階段：參與這個專案的人（pmdSetPhase）；期：專案帶領人與負責人（pmdSetCycle）。伺服器同一條。 */
 function pmdDragStart(event, el, key, total) {
-  if (!key.startsWith('ph:') || event.button > 0) return;
-  const ph = pmPhase(key.slice(3));
-  if (!ph) return;
+  if (event.button > 0) return;
+  const isPh = key.startsWith('ph:');
+  const node = isPh ? pmPhase(key.slice(3)) : key.startsWith('cy:') ? pmCycle(key.slice(3)) : null;
+  if (!node || !node.startOn || !node.endOn) return;
   const track = el.parentElement;
   const width = track ? track.getBoundingClientRect().width : 0;
   if (!width) return;
+  const grip = event.target && event.target.closest ? event.target.closest('[data-pmd-gh]') : null;
+  const mode = grip ? grip.getAttribute('data-pmd-gh') : 'move';
+  const span = pmdDays(node.startOn, node.endOn);
   const x0 = event.clientX;
+  const w0 = el.getBoundingClientRect().width;
   let delta = 0;
   const move = e => {
-    delta = Math.round(((e.clientX - x0) / width) * total);
-    el.style.transform = `translateX(${(delta / total) * width}px)`;
+    let d = Math.round(((e.clientX - x0) / width) * total);
+    // 邊緣不能拖過另一端（至少留一天）
+    if (mode === 'start') d = Math.min(d, span);
+    if (mode === 'end') d = Math.max(d, -span);
+    delta = d;
+    const px = (delta / total) * width;
+    if (mode === 'move') el.style.transform = `translateX(${px}px)`;
+    else if (mode === 'start') {
+      el.style.transform = `translateX(${px}px)`;
+      el.style.width = Math.max(4, w0 - px) + 'px';
+    } else el.style.width = Math.max(4, w0 + px) + 'px';
     el.classList.toggle('drag', delta !== 0);
   };
   const up = () => {
     doc.removeEventListener('pointermove', move);
     doc.removeEventListener('pointerup', up);
     el.style.transform = '';
+    el.style.width = '';
     if (!delta) return;
     PMD.dragged = true;
     setTimeout(() => (PMD.dragged = false), 0);
-    pmdSetPhase(ph, { startOn: dadd(ph.startOn, delta), endOn: dadd(ph.endOn, delta) }, `${ph.label} ${delta > 0 ? '往後' : '往前'} ${Math.abs(delta)} 天`);
+    const patch = mode === 'start' ? { startOn: dadd(node.startOn, delta) } : mode === 'end' ? { endOn: dadd(node.endOn, delta) } : { startOn: dadd(node.startOn, delta), endOn: dadd(node.endOn, delta) };
+    const name = isPh ? node.label : pmCycleName(node);
+    const what =
+      mode === 'move'
+        ? `${name} ${delta > 0 ? '往後' : '往前'} ${Math.abs(delta)} 天`
+        : `${name} ${mode === 'start' ? '開始' : '結束'}改到 ${pmdMd(patch.startOn || patch.endOn)}`;
+    if (isPh) pmdSetPhase(node, patch, what);
+    else pmdSetCycle(node, patch, what);
   };
   doc.addEventListener('pointermove', move);
   doc.addEventListener('pointerup', up);
@@ -1311,7 +1342,8 @@ function pmdGoalCell(m) {
     return objs
       .map(o => pmdBtn(esc(pmCut(o.title, 14)), () => formObjective(o.id), 'pmd-link pmd-goal-l', `title="${esc(o.title + ' · ' + DB.issues.filter(i => i.objectiveId === o.id && i.st === 'Done').length + '/' + DB.issues.filter(i => i.objectiveId === o.id).length + ' 件完成')}"`))
       .join(' ');
-  return pmdBtn('補掛目標', () => formObjective(null, m.id), 'pmd-link dim', 'data-pmd-goal-add');
+  // 第 42 輪安全複驗：只能檢視的成員不能新增目標（伺服器 applyObjective 同一條）
+  return isOwner() || polishJoins(m.projectId) ? pmdBtn('補掛目標', () => formObjective(null, m.id), 'pmd-link dim', 'data-pmd-goal-add') : '<span class="ssot-dim">—</span>';
 }
 
 function pmdMsRows(p) {
@@ -1332,6 +1364,8 @@ const PMD_MS_COLS = p => [
   { k: 'title', label: '里程碑', type: 'text', get: r => r.title, lock: r => (r.m && r.m.derivedFrom ? r.m.derivedFrom : ''), sub: r => (r.delivery ? '交付標準（舊）' : '') },
   { k: 'ph', label: '階段', type: 'html', w: '72px', get: r => esc(r.m && r.m.phaseId && pmPhase(r.m.phaseId) ? pmPhase(r.m.phaseId).label : '—') },
   { k: 'due', label: '期限', type: 'html', w: '64px', get: r => (r.m ? (r.m.dueOn ? `<span class="${r.m.state !== 'done' && r.m.dueOn < TODAY ? 'pmd-late' : ''}">${esc(pmdMd(r.m.dueOn))}</span>` : '<span class="pmd-late">待補</span>') : '<span class="pmd-late">待補</span>') },
+  // 第 42 輪（Owner #63）：里程碑自己的負責人，預設帶領人；帶領人或負責人就地改
+  { k: 'own', label: '負責', type: 'html', w: '104px', get: r => (r.m ? pmaMsOwnerCell(r.m, { compact: true }) : '') },
   { k: 'tk', label: '任務', type: 'html', w: '52px', get: r => (r.m ? esc(pmTasksOf(r.m.id).filter(t => t.st === 'Done').length + '/' + pmTasksOf(r.m.id).length) : '—') },
   { k: 'goal', label: '對齊目標', type: 'html', w: '150px', get: r => (r.m ? pmdGoalCell(r.m) : '') },
   {
@@ -1361,12 +1395,13 @@ function pmdMsView(p) {
       render();
     }
   });
-  return `<div class="om-head"><div><div class="ssot-cap">里程碑是對外承諾的交付點；對齊公司目標</div><h3 class="om-title">里程碑</h3></div><div class="pm-tk-acts">${pmdBtn(
+  // 第 42 輪：「新增里程碑」只給可以整理的人（只能檢視的成員看不到；伺服器 applyMilestone 同一條）
+  return `<div class="om-head"><div><div class="ssot-cap">里程碑是對外承諾的交付點；對齊公司目標</div><h3 class="om-title">里程碑</h3></div><div class="pm-tk-acts">${isOwner() || polishJoins(p.id) ? pmdBtn(
     svg('plus', 13) + ' 新增里程碑',
     () => formPmMilestone(null),
     'btn pri',
     'data-pmd-new-ms'
-  )}</div></div>${table}<p class="ssot-dim pmd-none">鎖頭＝由合約條文推導，不能改也不能刪；日期待補的不進日曆。</p>`;
+  ) : ''}</div></div>${table}<p class="ssot-dim pmd-none">鎖頭＝由合約條文推導，不能改也不能刪；日期待補的不進日曆。</p>`;
 }
 
 function pmdMsSide(p) {
@@ -1380,11 +1415,12 @@ function pmdMsSide(p) {
 function pmdMsEffects(p, m) {
   const out = [];
   const bonus = Number(m.bonus) || 0;
-  /* bonusHidden：伺服器的可見性關卡（viewer-gate.ts）對不是負責人、也不是帶領人的席位拿掉了金額 */
-  if (bonus > 0 || m.bonusHidden === true) {
-    const see = (isOwner() || p.owner === DB.me) && !m.bonusHidden;
-    out.push(see ? `計入 ${person(p.owner)} 的里程碑獎金（系統試算 ${nt(bonus)}）` : `計入專案負責人的里程碑獎金（金額只有本人與負責人看得到）`);
-  } else out.push('這個里程碑沒有設定獎金，不影響獎金');
+  /* bonusHidden：伺服器的可見性關卡（viewer-gate.ts）對不是負責人、也不是帶領人的席位拿掉了金額。
+     Owner #79：連「有沒有獎金」都不透露——沒權限的人不論這個里程碑有沒有獎金，都只看到同一句。 */
+  const see = (isOwner() || p.owner === DB.me) && m.bonusHidden !== true;
+  if (!see) out.push(PMA_BONUS_HIDDEN);
+  else if (bonus > 0) out.push(`計入 ${person(p.owner)} 的里程碑獎金（系統試算 ${nt(bonus)}）`);
+  else out.push('這個里程碑沒有設定獎金，不影響獎金');
   out.push('月結時以獎金單確認後才算數（這裡的數字只是系統試算）');
   if (m.dueOn && m.dueOn < TODAY) out.push('月結逾期清單移除這一筆');
   out.push(m.dueOn ? '日曆與甘特標為已達成' : '日期待補，不進日曆');
@@ -1444,12 +1480,12 @@ function pmdMsInsp(p, m) {
     : esc(m.phaseId && pmPhase(m.phaseId) ? pmPhase(m.phaseId).label : '未分階段');
   const folderHtml =
     (folder ? pmdBtn(svg('folder', 12) + ' ' + esc(pmTrail(folder).map(f => f.name).join(' › ')), () => pmJump('drive', 'tree', '里程碑', { folder: folder.id }), 'pmd-link', 'data-pmd-folder') : '<span class="ssot-dim">沒有連結</span>') +
-    (canMark && folders.length
+    (pmdCanTidyMs(m) && folders.length
       ? `<select class="om-in pmd-in" data-pmd-f="folderId" aria-label="交付夾" ${bind('change', (event, element) => pmdSetMs(m, { folderId: element.value }, '交付夾已更新'))}>${[['', '（不連結）'], ...folders.map(f => [f.id, pmTrail(f).slice(1).map(x => x.name).join(' / ')])]
           .map(([v, l]) => `<option value="${esc(v)}" ${String(m.folderId || '') === v ? 'selected' : ''}>${esc(l)}</option>`)
           .join('')}</select>`
       : '');
-  const remind = canMark
+  const remind = pmdCanTidyMs(m)
     ? `<select class="om-in pmd-in" data-pmd-f="remind" aria-label="提醒" ${bind('change', (event, element) => pmdSetMs(m, { remind: element.value }, '提醒已更新'))}>${opRemindOpts
         .map(o => `<option value="${esc(o)}" ${m.remind === o ? 'selected' : ''}>${esc(o)}</option>`)
         .join('')}</select>`
@@ -1457,7 +1493,7 @@ function pmdMsInsp(p, m) {
   const objs = pmdObjectives(m);
   const goalHtml =
     (objs.length ? objs.map(o => pmdBtn(esc(o.title), () => formObjective(o.id), 'pmd-link pmd-goal-l')).join('<br>') : '<span class="ssot-dim">還沒有目標</span>') +
-    ` ${pmdBtn(svg('plus', 11) + ' 目標', () => formObjective(null, m.id), 'pmd-link', 'data-pmd-obj-add')}` +
+    (isOwner() || polishJoins(m.projectId) ? ` ${pmdBtn(svg('plus', 11) + ' 目標', () => formObjective(null, m.id), 'pmd-link', 'data-pmd-obj-add')}` : '') +
     (goal ? `<div class="ssot-dim pmd-goal-ctx" title="${esc(goal.period)}">專案目標：${esc(goal.t)}（${goal.pct}%）</div>` : '');
   const taskList = tasks.length
     ? tasks
@@ -1473,7 +1509,9 @@ function pmdMsInsp(p, m) {
       ${pmdKv('名稱', inp('title', '名稱'))}
       ${pmdKv('階段', stageSel)}
       ${pmdKv('期限', canEdit ? inp('dueOn', '期限', 'date') : m.dueOn ? esc(m.dueOn) : '<span class="pmd-late">待補 · 不進日曆</span>')}
+      ${pmdKv('負責', pmaMsOwnerCell(m))}
       ${pmdKv('驗收方式', inp('accept', '驗收方式'))}
+      ${pmdKv('需求書出處', pmaSrcField(m))}
       ${pmdKv('交付夾', folderHtml)}
       ${pmdKv('提醒', remind)}
       ${pmdKv('對齊目標', goalHtml)}

@@ -214,8 +214,9 @@
 .pmt-mt .ssot-tbl [data-col="title"],.pmt-th .ssot-tbl [data-col="title"],.pmr-cm .ssot-tbl [data-col="clause"],.pmr-lib .ssot-tbl [data-col="name"],.pmr-mine .ssot-tbl [data-col="title"]{white-space:normal;min-width:150px}
 .pmt-mt .ssot-tbl [data-col="recap"]{white-space:normal;min-width:110px}
 .pmt-mt-t,.pmr-cl{display:block;overflow:hidden;text-overflow:ellipsis}
+/* 第 42 輪畫面驗證（P-15 照 after）：主欄變窄時先收「結論」，「參與者」留著（原本是先收參與者） */
 @container pmrmain (max-width:640px){
-  .pmt-mt .ssot-tbl [data-col="who"],.pmt-th .ssot-tbl [data-col="n"],.pmt-th .ssot-tbl [data-col="f"],.pmr-cm .ssot-tbl [data-col="dir"],.pmr-cm .ssot-tbl [data-col="due"],.pmr-lib .ssot-tbl [data-col="ver"],.pmr-lib .ssot-tbl [data-col="src"],.pmr-mine .ssot-tbl [data-col="next"]{display:none}
+  .pmt-mt .ssot-tbl [data-col="recap"],.pmt-th .ssot-tbl [data-col="n"],.pmt-th .ssot-tbl [data-col="f"],.pmr-cm .ssot-tbl [data-col="dir"],.pmr-cm .ssot-tbl [data-col="due"],.pmr-lib .ssot-tbl [data-col="ver"],.pmr-lib .ssot-tbl [data-col="src"],.pmr-mine .ssot-tbl [data-col="next"]{display:none}
 }
 @container pmrmain (max-width:500px){
   .pmt-mt .ssot-tbl [data-col="todo"],.pmt-th .ssot-tbl [data-col="last"],.pmr-lib .ssot-tbl [data-col="proj"],.pmr-cm .ssot-tbl [data-col="heat"]{display:none}

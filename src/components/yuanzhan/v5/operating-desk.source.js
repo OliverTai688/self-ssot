@@ -264,8 +264,13 @@ function omRhDisable(x, anchor) {
 function omRhEnable(x) {
   omRhSet(x, { active: true, until: null }, '恢復啟用');
 }
+/** 這個節奏有沒有別人記的那一次（第 42 輪：只有記的本人或負責人能刪；刪節奏會連紀錄一起刪）。 */
+function omRhOthersLogged(x) {
+  return (DB.sessions || []).some(s => s.rhythmId === x.id && s.author && s.author !== DB.me);
+}
 function omRhDelete(x, anchor) {
   if (!opGuard(x) || !omCanRhEdit(x)) return;
+  if (!isOwner() && omRhOthersLogged(x)) return toast('這個節奏有別人記的紀錄，只有負責人能刪；不想再產生新的一次請用「停用」');
   ssotStatusPop(anchor, {
     title: '刪除節奏',
     options: [
@@ -356,7 +361,7 @@ function omRhRuleInsp(r) {
     .join('')}</select>`;
   const menuKey = 'rh:' + x.id;
   // ⋯：只有刪除（推導的不能刪）。欄位都在檢查器裡，不放「開完整表單」這種重複入口（第 36 輪畫面驗證）
-  const menuItems = can ? [['刪除節奏', () => omRhDelete(x, root.querySelector('[data-om-more="' + CSS.escape(menuKey) + '"]')), true, 'data-om-rh-delete']] : [];
+  const menuItems = can && (isOwner() || !omRhOthersLogged(x)) ? [['刪除節奏', () => omRhDelete(x, root.querySelector('[data-om-more="' + CSS.escape(menuKey) + '"]')), true, 'data-om-rh-delete']] : [];
   const stateLink = !can
     ? ''
     : on
@@ -816,6 +821,8 @@ function omOcInsp(r) {
 /* ================================================================== */
 /** 沒參與承諾所在的專案（也不是承諾的負責人）：只看名稱與狀態（預檢 36-5）。 */
 function omCmHidden(c) {
+  // 第 42 輪：伺服器對沒參與的成員只送名稱與狀態（limited），負責、週期、專案都不在列上
+  if (c && c.limited) return true;
   if (!c || isOwner() || c.owner === DB.me || !c.projectId) return false;
   const p = P(c.projectId);
   return !p || !pmIsMember(p);

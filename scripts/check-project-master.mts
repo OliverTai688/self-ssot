@@ -105,7 +105,8 @@ check('A 篩選列：進行與洽談／我的／有逾期／沒寫下一步／�
 check('A 原數字列的「待處理」合計留在標題下', /待處理 \d+ 件/.test(text(one('.pm-mt .ssot-cap'))), text(one('.pm-mt .ssot-cap')))
 check('A 6 個數字列不再佔一整排（合併進篩選計數）', !one('.pm-view-index .pm-rail') && !one('.pm-view-index [aria-label="專案總覽數字"]'))
 // 第 11 輪（P-02／P-05 after）：文件庫入口在左樹，標題列只留「新專案」；斷言改成兩個入口都還在、位置照 after。
-check('A 文件庫、新專案按鈕還在', all('.pm-mt .om-head .btn').map(text).join('|') === '新專案' && !!one('.pm-tree [data-pm-tree="files"]'))
+// assert-change: Owner 2026-12-07（第 42 輪 P-01 照 after）：標題列右上「文件庫」次要＋「新專案」主按鈕，左樹也有文件庫
+check('A 文件庫、新專案按鈕還在', all('.pm-mt .om-head .btn').map(text).join('|') === '文件庫|新專案' && !!one('.pm-tree [data-pm-tree="files"]'))
 const search = one('[data-ssot-search="pmMt"]') as HTMLInputElement | null
 if (search) {
   search.value = '地政'
@@ -128,12 +129,18 @@ await click(one('.ssot-filters .ssot-fc:nth-child(1)'))
 
 /* B. 就地改 ---------------------------------------------------------- */
 await click(rowOf('會計 SSOT')?.querySelector('.ssot-stb'))
-check('B 狀態欄點了開專案狀態小視窗（理由欄）', !!one('#pmPopWrap.on') && !!one('#pmPopReason'))
-await click(all('#pmPop .pm-pop-o').find((b) => text(b).startsWith('進行中')))
-check('B 小視窗列出「會一起發生」', /會一起發生/.test(text(one('#pmPop .pm-pop-eff'))), text(one('#pmPop')))
-const reason = one('#pmPopReason') as HTMLTextAreaElement | null
-if (reason) reason.value = '客戶週四確認報價'
-await click(one('#pmPopSave'))
+// assert-change: Owner #72（第 49 輪盤點 P-a，第 42 輪做）：專案狀態浮層改用營運同一個 ssotStatusPop（數字鍵直選），理由欄與「會一起發生」照舊驗
+check('B 狀態欄點了開專案狀態小視窗（理由欄）', !!one('#ssotPopWrap.on') && !!one('#ssotPopReason'))
+await click(all('#ssotPop .ssot-po').find((b) => text(b.querySelector('.ssot-st')) === '進行中'))
+// assert-change: Owner #72（同上）：「會一起發生」在 ssotStatusPop 裡（[data-pma-fx]），選了才列
+check('B 小視窗列出「會一起發生」', /會一起發生/.test(text(one('#ssotPop [data-pma-fx]'))), text(one('#ssotPop')))
+const reason = one('#ssotPopReason') as HTMLInputElement | null
+if (reason) {
+  reason.value = '客戶週四確認報價'
+  // assert-change: Owner #72（同上）：送出＝理由欄 Enter（或再點一次同一個選項），不再有「更新」鈕
+  reason.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await tick(40)
+}
 check('B 就地改狀態：商機 → 進行中，不換頁', P(K)?.status === '進行中' && !!one('[data-ssot-tbl="pmMt"]'), P(K)?.status)
 check('B 改狀態走 commit() 並寫一筆狀態紀錄（含理由）', db().changelog[0]?.ent === '專案' && db().chatMessages.some((m) => m.type === 'status' && (m.meta as Row)?.ref === K && (m.meta as Row)?.reason === '客戶週四確認報價'), db().changelog[0])
 const next = one(`[data-pm-next="${L}"]`) as HTMLInputElement | null

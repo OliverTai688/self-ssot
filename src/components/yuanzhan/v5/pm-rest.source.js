@@ -403,8 +403,8 @@ PMV.index = function () {
   }
   const side = !picked && (S.pmr.draft ? pmrEditor(null) : editing ? pmrEditor(editing) : '');
   if (side) html = html.replace('<div class="ssot-split">', '<div class="ssot-split open">').replace(/<\/div><\/div>\s*$/, side + '</div></div>');
-  // 「新專案」主按鈕照 after 放右上；文件庫入口已在左樹，標題列不再重複
-  html = html.replace(/<button type="button" class="btn"[^>]*>[^<]*<svg[\s\S]*?<\/svg>\s*文件庫<\/button>/, '');
+  // 第 42 輪（Owner 2026-12-07 專案列表照 after P-01 逐項對照）：標題列右上是「文件庫」次要按鈕＋「新專案」主按鈕，
+  // 左樹也有文件庫（functions_kept：右上次要按鈕＋左樹）。之前把標題列的文件庫拿掉，這輪照 after 放回來。
   return html;
 };
 
@@ -622,14 +622,9 @@ function pmrMemberIndex() {
         pmOpen(r.p.id);
       })}><b>${esc(r.p.t)}</b><em>${esc(r.p.client || '未填客戶')}</em></button>`
     },
-    {
-      k: 'st',
-      label: '狀態',
-      type: 'status',
-      w: '104px',
-      get: r => ({ label: r.p.status || '商機', tone: PM_ST_TONE[r.p.status] || 'muted' }),
-      pop: r => (pmCanEditProject(r.p) ? { open: el => pmStatusOpen(el, 'project', r.p.id) } : null)
-    },
+    // 第 42 輪：成員的總表也帶專案狀態——健康在狀態下一行、下一個里程碑與進度在期 · 階段（只列參與的專案，健康伺服器只給參與者）
+    pmaStatusCol(),
+    pmaStageCol(true),
     { k: 'role', label: '我的角色', type: 'html', w: '96px', get: r => `<span class="ssot-st ${r.p.owner === DB.me ? 'pri' : pmrMyRole(r.p) === '檢視' ? 'muted' : 'ok'}" data-pmr-role="${esc(r.p.id)}">${esc(pmrMyRole(r.p))}</span>` },
     { k: 'todo', label: '待處理', type: 'html', w: '86px', get: r => pmmTodoCell(r) },
     { k: 'next', label: '下一步', type: 'html', get: r => pmmNext(r.p) }
@@ -663,12 +658,21 @@ function pmrMemberIndex() {
   }</aside>`;
   // 視圖列（照 after）：表格｜看板；看板與負責人的 P-01 同一個元件，只放參與的專案
   const view = mt.view === 'board' ? 'board' : 'table';
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表（${esc(person(DB.me))}）</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['board', '看板']]
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置"><span class="pmd-cb-on">專案</span><span aria-hidden="true">›</span><span class="pmd-cb-on">總表（${esc(person(DB.me))}）</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['board', '看板']]
     .map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmm-view="${k}" ${bind('click', () => ((mt.view = k), render()))}>${nm}</button>`)
     .join('')}</span></div>`;
   const draftSide = S.pmr.draft ? pmrEditor(null) : '';
+  // 第 42 輪畫面驗證：手機上右側欄會變成底部抽屜（第 37 輪 G-22），「我的待處理」常駐抽屜會蓋住總表與快覽；
+  // 手機改放在總表下面（同一份內容），只有新專案草稿才開抽屜。
+  const phone = (doc.defaultView && doc.defaultView.innerWidth ? doc.defaultView.innerWidth : 1440) <= 760;
+  const inlineTodo = phone && !draftSide ? side.replace(/^<aside class="ssot-insp pmr-insp"/, '<section class="pmr-insp pmr-mytodo-inline"').replace(/<\/aside>$/, '</section>') : '';
+  if (inlineTodo) {
+    return `${top}<div class="pm-view pm-view-index pm-mt pmr-mine"><div class="ssot-split"><div class="ssot-main">
+    <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(person(DB.me))} · 成員</div><h3 class="om-title">我參與的專案</h3></div><span class="pm-mt-acts"><button type="button" class="btn" data-pm-lib-btn ${bind('click', () => (typeof pmrFace === 'function' ? pmrFace('lib') : openFiles()))}>${svg('file', 13)} 文件庫</button><button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
+    ${filters}${view === 'board' ? pmmBoard(rows) : table}${lock}${inlineTodo}</div></div></div>`;
+  }
   return `${top}<div class="pm-view pm-view-index pm-mt pmr-mine"><div class="ssot-split open"><div class="ssot-main">
-    <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(person(DB.me))} · 成員</div><h3 class="om-title">我參與的專案</h3></div><span class="pm-mt-acts"><button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
+    <div class="om-head"><div><div class="ssot-cap">專案 · ${esc(person(DB.me))} · 成員</div><h3 class="om-title">我參與的專案</h3></div><span class="pm-mt-acts"><button type="button" class="btn" data-pm-lib-btn ${bind('click', () => (typeof pmrFace === 'function' ? pmrFace('lib') : openFiles()))}>${svg('file', 13)} 文件庫</button><button type="button" class="btn pri" ${bind('click', () => formProject())}>${svg('plus', 13)} 新專案</button></span></div>
     ${filters}${view === 'board' ? pmmBoard(rows) : table}${lock}</div>${draftSide || side}</div></div>`;
 }
 
@@ -923,7 +927,7 @@ function pmrCommitView() {
   const table = ssotTable({ id: 'pmrCm', label: '承諾條文', cols, rows, groups, selected: cm.sel, compact: true, empty: '沒有符合的條文', onRow: r => ((cm.sel = r.key), render()) });
   const sel = rows.find(r => r.key === cm.sel);
   const view = cm.view === 'heat' ? 'heat' : 'table';
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">承諾</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['heat', '熱圖']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmr-cm-view="${k}" ${bind('click', () => ((cm.view = k), render()))}>${nm}</button>`).join('')}</span></div>`;
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">承諾</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['heat', '熱圖']].map(([k, nm]) => `<button type="button" class="${view === k ? 'on' : ''}" aria-pressed="${view === k}" data-pmr-cm-view="${k}" ${bind('click', () => ((cm.view = k), render()))}>${nm}</button>`).join('')}</span></div>`;
   const body = view === 'heat' ? `<div class="pmr-heat" data-pmr-heat>${typeof vHeat === 'function' ? vHeat('內部') + vHeat('外部') : ''}</div>` : table;
   const add = `<button type="button" class="btn pri" data-pmr-add-doc ${bind('click', () => formSourceDoc(cm.f === 'out' ? '外部' : '內部'))}>${svg('plus', 13)} 新增文件</button>`;
   return `${top}<div class="pm-view pm-view-index pm-mt pmr-cm"><div class="ssot-split${sel ? ' open' : ''}"><div class="ssot-main">
@@ -1094,7 +1098,7 @@ function pmrLibView() {
     onRow: r => ((lib.sel = r.key), (S.pmf.ptab = 'preview'), render())
   });
   const sel = rows.find(r => r.key === lib.sel);
-  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">文件庫</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="檢視">${[['table', '表格'], ['grid', '縮圖']]
+  const top = `<div class="pmd-top pmm-top"><nav class="pmd-crumb" aria-label="位置">${pmrBtn('專案', () => pmList(), 'pmd-cb')}<span aria-hidden="true">›</span><span class="pmd-cb-on">文件庫</span></nav><span class="pmd-sp"></span>${pmdSaved()}<span class="ssot-seg pmm-views" role="group" aria-label="視圖">${[['table', '表格'], ['grid', '縮圖']]
     .map(([k, nm]) => `<button type="button" class="${(lib.view || 'table') === k ? 'on' : ''}" aria-pressed="${(lib.view || 'table') === k}" data-pmr-lib-view="${k}" ${bind('click', () => ((lib.view = k), render()))}>${nm}</button>`)
     .join('')}</span></div>`;
   const grid = `<div class="pmr-grid-v" data-pmr-lib-grid>${rows

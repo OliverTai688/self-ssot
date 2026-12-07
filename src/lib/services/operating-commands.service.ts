@@ -1,5 +1,7 @@
 import "server-only"
 
+import { paragraphHash, parseSourceInput, sameSource, sourceParagraphs, storedSource } from "@/lib/services/milestone-source"
+import { sessionDraftHash } from "@/lib/services/session-draft-hash"
 import { isLedgerCategory, LEDGER_CATEGORIES } from "@/lib/finance/ledger-categories"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash, randomUUID } from "node:crypto"
@@ -41,6 +43,8 @@ function q(): Prisma.TransactionClient {
 }
 /** 第 37 輪 G-18：同一列寫入依序進行的 advisory lock 命名空間（pg_advisory_xact_lock(int, int) 的第一個參數）。 */
 const AUDIT_LOCK_NAMESPACE = 37018
+/** 第 42 輪：一個專案一個主頻道的交易內鎖（兩參數形式，namespace 與稽核鎖分開）。 */
+const CHAT_MAIN_LOCK_NAMESPACE = 42001
 /** 交易等待與執行上限：pooler 忙時最多等 10 秒，一筆命令最多跑 30 秒。 */
 const COMMAND_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const
 
@@ -487,9 +491,13 @@ async function projectsTouchedBy(change: RowChange, ctx: ApplyContext): Promise<
       out.push(existing?.projectId ?? null, ref("projects", row.projectId))
       break
     }
-    case "milestones":
-      out.push(await milestoneProjectId(resolveWorkbenchRowId("milestones", change.id)), ref("projects", row.projectId))
+    case "milestones": {
+      // 第 42 輪安全驗證 B1：里程碑實際落在哪個專案由階段決定，階段所屬專案也要算進去（不能用 projectId 偷換）
+      const phase = ref("phases", row.phaseId)
+      const phaseProject = phase ? (await q().projectPhaseNode.findUnique({ where: { id: phase }, select: { projectId: true } }))?.projectId ?? null : null
+      out.push(await milestoneProjectId(resolveWorkbenchRowId("milestones", change.id)), ref("projects", row.projectId), phaseProject)
       break
+    }
     case "objectives": {
       const existing = await q().projectObjective.findUnique({ where: { id: resolveWorkbenchRowId("objectives", change.id) }, select: { milestoneId: true } })
       if (existing) out.push(await milestoneProjectId(existing.milestoneId))
@@ -532,6 +540,15 @@ async function projectsTouchedBy(change: RowChange, ctx: ApplyContext): Promise<
       break
   }
   return [...new Set(out.filter((id): id is string => !!id))]
+}
+
+/**
+ * 專案底下的列的「刪除／整理」要可以整理的參與者（第 42 輪安全複驗）：guardProjectMembership 只擋沒參與的人，
+ * 負責人設成「檢視」的成員也看得到專案，刪除分支要再擋一次。projectId 是資料庫主鍵；null＝不屬於任何專案，不在這一條。
+ */
+async function assertProjectEditor(ctx: ApplyContext, projectId: string | null | undefined, message: string): Promise<void> {
+  if (isOwnerActor(ctx) || !projectId) return
+  if (!(await projectAccess(ctx, projectId)).participant) throw new ForbiddenChangeError(message)
 }
 
 async function guardProjectMembership(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -614,6 +631,8 @@ async function applyOccasion(change: RowChange, ctx: ApplyContext): Promise<void
 
   if (change.op === "delete") {
     guardDerived(existing, null, null, ctx)
+    // 第 42 輪安全複驗：掛在專案上的活動／會議，只能檢視的成員不能刪（不掛專案的照原本規則）
+    await assertProjectEditor(ctx, existing?.projectId, "你在這個專案只能檢視，不能刪除它的會議或活動。")
     await removeSpine(q(), "occasions", id)
     await q().occasion.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
@@ -674,6 +693,12 @@ async function applyRhythm(change: RowChange, ctx: ApplyContext): Promise<void> 
   if (change.op === "delete") {
     if (rhythmLocked) throw new ForbiddenChangeError(RHYTHM_PARTICIPANT_ONLY)
     guardDerived(existing, null, null, ctx)
+    // 刪節奏會連每一次的紀錄一起刪（第 42 輪）：有別人記的那一次，只有負責人能刪；參與者請改用「停用」。
+    if (existing && !isOwnerActor(ctx)) {
+      // 以「原始紀錄者」判斷（紀錄者不會被改寫，B3）；不知道誰記的舊資料也算別人的
+      const others = await q().rhythmSession.count({ where: { rhythmId: id, OR: [{ recordedById: null }, { recordedById: { not: actorProfileId(ctx) } }] } })
+      if (others) throw new ForbiddenChangeError("這個節奏有別人記的紀錄，只有負責人能刪；不想再產生新的一次請用「停用」。")
+    }
     await q().rhythm.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -734,8 +759,12 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
   if (change.op === "delete") {
     const existing = await q().rhythmSession.findUnique({
       where: { rhythmId_occurrenceDate: { rhythmId, occurrenceDate } },
-      select: { id: true },
+      select: { id: true, recordedById: true },
     })
+    // 刪掉別人記的那一次（第 42 輪，round-36 安全驗證延後項）：只有記的本人或負責人；不知道誰記的（舊資料）也只有負責人。
+    if (existing && !isOwnerActor(ctx) && existing.recordedById !== actorProfileId(ctx)) {
+      throw new ForbiddenChangeError(SESSION_DELETE_FORBIDDEN)
+    }
     if (existing) {
       await removeSpine(q(), "rhythm_sessions", existing.id)
       await q().rhythmSession.delete({ where: { id: existing.id } })
@@ -745,6 +774,22 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
 
   const row = (change.after ?? {}) as Record<string, unknown>
   const state = row.state === "skip" ? ("SKIP" as const) : row.state === "moved" ? ("MOVED" as const) : ("DONE" as const)
+  const before = await q().rhythmSession.findUnique({
+    where: { rhythmId_occurrenceDate: { rhythmId, occurrenceDate } },
+    select: { note: true, recordedById: true },
+  })
+  // 先去頭尾空白再判斷（只有空白＝清空）
+  const note = str(typeof row.note === "string" ? row.note.trim() : row.note)
+  // 第 42 輪安全驗證 B3：別人記的那一次（含不知道誰記的舊資料），非本人也非負責人不能改它的紀錄內容——
+  // 清空、改寫都不行；可以照舊標狀態（已跑／跳過／改期）。紀錄者永遠是第一個記的人，不會因為別人存了一次就轉移，
+  // 所以「先改寫成自己的再刪」與「先改寫再刪整個節奏」都繞不過去。
+  const others = !!before && !isOwnerActor(ctx) && before.recordedById !== actorProfileId(ctx)
+  if (others && (before?.note ?? "").trim() !== (note ?? "")) throw new ForbiddenChangeError(SESSION_DELETE_FORBIDDEN)
+  // O-09（第 42 輪）：AI 帶入的草稿沒改過不能存——伺服器記得發出去的草稿雜湊（session-draft 那一次寫進 AI 帳本），
+  // 送來的紀錄跟其中一份一字不差（空白不計）就拒絕；不靠畫面記得。
+  if (note && note !== (before?.note ?? null) && (await isUnchangedSessionDraft(ctx, change.id, note))) {
+    throw new ForbiddenChangeError("這是 AI 帶入的草稿，改過（至少看過、修一下）再存。")
+  }
 
   const saved = await q().rhythmSession.upsert({
     where: { rhythmId_occurrenceDate: { rhythmId, occurrenceDate } },
@@ -753,16 +798,29 @@ async function applySession(change: RowChange, ctx: ApplyContext): Promise<void>
       occurrenceDate,
       state,
       movedTo: toDateOnly(row.movedTo),
-      note: str(row.note),
-      recordedById: ctx.profileId,
+      note,
+      recordedById: actorProfileId(ctx),
     },
-    update: { state, movedTo: toDateOnly(row.movedTo), note: str(row.note), recordedById: ctx.profileId },
+    // 紀錄者不轉移（B3）；別人那一次的內容沿用資料庫的值
+    update: { state, movedTo: toDateOnly(row.movedTo), note: others ? (before?.note ?? null) : note },
     select: { id: true },
   })
 
   await syncSession(q(), saved.id)
 }
 
+
+const SESSION_DELETE_FORBIDDEN = "別人記的那一次，只有記的本人或負責人能改寫、清掉或刪除。"
+
+async function isUnchangedSessionDraft(ctx: ApplyContext, ref: string, note: string): Promise<boolean> {
+  const hash = sessionDraftHash(note)
+  const rows = await q().operatingAiDraft.findMany({
+    where: { workspaceId: ctx.workspaceId, kind: "session_draft", subjectType: "rhythm", subjectRef: ref.slice(0, 200) },
+    select: { fields: true },
+    take: 50,
+  })
+  return rows.some((r) => Array.isArray(r.fields) && (r.fields as unknown[]).some((f) => !!f && typeof f === "object" && (f as Record<string, unknown>).key === "draftHash" && (f as Record<string, unknown>).value === hash))
+}
 
 /* ------------------------------------------------------------------ */
 /* M2：日常協作資料                                                     */
@@ -846,8 +904,13 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
 
   // 專案總表的三欄（RES-034）。只在這一列真的帶著那個鍵時才寫：
   // 還沒更新的分頁送來的列沒有這些鍵，不能因此把資料庫裡的值清成空的。
-  const brief: { nextAction?: string | null; priorityTier?: number | null; description?: string | null } = {}
+  const brief: { nextAction?: string | null; priorityTier?: number | null; description?: string | null; health?: "GOOD" | "WATCH" | "RISK" } = {}
   if ("next" in row) brief.nextAction = str(row.next)
+  // 專案健康（第 42 輪專案列表）：只在列裡帶著 health 時才寫；看不懂的值不寫（不把既有的值改掉）。
+  if ("health" in row) {
+    const health = String(row.health ?? "").toUpperCase()
+    if (health === "GOOD" || health === "WATCH" || health === "RISK") brief.health = health
+  }
   if ("desc" in row) brief.description = str(row.desc)
   if ("tier" in row) {
     const tier = Math.trunc(Number(row.tier))
@@ -1207,6 +1270,8 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
   const existing = await q().projectMilestone.findUnique({ where: { id } })
   if (change.op === "delete") {
     guardDerived(existing, null, null, ctx)
+    // 第 42 輪安全複驗：只能檢視的成員不能刪里程碑（與新增／修改同一條）
+    if (existing) await assertProjectEditor(ctx, await milestoneProjectId(id), MILESTONE_VIEW_ONLY)
     await removeSpine(q(), "project_milestones", id)
     await q().projectMilestone.deleteMany({ where: { id } })
     return
@@ -1220,6 +1285,16 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
   if (!exists) throw new Error(`milestone ${change.id} references a project that is not saved yet`)
 
   const phaseRef = str(row.phaseId)
+  // 第 42 輪安全驗證 B1：里程碑實際所屬專案＝階段所屬專案。送來的 projectId 要等於它；
+  // 既有的里程碑還要等於原本所屬的專案（里程碑不能被搬到別的專案）。負責人與出處的守門都用這個實際專案。
+  if (phaseRef) {
+    const phase = await q().projectPhaseNode.findUnique({ where: { id: rowUuid("phases", phaseRef) }, select: { projectId: true } })
+    if (phase && phase.projectId !== projectId) throw new ForbiddenChangeError(MILESTONE_PROJECT_MISMATCH)
+  }
+  if (existing) {
+    const was = await milestoneProjectId(id)
+    if (was && was !== projectId) throw new ForbiddenChangeError(MILESTONE_PROJECT_MISMATCH)
+  }
   const phaseNodeId = phaseRef ? rowUuid("phases", phaseRef) : await ensureDefaultPhase(projectId)
 
   const data = {
@@ -1238,6 +1313,39 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
     // 交付夾是連結不是包含：資料夾不會被搬進里程碑。
     folderId: await savedFolderIdOrNull(str(row.folderId), ctx.workspaceId),
   }
+  // 里程碑負責人（第 42 輪 Owner #63）：可空（空＝沿用專案帶領人）；只有專案帶領人或負責人能改。
+  // 列裡沒帶 owner（舊分頁）就沿用資料庫的值。
+  let ownerKey: string | null = existing?.ownerKey ?? null
+  if ("owner" in row) {
+    const want = str(row.owner)
+    if (want && !ctx.actors.has(want)) throw new ForbiddenChangeError("里程碑負責人要是團隊裡的人。")
+    if ((want ?? null) !== ownerKey) {
+      if (!isOwnerActor(ctx) && !(await projectAccess(ctx, projectId)).lead) throw new ForbiddenChangeError(MILESTONE_OWNER_FORBIDDEN)
+      ownerKey = want
+    }
+  }
+  // 需求書出處（第 42 輪 Owner #73）：伺服器自己從同一專案的檔案讀回那一段，前端送來的原文與雜湊一律不信。
+  let sourceRef: Prisma.InputJsonValue | typeof Prisma.DbNull = existing?.sourceRef == null ? Prisma.DbNull : (existing.sourceRef as Prisma.InputJsonValue)
+  if ("src" in row) {
+    const before = storedSource(existing?.sourceRef)
+    const want = row.src == null || row.src === "" ? null : parseSourceInput(row.src)
+    if (row.src != null && row.src !== "" && !want) throw new ForbiddenChangeError("需求書出處的格式不對。")
+    if (!sameSource(before, want ? { ...want, h: "" } : null)) {
+      const access = await projectAccess(ctx, projectId)
+      if (!access.participant) throw new ForbiddenChangeError("只有參與這個專案的人可以對應需求書出處。")
+      // 原本的出處指向送出者看不到的檔：成員不能清空或換掉它（他的畫面根本拿不到這一欄）
+      if (before && !isOwnerActor(ctx) && !(await canUseSourceAsset(ctx, projectId, access.lead, before.asset))) throw new ForbiddenChangeError(SOURCE_NOT_VISIBLE)
+      sourceRef = want ? await resolveMilestoneSource(ctx, projectId, access.lead, want) : Prisma.DbNull
+    }
+  }
+  // 第 42 輪安全複驗：只能檢視（或沒參與）的成員不能建立里程碑，也不能改名稱、日期、驗收方式、階段、交付夾、提醒；
+  // 標狀態（已達成／進行中）照 Owner 2026-12-05 #2 看得到的人都能按，不在這一條。
+  if (!isOwnerActor(ctx)) {
+    const content = { phaseNodeId: data.phaseNodeId, title: data.title, date: data.date, acceptance: data.acceptance, folderId: data.folderId, remind: data.remind }
+    if (!existing || !unchanged(existing, content)) {
+      if (!(await projectAccess(ctx, projectId)).participant) throw new ForbiddenChangeError(MILESTONE_VIEW_ONLY)
+    }
+  }
   // 推導的里程碑只能改狀態、交付夾與提醒。
   guardDerived(
     existing,
@@ -1248,12 +1356,54 @@ async function applyMilestone(change: RowChange, ctx: ApplyContext): Promise<voi
   // 第 44 輪（F 線 · Owner #69，只追加）：標成已達成的那一刻記 completedAt（里程碑回顧訪談從這裡開 7 天）；
   // 原本就是已達成的不改時間，改回進行中清空。
   const completedAt = data.status === "COMPLETED" ? (existing?.status === "COMPLETED" ? (existing.completedAt ?? null) : new Date()) : null
-  await q().projectMilestone.upsert({ where: { id }, create: { id, ...data, completedAt, workbenchRef: change.id }, update: { ...data, completedAt, workbenchRef: change.id } })
+  const extra = { ownerKey, sourceRef }
+  await q().projectMilestone.upsert({ where: { id }, create: { id, ...data, ...extra, completedAt, workbenchRef: change.id }, update: { ...data, ...extra, completedAt, workbenchRef: change.id } })
   await syncMilestone(q(), id)
 }
 
-async function applyObjective(change: RowChange, _ctx: ApplyContext): Promise<void> {
+const MILESTONE_OWNER_FORBIDDEN = "里程碑負責人只有專案帶領人或負責人能改。"
+const MILESTONE_VIEW_ONLY = "你在這個專案只能檢視，不能新增或修改里程碑的內容；可以標記達成。"
+const MILESTONE_PROJECT_MISMATCH = "里程碑的階段與專案對不上；里程碑不能搬到別的專案。"
+const SOURCE_NOT_VISIBLE = "只能對應這個專案裡、你看得到的文件。"
+
+/** 這份檔案送出者看不看得到（與 store 讀檔同一條：團隊空間或自己上傳的；機密只給帶領人與負責人）。不存在也回 false。 */
+async function canUseSourceAsset(ctx: ApplyContext, projectId: string, lead: boolean, refCode: string) {
+  const asset = await q().operatingAsset.findUnique({
+    where: { refCode },
+    select: { workspaceId: true, projectId: true, status: true, sensitivity: true, space: true, authorKey: true, deletedAt: true },
+  })
+  return (
+    !!asset &&
+    !asset.deletedAt &&
+    asset.workspaceId === ctx.workspaceId &&
+    asset.projectId === projectId &&
+    asset.status === "ready" &&
+    (asset.space === "team" || asset.authorKey === ctx.actorKey) &&
+    (asset.sensitivity !== "confidential" || isOwnerActor(ctx) || lead)
+  )
+}
+
+/**
+ * 需求書出處只能指向「同一個專案」、而且送出的人看得到的檔案（機密檔只有帶領人與負責人）；
+ * 段落要在檔案抽出的文字範圍內。回傳要存的 { asset, para, h }（h 由伺服器讀回原文算出）。
+ * 不存在、別的專案、看不到，回同一句話（不透露那份檔案存不存在、叫什麼）。
+ */
+async function resolveMilestoneSource(ctx: ApplyContext, projectId: string, lead: boolean, want: { asset: string; para: number }): Promise<Prisma.InputJsonValue> {
+  // 第 42 輪安全驗證 B4：看不看得到與 store 讀檔同一條（含別人的私人空間）；看不到的檔不論段落是否在範圍內都回同一句
+  if (!(await canUseSourceAsset(ctx, projectId, lead, want.asset))) throw new ForbiddenChangeError(SOURCE_NOT_VISIBLE)
+  const asset = await q().operatingAsset.findUnique({ where: { refCode: want.asset }, select: { extractedText: true } })
+  if (!asset) throw new ForbiddenChangeError(SOURCE_NOT_VISIBLE)
+  const paras = sourceParagraphs(asset.extractedText)
+  if (want.para > paras.length) throw new ForbiddenChangeError("文件裡沒有這一段。")
+  return { asset: want.asset, para: want.para, h: want.para ? paragraphHash(paras[want.para - 1]) : "" }
+}
+
+
+async function applyObjective(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("objectives", change.id)
+  // 第 42 輪安全複驗：里程碑的目標（判準）跟著里程碑——只能檢視的成員不能新增、改、刪
+  const existingObjective = await q().projectObjective.findUnique({ where: { id }, select: { milestoneId: true } })
+  if (existingObjective) await assertProjectEditor(ctx, await milestoneProjectId(existingObjective.milestoneId), MILESTONE_VIEW_ONLY)
   if (change.op === "delete") {
     await q().projectObjective.deleteMany({ where: { id } })
     return
@@ -1265,6 +1415,7 @@ async function applyObjective(change: RowChange, _ctx: ApplyContext): Promise<vo
   const milestoneId = rowUuid("milestones", milestoneRef)
   const exists = await q().projectMilestone.findUnique({ where: { id: milestoneId }, select: { id: true } })
   if (!exists) throw new Error(`objective ${change.id} references a milestone that is not saved yet`)
+  await assertProjectEditor(ctx, await milestoneProjectId(milestoneId), MILESTONE_VIEW_ONLY)
 
   const data = { milestoneId, title: str(row.title) ?? "（未命名判準）" }
   await q().projectObjective.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
@@ -1326,6 +1477,9 @@ async function applyCommitment(change: RowChange, ctx: ApplyContext): Promise<vo
 async function applyThread(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("threads", change.id)
   if (change.op === "delete") {
+    // 第 42 輪安全複驗：專案的議題串，只能檢視的成員不能刪
+    const existingThread = await q().operatingThread.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { projectId: true } })
+    await assertProjectEditor(ctx, existingThread?.projectId, "你在這個專案只能檢視，不能刪除議題串。")
     await q().operatingThread.deleteMany({ where: { id, workspaceId: ctx.workspaceId } })
     return
   }
@@ -3369,6 +3523,8 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
   if (!isOwnerActor(ctx)) {
     if (!existing) {
       if (!data.createdByProfileId || data.createdByProfileId !== actorProfileId(ctx)) throw new ForbiddenChangeError("頻道只能用自己的名義建立。")
+      // 第 42 輪（H1 後收緊）：負責人設成「檢視」的成員不能在那個專案建頻道（建頻道＝整理專案）。
+      if (!(await projectAccess(ctx, projectId)).participant) throw new ForbiddenChangeError("你在這個專案只能檢視，不能建頻道。")
     } else {
       // 送來的作者對得到人、又跟資料庫的建立者不同＝想改建立者：一律拒（送空值或對不到人的就沿用資料庫的值）。
       if (data.createdByProfileId && data.createdByProfileId !== existing.createdByProfileId) throw new ForbiddenChangeError("頻道的建立者不能改。")
@@ -3380,7 +3536,16 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
         throw new ForbiddenChangeError("只有負責人或建立這個頻道的人能修改它。")
       }
       if (data.kind !== existing.kind || data.projectId !== existing.projectId) throw new ForbiddenChangeError("頻道的種類與所屬專案不能改。")
+      // 主頻道不能封存（畫面寫「主頻道（不能封存）」）；只有負責人能動主頻道的封存。
+      if (existing.kind === "MAIN" && data.isArchived && !existing.isArchived) throw new ForbiddenChangeError("主頻道不能封存。")
     }
+  }
+  // 一個專案只有一個主頻道（第 42 輪，所有人都一樣）：已經有一個沒刪除的主頻道，就不能再建或改成主頻道。
+  if (data.kind === "MAIN" && (!existing || existing.kind !== "MAIN" || existing.projectId !== data.projectId || existing.deletedAt)) {
+    // 同一個專案同時兩筆「建主頻道」：交易內以專案為鍵上鎖，第二筆等第一筆提交後才檢查（不靠唯一索引，避免既有重複資料讓 migration 失敗）
+    await q().$executeRaw`SELECT pg_advisory_xact_lock(${CHAT_MAIN_LOCK_NAMESPACE}::int, hashtext(${data.projectId}))`
+    const other = await q().projectChatChannel.findFirst({ where: { projectId: data.projectId, kind: "MAIN", deletedAt: null, NOT: { id } }, select: { id: true } })
+    if (other) throw new ForbiddenChangeError("這個專案已經有主頻道了，新的頻道請建成主題頻道。")
   }
 
   await q().projectChatChannel.upsert({ where: { id }, create: { id, ...data }, update: data })

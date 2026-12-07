@@ -292,7 +292,8 @@ await toIndex()
 check('I 成員總表：我參與的專案、我的角色欄、沒有重要度與預算', /我參與的專案/.test(text(one('.pmr-mine'))) && !!one('[data-pmr-role]') && !all('.pmr-mine thead th').some((th) => /重要度|預算/.test(text(th))))
 // assert-change: Owner #77 成員總表照 after 列出看得到的專案——原本驗「沒參與的不在表裡」，改驗沒參與的列在表裡但金額格是鎖、沒有數字
 check('I 看得到的專案都列出（AI BA SSOT 在表裡），沒參與的金額格是鎖、沒有數字；參與的照常', !!rowOf('pmMtMine', 'AI BA SSOT') && !!rowOf('pmMtMine', '柏翰') && !!rowOf('pmMtMine', 'AI BA SSOT')?.querySelector('td[data-col="g20rev"] .masked') && !/\d/.test(text(rowOf('pmMtMine', 'AI BA SSOT')?.querySelector('td[data-col="g20rev"]'))) && !rowOf('pmMtMine', '柏翰')?.querySelector('td[data-col="g20rev"] .masked'))
-check('I 成員總表視圖列 表格｜看板（照 after）', all('.pmr-mine .pmd-top [data-pmm-view], .pmd-top [data-pmm-view]').map(text).join('|') === '表格|看板')
+// assert-change: Owner 2026-12-07（第 42 輪 P-01 照 after；第 49 輪盤點 P-b）：視圖切換由外殼搬到右上（與其他模組同一個位置），不再藏在頁內被隱藏的 .pmd-top；仍是 表格｜看板
+check('I 成員總表視圖列 表格｜看板（照 after）', all('.gs-hr [data-pmm-view]').map(text).join('|') === '表格|看板')
 await click(one('[data-pmm-view="board"]'), 50)
 check('I 看板只放參與的專案', !!one('[data-pmm-board]') && !!one(`[data-pmm-card="${A}"]`) && !one('[data-pmm-card="PRJ-2026-009"]'))
 await click(one('[data-pmm-view="table"]'), 50)

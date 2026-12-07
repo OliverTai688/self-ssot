@@ -17,9 +17,14 @@ var PMV = PMV || {};
 
 const PM_CH_KIND = { MAIN: '主頻道', TOPIC: '主題', LINE_MIRROR: 'LINE 鏡射', CLIENT: '客戶' };
 
+/** 建頻道＝整理專案（第 42 輪，與伺服器 applyChatChannel 同一條）：負責人，或可以整理的參與者；只能檢視的成員不行。 */
+function pmCanNewChannel(p) {
+  return !!p && (isOwner() || polishJoins(p.id));
+}
 function pmChatOpen() {
   const p = P(S.proj);
   if (!p || pmChannels(p.id).length) return;
+  if (!pmCanNewChannel(p)) return polishRefuse('你在這個專案只能檢視，不能開聊天室；請專案帶領人開。');
   const cid = nid('CH');
   commit('create', '聊天室', p.t, () => {
     DB.chatChannels.push({ id: cid, projectId: p.id, kind: 'MAIN', name: '專案主頻道', topic: '', readOnly: false, archived: false, sortOrder: 0, dropFolderId: '', author: DB.me });
@@ -34,6 +39,7 @@ function formPmChannel(id) {
   const e = id ? DB.chatChannels.find(c => c.id === id) : null;
   // 改設定與刪除：負責人或建立這個頻道的人（與伺服器 applyChatChannel 同一條；安全線 H1 B5）。
   if (e && !(isOwner() || e.author === DB.me)) return deny();
+  if (!e && !pmCanNewChannel(p)) return polishRefuse('你在這個專案只能檢視，不能建頻道。');
   openForm({
     crumb: e ? '頻道 · ' + e.name : '新頻道',
     title: e ? '頻道設定' : '新增主題頻道',
@@ -246,7 +252,7 @@ PMV.chat = function (p) {
   return `<div class="pm-dv pm-chat">
     <nav class="pm-dv-tree pm-mt-list" aria-label="頻道">
       ${list}
-      <button type="button" class="pm-mt-i add" onclick="formPmChannel()"><span class="pm-mt-d">${svg('plus', 12)}</span><span class="pm-mt-t">新增主題頻道</span></button>
+      ${pmCanNewChannel(p) ? `<button type="button" class="pm-mt-i add" onclick="formPmChannel()"><span class="pm-mt-d">${svg('plus', 12)}</span><span class="pm-mt-t">新增主題頻道</span></button>` : ''}
       <div class="pm-mt-i off" aria-disabled="true"><span class="pm-mt-d">${svg('lock', 12)}</span><span class="pm-mt-t">LINE 群導入<small>本階段未開放</small></span></div>
     </nav>
     <div class="pm-dv-main">${pmChatRoom(p, cur)}</div>

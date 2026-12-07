@@ -12,10 +12,10 @@
  *     但它底下的列一律不給——任務、階段、里程碑、判準、期、資料夾、頻道、訊息、議題物件、掛在它們上面的備註；
  *     哪些算「專案底下的列」與 editorRowIds() 的定義同一份。檔案與交易、合約沿用 scopeOperatingStore。
  *   - 里程碑獎金：只給負責人與這個專案的帶領人（Owner #9，畫面 pmdMsEffects 的 see 同一條）。
- *     其他人拿到 bonusHidden，畫面照舊顯示「金額只有本人與負責人看得到」。
+ *     其他人對每個里程碑都拿到 bonusHidden、沒有 bonus 欄（Owner #79：連有沒有獎金都不透露），畫面寫同一句「里程碑獎金只有本人與負責人看得到」。
  *   - 被指定的人：審核人是本人的任務、與會者是本人的會議、負責人是本人的節奏與承諾，照給那一列
  *     （只給那一列，不帶專案底下其他列）——讀得到才審得了、出席得了（第 39 輪修正：避免誤擋）。
- *   - 承諾（commitments）掛在沒參與的專案：名稱與狀態照給、拿掉 logs（預檢 36-5）。
+ *   - 承諾（commitments）掛在沒參與的專案：只給名稱與狀態（id、t、st，limited:true），負責／週期／專案／條文與 logs 都拿掉（預檢 36-5、第 42 輪）。
  *   - 週配置（capacity）：Owner §20.4 的組織設定 org.memberSeesOwnerCapacity 關閉時，
  *     非 full 檢視者拿不到負責人席位那一列（換成空陣列，畫面形狀不變）；讀不到設定＝關閉（失效即收緊）。
  *     其他成員的配置一律不給（第 22 輪預檢 B1：成員只看自己的配置＋負責人那一列）；配置的備註串（cap:<席位>）同一條。
@@ -179,8 +179,9 @@ const projectOptional = (ctx: GateContext, row: Row, assigned: boolean) => {
 
 /** 獎金只給負責人與這個專案的帶領人（Owner #9）。帶獎金的里程碑對其他人換成 bonusHidden。 */
 function presentMilestoneBonus(ctx: GateContext, row: Row): Row {
-  if (!(Number(row.bonus) > 0)) return row
   if (levelOf(ctx, str(row.projectId)) === "lead") return row
+  // Owner #79（第 42 輪）：連「有沒有獎金」都保密——不是帶領人的人對每個里程碑都拿到同一種形狀
+  // （沒有 bonus 欄、一律 bonusHidden:true），分不出 0 與有金額。
   const rest: Row = { ...row }
   delete rest.bonus
   rest.bonusHidden = true
@@ -217,7 +218,8 @@ export function presentForViewer(collection: GatedStoreKey, value: unknown, ctx:
           docsAny.add(str(row.doc))
           if (full) docsFull.add(str(row.doc))
         }
-        out.push(full ? row : { ...row, logs: [] })
+        // 第 42 輪（預檢 36-5 收緊）：只剩名稱與狀態——負責、週期、專案、來源條文都不出伺服器（不只是畫面藏起來）
+        out.push(full ? row : { id: row.id, t: row.t, st: row.st, logs: [], limited: true })
       }
       ctx.kept.set("commitmentDocs", docsFull)
       ctx.kept.set("commitmentDocsAny", docsAny)

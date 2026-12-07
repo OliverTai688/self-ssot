@@ -1,5 +1,6 @@
 import "server-only"
 
+import { sessionDraftHash } from "@/lib/services/session-draft-hash"
 import { createHash, randomUUID } from "node:crypto"
 
 import type Anthropic from "@anthropic-ai/sdk"
@@ -523,7 +524,12 @@ export async function draftSessionNote(actor: AiActor, input: { rhythmId: unknow
   )
   if (!lines.length) return { draft: "", source: null, lines: 0, mock: !noteCommandLive() }
   await assertAiBudget(actor)
-  if (!noteCommandLive()) return { ...mockSessionDraft(str(rhythm.title), date, lines), mock: true }
+  if (!noteCommandLive()) {
+    const mock = mockSessionDraft(str(rhythm.title), date, lines)
+    // 預覽／沒接模型也記一份草稿雜湊（第 42 輪 O-09：沒改過的草稿由伺服器拒存）；不算進每日次數以外的任何費用
+    if (mock.draft) await rememberSessionDraft(actor, `${rhythmId}|${date}`, `節奏紀錄草稿（示範）· ${str(rhythm.title)} ${date}`, mock.draft, null)
+    return { ...mock, mock: true }
+  }
   const ledgerId = await reserveCall(actor, "session_draft", { type: "rhythm", ref: `${rhythmId}|${date}` }, `節奏紀錄草稿 · ${str(rhythm.title)} ${date}`, now)
   const out = await structured(actor, ledgerId, { model: SESSION_DRAFT_MODEL, maxTokens: SESSION_DRAFT_MAX_TOKENS, system: SESSION_DRAFT_SYSTEM, tool: SESSION_DRAFT_TOOL }, sessionDraftPrompt(str(rhythm.title), date, lines))
   const result = validateSessionDraft(out.raw, lines)
@@ -532,7 +538,20 @@ export async function draftSessionNote(actor: AiActor, input: { rhythmId: unknow
     throw new AiStateError("AI 這次沒有回出草稿，再試一次。")
   }
   if (result.source && result.source.kind === "journal") await settleCall(ledgerId, out.usage, { sources: [`line:${result.source.blockId}`] })
+  if (result.draft) await rememberSessionDraft(actor, `${rhythmId}|${date}`, "", result.draft, ledgerId)
   return { ...result, mock: false }
+}
+
+/** 記下發出去的節奏草稿雜湊（只存雜湊）：有帳本列就寫進那一列，沒有（示範）就另建一列 status=applied、沒有費用。 */
+async function rememberSessionDraft(actor: AiActor, ref: string, title: string, draft: string, ledgerId: string | null): Promise<void> {
+  const fields = [{ key: "draftHash", value: sessionDraftHash(draft) }] as unknown as Prisma.InputJsonValue
+  if (ledgerId) {
+    await db.operatingAiDraft.update({ where: { id: ledgerId }, data: { fields } })
+    return
+  }
+  await db.operatingAiDraft.create({
+    data: { workspaceId: actor.workspaceId, ownerId: actor.profileId, ownerKey: actor.seatKey, kind: "session_draft", subjectType: "rhythm", subjectRef: ref, title: title.slice(0, 120), status: "applied", fields, sources: [] as Prisma.InputJsonValue, usage: [] as Prisma.InputJsonValue },
+  })
 }
 
 /* ================================================================== */

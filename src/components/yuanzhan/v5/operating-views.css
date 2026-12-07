@@ -283,3 +283,10 @@ td[data-col="live"] .om-lc>span{flex:1;min-width:0;overflow:hidden;text-overflow
 /* 頭像：右側面板（實況、日曆當天清單、里程碑檢查器的負責、備註作者）的 .av 跟表格內一樣是 20px 圓形
    （共用 .ssot-avs 規則只管表格；這裡用範圍選擇器補，不改共用檔） */
 .sitv-ph .av,.sitv-side .av,.om-day-i .av,.om-lead .av,.om-insp .ssot-n>.av,.om-rhi .ssot-n>.av{width:20px;height:20px;min-width:20px;border-radius:50%;display:inline-grid;place-items:center;flex:none;font-size:10px;font-weight:700;vertical-align:middle;line-height:1;box-sizing:border-box}
+/* 第 42 輪（第 22 輪畫面 carry）：手機上總表也留「負責」欄（O-16 成員分得出哪些是自己的）；共用規則在 760 以下收人名欄，這張表例外，只留頭像＋名字縮寫 */
+@media(max-width:760px){
+  [data-ssot-tbl="opMaster"] .ssot-h-person[data-col="who"],[data-ssot-tbl="opMaster"] .ssot-d-person[data-col="who"]{display:table-cell;width:64px!important;max-width:64px}
+  [data-ssot-tbl="opMaster"] .ssot-d-person[data-col="who"] .ssot-who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:64px}
+}
+/* 第 42 輪（O-c）：出勤鎖定的確認浮層，一步步寫出會發生什麼 */
+.if-steps{margin:4px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:12.5px;line-height:1.5;color:var(--text-2,#adbac7)}

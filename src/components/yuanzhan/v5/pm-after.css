@@ -1,0 +1,110 @@
+/* 專案 · 第 42 輪：總表的專案狀態欄、里程碑負責人、需求書出處、甘特邊緣把手。顏色只用 token。 */
+.pma-ms{display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:100%;padding:2px 4px;margin:-2px -4px;border:0;border-radius:6px;background:transparent;color:var(--text,#e6edf3);font:inherit;text-align:left;cursor:pointer;min-width:0}
+.pma-ms:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pma-ms:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+.pma-ms-t{display:flex;align-items:center;gap:4px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12.5px}
+.pma-ms-t svg{flex:none;color:var(--pri,#6cb6ff)}
+.pma-ms em{font-style:normal;font-size:11.5px;color:var(--text-3,#768390)}
+.pma-ms em.late{color:var(--danger,#f47067)}
+.pma-ms em.none{color:var(--warn,#c69026)}
+.pma-prog{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.pma-prog i{display:block;width:40px;height:4px;border-radius:2px;background:var(--surface-2,#2d333b);overflow:hidden;flex:none}
+.pma-prog b{display:block;height:100%;background:var(--ok,#57ab5a)}
+.pma-prog em{font-style:normal;font-size:12px;color:var(--text-2,#adbac7)}
+.pma-own{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;padding:1px 4px;margin:-1px -4px;border:0;border-radius:6px;background:transparent;color:var(--text,#e6edf3);font:inherit;font-size:12.5px;white-space:nowrap}
+.pma-own>span{overflow:hidden;text-overflow:ellipsis}
+.pma-own em{font-style:normal;font-size:11px}
+.pma-own.ed{cursor:pointer}
+.pma-own.ed:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pma-own.ed:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+.pma-own svg{flex:none;color:var(--text-3,#768390)}
+.pma-src{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.pma-src-c{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;padding:1px 4px;margin:-1px -4px;border:0;border-radius:6px;background:transparent;color:var(--text,#e6edf3);font:inherit;font-size:12.5px;cursor:pointer}
+.pma-src-c:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pma-src-c:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+.pma-src-c b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pma-src-c span{color:var(--text-3,#768390);white-space:nowrap}
+.pma-src-c svg{flex:none;color:var(--text-3,#768390)}
+.pma-src-a{display:inline-flex;align-items:center;gap:8px}
+.pma-src-q{display:block;flex-basis:100%;margin:2px 0 0;padding-left:8px;border-left:2px solid var(--border,#373e47);color:var(--text-2,#adbac7);font-size:12px;line-height:1.5;quotes:none;overflow-wrap:anywhere}
+.pma-src-ctx{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin-top:4px;padding-left:8px;border-left:2px solid var(--pri,#6cb6ff)}
+.pma-src-ctx p{margin:0;display:flex;gap:6px;font-size:12px;line-height:1.55;color:var(--text-3,#768390);overflow-wrap:anywhere}
+.pma-src-ctx p span{flex:none;min-width:18px;color:var(--text-3,#768390);font-variant-numeric:tabular-nums}
+.pma-src-ctx p.on{color:var(--text,#e6edf3)}
+.pma-src-ctx .pmd-link{align-self:flex-start}
+.pmd-gbar.drag-ok{cursor:grab}
+.pmd-gh{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize;border-radius:3px}
+.pmd-gh.l{left:-3px}
+.pmd-gh.r{right:-3px}
+.pmd-gbar.drag-ok:hover .pmd-gh,.pmd-gbar.drag .pmd-gh{background:var(--pri,#6cb6ff);opacity:.55}
+@media (max-width:760px){
+  .pma-ms-t{font-size:12px}
+  .pma-src-a{gap:6px}
+}
+.pma-stage{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pma-stage .pma-prog i{width:36px}
+.pma-stage .pma-prog em{font-size:11px;color:var(--text-3,#768390)}
+.pma-stcell{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.pma-hl{display:inline-flex;align-items:center;gap:5px;padding:0 4px;margin:0 -4px;border:0;border-radius:6px;background:transparent;color:var(--text-2,#adbac7);font:inherit;font-size:11.5px;white-space:nowrap}
+.pma-hl.ed{cursor:pointer}
+.pma-hl.ed:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pma-hl.ed:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+.pma-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--text-3,#768390)}
+.pma-dot.ok{background:var(--ok,#57ab5a)}
+.pma-dot.warn{background:var(--warn,#c69026)}
+.pma-dot.danger{background:var(--danger,#f47067)}
+.pma-stage-h{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.pma-stage-h>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pma-stage .pma-ms{flex-direction:row;align-items:baseline;gap:6px;max-width:100%}
+.pma-stage .pma-ms em{flex:none}
+.pma-ms-none{font-size:11.5px}
+/* 手機（≤760）總表只留專案、狀態、待處理：下一個里程碑跟著狀態欄多一行，Owner 在手機上也看得到各專案走到哪 */
+.pma-st-m{display:none}
+@media (max-width:760px){
+  .pma-st-m{display:block;max-width:150px}
+  .pma-st-m:empty{display:none}
+  .pma-st-m .pma-ms{flex-direction:column;gap:0}
+}
+/* 總表的最新備註欄：照 after 一行省略，不讓長備註把整張表撐寬（撐寬會讓期 · 階段或備註被收掉） */
+[data-ssot-tbl="pmMt"] td[data-col="note"]{max-width:180px;overflow:hidden}
+[data-ssot-tbl="pmMt"] td[data-col="note"] .pm-mt-note{max-width:100%;overflow:hidden}
+[data-ssot-tbl="pmMt"] td[data-col="note"] .pm-mt-note>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* P-a：專案狀態浮層裡「會一起發生」 */
+.pma-fx{margin-top:8px;padding:8px 10px 2px;border-top:1px solid var(--border,#373e47);display:flex;flex-direction:column;gap:2px;font-size:12px;line-height:1.5;color:var(--text-2,#adbac7)}
+.pma-fx[hidden]{display:none}
+/* evidenceSlot（P-e）：佐證上傳位，照 after 一格一行（左：格名，右：檔案或拖放）；不加框卡片、不加隔線 */
+.pma-ev{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:start;column-gap:10px;row-gap:2px;padding:5px 0;min-width:0;border-radius:6px}
+.pma-ev.drag{background:var(--pri-bg,#13233a)}
+.pma-ev>:not(.pma-ev-h){grid-column:2}
+.pma-ev-h{grid-column:1;grid-row:1 / span 4;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;min-width:0}
+.pma-ev-h svg{flex:none;color:var(--text-3,#768390)}
+.pma-ev.has .pma-ev-h svg{color:var(--ok,#57ab5a)}
+.pma-ev-h b{font-weight:600}
+.pma-ev-up{display:inline-flex;align-items:center;gap:4px;padding:1px 4px;margin-left:-4px;border:0;border-radius:6px;background:transparent;color:var(--pri,#6cb6ff);font:inherit;font-size:11.5px;cursor:pointer}
+.pma-ev-up:hover,.pma-ev-none.pmt-kit-drop:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pma-ev-f{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:1px 4px;margin:0 -4px;border:0;border-radius:6px;background:transparent;color:var(--text,#e6edf3);font:inherit;text-align:left;cursor:pointer;min-width:0;max-width:100%}
+.pma-ev-f:hover{background:var(--hover-overlay,rgba(127,127,127,.08))}
+.pma-ev-q{font-size:12px;line-height:1.5;color:var(--text-2,#adbac7);quotes:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pma-ev-s{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-size:11px;color:var(--text-3,#768390);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pma-ev-none{font-size:12px}
+.pma-ev-none.pmt-kit-drop{justify-self:start;padding:1px 4px;margin-left:-4px;border:0;border-radius:6px;background:transparent;color:var(--text-3,#768390);font:inherit;font-size:12px;cursor:pointer}
+.pma-ev-f:focus-visible,.pma-ev-up:focus-visible,.pma-ev-none.pmt-kit-drop:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:1px}
+/* 寬度不夠、期 · 階段欄被收起來時（1180／1024／820），下一個里程碑改跟著狀態欄多一行，各專案走到哪仍看得到 */
+table:has(> thead th[data-col="stage"].ssot-xh) .pma-st-m{display:block;max-width:150px}
+table:has(> thead th[data-col="stage"].ssot-xh) .pma-st-m .pma-ms{flex-direction:column;gap:0}
+.pma-pop-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+/* 里程碑負責人的頭像：跟表格的人名欄同一個尺寸（ssot-avs .av） */
+.pma-own .av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:700;flex:none;vertical-align:middle}
+/* 對應文件的選單（i-src-pick）：一個選項一行；名稱不換行，右邊的段數或段落開頭省略 */
+#ssotPop.pma-pop-wide{width:320px;max-width:calc(100vw - 24px)}
+.ssot-po.pma-po{min-width:0}
+.ssot-po.pma-po .ssot-st{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ssot-po.pma-po em{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 第 42 輪畫面驗證：手機（375）開檢查器時，麵包屑第一段「專案」被擠成兩行（main 既有）。麵包屑每一段不換行、整條放不下就省略 */
+.drawer .dr-top .crumb{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.drawer .dr-top .crumb b{white-space:nowrap}
+.pmr-mytodo-inline{margin-top:16px}
+/* 第 42 輪畫面驗證（成員營運總表 820／375）：實況卡的「套用／不要／確認／修改／隱藏」在觸控寬度下被擠成 39.6px；
+   按鈕不換行、至少 44px（觸控目標），一列放不下就整顆換到下一行，不再一字一行 */
+.sitv-acts{flex-wrap:wrap}
+.sitv-acts .btn{white-space:nowrap;min-width:44px;flex:none}

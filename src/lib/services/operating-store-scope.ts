@@ -131,6 +131,8 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
       delete rest.budget
       delete rest.rate
       delete rest.cap
+      // 專案健康（第 42 輪）是帶領人對專案的判斷，只給參與的人
+      delete rest.health
       return rest
     })
   }
@@ -154,6 +156,36 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
   if ("assets" in store) {
     const levels = memberProjectLevels(store, scope.seatKeys)
     out.assets = arr(store.assets).filter((a) => memberCanSeeAsset(a, levels, scope.seatKeys))
+  }
+  // 第 42 輪安全驗證 B2：系統寫的變更備註（kind=change）若提到這位成員看不到的檔案名稱（舊版畫面寫過
+  // 「需求書出處：＜檔名＞ 第 N 段」），讀回時把檔名換掉；現在的畫面已經不寫檔名，這一層擋舊資料與舊分頁。
+  if ("objectComments" in out && "assets" in store) {
+    const seen = new Set(arr(out.assets).map((a) => str(a.id)))
+    const hidden = arr(store.assets)
+      .filter((a) => !seen.has(str(a.id)))
+      .map((a) => str(a.name))
+      .filter((name) => name.length >= 3)
+      .sort((a, b) => b.length - a.length)
+    if (hidden.length) {
+      out.objectComments = arr(out.objectComments).map((n) => {
+        if (n.kind !== "change" || typeof n.x !== "string") return n
+        let x = n.x as string
+        for (const name of hidden) if (x.includes(name)) x = x.split(name).join("（你看不到的文件）")
+        return x === n.x ? n : { ...n, x }
+      })
+    }
+  }
+  // 里程碑的需求書出處（第 42 輪 Owner #73）：指向的檔案這位成員看不到（機密、別專案、自己沒參與）就整個拿掉，
+  // 連 refCode 都不給；看得到的照給（段落文字由畫面從那份檔案讀回）。
+  if ("milestones" in out) {
+    const seen = new Set(arr(out.assets).map((a) => str(a.id)))
+    out.milestones = arr(out.milestones).map((m) => {
+      const src = m.src && typeof m.src === "object" ? (m.src as Row) : null
+      if (!src || seen.has(str(src.asset))) return m
+      const rest: Row = { ...m }
+      delete rest.src
+      return rest
+    })
   }
   if ("payroll" in store) out.payroll = arr(store.payroll).filter((p) => mine.has(str(p.who)))
   if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))
