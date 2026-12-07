@@ -88,3 +88,6 @@
 - 所有線的 ssot_fix*／ssot_probe 都在同一個 5546 上。**任何 agent 都不得停止、kill 或 pg_ctl stop 5546**；需要自己的 DB 就在 5546 上 `createdb` 複製庫（`createdb -T ssot_fix_x 新名`），用完 `dropdb`。
 - 若發現 5546 沒在跑，回報主 agent；重啟指令：`LC_ALL=en_US.UTF-8 pg_ctl -D /private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/452391cb-e605-407b-a606-c8931fcf0fa2/scratchpad/pg -l /private/tmp/claude-501/pg-shared-5546.log -o "-p 5546 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp/pgs-ss" start`
 - 停自己起的 dev server 只用 `dbmode.sh ... stop` 或 kill 自己記下的 PID，不要用「殺掉占用某 port 的程序」去碰別人的。
+
+## 複本不得 pnpm install（2026-12-07 第 42 輪發現）
+- 驗證 agent 把 worktree 複製或解快照到 scratchpad 時，node_modules 若是指回 worktree 的連結，**在複本跑 pnpm install 會改寫 worktree 本尊的 node_modules 連結**，複本刪掉後本尊全壞。任何 agent 都不得在複本或 worktree 跑 pnpm install；複本需要依賴時用 `ln -s <worktree>/node_modules` 唯讀使用。

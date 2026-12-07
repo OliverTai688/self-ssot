@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-49a 全站共用動作核心 — 2026-12-07
+- 結果：ui-actions.source.js／.css；UI_ACTIONS 登記表；主表接線；ssotDatePop／ssotPersonPop、狀態連動預覽；按鈕 24／28／36、觸控 40、一畫面一顆主按鈕；kbdHint、uiTip；金流 F-a／b／d／e。
+- 驗證：安全 PASS；畫面修正兩次後 PASS；CI PASS。
+
 ### LOOP-44 實況訪談延後項＋#74～#76 — 2026-12-07
 - 結果：每題錄音（R2、只本人可聽、不可刪、90 天封存）；瀏覽器離線 Whisper（wasm 自家網域提供、模型權重從 huggingface 下載）＋繁體轉換；Claude 依本人確認文字產生建議、本人套用以本人名義走命令管線寫回；#68～#71。
 - 驗證：安全、畫面各修正一次後 PASS；CI PASS。
