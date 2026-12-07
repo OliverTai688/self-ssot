@@ -47,6 +47,17 @@ import {
   type QuickDraft,
 } from "@/lib/ai/note-commands/quick-add"
 import {
+  ATTENDANCE_ALLOC_MAX_LINES,
+  ATTENDANCE_ALLOC_MAX_TOKENS,
+  ATTENDANCE_ALLOC_MODEL,
+  ATTENDANCE_ALLOC_SYSTEM,
+  ATTENDANCE_ALLOC_TOOL,
+  attendanceAllocPrompt,
+  mockAttendanceAlloc,
+  validateAttendanceAlloc,
+  type AllocResult,
+} from "@/lib/ai/note-commands/attendance-alloc"
+import {
   mockSessionDraft,
   rankSessionLines,
   SESSION_DRAFT_MAX_TOKENS,
@@ -550,4 +561,48 @@ export async function parseQuickAdd(actor: AiActor, input: { text: unknown; kind
   const ledgerId = await reserveCall(actor, "quick_parse", { type: "quick", ref: input.kind }, `快速新增 · ${text.slice(0, 40)}`, now)
   const out = await structured(actor, ledgerId, { model: QUICK_MODEL, maxTokens: QUICK_MAX_TOKENS, system: QUICK_SYSTEM, tool: QUICK_TOOL }, quickPrompt(text, ctx))
   return { draft: validateQuickParse(out.raw, text, ctx), mock: false }
+}
+
+/* ================================================================== */
+/* O-15 出勤：AI 依本人的日誌建議專案分配（第 22 輪）                     */
+/* ================================================================== */
+
+/**
+ * 只讀「本人」那一週寫在圓展空間的日誌（不讀私人日誌、不讀別人的，預檢第 22 輪 B4）；回建議，不寫入
+ * （畫面填進右側欄位，人改過按「存分配」才走命令管線——出勤連動薪資）。
+ * 這一週要是本人自己的、已經有時間；可分配的專案＝負責人全部、成員只有參與的（過了關卡的 store）。
+ * 那一週沒有日誌就不呼叫模型（不花錢、不記帳）。呼叫前先佔帳（每日次數與月預算在呼叫前）。
+ */
+export async function suggestAttendanceAlloc(actor: AiActor, input: { from: unknown }, now = new Date()): Promise<AllocResult & { mock: boolean }> {
+  const from = str(input.from).slice(0, 10)
+  const monday = /^\d{4}-\d{2}-\d{2}$/.test(from) && !Number.isNaN(Date.parse(`${from}T00:00:00Z`)) && new Date(`${from}T00:00:00Z`).getUTCDay() === 1
+  if (!monday) throw new NoteCommandError(400, "bad_request", "缺少週次（週一日期）。")
+  const { store } = await loadOperatingStoreWithPrivacy(actor.workspaceId, actor.profileId)
+  assertGated(store)
+  const s = store as unknown as Row
+  const sheet = (s.timesheet && typeof s.timesheet === "object" ? (s.timesheet as Record<string, unknown>) : {})[actor.seatKey]
+  const week = arr(sheet).find((w) => str(w.from) === from)
+  if (!week) throw new AiNotFoundError("找不到這一週的出勤。")
+  const total = (Array.isArray(week.days) ? (week.days as unknown[]) : []).reduce<number>((a, m) => a + (Number(m) || 0), 0)
+  if (!total) throw new NoteCommandError(400, "bad_request", "先填這週每天的時間，再請 AI 建議分配。")
+  const mine = isOwnerSeat(actor.seatKey) ? null : memberProjectIds(s, [actor.seatKey])
+  const projects = arr(s.projects)
+    .filter((p) => str(p.id) && (!mine || mine.has(str(p.id))))
+    .map((p) => ({ id: str(p.id), name: str(p.t) }))
+  if (!projects.length) return { suggestions: [], note: "你目前沒有參與的專案；這週的時間都算公司層級。", lines: 0, mock: !noteCommandLive() }
+  const sunday = taipeiDay(new Date(`${from}T12:00:00+08:00`), 6)
+  const lines = (
+    await companyLines(actor.workspaceId, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${sunday}T00:00:00.000Z`), authorIds: await profileIdsOf([actor.seatKey]) })
+  )
+    .filter((l) => l.author === actor.seatKey)
+    .slice(0, ATTENDANCE_ALLOC_MAX_LINES)
+  if (!lines.length) return { suggestions: [], note: "這週還沒有圓展空間日誌可以讀。", lines: 0, mock: !noteCommandLive() }
+  await assertAiBudget(actor)
+  if (!noteCommandLive()) return { ...mockAttendanceAlloc(total, projects, lines), mock: true }
+  const ledgerId = await reserveCall(actor, "attendance_alloc", { type: "timesheet", ref: `${actor.seatKey}|${from}` }, `出勤分配建議 · ${from}`, now)
+  const out = await structured(actor, ledgerId, { model: ATTENDANCE_ALLOC_MODEL, maxTokens: ATTENDANCE_ALLOC_MAX_TOKENS, system: ATTENDANCE_ALLOC_SYSTEM, tool: ATTENDANCE_ALLOC_TOOL }, attendanceAllocPrompt(from, total, projects, lines))
+  const result = validateAttendanceAlloc(out.raw, total, projects, lines)
+  const used = result.suggestions.map((x) => (x.source.kind === "journal" ? `line:${x.source.blockId}` : "")).filter(Boolean)
+  if (used.length) await settleCall(ledgerId, out.usage, { sources: used })
+  return { ...result, mock: false }
 }

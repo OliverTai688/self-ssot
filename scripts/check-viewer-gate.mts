@@ -159,6 +159,14 @@ check("週配置：§20.4 開關打開時，成員拿得到負責人那一列", 
   const ownerOff = presentStoreForViewer(makeStore(), { ...owner, org: { memberSeesOwnerCapacity: false } }) as Row
   check("週配置：開關關閉不影響負責人", JSON.stringify(ownerOff.capacity) === JSON.stringify(makeStore().capacity))
 }
+// assert-change: 第 22 輪預檢 B1：成員只看自己的配置（＋§20.4 的負責人那一列），其他成員的配置與配置備註串不給（只收緊）
+{
+  const three = { ...makeStore(), capacity: { yz: [["Product", 50, null]], lily: [["Client Delivery", 60, null]], mia: [["R22 其他成員的類別", 100, null]] }, objectComments: [{ id: "N-CAP-MIA", parent: "cap:mia", x: "R22 其他成員的配置備註" }, { id: "N-CAP-LILY", parent: "cap:lily", x: "自己的配置備註" }] }
+  const v22 = presentStoreForViewer(three, lily) as Row
+  check("週配置（第 22 輪）：其他成員的配置換成空陣列，自己的與負責人的照給", JSON.stringify(v22.capacity) === JSON.stringify({ yz: [["Product", 50, null]], lily: [["Client Delivery", 60, null]], mia: [] }), JSON.stringify(v22.capacity))
+  check("週配置（第 22 輪）：配置備註串只給本人（cap:<席位>）", ids(v22, "objectComments").has("N-CAP-LILY") && !ids(v22, "objectComments").has("N-CAP-MIA") && !JSON.stringify(v22).includes("R22 其他成員"))
+  check("週配置（第 22 輪）：負責人照舊全部", JSON.stringify((presentStoreForViewer(three, owner) as Row).capacity) === JSON.stringify(three.capacity))
+}
 check("公司層級的集合照給", ids(member, "goals").has("GOAL-1"))
 check("成員的 store 標記為已過關卡", wasPresented(member))
 

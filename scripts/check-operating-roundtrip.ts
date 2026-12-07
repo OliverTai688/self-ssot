@@ -1082,6 +1082,76 @@ async function main() {
       await db.rhythm.deleteMany({ where: { workspaceId, workbenchRef: { in: [RY, RB] } } })
     }
 
+    // 第 22 輪（新版介面 O-13～O-16）：配置只能本人改（負責人也不能改別人的「目前」格）；配置的備註串（cap:<席位>）
+    // 只有本人與負責人能寫、讀；「帶到月營運會議」的議題物件掛著會議（payload.agenda.meeting）存得進去、讀得回來；
+    // AI 依日誌建議分配只讀本人的圓展空間日誌、只認本人的週、不寫入。
+    {
+      const V = `R22-${ts}`
+      const capOther = await run("lily", `rt-r22-cap-other-${ts}`, [{ collection: "capacity", id: "yz", op: "update", after: [["Product", 100, null]] as never }])
+      check("R22 O-13 · a member cannot change the owner's capacity (forbidden)", !capOther.applied && capOther.rejected?.code === "forbidden", JSON.stringify(capOther.rejected ?? "applied"))
+      const note = (parent: string, w: string, at: string, x: string) => ({ collection: "objectComments" as const, id: `${parent}|${w}|${at}`, op: "create" as const, after: { parent, w, ts: at, x, kind: "note" } })
+      const grab = await run("lily", `rt-r22-capnote-grab-${ts}`, [note("cap:yz", "lily", "2026-11-23T10:00:00.000Z", `${V} 成員寫在負責人的配置`)])
+      check("R22 O-13 · a member cannot write on someone else's capacity notes (forbidden)", !grab.applied && grab.rejected?.code === "forbidden", JSON.stringify(grab.rejected ?? "applied"))
+      const own = await run("lily", `rt-r22-capnote-own-${ts}`, [note("cap:lily", "lily", "2026-11-23T10:01:00.000Z", `${V} 自己的配置備註`)])
+      const ownerOn = await run("yz", `rt-r22-capnote-owner-${ts}`, [note("cap:lily", "yz", "2026-11-23T10:02:00.000Z", `${V} 負責人寫在 Lily 的配置`), note("cap:yz", "yz", "2026-11-23T10:03:00.000Z", `${V} 負責人自己的配置備註`)])
+      check("R22 O-13 · the member writes on her own capacity notes; the owner writes on both", own.applied && ownerOn.applied, JSON.stringify([own.rejected, ownerOn.rejected]))
+      const lilyNotes = (((await loadOperatingStore(workspaceId, lilyProfile.id)) as unknown as { objectComments?: Array<{ parent?: string; x?: string }> }).objectComments ?? []).filter((n) => String(n.x ?? "").startsWith(V))
+      check("R22 O-13 · after reload the member sees both notes on her capacity and none on the owner's", lilyNotes.length === 2 && lilyNotes.every((n) => n.parent === "cap:lily"), JSON.stringify(lilyNotes))
+      const yzNotes = (((await loadOperatingStore(workspaceId, yzProfile.id)) as unknown as { objectComments?: Array<{ x?: string }> }).objectComments ?? []).filter((n) => String(n.x ?? "").startsWith(V))
+      check("R22 O-13 · the owner sees all three", yzNotes.length === 3, JSON.stringify(yzNotes))
+
+      const AG = `AG-${V}`
+      const agRow = { id: AG, type: "agenda", subType: "agenda", title: "配置偏離約定 · Lily · Client", titleAuto: false, space: "team", author: "yz", day: "2026-11-23", secs: [{ title: "內文", blocks: [] }], agenda: { due: "2026-12-18", bornDay: "2026-11-23", carried: [], doneAt: 0, owner: "", meeting: { rhythmId: "RH-MONTHLY", date: "2026-12-18", title: "月營運會議" }, from: { kind: "capacity", key: "cap:lily:Client", seat: "lily", cat: "Client", commitment: "C-014" } } }
+      const agW = await run("yz", `rt-r22-agenda-${ts}`, [{ collection: "docObjects", id: AG, op: "create", after: agRow as never }])
+      const agBack = (((await loadOperatingStore(workspaceId, yzProfile.id)) as unknown as { docObjects?: Array<{ id: string; agenda?: { meeting?: { date?: string }; from?: { key?: string } } }> }).docObjects ?? []).find((d) => d.id === AG)
+      check("R22 O-13 · 「帶到月營運會議」 agenda stores the meeting and source and reloads (no new table)", agW.applied && agBack?.agenda?.meeting?.date === "2026-12-18" && agBack.agenda.from?.key === "cap:lily:Client", JSON.stringify([agW.rejected, agBack?.agenda]))
+
+      // AI 依日誌建議分配（示範模式，不呼叫外部模型）
+      const providerBefore = process.env.JOURNAL_AI_PROVIDER
+      process.env.JOURNAL_AI_PROVIDER = "mock"
+      const PR = `PRJ-${V}`
+      const pname = `R22 柏翰測試 ${ts}`
+      const FROM = "2031-05-05"
+      const jdays = ["2031-05-05", "2031-05-06"].map((d) => new Date(`${d}T00:00:00.000Z`))
+      const cleanJ = () => db.operatingJournalEntry.deleteMany({ where: { workspaceId, onDate: { in: jdays }, authorId: { in: [yzProfile.id, lilyProfile.id] } } })
+      await cleanJ()
+      const lilySheet = () => ((((loadOperatingStore(workspaceId, lilyProfile.id)) as unknown) as Promise<{ timesheet?: Record<string, unknown> }>).then((st) => ((st.timesheet ?? {}).lily as Array<Record<string, unknown>>) ?? []))
+      try {
+        const setup = await run("yz", `rt-r22-ai-setup-${ts}`, [{ collection: "projects", id: PR, op: "create", after: { ...project(PR, "lily", pname) } as never }])
+        check("R22 setup: a project lily leads", setup.applied, JSON.stringify(setup.rejected ?? ""))
+        const weeks = (await lilySheet()).filter((w) => w.from !== FROM)
+        const addW = await run("lily", `rt-r22-week-${ts}`, [{ collection: "timesheet", id: "lily", op: "update", after: [...weeks, { wk: "2031-W19", from: FROM, days: [480, 480, 0, 0, 0, 0, 0], est: [0, 0, 0, 0, 0, 0, 0], st: "draft", conf: "", alloc: {} }] as never }])
+        check("R22 O-15 · the member creates her own week (first cell)", addW.applied, JSON.stringify(addW.rejected ?? ""))
+        const fill = await run("yz", `rt-r22-week-owner-${ts}`, [{ collection: "timesheet", id: "lily", op: "update", after: [...weeks, { wk: "2031-W19", from: FROM, days: [600, 480, 0, 0, 0, 0, 0], est: [0, 0, 0, 0, 0, 0, 0], st: "draft", conf: "", alloc: {} }] as never }])
+        check("R22 O-14 · the owner cannot fill in a member's week (forbidden)", !fill.applied && fill.rejected?.code === "forbidden", JSON.stringify(fill.rejected ?? "applied"))
+        const blk = (id: string, text: string) => ({ id, t: "p", text })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jdays[0], visibility: "company", blocks: [blk("r22l1", `寫 ${pname} 驗收報告`), blk("r22l2", "整理桌面")] } })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: lilyProfile.id, onDate: jdays[1], visibility: "private", blocks: [blk("r22p1", `R22私人 ${pname} 心情`)] } })
+        await db.operatingJournalEntry.create({ data: { workspaceId, authorId: yzProfile.id, onDate: jdays[1], visibility: "company", blocks: [blk("r22y1", `R22負責人 ${pname} 報價`)] } })
+        const noteSvc = await import("../src/lib/services/operating-note-command.service")
+        const lilyA = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+        const sug = await noteSvc.suggestAttendanceAlloc(lilyA as never, { from: FROM })
+        const sj = JSON.stringify(sug)
+        check("R22 O-15 · AI suggests her project with a source from her own company journal", sug.suggestions.length === 1 && sug.suggestions[0].projectId === PR && sug.suggestions[0].source.kind === "journal" && sug.suggestions[0].source.ref === "lily" && sug.suggestions[0].source.day === "2031-05-05", sj)
+        check("R22 O-15 · the private journal and the owner's journal are not read", !/R22私人|R22負責人/.test(sj) && sug.lines === 2, sj)
+        check("R22 O-15 · nothing is written (allocation stays empty until she saves)", JSON.stringify((await lilySheet()).find((w) => w.from === FROM)?.alloc ?? {}) === "{}")
+        const yzA = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+        const yzTry = await noteSvc.suggestAttendanceAlloc(yzA as never, { from: FROM }).then(() => "ok", (e: { name?: string; message?: string }) => e.name ?? "error")
+        check("R22 O-15 · the owner cannot ask for a member's week (only her own week counts)", yzTry !== "ok", yzTry)
+        const bad = await noteSvc.suggestAttendanceAlloc(lilyA as never, { from: "2031-05-06" }).then(() => "ok", (e: { code?: string }) => e.code ?? "error")
+        check("R22 O-15 · a non-Monday is a bad request", bad === "bad_request", bad)
+      } finally {
+        await cleanJ()
+        const weeks = (await lilySheet()).filter((w) => w.from !== FROM)
+        await run("lily", `rt-r22-week-clean-${ts}`, [{ collection: "timesheet", id: "lily", op: "update", after: weeks as never }])
+        await db.project.deleteMany({ where: { operatingProfile: { workbenchRef: PR } } })
+        if (providerBefore === undefined) delete process.env.JOURNAL_AI_PROVIDER
+        else process.env.JOURNAL_AI_PROVIDER = providerBefore
+      }
+      await db.operatingDocObject.deleteMany({ where: { workspaceId, workbenchRef: AG } })
+      await db.operatingComment.deleteMany({ where: { workspaceId, body: { startsWith: V } } })
+    }
+
     // 第 13 輪（新版介面 F-07、F-10）：加註只新增、已勾稽的金額鎖定、解除勾稽只有負責人、退回補件只有負責人記。
     {
       const R = `R13-${ts}`

@@ -1992,6 +1992,9 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
     throw new ForbiddenChangeError(existingIsAi ? "AI 備註不能修改。" : "AI 備註只能由系統的 AI 流程寫入。")
   }
   if (!existingComment && authorKey !== ctx.actorKey) throw new ForbiddenChangeError("留言只能用自己的名義送出。")
+  // 第 22 輪（O-13）：配置的備註串（parent＝cap:<席位>）只有那個人自己與負責人能寫（讀取端 viewer-gate 同一條）
+  const capParent = /^cap:([A-Za-z0-9_-]{1,40})$/.exec(str(row.parent) ?? "")
+  if (capParent && capParent[1] !== ctx.actorKey && !isOwnerActor(ctx)) throw new ForbiddenChangeError("配置的備註只有本人與負責人能寫。")
   // 專案備註串（P-18，沿用留言結構）：備註掛在專案上時，只有看得到這個專案的人能寫
   // （負責人、帶領人、參與者，含負責人設成「檢視」的人）；讀取端同一條（operating-store-scope.ts）。
   if (targetType === "object" && (!existingComment || existingComment.targetRef !== (str(row.parent) ?? ""))) {

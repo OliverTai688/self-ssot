@@ -18,6 +18,7 @@
  *   - 承諾（commitments）掛在沒參與的專案：名稱與狀態照給、拿掉 logs（預檢 36-5）。
  *   - 週配置（capacity）：Owner §20.4 的組織設定 org.memberSeesOwnerCapacity 關閉時，
  *     非 full 檢視者拿不到負責人席位那一列（換成空陣列，畫面形狀不變）；讀不到設定＝關閉（失效即收緊）。
+ *     其他成員的配置一律不給（第 22 輪預檢 B1：成員只看自己的配置＋負責人那一列）；配置的備註串（cap:<席位>）同一條。
  *   - 負責人或可切換身分的共用帳號（full）：全部照給，關卡不動任何一列。
  *   - AI 共享對話（commonViewer）：答案每個席位都讀得到，所以專案子列只給「所有非 full 席位都看得到」的專案
  *     （逐席位參與等級取最低＝可見集合的交集），任何一步失敗就退到「不帶任何專案子列」。
@@ -165,6 +166,8 @@ function keep(ctx: GateContext, collection: string, rows: Row[], test: (row: Row
   return out
 }
 
+/** 配置的備註串掛在 cap:<席位>（第 22 輪 O-13）。 */
+export const CAP_NOTE_PARENT = /^cap:([A-Za-z0-9_-]{1,40})$/
 const mineSeat = (ctx: GateContext, key: unknown) => !!str(key) && ctx.viewer.seatKeys.includes(str(key))
 const anyMine = (ctx: GateContext, keys: unknown) => Array.isArray(keys) && keys.some((k) => mineSeat(ctx, k))
 
@@ -244,7 +247,8 @@ export function presentForViewer(collection: GatedStoreKey, value: unknown, ctx:
         if (mineSeat(ctx, seat)) out[seat] = rows
         else if (!owners || !owners.length) out[seat] = [] // 不知道誰是負責人（沒給或席位表讀不到＝空）：只留自己的
         else if (owners.includes(seat)) out[seat] = ownerVisible ? rows : []
-        else out[seat] = rows // 其他成員之間照舊（§20.4 只管負責人那一列）
+        // 第 22 輪預檢 B1（O-13／O-16 左樹「我的配置」）：成員只看自己的配置＋負責人那一列，其他成員的不給（只收緊）
+        else out[seat] = []
       }
       return out
     }
@@ -261,6 +265,9 @@ export function presentForViewer(collection: GatedStoreKey, value: unknown, ctx:
       return keep(ctx, collection, arr(value), (row) => {
         const parent = str(row.parent)
         if (ctx.levels.has(parent)) return visibleProject(ctx, parent)
+        // 第 22 輪（O-13）：配置的備註串（parent＝cap:<席位>）跟著配置——只有那個人自己（與負責人，full）看得到
+        const cap = CAP_NOTE_PARENT.exec(parent)
+        if (cap) return mineSeat(ctx, cap[1])
         return !ctx.dropped.has(parent)
       })
     case "agenda-project":

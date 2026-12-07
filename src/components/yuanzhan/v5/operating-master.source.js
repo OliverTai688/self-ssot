@@ -546,7 +546,7 @@ function omTree(viewTab) {
     <div class="om-th">類型</div>
     <div class="om-sub">${OM_KIND_ORDER.map(k => item('k:' + k, rows.filter(r => r.kind === k).length)).join('')}</div>
     <div class="om-th">人與時間</div>
-    ${guest('配置', 'capacity', 0)}${guest('出勤', 'capacity', 3)}
+    ${typeof oplTreeNodes === 'function' ? oplTreeNodes() : guest('配置', 'capacity', 0) + guest('出勤', 'capacity', 3)}
     ${omCrumbNodes()}
   </nav>`;
 }

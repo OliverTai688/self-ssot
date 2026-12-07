@@ -94,6 +94,7 @@ const KINDS: Record<string, string> = {
   PXCMTLOG: "沒參與專案的承諾紀錄（logs）",
   PXDOC: "只被沒參與專案的承諾引用的來源文件（合約名稱與條文原文，第 36 輪）",
   CAPOWNER: "負責人的週配置（§20.4 開關關閉時）",
+  CAPNOTE: "負責人的配置備註串（cap:yz，第 22 輪）",
   AIMEMP: "負責人的私人 AI 記憶",
   AIMEMPX: "沒參與專案的 AI 記憶",
   AIMEMFIN: "金流 AI 記憶",
@@ -222,6 +223,8 @@ async function main() {
     else await db.organizationSetting.deleteMany({ where: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } })
   })
   await seed("capacity", [{ collection: "capacity", id: "yz", op: "update", after: [[MARK("CAPOWNER"), 100, null]] as never }])
+  // 第 22 輪（O-13）：配置的備註串只有本人與負責人看得到
+  await seed("capnote", [{ collection: "objectComments", id: `cap:yz|yz|${noteTs}`, op: "create", after: { parent: "cap:yz", w: "yz", ts: noteTs, x: MARK("CAPNOTE"), kind: "note" } }])
   await db.organizationSetting.upsert({
     where: { orgKey_key: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity" } },
     create: { orgKey: "yzedtech", key: "org.memberSeesOwnerCapacity", value: false, updatedById: ownerProfile.id },
