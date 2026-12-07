@@ -45,6 +45,10 @@ export const RESPONSE_GATE = {
   meta: "no_rows",
   /** 稽核軌跡：路由本身只給負責人 */
   audit: "owner_only",
+  /** 稽核紀錄（第 37 輪 G-18）：整頁只給負責人；成員只有帶列代號、自己的改動；私人只給代號、金額只給負責人（operating-audit-trail.service.ts） */
+  "audit.trail": "owner_only｜成員只看自己的改動（operating-audit-trail.service.ts presentAuditRow）",
+  /** 垃圾桶（第 37 輪）：只列本人能還原的已刪列，每一列都跑過還原試算（operating-audit-trail.service.ts＋restoreOperatingRow dryRun） */
+  trash: "restoreOperatingRow dryRun（刪除守門＋可見性關卡）",
   /** 確認文件（Word）：generateArtifact 只給負責人（operating-artifacts.service.ts） */
   artifact: "owner_only（operating-artifacts.service.ts）",
   /** 確認文件定稿原檔（第 43 輪）：負責人每一版；成員只有自己獎金確認值指向的那一份那一版（readArtifactOriginal） */

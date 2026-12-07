@@ -530,6 +530,7 @@ function jxLocHtml() {
     <div class="jx-loc-t">日誌</div>
     <div class="jx-loc-g" role="group" aria-label="日誌的頁">${pages.map((p, i) => `<button type="button" class="${S.tab === i ? 'on' : ''}" data-jx-page="${i}" ${bind('click', () => { jxLocToggle(false); setTab(i); })}>${esc(p)}</button>`).join('')}</div>
     <div class="jx-loc-a"><button type="button" class="btn sm" data-jx-search ${bind('click', () => { jxLocToggle(false); root.querySelector('.gs-tools .omni')?.click(); })}>${svg('search', 13)} 搜尋</button><button type="button" class="btn sm" data-jx-private ${bind('click', () => { jxLocToggle(false); switchSpace('personal'); })}>${svg('lock', 12)} 個人空間</button></div>
+    <div class="jx-loc-a jx-loc-x"><button type="button" class="btn sm" data-jx-notice ${bind('click', () => { jxLocToggle(false); root.querySelector('#noticeBtn')?.click(); })}>${svg('bell', 13)} 通知${(n => (n && n !== '0' ? `<em class="jx-loc-n">${esc(n)}</em>` : ''))((root.querySelector('#noticeN') || {}).textContent || '')}</button><button type="button" class="btn sm" data-jx-acct ${bind('click', () => { jxLocToggle(false); root.querySelector('#userBtn')?.click(); })}><span class="av ${(ME() || {}).cls || ''} jx-loc-av">${esc((ME() || {}).s || '')}</span> ${esc(person(DB.me))} · 帳號</button></div>
   </div>`;
 }
 function jxLocToggle(on) {

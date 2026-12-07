@@ -4700,6 +4700,221 @@ async function main() {
       const leftovers = (await db.occasion.count({ where: { id: occId } })) + (await db.project.count({ where: { id: prId } })) + (await db.operatingTransaction.count({ where: { id: txId } }))
       check("R40 · test cleanup really removes the rows (hard-delete channel)", leftovers === 0, String(leftovers))
     }
+    // ---- 第 37 輪（G-18 稽核紀錄）：前後值、遮蔽、被拒的寫入、成員只看自己的、垃圾桶只列能還原的 ----
+    {
+      const { listAuditTrail, listTrash } = await import("../src/lib/services/operating-audit-trail.service")
+      const { restoreOperatingRow } = await import("../src/lib/services/operating-commands.service")
+      const K = `R37-${ts}`
+      const owner = { profileId: yzProfile.id, actorKey: "yz", owner: true }
+      const member = { profileId: lilyProfile.id, actorKey: "lily", owner: false }
+      const logOf = async (ref: string) => db.operatingCommandLog.findUnique({ where: { workspaceId_clientRefHash: { workspaceId, clientRefHash: createHash("sha256").update(ref).digest("hex") } } })
+      type Vals = { v?: number; priv?: boolean; pending?: boolean; refs: Record<string, { op: string; priv?: boolean; s?: Record<string, unknown>; b?: Record<string, unknown> | null; nb?: boolean; want?: Record<string, unknown> }> }
+
+      // 前後值：伺服器從這一列上一筆紀錄取前值，不靠前端。
+      const PRJ = `PRJ-${K}`
+      const ISS = `ISS-${K}`
+      const IL = `ISS-${K}-L`
+      const mk = await run("yz", `rt-r37-setup-${ts}`, [
+        { collection: "projects", id: PRJ, op: "create", after: project(PRJ, "yz", "R37 專案") },
+        { collection: "issues", id: ISS, op: "create", after: issue(ISS, PRJ, "yz", "Todo") },
+        { collection: "issues", id: IL, op: "create", after: issue(IL, PRJ, "lily", "Todo") },
+      ])
+      const up = await run("yz", `rt-r37-upd-${ts}`, [{ collection: "issues", id: ISS, op: "update", after: { ...issue(ISS, PRJ, "yz", "Todo"), t: "R37 改過的標題" } }])
+      const upLog = await logOf(`rt-r37-upd-${ts}`)
+      const upVals = upLog?.auditValues as Vals | null
+      const rv = upVals?.refs[`issues:${ISS}`]
+      // 第一次修正 B1：值是交易提交後伺服器讀回的那一列（不是前端送的 after）；前值＝上一筆讀回的樣子
+      const readBack = (await db.projectTask.findUnique({ where: { id: resolveWorkbenchRowId("issues", ISS) }, select: { title: true } }))?.title
+      check("R37 · B1: the audit row stores the server read-back row (after) and the previous read-back (before), no pending left",
+        mk.applied && up.applied && !upVals?.pending && rv?.s?.t === readBack && readBack === "R37 改過的標題" && rv?.b?.t === "測試工作 " + ISS, JSON.stringify(upVals))
+      const ownerTrail = await listAuditTrail(owner, { ref: `issues:${ISS}` })
+      const shown = ownerTrail.rows.find((r) => r.id === upLog?.id)
+      check("R37 · the owner's record tab for the row lists the change with field, before and after",
+        !!shown && shown.changes[0]?.fields.some((f) => f.k === "t" && f.before === "測試工作 " + ISS && f.after === "R37 改過的標題"), JSON.stringify(shown))
+
+      // 成員：整頁拿不到；物件紀錄分頁只看自己的改動（同一列負責人的改動不出現）。
+      const memberPage = await listAuditTrail(member, {})
+      const lilyEdit = await run("lily", `rt-r37-lily-upd-${ts}`, [{ collection: "issues", id: IL, op: "update", after: { ...issue(IL, PRJ, "lily", "Doing") } }])
+      const ownerEdit = await run("yz", `rt-r37-yz-upd-${ts}`, [{ collection: "issues", id: IL, op: "update", after: { ...issue(IL, PRJ, "lily", "Doing"), t: "R37 負責人改的" } }])
+      const memberTab = await listAuditTrail(member, { ref: `issues:${IL}` })
+      const lilyLogId = (await logOf(`rt-r37-lily-upd-${ts}`))?.id
+      check("R37 · a member gets no audit page (only the record tab with a row code)", memberPage.rows.length === 0 && memberPage.meta === null)
+      check("R37 · a member's record tab shows only her own changes to that row",
+        lilyEdit.applied && ownerEdit.applied && memberTab.rows.length >= 1 && memberTab.rows.every((r) => r.actor === "lily") && memberTab.rows.some((r) => r.id === lilyLogId) && !JSON.stringify(memberTab).includes("R37 負責人改的"),
+        JSON.stringify([lilyEdit.rejected, ownerEdit.rejected, memberTab.rows.map((r) => [r.actor, r.label])]))
+
+      // 金額前後值只給負責人：成員自己的報帳，她的紀錄分頁看得到改了金額、看不到數字。
+      const RB = `RB-${K}`
+      const rb1 = await run("lily", `rt-r37-rb-${ts}`, [{ collection: "reimb", id: RB, op: "create", after: reimb(RB, "lily", 3710, "待審") }])
+      const rb2 = await run("lily", `rt-r37-rb-upd-${ts}`, [{ collection: "reimb", id: RB, op: "update", after: reimb(RB, "lily", 3720, "待審") }])
+      const rbMember = await listAuditTrail(member, { ref: `reimb:${RB}` })
+      const rbOwner = await listAuditTrail(owner, { ref: `reimb:${RB}` })
+      const rbUpd = (await logOf(`rt-r37-rb-upd-${ts}`))?.id
+      const mAmt = rbMember.rows.find((r) => r.id === rbUpd)?.changes[0]?.fields.find((f) => f.k === "amt")
+      const oAmt = rbOwner.rows.find((r) => r.id === rbUpd)?.changes[0]?.fields.find((f) => f.k === "amt")
+      // 第一次修正 B1：非負責人的值過 viewer-gate＋finance-mask（金流集合的數字遮成 ▇▇），負責人看讀回的原值
+      check("R37 · money: the member's record tab shows the amount changed but finance-masked; the owner sees the read-back numbers",
+        rb1.applied && rb2.applied && mAmt?.before === "▇▇" && mAmt?.after === "▇▇" && !JSON.stringify(rbMember).includes("3720") && oAmt?.before === "3710" && oAmt?.after === "3720",
+        JSON.stringify([mAmt, oAmt, rb1.rejected, rb2.rejected]))
+
+      // 私人：脈絡（dayLogs）只存代號，負責人的稽核頁看不到內容，搜尋也試不出來。
+      const SECRET = `SECRETR${ts.toString(36).replace(/[0-9]/g, "x")}`
+      const DL = `DL-${K}`
+      const dl = await run("lily", `rt-r37-dl-${ts}`, [{ collection: "dayLogs", id: DL, op: "create", after: { id: DL, day: "2026-12-06", w: "lily", t: "10:00", at: 1764900000000, kind: "act", text: `R37 ${SECRET}` } }])
+      const dlLog = await logOf(`rt-r37-dl-${ts}`)
+      const dlVals = dlLog?.auditValues as Vals | null
+      const ownerAll = await listAuditTrail(owner, { who: "lily" })
+      const ownerSearch = await listAuditTrail(owner, { q: SECRET })
+      check("R37 · private day log: stored as a code only (no snapshot, no diff)", dl.applied && !!dlVals?.priv && !dlVals.refs[`dayLogs:${DL}`]?.s && !JSON.stringify(dlLog?.auditValues).includes(SECRET), JSON.stringify(dlVals))
+      check("R37 · the owner's audit page masks a member's private row and never carries its text",
+        !!ownerAll.rows.find((r) => r.id === dlLog?.id)?.masked && !JSON.stringify(ownerAll).includes(SECRET) && ownerSearch.rows.length === 0, JSON.stringify(ownerAll.rows.find((r) => r.id === dlLog?.id)))
+
+      // 被拒的寫入：留紀錄（想改成什麼、原因），資料不動、不佔 clientRef、不算進「這一列最後誰改的」。
+      const PO = `PRJ-${K}-O`
+      const IO = `ISS-${K}-O`
+      const po = await run("yz", `rt-r37-po-${ts}`, [
+        { collection: "projects", id: PO, op: "create", after: project(PO, "yz", "R37 她沒參與的專案") },
+        { collection: "issues", id: IO, op: "create", after: issue(IO, PO, "yz", "Todo") },
+      ])
+      // 前面 D19 等段已經讓 Lily 被拒很多次：把那些紀錄的時間往前推兩分鐘，這一段才量得到 B4 的「一分鐘 20 筆」
+      const rewindRejected = () => db.operatingCommandLog.updateMany({ where: { workspaceId, actorProfileId: lilyProfile.id, status: "rejected", createdAt: { gte: new Date(Date.now() - 60_000) } }, data: { createdAt: new Date(Date.now() - 120_000) } })
+      await rewindRejected()
+      const REJ = `rt-r37-rej-${ts}`
+      const rej = await run("lily", REJ, [{ collection: "issues", id: IO, op: "update", after: { ...issue(IO, PO, "yz", "Todo"), t: "R37 越權想改" } }])
+      const rejRow = await db.operatingCommandLog.findFirst({ where: { workspaceId, status: "rejected", label: REJ }, orderBy: { createdAt: "desc" } })
+      const rejVals = rejRow?.auditValues as Vals | null
+      const ioRow = await db.projectTask.findUnique({ where: { id: resolveWorkbenchRowId("issues", IO) }, select: { title: true } })
+      const rjv = rejVals?.refs[`issues:${IO}`]
+      check("R37 · B2: a refused write stores only what the user wanted (no current value, no comparison); the data is unchanged",
+        po.applied && !rej.applied && !!rejRow && rejRow.rowRefs.length === 0 && !!rejRow.reason && rjv?.want?.t === "R37 越權想改" && !("s" in (rjv ?? {})) && !("b" in (rjv ?? {})) && !JSON.stringify(rejVals).includes("測試工作 " + IO) && ioRow?.title !== "R37 越權想改",
+        JSON.stringify([rej.rejected, rejRow?.status, rejVals]))
+      const rejAgain = await run("lily", REJ, [{ collection: "issues", id: IO, op: "update", after: { ...issue(IO, PO, "yz", "Todo"), t: "R37 越權想改" } }])
+      check("R37 · the rejected record does not take the clientRef (a retry is still rejected, not 'already applied')", !rejAgain.applied && !!rejAgain.rejected, JSON.stringify(rejAgain))
+      const ownerRej = await listAuditTrail(owner, { kind: "rejected" })
+      const oRej = ownerRej.rows.find((r) => r.id === rejRow?.id)
+      const memberRej = await listAuditTrail(member, { ref: `issues:${IO}` })
+      const mRej = memberRej.rows.find((r) => r.id === rejRow?.id)
+      check("R37 · the owner's 'rejected' filter lists it with the reason; only the wanted value, never the current one", !!oRej && oRej.status === "rejected" && !!oRej.reason && ownerRej.rows.every((r) => r.status === "rejected") && oRej.changes[0]?.fields.every((f) => f.before === null) && !JSON.stringify(oRej).includes("測試工作 " + IO), JSON.stringify(oRej))
+      check("R37 · the member's refusal on a project she cannot see gives no values at all (viewer-gate)", !!mRej && mRej.changes.every((c) => c.fields.length === 0) && !JSON.stringify(mRej).includes("測試工作 " + IO), JSON.stringify(mRej?.changes))
+
+      // B4：被拒紀錄有上限——一批最多 5 筆、同一個人一分鐘內最多 20 筆
+      await rewindRejected()
+      const many = await applyOperatingCommands(lilyUser, lilySeat, version, Array.from({ length: 8 }, (_, i) => ({ clientRef: `rt-r37-flood-${ts}-${i}`, op: "update" as const, ent: "D19", label: `rt-r37-flood-${ts}-${i}`, changes: [{ collection: "issues", id: IO, op: "update" as const, after: { ...issue(IO, PO, "yz", "Todo"), t: "x".repeat(5000) } }] })))
+      Array.from({ length: 8 }, (_, i) => extraRefs.push(`rt-r37-flood-${ts}-${i}`))
+      version = many.version
+      const flood = await db.operatingCommandLog.findMany({ where: { workspaceId, status: "rejected", label: { startsWith: `rt-r37-flood-${ts}` } }, select: { auditValues: true } })
+      check("R37 · B4: one batch logs at most 5 refusals, each capped in size", many.rejected.length === 8 && flood.length === 5 && flood.every((f) => JSON.stringify(f.auditValues).length < 2600), JSON.stringify([many.rejected.length, flood.length, flood.map((f) => JSON.stringify(f.auditValues).length)]))
+      for (let i = 0; i < 4; i++) {
+        const more = await applyOperatingCommands(lilyUser, lilySeat, version, Array.from({ length: 5 }, (_, j) => ({ clientRef: `rt-r37-rate-${ts}-${i}-${j}`, op: "update" as const, ent: "D19", label: `rt-r37-rate-${ts}-${i}-${j}`, changes: [{ collection: "issues", id: IO, op: "update" as const, after: { ...issue(IO, PO, "yz", "Todo"), t: "rate" } }] })))
+        version = more.version
+        for (let j = 0; j < 5; j++) extraRefs.push(`rt-r37-rate-${ts}-${i}-${j}`)
+      }
+      const lastMinute = await db.operatingCommandLog.count({ where: { workspaceId, actorProfileId: lilyProfile.id, status: "rejected", createdAt: { gte: new Date(Date.now() - 60_000) } } })
+      check("R37 · B4: one person logs at most 20 refusals per minute", lastMinute <= 20, String(lastMinute))
+      await db.operatingCommandLog.deleteMany({ where: { workspaceId, status: "rejected", OR: [{ label: { startsWith: `rt-r37-flood-${ts}` } }, { label: { startsWith: `rt-r37-rate-${ts}` } }] } })
+
+      // B4（第二次修正）：物種名、集合名也截長；不認得的集合記 unknown；單列大小有上限
+      await rewindRejected()
+      const huge = await applyOperatingCommands(lilyUser, lilySeat, version, [{ clientRef: `rt-r37-huge-${ts}`, op: "update", ent: "E".repeat(400_000), label: `rt-r37-huge-${ts}`, detail: "D".repeat(100_000), changes: [{ collection: "c".repeat(50_000), id: "i".repeat(5_000), op: "update", after: { t: "x".repeat(20_000) } }] as never }])
+      extraRefs.push(`rt-r37-huge-${ts}`)
+      version = huge.version
+      const hugeRow = await db.operatingCommandLog.findFirst({ where: { workspaceId, status: "rejected", label: `rt-r37-huge-${ts}` } })
+      const hugeSize = JSON.stringify(hugeRow ?? {}).length
+      check("R37 · B4: an oversized entity / unknown collection is truncated (entity ≤ 120, collections = [unknown], row < 6 KB)",
+        !!hugeRow && hugeRow.entity.length <= 120 && JSON.stringify(hugeRow.collections) === JSON.stringify(["unknown"]) && hugeSize < 6000, JSON.stringify([hugeRow?.entity.length, hugeRow?.collections.map((c) => c.length), hugeSize]))
+      // B4（第三次修正）：欄位名也有上限——大量長鍵的被拒命令，單列 < 8 KB（pg_column_size）
+      await rewindRejected()
+      const longKeys = Object.fromEntries(Array.from({ length: 1900 }, (_, i) => [`${i}-` + "k".repeat(2000), 1]))
+      const lk = await applyOperatingCommands(lilyUser, lilySeat, version, [{ clientRef: `rt-r37-longkeys-${ts}`, op: "update", ent: "長鍵", label: `rt-r37-longkeys-${ts}`, changes: [{ collection: "issues", id: IO, op: "update", after: { ...issue(IO, PO, "yz", "Todo"), ...longKeys } }] }])
+      extraRefs.push(`rt-r37-longkeys-${ts}`)
+      version = lk.version
+      const lkRow = await db.operatingCommandLog.findFirst({ where: { workspaceId, status: "rejected", label: `rt-r37-longkeys-${ts}` }, select: { id: true, auditValues: true } })
+      const lkSize = lkRow ? Number(((await db.$queryRaw<Array<{ n: number }>>`SELECT pg_column_size(t.*)::int AS n FROM operating_command_logs t WHERE id = ${lkRow.id}::uuid`)[0] ?? { n: 0 }).n) : 0
+      const lkWant = (lkRow?.auditValues as Vals | null)?.refs[`issues:${IO}`]?.want ?? {}
+      check("R37 · B4: a refused command with 1,900 long keys stores ≤ 40 keys of ≤ 64 chars, row < 8 KB",
+        !!lkRow && lkSize > 0 && lkSize < 8192 && Object.keys(lkWant).length <= 40 && Object.keys(lkWant).every((k) => k.length <= 64), JSON.stringify({ lkSize, keys: Object.keys(lkWant).length }))
+      const okHuge = await applyOperatingCommands(user, seat, version, [{ clientRef: `rt-r37-hugeok-${ts}`, op: "update", ent: "E".repeat(400_000), label: `rt-r37-hugeok-${ts}`, changes: [{ collection: "issues", id: ISS, op: "update", after: { ...issue(ISS, PRJ, "yz", "Todo"), t: "R37 改過的標題" } }] }])
+      extraRefs.push(`rt-r37-hugeok-${ts}`)
+      version = okHuge.version
+      const okRow = await logOf(`rt-r37-hugeok-${ts}`)
+      check("R37 · B4: the applied path truncates the entity too", okHuge.applied.length === 1 && (okRow?.entity.length ?? 999) <= 120, String(okRow?.entity.length))
+
+      // B1（第二次修正）：同一批兩筆改同一列——各自的紀錄是自己的前後值
+      const IB = `ISS-${K}-B`
+      await run("yz", `rt-r37-batch-mk-${ts}`, [{ collection: "issues", id: IB, op: "create", after: { ...issue(IB, PRJ, "yz", "Todo"), t: "同批 原本" } }])
+      const two = await applyOperatingCommands(user, seat, version, [
+        { clientRef: `rt-r37-batch-1-${ts}`, op: "update", ent: "任務", label: `rt-r37-batch-1-${ts}`, changes: [{ collection: "issues", id: IB, op: "update", after: { ...issue(IB, PRJ, "yz", "Todo"), t: "同批 第一筆" } }] },
+        { clientRef: `rt-r37-batch-2-${ts}`, op: "update", ent: "任務", label: `rt-r37-batch-2-${ts}`, changes: [{ collection: "issues", id: IB, op: "update", after: { ...issue(IB, PRJ, "yz", "Todo"), t: "同批 第二筆" } }] },
+      ])
+      extraRefs.push(`rt-r37-batch-1-${ts}`, `rt-r37-batch-2-${ts}`)
+      version = two.version
+      const b1 = ((await logOf(`rt-r37-batch-1-${ts}`))?.auditValues as Vals | null)?.refs[`issues:${IB}`]
+      const b2 = ((await logOf(`rt-r37-batch-2-${ts}`))?.auditValues as Vals | null)?.refs[`issues:${IB}`]
+      check("R37 · B1: two commands in one batch on the same row each record their own before → after",
+        two.applied.length === 2 && b1?.b?.t === "同批 原本" && b1?.s?.t === "同批 第一筆" && b2?.b?.t === "同批 第一筆" && b2?.s?.t === "同批 第二筆", JSON.stringify([b1?.b?.t, b1?.s?.t, b2?.b?.t, b2?.s?.t]))
+
+      // B1（第二次修正）：負責人與成員並行改同一列——各自的紀錄只會是自己的值（或標「只記動作」），不會是對方的
+      const IC = `ISS-${K}-C`
+      await run("yz", `rt-r37-race-mk-${ts}`, [{ collection: "issues", id: IC, op: "create", after: { ...issue(IC, PRJ, "lily", "Todo"), t: "並行 原本" } }])
+      let wrong = 0
+      let mine = 0
+      for (let i = 0; i < 4; i++) {
+        const v0 = version
+        const [ro, rl] = await Promise.all([
+          applyOperatingCommands(user, seat, v0, [{ clientRef: `rt-r37-race-o-${ts}-${i}`, op: "update", ent: "任務", label: `rt-r37-race-o-${ts}-${i}`, changes: [{ collection: "issues", id: IC, op: "update", after: { ...issue(IC, PRJ, "lily", "Todo"), t: `負責人 ${i}` } }] }]).catch(() => null),
+          applyOperatingCommands(lilyUser, lilySeat, v0, [{ clientRef: `rt-r37-race-l-${ts}-${i}`, op: "update", ent: "任務", label: `rt-r37-race-l-${ts}-${i}`, changes: [{ collection: "issues", id: IC, op: "update", after: { ...issue(IC, PRJ, "lily", "Todo"), t: `成員 ${i}` } }] }]).catch(() => null),
+        ])
+        extraRefs.push(`rt-r37-race-o-${ts}-${i}`, `rt-r37-race-l-${ts}-${i}`)
+        version = await (await import("../src/lib/services/operating-commands.service")).readOperatingVersion()
+        for (const [ref, own] of [[`rt-r37-race-o-${ts}-${i}`, `負責人 ${i}`], [`rt-r37-race-l-${ts}-${i}`, `成員 ${i}`]] as const) {
+          const vals = ((await logOf(ref))?.auditValues as Vals | null)?.refs[`issues:${IC}`]
+          if (!vals) continue
+          if (vals.s && vals.s.t !== own) wrong++
+          if (vals.s && vals.s.t === own) mine++
+        }
+      }
+      check("R37 · B1: concurrent owner/member writes on one row never record the other person's value", wrong === 0 && mine >= 1, JSON.stringify({ wrong, mine }))
+
+      // 舊的稽核抽屜（/api/company/operating/audit）也遮：成員的脈絡在負責人那裡只有物種
+      const { listOperatingAuditLog: oldLog } = await import("../src/lib/services/operating-audit-log.service")
+      const oldRows = await oldLog({ viewerProfileId: yzProfile.id, includeAutosave: true })
+      const oldDl = oldRows.rows.find((r) => r.id === dlLog?.id)
+      check("R37 · the old audit drawer masks a member's private row too", !!oldDl && /內容不顯示/.test(oldDl.label) && !JSON.stringify(oldRows).includes(SECRET), JSON.stringify(oldDl))
+
+      // 垃圾桶：只列「你」能還原的（伺服器過濾＋還原試算）；試算不改資料；還原後就不在清單裡。
+      const ID = `ISS-${K}-D`
+      const PF = `LIB-${K}`
+      const occ = `OCC-${K}`
+      await run("yz", `rt-r37-trash-setup-${ts}`, [
+        { collection: "issues", id: ID, op: "create", after: issue(ID, PRJ, "lily", "Todo") },
+        { collection: "occasions", id: occ, op: "create", after: { id: occ, title: "R37 負責人的活動", cat: "company_event", onDate: "2026-12-22" } },
+      ])
+      const ldel = await run("lily", `rt-r37-trash-ldel-${ts}`, [{ collection: "issues", id: ID, op: "delete" }])
+      const pfc = await run("lily", `rt-r37-trash-pf-${ts}`, [{ collection: "files", id: PF, op: "create", after: { id: PF, name: `R37 私人檔 ${SECRET}`, category: "material", tags: "", space: "private", author: "lily", versions: [] } }])
+      const pfd = await run("lily", `rt-r37-trash-pfdel-${ts}`, [{ collection: "files", id: PF, op: "delete" }])
+      const odel = await run("yz", `rt-r37-trash-odel-${ts}`, [{ collection: "occasions", id: occ, op: "delete" }])
+      const lilyTrash = await listTrash(lilyUser, lilySeat)
+      const yzTrash = await listTrash(user, seat)
+      const refs = (rows: Array<{ ref: string }>) => rows.map((r) => r.ref)
+      check("R37 · setup: deletions applied", ldel.applied && pfc.applied && pfd.applied && odel.applied, JSON.stringify([ldel.rejected, pfc.rejected, pfd.rejected, odel.rejected]))
+      check("R37 · trash (member): her own deletions, not the owner's", refs(lilyTrash).includes(`issues:${ID}`) && refs(lilyTrash).includes(`files:${PF}`) && !refs(lilyTrash).includes(`occasions:${occ}`), JSON.stringify(refs(lilyTrash)))
+      check("R37 · trash (owner): restorable rows incl. a member's task, but not her private file (and never its name)",
+        refs(yzTrash).includes(`issues:${ID}`) && refs(yzTrash).includes(`occasions:${occ}`) && !refs(yzTrash).includes(`files:${PF}`) && !JSON.stringify(yzTrash).includes(SECRET), JSON.stringify(refs(yzTrash)))
+      const idId = resolveWorkbenchRowId("issues", ID)
+      check("R37 · listing the trash (dry-run restores) changes nothing", softDeleted(await db.projectTask.findUnique({ where: { id: idId } })) && (await db.operatingCommandLog.count({ where: { workspaceId, op: "restore", rowRefs: { has: `issues:${ID}` } } })) === 0)
+      extraRefs.push(`rt-r37-trash-restore-${ts}`)
+      const back = await restoreOperatingRow(lilyUser, lilySeat, { clientRef: `rt-r37-trash-restore-${ts}`, collection: "issues", id: ID })
+      version = back.version
+      const lilyTrash2 = await listTrash(lilyUser, lilySeat)
+      check("R37 · after restoring, the row leaves the trash and reads back", back.restored === 1 && !refs(lilyTrash2).includes(`issues:${ID}`) && (await db.projectTask.findUnique({ where: { id: idId } }))?.deletedAt === null, JSON.stringify(refs(lilyTrash2)))
+
+      // 收拾
+      await db.operatingLibraryFile.deleteMany({ where: { id: resolveWorkbenchRowId("files", PF) } }).catch(() => {})
+      await db.operatingDayLog.deleteMany({ where: { id: resolveWorkbenchRowId("dayLogs", DL) } }).catch(() => {})
+      await db.operatingReimbursement.deleteMany({ where: { id: resolveWorkbenchRowId("reimb", RB) } }).catch(() => {})
+      await db.occasion.deleteMany({ where: { id: resolveWorkbenchRowId("occasions", occ) } }).catch(() => {})
+      await db.project.deleteMany({ where: { id: { in: [PRJ, PO].map((x) => resolveWorkbenchRowId("projects", x)) } } }).catch(() => {})
+    }
   } finally {
     // workspaceId 為空代表第一批命令就失敗了，沒有東西需要收拾。
     if (workspaceId) {
@@ -4723,6 +4938,8 @@ async function main() {
     await db.operatingTransaction.deleteMany({
       where: { workspaceId, workbenchRef: TXN_ID },
     }).catch(() => {})
+    // 第 37 輪：被拒的寫入另有一列紀錄（隨機鍵，不佔 clientRef）；run() 的標題就是 clientRef，用它收拾。
+    await db.operatingCommandLog.deleteMany({ where: { workspaceId, status: "rejected", label: { in: extraRefs } } }).catch(() => {})
     }
     await db.$disconnect()
     await _pool.end().catch(() => {})

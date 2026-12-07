@@ -97,6 +97,8 @@ function polyfill() {
 }
 const all = (root: HTMLElement, sel: string) => Array.from(root.querySelectorAll(sel)) as HTMLElement[]
 const toasts = (root: HTMLElement) => all(root.ownerDocument.body as unknown as HTMLElement, '.toast').map((el) => text(el)).join(' | ')
+/** 第 37 輪 G-20：權限的拒絕卡（貼著剛按的按鈕，不是 toast）。 */
+const refusals = (root: HTMLElement) => all(root, '[data-g20-refuse]').map((el) => text(el)).join(' | ')
 async function memberOnSecond(level: 'view' | 'edit') {
   const r = (await mountAll('showcase', undefined, (state) => {
     polyfill()
@@ -129,9 +131,10 @@ for (const level of ['view', 'edit'] as const) {
   check(`4 · 夾具有階段可以點（${level}）`, !!stageChip)
   stageChip?.click()
   await tick(10)
-  const refused = /只有參與這個專案的人/.test(toasts(r.root))
-  if (level === 'view') check('4 · 設成檢視：不能調整階段', refused && !r.root.querySelector('.pm-pop-o'), toasts(r.root))
-  else check('4 · 設成編輯：可以調整階段', !refused && !!r.root.querySelector('.pm-pop-o'), toasts(r.root))
+  // assert-change: after G-20 錯誤與權限不走 toast（第 37 輪）——權限的拒絕改成貼著按鈕的拒絕卡 [data-g20-refuse]；改驗新位置，並驗 toast 裡沒有它
+  const refused = /只有參與這個專案的人/.test(refusals(r.root))
+  if (level === 'view') check('4 · 設成檢視：不能調整階段', refused && !/只有參與這個專案的人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), refusals(r.root) || toasts(r.root))
+  else check('4 · 設成編輯：可以調整階段', !refused && !/只有參與這個專案的人/.test(toasts(r.root)) && !!r.root.querySelector('.pm-pop-o'), refusals(r.root) || toasts(r.root))
   check(`4 · 全程沒有 runtime 錯誤（${level}）`, r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }

@@ -60,6 +60,8 @@ function typeInto(target: HTMLElement, value: string) {
 
 const all = (root: Root, sel: string) => Array.from(root.querySelectorAll(sel)) as HTMLElement[]
 const toasts = (root: Root) => all(root.ownerDocument.body as unknown as Root, '.toast').map((el) => text(el)).join(' | ')
+/** 第 37 輪 G-20：權限的拒絕卡（貼著剛按的按鈕，不是 toast）。 */
+const refusals = (root: Root) => all(root, '[data-g20-refuse]').map((el) => text(el)).join(' | ')
 async function click(el: HTMLElement | null | undefined) {
   if (!el) throw new Error('找不到要點的元素')
   el.click()
@@ -130,9 +132,11 @@ async function projectAsMember(leads: boolean) {
   const stageChip = r.root.querySelector('.pm-pl-stage-h .pm-stc') as HTMLElement | null
   check('B · 夾具裡有期與階段可以點', !!cycleChip && !!stageChip)
   await click(cycleChip)
-  check('B · 不帶這個專案：點期的狀態直接說明，不打開選單', /只有專案負責人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), toasts(r.root))
+  // assert-change: after G-20 錯誤與權限不走 toast（第 37 輪）——權限的拒絕改成貼著按鈕的拒絕卡 [data-g20-refuse]；改驗新位置，並驗 toast 裡沒有它
+  check('B · 不帶這個專案：點期的狀態直接說明，不打開選單', /只有專案負責人/.test(refusals(r.root)) && !/只有專案負責人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), refusals(r.root) || toasts(r.root))
   await click(stageChip)
-  check('B · 不參與這個專案：點階段的狀態直接說明', /只有參與這個專案的人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), toasts(r.root))
+  // assert-change: after G-20 錯誤與權限不走 toast（第 37 輪）——權限的拒絕改成貼著按鈕的拒絕卡 [data-g20-refuse]；改驗新位置，並驗 toast 裡沒有它
+  check('B · 不參與這個專案：點階段的狀態直接說明', /只有參與這個專案的人/.test(refusals(r.root)) && !/只有參與這個專案的人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), refusals(r.root) || toasts(r.root))
   const addStage = all(r.root, '.pm-pl-cycle-h button').find((b) => text(b).includes('階段'))
   await click(addStage)
   check('B · 不參與這個專案：「＋階段」不打開表單', !r.root.querySelector('[id="f_label"]'), toasts(r.root))
@@ -144,7 +148,8 @@ async function projectAsMember(leads: boolean) {
   const addFolder = all(r.root, 'button').find((b) => text(b) === '資料夾' || text(b).endsWith(' 資料夾') || /啟用並建立預設資料夾/.test(text(b)))
   if (addFolder) {
     await click(addFolder)
-    check('B · 不參與這個專案：整理專案硬碟直接說明', /只有參與這個專案的人可以整理專案硬碟|請專案負責人建立/.test(toasts(r.root)) && !r.root.querySelector('[id="f_name"]'), toasts(r.root))
+    // assert-change: after G-20 錯誤與權限不走 toast（第 37 輪）——權限的拒絕改成貼著按鈕的拒絕卡 [data-g20-refuse]；改驗新位置，並驗 toast 裡沒有它
+    check('B · 不參與這個專案：整理專案硬碟直接說明', /只有參與這個專案的人可以整理專案硬碟|請專案負責人建立/.test(refusals(r.root)) && !r.root.querySelector('[id="f_name"]'), refusals(r.root) || toasts(r.root))
   } else
     check(
       'B · 不參與這個專案：檔案頁只說明「只給參與的人」，沒有整理入口、也沒有檔案資料（第 10 輪）',
@@ -158,7 +163,8 @@ async function projectAsMember(leads: boolean) {
   const r = await projectAsMember(true)
   await tab(r.root, '計劃')
   await click(r.root.querySelector('.pm-pl-cycle-h .pm-stc') as HTMLElement | null)
-  check('C · 自己帶的專案：期的狀態照常打開選單', !!r.root.querySelector('.pm-pop-o') && !/只有專案負責人/.test(toasts(r.root)), toasts(r.root))
+  // assert-change: after G-20 錯誤與權限不走 toast（第 37 輪）——權限的拒絕改成貼著按鈕的拒絕卡 [data-g20-refuse]；改驗新位置，並驗 toast 裡沒有它
+  check('C · 自己帶的專案：期的狀態照常打開選單', !!r.root.querySelector('.pm-pop-o') && !/只有專案負責人/.test(refusals(r.root) + toasts(r.root)), refusals(r.root) || toasts(r.root))
   check('C · 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }

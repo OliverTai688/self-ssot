@@ -56,6 +56,7 @@ export const GET = withViewerGate(async function GET(request: NextRequest) {
     const result = await listOperatingAuditLog({
       before,
       includeAutosave: params.get("autosave") === "1",
+      viewerProfileId: user.id,
     })
     return gateJson("audit", result, { headers: noStoreHeaders })
   } catch (error) {

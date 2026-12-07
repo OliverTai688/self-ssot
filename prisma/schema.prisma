@@ -3018,8 +3018,17 @@ model OperatingCommandLog {
   /// 新版介面第 25 輪 G-15：這一筆是「復原」，復原的是哪一筆（同一表的 id）。唯一：同一筆只能被復原一次
   /// （兩個分頁同時按復原，第二個在寫入這一列時撞唯一鍵、整個交易退回）。一般命令是 NULL。
   undoOfId       String?  @unique(map: "operating_command_logs_undo_of_key") @map("undo_of_id") @db.Uuid
+  /// 新版介面第 37 輪 G-18：NULL＝已套用；"rejected"＝伺服器擋下的寫入（不改資料，只留紀錄；rowRefs 一律空陣列，
+  /// 不參與「這一列最後誰改的」與 ⌘Z 的「之後有人改過」判斷）。
+  status         String?
+  /// 被拒的原因（一句話）。
+  reason         String?
+  /// 每一列的前後值：{ v:1, priv?, refs: { "集合:列": { op, s?, d?, priv? } } }。伺服器套用時算（前值＝這一列上一筆紀錄的 s），
+  /// 私人日誌、脈絡、個人 AI、訪談原文只存代號（priv）。讀取時金額欄只給負責人。
+  auditValues    Json?    @map("audit_values")
 
   @@unique([workspaceId, clientRefHash], map: "operating_command_log_client_ref_key")
+  @@index([rowRefs], type: Gin, map: "operating_command_log_row_refs_idx")
   @@index([workspaceId, createdAt], map: "operating_command_log_workspace_time_idx")
   @@index([workspaceId, riskLevel, createdAt], map: "operating_command_log_risk_idx")
   @@map("operating_command_logs")

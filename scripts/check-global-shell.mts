@@ -230,10 +230,13 @@ function kit(r: Mounted) {
   // G 警示列＋就地回覆（換頁也寫回原本那一筆）
   r.workbench.navigate('project', 0)
   await tick(60)
-  const late = one('#gsAlert')
-  const rid = late?.dataset.rq || ''
-  check('G 警示列一行：逾期 · 誰 問「…」＋回覆、跳到那一行、寫延後理由', !!late && !late.hidden && /^逾期 .+ · .+ 問「/.test(text(late.querySelector('.gs-al-t'))) && !!late.querySelector('[data-gs-al="reply"]') && !!late.querySelector('[data-gs-al="jump"]') && !!late.querySelector('[data-gs-al="defer"]'), text(late))
-  await click(late?.querySelector('[data-gs-al="reply"]'), 40)
+  // assert-change: Owner #62 2026-12-07 頂端逾期橫幅照 after 拿掉——改驗「頂端沒有警示列、通知鈴有逾期項」，就地回覆從通知鈴的逾期項打開（流程與斷言同原本）
+  check('G 頂端沒有逾期警示列', !one('#gsAlert') || one('#gsAlert')?.hidden === true, text(one('#gsAlert')))
+  await click(one('#noticeBtn'), 60)
+  const lateItem = all('[data-g62-late] [data-g62-rq]').find((n) => !!n.querySelector('[data-g62-reply]'))
+  const rid = lateItem?.dataset.g62Rq || ''
+  check('G 通知鈴有逾期項：要我回的那一則標「逾期」並有「回覆」', !!lateItem && /^逾期 /.test(text(lateItem)) && / 問「/.test(text(lateItem)) && !!rid && one('#noticeBtn')?.classList.contains('has-late'), text(one('[data-g62-late]')))
+  await click(lateItem?.querySelector('[data-g62-reply]'), 40)
   const box = one('.gs-pop-reply textarea') as HTMLTextAreaElement | null
   check('G 回覆浮層：輸入框＋好／不用／我晚點回＋送出', !!box && all('.gs-pop-reply [data-gs-q]').map((b) => text(b)).join('|') === '好|不用|我晚點回' && !!one('.gs-pop-reply [data-gs-send]'))
   if (box) { box.value = '要，我週日先去拿'; box.dispatchEvent(new Event('input', { bubbles: true })) }
@@ -245,7 +248,10 @@ function kit(r: Mounted) {
   const req = (r.workbench.snapshot().requests || []).find((x) => x.id === rid) as (Row & { replies?: Array<{ x: string; at: number }>; firstReplyAt?: number }) | undefined
   const last = req?.replies?.at(-1)
   check('G 送出：回覆寫回原本那一筆、計時停止', last?.x === '要，我週日先去拿' && !!req?.firstReplyAt, last)
-  check('G 送出後那一則從警示列消失', one('#gsAlert')?.dataset.rq !== rid || one('#gsAlert')?.hidden === true, one('#gsAlert')?.dataset.rq)
+  // assert-change: Owner #62 2026-12-07 頂端逾期橫幅照 after 拿掉——原本驗「從警示列消失」，改驗通知鈴裡那一則不再是逾期待回
+  await click(one('#noticeBtn'), 60)
+  check('G 送出後那一則不再是通知鈴的逾期待回', !all('[data-g62-late] [data-g62-rq]').some((n) => n.dataset.g62Rq === rid && !!n.querySelector('[data-g62-reply]')), rid)
+  await key('Escape', {}, r.root, 40)
   const d = last ? new Date(last.at) : null
   const day = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
   check('J 示範時鐘：預覽資料新回覆記在參考日 2026-09-12（不是真實的今天）', day === '2026-09-12', day)
@@ -291,14 +297,19 @@ function kit(r: Mounted) {
   check('成員 建立選單沒有「交易」與「新專案」，有「拍單據／報帳」', !items.includes('交易') && !items.includes('新專案') && items.includes('拍單據／報帳'), items)
   check('成員 建立選單的 DOM 裡沒有交易（不是藏起來）', !/記一筆收入或支出/.test(r.root.querySelector('.gs-pop-create')?.innerHTML || ''))
   await key('Escape', {}, one('.gs-cf-in') || r.root)
-  // 打開一筆的完整工作（右側檢查器）：成員沒有「紀錄」分頁
+  // assert-change: Owner #62 2026-12-07 頂端逾期橫幅照 after 拿掉（「成員 警示列依角色換文案」改驗「成員 頂端沒有逾期警示列」，逾期在通知鈴）；同一區塊另有 after G-18 成員紀錄分頁（第 37 輪，見下一則註記）
+  check('成員 頂端沒有逾期警示列', !one('#gsAlert') || one('#gsAlert')?.hidden === true, text(one('#gsAlert')))
+  // 打開一筆的完整工作（右側檢查器）：第 37 輪起成員也有「紀錄」分頁（只列自己的改動）
   ;(all('#inner tr.ssot-r')[0] as HTMLElement | undefined)?.click()
   await tick(60)
   await click(all('.ssot-insp button').find((b) => text(b).startsWith('開完整工作')), 60)
   const logBtn = one('#drawer [data-gs-itab="log"]')
-  check('成員 右側檢查器有檢查器／AI 分頁，沒有「紀錄」（稽核只有負責人）', !!one('#drawer.on') && !!one('#drawer [data-gs-itab="ai"]') && !!logBtn && logBtn.hidden === true)
-  const late = one('#gsAlert')
-  check('成員 警示列依角色換文案：自己問出去的是「追蹤回覆」', !late || late.hidden || !late.querySelector('[data-gs-al="reply"]') || /問「/.test(text(late)), text(late))
+  // assert-change: Owner #62 2026-12-07 頂端逾期橫幅照 after 拿掉（本區塊原「成員 警示列依角色換文案」改驗上方「成員 頂端沒有逾期警示列」）＋after G-18 成員在自己物件的「紀錄」分頁看自己的改動（第 37 輪：原本驗「成員沒有紀錄分頁」，改驗分頁在、而且只列自己的改動）
+  check('成員 右側檢查器有檢查器／AI／紀錄分頁（紀錄只列自己的改動）', !!one('#drawer.on') && !!one('#drawer [data-gs-itab="ai"]') && !!logBtn && logBtn.hidden === false)
+  await click(logBtn, 40)
+  const logText = text(one('#gsIPane'))
+  check('成員 紀錄分頁寫明只列自己的改動，沒有負責人的改動', /只列你自己的改動/.test(logText) && !/戴宇星/.test(logText.replace(/^[^只]*只列你自己的改動[^。]*。/, '')), logText.slice(0, 120))
+  await click(one('#drawer [data-gs-itab="insp"]'), 40)
   check('成員 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }
@@ -546,14 +557,19 @@ const wide = (w: number) => () => {
   await click(one('.gs-pop-save [data-gs-rej-ok]'), 60)
   check('N 按「知道了」：被拒清掉、色線拿掉', !/沒存進去/.test(text(one('#gsSave'))) && !row()?.classList.contains('gs-rej'), [text(one('#gsSave')), row()?.className])
 
-  // G-14：從警示列回覆時，右側檢查器顯示這則請求的來源
+  // G-14：從通知鈴的逾期項回覆時，右側檢查器顯示這則請求的來源
+  // assert-change: Owner #62 2026-12-07 頂端逾期橫幅照 after 拿掉——入口從警示列改成通知鈴的逾期項，檢查器內容的斷言不變
   r.workbench.navigate('project', 0)
   await tick(80)
-  const alert = one('#gsAlert')
-  if (alert && !alert.hidden) {
-    await click(alert.querySelector('[data-gs-al="reply"]'), 80)
+  await click(one('#noticeBtn'), 60)
+  const lateBtn = all('[data-g62-late] [data-g62-reply]')[0]
+  if (lateBtn) {
+    await click(lateBtn, 80)
     check('N G-14 回覆時右側檢查器：來自、位置、狀態、期限', !!one('#drawer.on.gs-docked') && /來自.*位置.*狀態.*期限/.test(text(one('#drawer .gs-rq'))) && !!one('.gs-pop-reply'), text(one('#drawer .gs-rq')))
-  } else check('N G-14 有逾期請求可以回覆', false, alert?.outerHTML.slice(0, 80))
+  } else {
+    // assert-change: Owner #62 2026-12-07 頂端逾期橫幅照 after 拿掉——「有逾期請求可以回覆」的入口從警示列改成通知鈴
+    check('N G-14 通知鈴有逾期請求可以回覆', false, text(one('.gs-pop')).slice(0, 80))
+  }
   check('N 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }

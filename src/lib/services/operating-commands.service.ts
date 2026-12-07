@@ -2,7 +2,7 @@ import "server-only"
 
 import { isLedgerCategory, LEDGER_CATEGORIES } from "@/lib/finance/ledger-categories"
 import { AsyncLocalStorage } from "node:async_hooks"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 
 import { Prisma } from "@prisma/client"
 
@@ -13,6 +13,7 @@ import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/services/operating-spine.service"
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
 import { SOFT_DELETE_RESTORE_DAYS, currentSoftDeleteScope, delegateNameOf, primaryKeyOf, withSoftDeleteScope, type SoftDeleteScope } from "@/lib/soft-delete"
+import { REJECTED_MAX_PER_BATCH, REJECTED_RATE_PER_MIN, auditCollections, auditEntity, auditStub, recordReadBack, rejectedRecently, rejectedValues } from "@/lib/services/operating-audit-values"
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
@@ -38,6 +39,8 @@ const commandTx = new AsyncLocalStorage<Prisma.TransactionClient>()
 function q(): Prisma.TransactionClient {
   return commandTx.getStore() ?? db
 }
+/** 第 37 輪 G-18：同一列寫入依序進行的 advisory lock 命名空間（pg_advisory_xact_lock(int, int) 的第一個參數）。 */
+const AUDIT_LOCK_NAMESPACE = 37018
 /** 交易等待與執行上限：pooler 忙時最多等 10 秒，一筆命令最多跑 30 秒。 */
 const COMMAND_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const
 
@@ -3887,8 +3890,12 @@ export async function applyOperatingCommands(
 
   const applied: string[] = []
   const rejected: CommandRejection[] = []
+  // 第 37 輪 G-18（B1）：套用成功的紀錄，提交後一次讀回它們碰到的列；B4：這一批最多記幾筆被拒
+  const rejectedLog = { left: REJECTED_MAX_PER_BATCH }
 
   for (const command of commands) {
+    // 第 37 輪 G-18（B1）：這一筆命令的紀錄 id；提交後、下一筆命令開始前立刻讀回它碰到的列
+    let readBackId = ""
     // 冪等：同一個 clientRef 已經套用過就直接回報成功，不重放它的變更。
     // 雜湊而不是原值：clientRef 由客戶端生成，不該原樣落進資料庫。
     const clientRefHash = createHash("sha256").update(command.clientRef).digest("hex")
@@ -3903,15 +3910,17 @@ export async function applyOperatingCommands(
 
     const blocked = command.changes.map((change) => ({ change, code: screen(change) })).find((r) => r.code)
     if (blocked) {
+      const message =
+        blocked.code === "write_not_enabled"
+          ? `「${blocked.change.collection}」尚未開放正式寫入`
+          : `「${blocked.change.collection}」的變更內容無法處理`
       rejected.push({
         clientRef: command.clientRef,
         code: blocked.code!,
-        message:
-          blocked.code === "write_not_enabled"
-            ? `「${blocked.change.collection}」尚未開放正式寫入`
-            : `「${blocked.change.collection}」的變更內容無法處理`,
+        message,
         collection: blocked.change.collection,
       })
+      await recordRejectedCommand(user, seat, workspaceId, command, message, rejectedLog)
       continue
     }
 
@@ -3919,6 +3928,12 @@ export async function applyOperatingCommands(
       await db.$transaction(
         (tx) =>
           commandTx.run(tx, async () => {
+            // 第 37 輪 G-18（B1）：同一列的寫入依序進行（交易級 advisory lock，提交就放）。
+            // 這樣「紀錄的時間」與「提交的先後」一致，提交後讀回時才判斷得出讀到的是不是別人的值。
+            for (const ref of [...commandRowRefs(command.changes)].sort()) {
+              // 兩參數形式：第一個是固定的命名空間（稽核讀回專用），避免和其他用途的單一鍵鎖碰撞。
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(${AUDIT_LOCK_NAMESPACE}::int, hashtext(${ref}))`
+            }
             await assertJournalDeletesAreEmpty(command.changes, ctx)
             // G-15 ⌘Z：復原先過守門（只自己的、10 分鐘內、依序、沒被別人改過、只碰原本那幾列），再照一般處理器套用。
             const undoOfId = command.undoOf
@@ -3940,32 +3955,42 @@ export async function applyOperatingCommands(
               }
             })
             if (revived.length) ctx.auditNotes.push(`重建已刪除的 ${revived.length} 筆`)
+            // 第 37 輪 G-18：交易裡只記動作與私人初判（不存任何值）；值在交易提交後由伺服器讀回（recordReadBack）。
+            const auditValues = auditStub(command.changes)
             // 紀錄與變更在同一個交易：套用失敗就兩者都不留，重試不會被冪等檢查擋下。
-            await tx.operatingCommandLog.create({
+            const logRow = await tx.operatingCommandLog.create({
               data: {
                 workspaceId,
                 clientRefHash,
                 actorProfileId: user.id,
                 actorKey: seat.actor,
                 op: command.op,
-                entity: command.ent,
+                // 第 37 輪 B4：物種名與集合也截長（已套用的路徑一樣）
+                entity: auditEntity(command.ent),
                 // 兩者都只擋長度與控制字元，不動內容（使用者打的 < > 是內容）。
                 // 沒有「改了什麼」就存 NULL，不拿別的欄位頂替。
                 label: command.label.slice(0, MAX_COMMAND_LABEL),
                 detail: cleanAuditText([command.detail, ...(ctx.auditNotes ?? [])].filter(Boolean).join(" · "), MAX_COMMAND_DETAIL) || null,
-                collections: [...new Set(command.changes.map((change) => change.collection))],
+                collections: auditCollections(command.changes),
                 // 碰到的列（只有代號）：store 依檢視者看得到的列回傳最後的編輯者（G-13）
                 rowRefs: commandRowRefs(command.changes),
                 changeCount: command.changes.length,
                 riskLevel: riskLevelFor(command.changes),
                 // 唯一鍵：同一筆只能被復原一次，並行的第二個復原在這裡撞鍵、整個交易退回。
                 ...(undoOfId ? { undoOfId } : {}),
+                auditValues: auditValues as unknown as Prisma.InputJsonValue,
+                // 拿到鎖、套用完才定時間（資料庫的 now() 是交易開始的時間，會早於前一筆同列的提交）
+                createdAt: new Date(),
               },
+              select: { id: true },
             })
+            readBackId = logRow.id
           }),
         COMMAND_TX_OPTIONS,
       )
       applied.push(command.clientRef)
+      // 讀回只屬於這一筆：在下一筆命令（或別人的寫入）之前讀，讀完再確認這段時間沒有別的命令碰過同一列，碰過就只記動作。
+      if (readBackId) await recordReadBack(workspaceId, readBackId)
     } catch (error) {
       // 復原被守門擋下是預期中的結果（不是故障）：不記錯誤，只回原因。
       if (error instanceof UndoRefusedError) {
@@ -3989,6 +4014,8 @@ export async function applyOperatingCommands(
           code: error instanceof PeriodClosedError ? "period_closed" : "forbidden",
           message: error.message,
         })
+        // 第 37 輪 G-18：被拒的寫入也留紀錄（想改成什麼、為什麼沒改成）；資料不動。
+        await recordRejectedCommand(user, seat, workspaceId, command, error.message, rejectedLog)
         continue
       }
       rejected.push({
@@ -4002,6 +4029,45 @@ export async function applyOperatingCommands(
   const next = applied.length ? await bumpVersion(user.id, current) : current
 
   return { version: next, applied, rejected }
+}
+
+/**
+ * 被拒的寫入（第 37 輪 G-18，預檢 B-2）：另寫一列 status＝rejected 的紀錄，資料一律不動。
+ * - clientRefHash 用另一把隨機鍵：不能佔住原本的 clientRef（否則重試會被冪等檢查當成「已套用」）。
+ * - rowRefs 一律空陣列：被拒的寫入不是「這一列最後誰改的」，也不算進 ⌘Z 的「之後有人改過」；碰到的列放在 auditValues。
+ * - 值的遮蔽與已套用的紀錄相同（私人只存代號）；讀取面再擋：被拒那一筆「目前的值」只給負責人。
+ * 寫紀錄失敗不影響回應。
+ */
+async function recordRejectedCommand(user: AuthenticatedUser, seat: YuanzhanSeat, workspaceId: string, command: OperatingCommand, message: string, budget: { left: number }) {
+  try {
+    // B4：一批最多 REJECTED_MAX_PER_BATCH 筆、同一個人一分鐘內最多 REJECTED_RATE_PER_MIN 筆；超過就不記（寫入照樣被拒）。
+    if (budget.left <= 0) return
+    budget.left--
+    if ((await rejectedRecently(workspaceId, user.id)) >= REJECTED_RATE_PER_MIN) return
+    // B2：只存想改成什麼，不與目前的值比較、不讀目前的值。
+    const auditValues = rejectedValues(command.changes)
+    await db.operatingCommandLog.create({
+      data: {
+        workspaceId,
+        clientRefHash: createHash("sha256").update(`rejected:${command.clientRef}:${randomUUID()}`).digest("hex"),
+        actorProfileId: user.id,
+        actorKey: seat.actor,
+        op: command.op,
+        entity: auditEntity(command.ent),
+        label: command.label.slice(0, MAX_COMMAND_LABEL),
+        detail: cleanAuditText(command.detail ?? "", MAX_COMMAND_DETAIL) || null,
+        collections: auditCollections(command.changes),
+        rowRefs: [],
+        changeCount: command.changes.length,
+        riskLevel: riskLevelFor(command.changes),
+        status: "rejected",
+        reason: cleanAuditText(message, MAX_COMMAND_DETAIL) || null,
+        auditValues: auditValues as unknown as Prisma.InputJsonValue,
+      },
+    })
+  } catch (error) {
+    console.warn("[operating] rejected command not logged", error)
+  }
 }
 
 export async function readOperatingVersion(): Promise<number> {
@@ -4142,10 +4208,18 @@ const PRIVATE_RESTORE_COLLECTIONS = new Set<string>(["privateJournal", "dayLogs"
  * 私人內容只有本人；上層（例如專案）還在刪除狀態時拒絕，請先還原上層。
  * 與命令管線同一個交易寫稽核（op＝restore，只存代號不存內容），成功後推進版本號。
  */
+/** 試算還原（第 37 輪垃圾桶清單）：跑完整個還原守門後一律退回交易，只回答「能不能還原」。 */
+class RestoreDryRunDone extends Error {
+  constructor(readonly total: number) {
+    super("restore dry run")
+  }
+}
+
 export async function restoreOperatingRow(
   user: AuthenticatedUser,
   seat: YuanzhanSeat,
   input: { clientRef: string; collection: string; id: string },
+  options: { dryRun?: boolean } = {},
 ): Promise<{ version: number; restored: number }> {
   if (!isPersistedCollection(input.collection) || !HANDLERS[input.collection] || !WRITE_ENABLED_COLLECTIONS.includes(input.collection)) {
     throw new RestoreNotFoundError("這種資料不能還原。")
@@ -4182,6 +4256,7 @@ export async function restoreOperatingRow(
           }
           const total = restore.restored.reduce((sum, hit) => sum + hit.ids.length, 0)
           if (!total) throw new RestoreNotFoundError(RESTORE_NOT_FOUND)
+          // 試算：上層檢查也要過（下面），過了才算「能還原」。
 
           for (const hit of restore.restored) {
             // 回到一般模式再數一次：上層還在刪除狀態的話，還原了也看不到。
@@ -4198,6 +4273,7 @@ export async function restoreOperatingRow(
               }
             }
           }
+          if (options.dryRun) throw new RestoreDryRunDone(total)
 
           await tx.operatingCommandLog.create({
             data: {
@@ -4221,6 +4297,7 @@ export async function restoreOperatingRow(
       COMMAND_TX_OPTIONS,
     )
   } catch (error) {
+    if (error instanceof RestoreDryRunDone) return { version: base, restored: error.total }
     // 次要唯一鍵（期數、發票號碼、週期、會議資料夾）已被在用的列佔住。
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       throw new RestoreConflictError("已經有同一個（例如同期數或同發票號碼）在用，不能還原；請先處理那一筆。")

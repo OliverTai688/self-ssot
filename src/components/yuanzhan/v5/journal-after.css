@@ -105,3 +105,7 @@
   .jx-sheet-f{padding-top:8px}
   .jx-sheet-f .btn{height:40px;padding:0 18px;border-radius:20px}
 }
+
+/* 第 37 輪（第 38 輪 carry）：手機日誌的位置抽屜補通知與帳號 */
+.jx-loc-x .jx-loc-n{margin-left:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger,#ef8a82);color:var(--on-danger,#ffffff);font-style:normal;font-size:10px;font-weight:700;display:inline-grid;place-items:center}
+.jx-loc-x .jx-loc-av{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-size:9px;font-weight:700}

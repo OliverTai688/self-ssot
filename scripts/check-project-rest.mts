@@ -290,12 +290,14 @@ r = await mount('lily', (data) => {
 win = r.root.ownerDocument.defaultView as unknown as Window & typeof globalThis
 await toIndex()
 check('I 成員總表：我參與的專案、我的角色欄、沒有重要度與預算', /我參與的專案/.test(text(one('.pmr-mine'))) && !!one('[data-pmr-role]') && !all('.pmr-mine thead th').some((th) => /重要度|預算/.test(text(th))))
-check('I 只列參與的專案（AI BA SSOT 不在表裡）', !rowOf('pmMtMine', 'AI BA SSOT') && !!rowOf('pmMtMine', '柏翰'))
+// assert-change: Owner #77 成員總表照 after 列出看得到的專案——原本驗「沒參與的不在表裡」，改驗沒參與的列在表裡但金額格是鎖、沒有數字
+check('I 看得到的專案都列出（AI BA SSOT 在表裡），沒參與的金額格是鎖、沒有數字；參與的照常', !!rowOf('pmMtMine', 'AI BA SSOT') && !!rowOf('pmMtMine', '柏翰') && !!rowOf('pmMtMine', 'AI BA SSOT')?.querySelector('td[data-col="g20rev"] .masked') && !/\d/.test(text(rowOf('pmMtMine', 'AI BA SSOT')?.querySelector('td[data-col="g20rev"]'))) && !rowOf('pmMtMine', '柏翰')?.querySelector('td[data-col="g20rev"] .masked'))
 check('I 成員總表視圖列 表格｜看板（照 after）', all('.pmr-mine .pmd-top [data-pmm-view], .pmd-top [data-pmm-view]').map(text).join('|') === '表格|看板')
 await click(one('[data-pmm-view="board"]'), 50)
 check('I 看板只放參與的專案', !!one('[data-pmm-board]') && !!one(`[data-pmm-card="${A}"]`) && !one('[data-pmm-card="PRJ-2026-009"]'))
 await click(one('[data-pmm-view="table"]'), 50)
-check('I 一行鎖頭說明：沒有參與的不出現', /沒有參與的專案不會出現/.test(text(one('[data-pmr-lockline]'))))
+// assert-change: Owner #77 成員總表照 after 列出看得到的專案——說明改成實情：沒參與的只列名稱與狀態、金額格是鎖
+check('I 一行鎖頭說明：沒有參與的只列名稱與狀態、金額伺服器不給', /沒有參與的專案只列名稱與狀態/.test(text(one('[data-pmr-lockline]'))) && /伺服器不給/.test(text(one('[data-pmr-lockline]'))))
 check('I 左樹也只列參與的專案（AI BA SSOT 不在左樹）', !one('.pm-tree [data-pm-tree-proj="PRJ-2026-009"]') && !!one(`.pm-tree [data-pm-tree-proj="${A}"]`))
 const todo = text(one('[data-pmr-mytodo]'))
 check('I 右側「我的待處理」：被退回的（重新送審）、收件匣（歸檔）', /教育訓練簡報定稿/.test(todo) && /重新送審/.test(todo) && /收件匣/.test(todo) && /歸檔/.test(todo), todo.slice(0, 200))

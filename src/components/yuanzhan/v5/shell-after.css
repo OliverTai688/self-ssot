@@ -1,0 +1,210 @@
+/* ==================================================================
+   全域外殼後半（第 37 輪 · G-19～G-23）。只用 token；fallback 是黑佈景的值。
+   ================================================================== */
+
+/* ---- G-19 空狀態：一句話說現在的狀態 → 一個主要動作 → 一個次要出路；不放插畫、不放大段說明 ---- */
+.g19-caps{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 4px}
+.g19-caps-l{font-size:12.5px;color:var(--text-3,#626b77)}
+.g19-cap{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 6px 0 10px;border:0;border-radius:13px;background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font:inherit;font-size:12.5px;font-weight:500;cursor:default}
+button.g19-cap{padding:0 10px;cursor:pointer}
+.g19-cap button{width:18px;height:18px;border:0;border-radius:9px;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
+.g19-cap button:hover{background:var(--pri-br,#1c3a52)}
+.ssot-empty.g19-empty,.g19-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:48px 16px 40px;text-align:center;color:var(--text,#e9ecf1)}
+.g19-empty>b{font-size:16px;font-weight:600}
+.g19-empty>p{margin:0;max-width:520px;font-size:13px;line-height:1.6;color:var(--text-2,#99a2af)}
+.g19-ic{display:grid;place-items:center;color:var(--text-3,#626b77);margin-bottom:4px}
+.g19-ok{color:var(--ok,#7bd88f)}
+.g19-acts{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;margin-top:8px}
+.g19-pri{height:34px;padding:0 16px;border:0;border-radius:17px;background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.g19-pri:hover{background:var(--pri-br,#1c3a52)}
+.g19-dim{font-size:12px!important;color:var(--text-3,#626b77)!important}
+.g19-quiet{padding:28px 16px}
+.g19-quiet>b{font-size:13.5px;font-weight:500;color:var(--text-2,#99a2af)}
+.g19-next{width:min(560px,100%);margin-top:12px;text-align:left}
+.g19-nh{font-size:12.5px;font-weight:600;color:var(--text-2,#99a2af);padding:0 4px 6px}
+.g19-nt{width:100%;border-collapse:collapse;font-size:13px}
+.g19-nt th{font-weight:500;font-size:12px;color:var(--text-3,#626b77);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border,#232931)}
+.g19-nt td{padding:9px 8px;border-bottom:1px solid var(--border,#232931)}
+.g19-nt tbody tr{cursor:pointer}
+.g19-nt tbody tr:hover{background:var(--hover-overlay,rgba(255,255,255,.035))}
+.g19-hl{margin-top:10px}
+/* ⌘K 沒結果 */
+.g19-ck{display:flex;flex-direction:column;gap:4px;padding:12px 14px 10px}
+.g19-ck b{font-size:14.5px;font-weight:600;color:var(--text,#e9ecf1)}
+.g19-ck span{font-size:12.5px;color:var(--text-3,#626b77)}
+.g19-ck-sim{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;font-size:12.5px;color:var(--text-3,#626b77)}
+.g19-ck-sim .g19-cap{background:var(--surface-3,#1f242c);color:var(--text,#e9ecf1)}
+
+/* ---- G-20 拒絕卡、遮蔽格說明、檢查器三種狀態、整頁讀不到、被擋下的那一列 ---- */
+.g20-rf,.g20-mt{position:fixed;z-index:90;width:min(320px,calc(100vw - 16px));padding:12px 14px;border-radius:14px;background:var(--surface,#11151a);color:var(--text,#e9ecf1);box-shadow:var(--shadow,0 10px 30px rgba(0,0,0,.4)),0 0 0 1px var(--border,#232931);font-size:13px}
+.g20-rf-h,.g20-mt-h{display:flex;align-items:center;gap:7px}
+.g20-rf-h b,.g20-mt-h b{font-weight:600}
+.g20-rf p,.g20-mt p{margin:6px 0 0;line-height:1.55;color:var(--text-2,#99a2af)}
+.g20-rf-x{margin-left:auto;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--text-3,#626b77);display:grid;place-items:center;cursor:pointer}
+.g20-rf-a{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:0;border:0;background:transparent;color:var(--pri,#6cb6ff);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.g20-rf-ok{display:inline-flex;align-items:center;gap:4px;margin-top:10px;color:var(--ok,#7bd88f);font-size:12.5px}
+.masked[data-g20-mask]{cursor:help;border-radius:6px}
+.masked[data-g20-mask]:focus-visible{outline:2px solid var(--pri,#6cb6ff);outline-offset:2px}
+.g20-st-h{display:inline-flex;align-items:center;gap:8px}
+.g20-st-h svg{color:var(--text-3,#626b77)}
+.g20-st-a{display:flex;align-items:center;gap:8px;margin-top:18px;color:var(--text-3,#626b77)}
+.g20-err-ic{color:var(--warn,#e8b04a)}
+tr.g20-rej-x>td{padding:0 10px 10px!important;border-top:0!important}
+.g20-rej{display:flex;align-items:flex-start;gap:8px;padding:10px 14px;border-radius:12px;background:var(--danger-bg,#2a1414);color:var(--danger,#ef8a82);font-size:13px}
+.g20-rej b{font-weight:600}
+.g20-rej p{margin:4px 0 0;color:var(--text-2,#99a2af)}
+.g20-rej .os-link{margin-top:6px}
+
+/* ---- G-23 前往與 ⌘[ ---- */
+.g23-go{display:inline-flex;align-self:flex-start;width:auto;max-width:100%;align-items:center;gap:4px;margin:6px 0 10px;height:32px;padding:0 14px;border:0;border-radius:16px;background:var(--pri,#6cb6ff);color:var(--on-pri,#0b1220);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.g23-go:hover{background:var(--pri-hover,#8cc6ff)}
+.g23-back{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:0;border-radius:15px;background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.g23-back-w{padding:6px 0 4px}
+.g23-back kbd{font-family:var(--sans);font-size:11px;opacity:.75}
+#inner.g23-slide{animation:g23slide .18s ease-out}
+@keyframes g23slide{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+tr.ssot-r.g23-next{animation:g23fade .6s ease-out}
+@keyframes g23fade{from{background:var(--pri-bg,#11212e)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){#inner.g23-slide,tr.ssot-r.g23-next{animation:none}}
+
+/* ---- G-21 平板（761～1100）：窄左軌、左樹收進麵包屑下拉、檢查器浮在右側 ---- */
+.g21-pin.on{color:var(--pri,#6cb6ff);background:var(--pri-bg,#11212e)}
+.g21-tip{position:fixed;z-index:60;display:flex;flex-direction:column;gap:3px;max-width:220px;padding:8px 10px;border-radius:10px;background:var(--surface,#11151a);box-shadow:var(--shadow-sm,0 4px 14px rgba(0,0,0,.3)),0 0 0 1px var(--border,#232931);font-size:12px;pointer-events:none}
+.g21-tip div{display:flex;gap:6px;min-width:0}
+.g21-tip em{font-style:normal;color:var(--text-3,#626b77);flex:none}
+.g21-tip b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gs-pop.g21-pages{min-width:260px}
+.gs-pop.g21-pages .g21-th{margin-top:6px}
+.gs-pop.g21-pages .gs-pi em{margin-left:auto;font-style:normal;color:var(--text-3,#626b77);font-size:12px}
+@media (min-width:761px) and (max-width:1100px){
+  .v5-root.gs-on .app.gs-app{--gs-rail-w:64px}
+  .gs-brand{display:none}
+  .v5-root.gs-on .gs-rail .rail-i,.v5-root.gs-on .gs-tool{justify-content:center;padding:0;gap:0}
+  .v5-root.gs-on .gs-rail .rail-i em,.gs-tl,.v5-root.gs-on .gs-tool kbd,.gs-un{display:none}
+  .v5-root.gs-on .gs-rail .rail-i{position:relative}
+  .v5-root.gs-on .gs-rail .rail-i .bdg,.v5-root.gs-on .gs-bell .n{position:absolute;top:2px;right:4px;margin:0}
+  .v5-root.gs-on .gs-rail #rail .rail-create{width:44px;padding:0;justify-content:center;align-self:center}
+  .v5-root.gs-on .gs-rail #rail .rail-create span{display:none}
+  .v5-root.gs-on .gs-tools .gs-space{display:none}
+  .v5-root.gs-on .gs-user{justify-content:center;padding:4px}
+  /* 模組自己的左樹收進麵包屑下拉（點「模組 › 頁 ▾」） */
+  .v5-root.gs-on.g21-tab #inner .op-shell>nav.om-tree:not(.jd-tree){display:none}
+  .v5-root.gs-on.g21-tab #inner .op-shell{grid-template-columns:minmax(0,1fr)!important}
+  /* 檢查器浮在右側：不罩灰、選取列保持亮；釘住時表格讓出右側 */
+  .v5-root.gs-on{--g21-insp-w:340px}
+  .v5-root.gs-on #drawer.on:not(.gs-docked){top:12px;right:12px;bottom:12px;width:var(--g21-insp-w,340px)!important;max-width:var(--g21-insp-w,340px)!important;border:0;border-radius:20px;box-shadow:var(--shadow,0 14px 40px rgba(0,0,0,.45)),0 0 0 1px var(--border,#232931)}
+  .v5-root.gs-on #scrim.on{opacity:0;pointer-events:none}
+  .v5-root.gs-on.g21-pinned .app.gs-app>.main{padding-right:calc(var(--g21-insp-w,380px) + 12px)}
+  /* 頁頂：麵包屑不被視圖切換擠扁（放不下就換行，模組與頁名不縮） */
+  .v5-root.gs-on.g21-tab .main>.wbhead.gs-head{flex-wrap:wrap;row-gap:4px}
+  .v5-root.gs-on.g21-tab .gs-crumb .gs-cmod,.v5-root.gs-on.g21-tab .gs-crumb .gs-cs{flex:none}
+  .v5-root.gs-on.g21-tab .gs-crumb .gs-cpick,.v5-root.gs-on.g21-tab .gs-crumb>.gs-cs:last-of-type{flex:0 1 auto;min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+  .v5-root.gs-on.g21-tab .gs-crumb{flex:1 1 auto;min-width:0}
+  /* 模組自己的檢查器（表格旁的 aside）一樣浮在右側；中間面板不做毛玻璃，fixed 才是相對視窗 */
+  .v5-root.gs-on #surface{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .v5-root.gs-on #inner .ssot-split.open>aside.ssot-insp{position:fixed;top:12px;right:12px;bottom:12px;z-index:45;width:var(--g21-insp-w,380px);max-height:none;overflow:auto;border-radius:20px;box-shadow:var(--shadow,0 14px 40px rgba(0,0,0,.45)),0 0 0 1px var(--border,#232931)}
+  .v5-root.gs-on.g21-pinned #inner .ssot-split.open>aside.ssot-insp{box-shadow:none}
+}
+
+@media (min-width:761px) and (max-width:900px){.v5-root.gs-on{--g21-insp-w:300px}}
+
+/* ---- G-22 手機（≤760）：頂端全域列、底部 5 分頁、建立浮鈕、位置抽屜、底部抽屜 ---- */
+.g22-top,.g22-tabs,.g22-fab,.g22-grab{display:none}
+@media (max-width:760px){
+  .v5-root.gs-on .app.gs-app{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+  .v5-root.gs-on:not(.jx-mob) .gs-rail{display:none}
+  .v5-root.gs-on:not(.jx-mob) .app.gs-app>.main{grid-column:1;grid-row:2;padding:0 6px 4px}
+  .v5-root.gs-on:not(.jx-mob) .main>.wbhead.gs-head .gs-crumb,.v5-root.gs-on:not(.jx-mob) .main>.wbhead.gs-head .gs-preview{display:none}
+  .v5-root.gs-on:not(.jx-mob) .main>.wbhead.gs-head{min-height:0;padding:0 4px}
+  .v5-root.gs-on:not(.jx-mob) .main>.wbhead.gs-head:not(:has(.gs-hr>*:not([hidden]))){display:none}
+  .g22-top{grid-column:1;grid-row:1;display:flex;align-items:center;gap:4px;padding:8px 10px 6px 12px}
+  .g22-mod{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 6px;border:0;background:transparent;color:var(--text,#e9ecf1);font:inherit;font-size:18px;cursor:pointer}
+  .g22-mod b{font-weight:600}
+  .g22-sp{flex:1}
+  .g22-ib{position:relative;width:40px;height:40px;border:0;border-radius:20px;background:transparent;color:var(--text-2,#99a2af);display:grid;place-items:center;cursor:pointer}
+  .g22-ib i{position:absolute;top:4px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--danger,#ef8a82);color:var(--on-danger,#ffffff);font-style:normal;font-size:10px;font-weight:700;display:grid;place-items:center}
+  .g22-av{width:40px;height:40px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer}
+  .g22-av .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700}
+  .g22-prev{padding:1px 7px;border-radius:8px;background:var(--warn-bg,#2a2210);color:var(--warn,#e8b04a);font-size:11px}
+  .g22-tabs{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px calc(6px + env(safe-area-inset-bottom,0px));background:var(--surface,#11151a);box-shadow:0 -1px 0 var(--border,#232931)}
+  .g22-t{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;height:52px;border:0;background:transparent;color:var(--text-3,#626b77);font:inherit;font-size:11.5px;cursor:pointer}
+  .g22-t svg{width:20px;height:20px}
+  .g22-t.on{color:var(--pri,#6cb6ff);font-weight:600}
+  .g22-t i{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;font-style:normal;font-size:10px;font-weight:700;display:grid;place-items:center;background:var(--surface-3,#1f242c);color:var(--text-2,#99a2af)}
+  .g22-t i.gs-b-red{background:var(--danger,#ef8a82);color:var(--on-danger,#ffffff)}
+  .g22-t i.gs-b-amber{background:var(--warn,#e8b04a);color:var(--on-danger,#ffffff)}
+  .g22-fab{position:absolute;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:30;width:56px;height:56px;border:0;border-radius:28px;background:var(--pri,#6cb6ff);color:var(--on-pri,#0b1220);box-shadow:var(--shadow,0 10px 24px rgba(0,0,0,.35));display:grid;place-items:center;cursor:pointer}
+  .v5-root.jx-mob .g22-top,.v5-root.jx-mob .g22-tabs,.v5-root.jx-mob .g22-fab{display:none}
+  .v5-root.g22-sheet .g22-fab{display:none}
+  /* 模組自己的左樹收進位置抽屜（點左上「模組 ▾」） */
+  .v5-root.gs-on:not(.jx-mob) #inner .op-shell>nav.om-tree:not(.jd-tree){display:none}
+  .v5-root.gs-on:not(.jx-mob) #inner .op-shell{grid-template-columns:minmax(0,1fr)!important}
+  .v5-root.g22-personal .g22-tabs,.v5-root.g22-personal .g22-fab{display:none}
+  /* 位置抽屜 */
+  .g22-loc-bd{position:absolute;inset:0;z-index:70;background:var(--scrim,rgba(4,6,9,.45))}
+  .g22-loc{position:absolute;left:0;right:0;bottom:0;z-index:71;max-height:86%;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--surface,#11151a);box-shadow:var(--shadow,0 -10px 30px rgba(0,0,0,.35));padding:6px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+  .g22-loc .g22-grab,#drawer .g22-grab{display:block;width:40px;height:5px;margin:4px auto 8px;border-radius:3px;background:var(--border-2,#2c333d);flex:none}
+  .g22-lb{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:1px}
+  .g22-lt{padding:10px 8px 4px;font-size:12px;color:var(--text-3,#626b77)}
+  .g22-li{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:transparent;color:var(--text,#e9ecf1);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+  .g22-li.sub{padding-left:26px}
+  .g22-li.on{background:var(--pri-bg,#11212e);color:var(--pri,#6cb6ff)}
+  .g22-li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .g22-li em{font-style:normal;color:var(--text-3,#626b77);font-size:13px}
+  .g22-lf{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;box-shadow:0 -1px 0 var(--border,#232931)}
+  .g22-sw{display:flex;gap:2px;padding:3px;border-radius:14px;background:var(--hover-overlay,rgba(255,255,255,.035))}
+  .g22-sw button{height:32px;padding:0 14px;border:0;border-radius:11px;background:transparent;color:var(--text-2,#99a2af);font:inherit;font-size:13.5px;cursor:pointer}
+  .g22-sw button.on{background:var(--surface-2,#161a20);color:var(--text,#e9ecf1);font-weight:600}
+  .g22-lx{display:flex;gap:6px;margin-top:8px}
+  .g22-lr{flex:1;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--hover-overlay,rgba(255,255,255,.035));color:var(--text,#e9ecf1);font:inherit;font-size:14px;cursor:pointer}
+  .g22-lr i{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger,#ef8a82);color:var(--on-danger,#ffffff);font-style:normal;font-size:11px;font-weight:700;display:grid;place-items:center}
+  .g22-lr .av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700}
+  /* 細節＝底部抽屜：半高，上滑全高 */
+  .v5-root.gs-on:not(.jx-mob) #drawer:not(.jo-dock){top:auto!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:62dvh;max-height:62dvh;border:0;border-radius:22px 22px 0 0;transform:translateY(104%);box-shadow:var(--shadow,0 -10px 30px rgba(0,0,0,.35))}
+  .v5-root.gs-on:not(.jx-mob) #drawer.on:not(.jo-dock){transform:none}
+  .v5-root.gs-on.g22-full:not(.jx-mob) #drawer:not(.jo-dock){height:92dvh;max-height:92dvh}
+  .v5-root.gs-on:not(.jx-mob) #drawer.os-set-on{height:92dvh;max-height:92dvh}
+  .v5-root.gs-on:not(.jx-mob) #scrim.on{opacity:1;background:var(--scrim,rgba(4,6,9,.45));pointer-events:none}
+  .v5-root.gs-on .g20-rf,.v5-root.gs-on .g20-mt{width:calc(100vw - 16px)}
+  /* 模組自己的檢查器（表格旁的 aside）在手機上也是底部抽屜；中間面板不做毛玻璃，fixed 才是相對視窗 */
+  .v5-root.gs-on:not(.jx-mob) #surface{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .v5-root.gs-on:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:55;width:100vw;max-height:62dvh;overflow:auto;padding-top:22px;border-radius:22px 22px 0 0;background:var(--surface,#11151a);box-shadow:var(--shadow,0 -10px 30px rgba(0,0,0,.35))}
+  .v5-root.gs-on.g22-full:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp{max-height:92dvh}
+  .v5-root.gs-on:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--border-2,#2c333d)}
+}
+
+/* ---- Owner #62：逾期在通知鈴（浮層最上面一段） ---- */
+.g62-late{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px;padding:10px 12px;border-radius:12px;background:var(--danger-bg,#2a1414)}
+.g62-h{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--danger,#ef8a82)}
+.g62-i{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;font-size:13px}
+.g62-b{font-size:11.5px;font-weight:600;color:var(--danger,#ef8a82);white-space:nowrap}
+.g62-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text,#e9ecf1)}
+
+/* G-19 ① 專案第一次用 */
+.g19-first-wrap{display:flex;flex-direction:column;gap:6px;padding:8px 4px}
+.g19-ft{width:100%;border-collapse:collapse;table-layout:fixed}
+.g19-ft th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-weight:500;font-size:12.5px;color:var(--text-3,#626b77);padding:8px 12px;border-bottom:1px solid var(--border,#232931)}
+
+/* G-21／G-22 專案快覽 */
+.g21-go{margin:2px 0 8px}
+.g21-sub{font-size:12.5px;color:var(--text-3,#626b77);margin:0 0 8px}
+.g21-kv{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;padding:7px 0;font-size:13.5px}
+.g21-kv>span{color:var(--text-3,#626b77)}
+.g21-kv>div{min-width:0;overflow-wrap:anywhere}
+.g21-h{margin:14px 0 6px;font-size:12.5px;font-weight:600;color:var(--text-2,#99a2af)}
+.g21-lockcard{display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:var(--surface-2,#161a20);font-size:13px}
+.g21-lockcard b{font-weight:600}
+.g21-lockcard p{margin:4px 0 0;color:var(--text-2,#99a2af);line-height:1.5}
+.g21-acts{margin-top:14px}
+
+/* 1101～1279：右側檢查器並排（不蓋表格），寬度照 after 約 360px */
+@media (min-width:1101px) and (max-width:1279px){
+  .v5-root.gs-on #drawer.on:not(.gs-docked):not(.os-set-on){top:12px;right:12px;bottom:12px;width:360px!important;max-width:360px!important;border:0;border-radius:20px;box-shadow:var(--shadow,0 14px 40px rgba(0,0,0,.45)),0 0 0 1px var(--border,#232931)}
+  .v5-root.gs-on.g21-side .app.gs-app>.main{padding-right:372px}
+  .v5-root.gs-on #scrim.on{opacity:0;pointer-events:none}
+}
+
+/* 專案快覽開著時，頁內檢查器（成員的「我的待處理」）讓位 */
+.v5-root.gs-on.g21-quick #inner .ssot-split.open>aside.ssot-insp{display:none!important}
+.v5-root.gs-on.g21-quick #inner .ssot-split.open{grid-template-columns:minmax(0,1fr)!important}
+.g19-ft th:first-child{width:50%}

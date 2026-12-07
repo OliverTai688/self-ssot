@@ -169,7 +169,8 @@ const btnIn = (el: Element | undefined, label: string) => Array.from(el?.querySe
   const { r, calls } = await mountAs({ email: 'owner@x.test', actor: 'yz', role: 'owner', canSwitchActor: false }, { seatsEditable: true })
   // S8 組織頁（G-09）
   const opened = await openOrg(r.root)
-  check('S8 負責人的設定左樹：我的設定三項＋組織、成員與席位、可見性規則、稽核紀錄、系統診斷', JSON.stringify(tree(r.root)) === JSON.stringify(['basic', 'personal', 'identity', 'org', 'seats', 'visibility', 'audit', 'diag']), tree(r.root))
+  // assert-change: after G-18 我的設定加「已刪除」（垃圾桶：30 天內你能還原的資料，第 37 輪）——左樹多一項 trash，其餘順序與「誰看得到哪一頁」不變
+  check('S8 負責人的設定左樹：我的設定三項＋已刪除＋組織、成員與席位、可見性規則、稽核紀錄、系統診斷', JSON.stringify(tree(r.root)) === JSON.stringify(['basic', 'personal', 'identity', 'trash', 'org', 'seats', 'visibility', 'audit', 'diag']), tree(r.root))
   check('S8 打得開 組織', opened && r.root.querySelector('[data-os-page="org"]') !== null)
   const clause = r.root.querySelector('.os-clause') as HTMLElement | null
   check('S8 §20.4 條款 hover 有條文', !!clause && /§20\.4/.test(clause.getAttribute('title') || '') && (clause.getAttribute('title') || '').length > 20, clause?.getAttribute('title'))
@@ -188,7 +189,8 @@ const btnIn = (el: Element | undefined, label: string) => Array.from(el?.querySe
   check('S8 可見性規則是自己的一頁：成員看不看得到一欄', ruleHead.includes('Lily 看不看得到') && r.root.querySelectorAll('[data-os-rule]').length === 8, ruleHead)
 
   await openSettingsPage(r.root, 'audit')
-  check('S8 稽核紀錄頁列出組織變更、可開工作台稽核軌跡', text(r.root.querySelector('#drBody')).includes('員工看得到負責人的週配置') && text(r.root.querySelector('#drBody')).includes('開啟稽核軌跡'))
+  // assert-change: after G-18 稽核軌跡抽屜併進稽核紀錄頁（第 37 輪）——不再是「開啟稽核軌跡」連結；組織變更與工作台紀錄在同一張表（改驗表格六欄＋組織變更那一列在表裡）
+  check('S8 稽核紀錄頁：組織變更併在稽核紀錄表裡（同一張表，不另開稽核軌跡）', !!r.root.querySelector('#drBody [data-ssot-tbl="at-tbl"]') && Array.from(r.root.querySelectorAll('#drBody [data-ssot-tbl="at-tbl"] tr.ssot-r')).some((tr) => text(tr).includes('員工看得到負責人的週配置')))
   check('S8 稽核紀錄頁底沒有說明句，只留連結', !text(r.root.querySelector('#drBody')).includes('工作台裡每一筆資料變更另外記在稽核軌跡'))
 
   await openSettingsPage(r.root, 'diag')
@@ -271,7 +273,8 @@ const btnIn = (el: Element | undefined, label: string) => Array.from(el?.querySe
 {
   const { r } = await mountAs({ email: 'lily@x.test', actor: 'lily', role: 'member', canSwitchActor: false }, { seatsEditable: false })
   const orgOpen = await openOrg(r.root)
-  check('S7 成員的設定左樹只有我的設定三項（組織設定、系統診斷都不出現）', !orgOpen && JSON.stringify(tree(r.root)) === JSON.stringify(['basic', 'personal', 'identity']) && seatRows(r.root).length === 0, tree(r.root))
+  // assert-change: after G-18 我的設定加「已刪除」（垃圾桶：30 天內你能還原的資料，第 37 輪）——左樹多一項 trash，其餘順序與「誰看得到哪一頁」不變
+  check('S7 成員的設定左樹只有我的設定三項＋已刪除（組織設定、系統診斷都不出現）', !orgOpen && JSON.stringify(tree(r.root)) === JSON.stringify(['basic', 'personal', 'identity', 'trash']) && seatRows(r.root).length === 0, tree(r.root))
   ;(r.root.querySelector('#userBtn') as HTMLElement | null)?.click()
   await tick(10)
   ;(Array.from(r.root.querySelectorAll('.acct-i, button')).find((b) => text(b).includes('身分與可見性')) as HTMLElement | undefined)?.click()

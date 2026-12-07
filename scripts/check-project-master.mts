@@ -280,7 +280,8 @@ check('F 成員：別人帶的專案只顯示、不給改', !mRow('會計 SSOT')
 const mm = m.workbench.snapshot()
 const memberOf = (pid: string) => mm.issues.some((i) => i.p === pid && i.owner === 'lily') || mm.projects.find((p) => p.id === pid)?.owner === 'lily'
 const kNote = text(mRow('會計 SSOT')?.querySelector('[data-col="note"]'))
-check('F 成員：不參與的專案看不到備註（P-20：整列不出現，備註更不會出現）', !memberOf(K) && (kNote === '—' || (!mRow('會計 SSOT') && !/會計 SSOT/.test(text(mOne('.pmr-mine table'))))), kNote)
+// assert-change: Owner #77 成員總表照 after 列出看得到的專案——不參與的那一列會出現，改驗它沒有備註欄內容、金額格是鎖（備註與財務仍看不到）
+check('F 成員：不參與的專案看不到備註與財務（列出名稱與狀態，沒有備註、金額格是鎖）', !memberOf(K) && (kNote === '—' || kNote === '') && !!mRow('會計 SSOT') && !mRow('會計 SSOT')?.querySelector('[data-col="note"] .ssot-note') && !!mRow('會計 SSOT')?.querySelector('td[data-col="g20rev"] .masked') && !/\d/.test(text(mRow('會計 SSOT')?.querySelector('td[data-col="g20rev"]'))), [kNote, text(mRow('會計 SSOT'))])
 const kBudget = text(mRow('會計 SSOT')?.querySelector('[data-col="budget"]'))
 check('F 成員：只看得到自己參與專案的財務（P-20：總表不放財務欄，財務在專案的財務分頁標來源）', (kBudget === '' || kBudget === '—') && !mAll('.pmr-mine thead th').some((th) => /預算|獎金/.test(text(th))) && !m.root.innerHTML.includes('90,000'), { kBudget })
 ;(mRow('會計 SSOT')?.querySelector('.ssot-pick') as HTMLElement | null)?.click()

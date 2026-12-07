@@ -790,23 +790,13 @@ function gsAlertLine(r) {
   return mine ? `逾期 ${over} · ${person(r.from)} 問「${rqText(r)}」` : `逾期 ${over} · 你問 ${rqName(r.to)}「${rqText(r)}」還沒回`;
 }
 function gsPaintAlert() {
+  // Owner #62（2026-12-07）：頂端逾期橫幅照 after 拿掉。逾期改由通知鈴（「要我回」裡的逾期項，可就地回覆）
+  // 與各模組列內的逾期標示呈現；#gsAlert 元素留著但一律收起（不佔頁頂，375 寬標題不被蓋住）。
   const el = root.querySelector('#gsAlert');
   if (!el) return;
-  const list = S.wb === 'journal' ? [] : gsLateList();
-  if (!list.length) { el.hidden = true; el.innerHTML = ''; GS.alertIdx = 0; return; }
-  if (GS.alertIdx >= list.length) GS.alertIdx = 0;
-  const r = list[GS.alertIdx], mine = r.to === DB.me;
-  const canDefer = mine && typeof rqCanAnswer === 'function' && rqCanAnswer(r) && !r.deferReason;
-  el.hidden = false;
-  el.dataset.rq = r.id;
-  el.innerHTML = `<span class="gs-al-ic">${svg('clock', 15)}</span><span class="gs-al-t" title="${esc(rqText(r))}">${esc(gsAlertLine(r))}</span><span class="gs-al-a">${mine
-    ? `<button type="button" class="gs-al-b pri" data-gs-al="reply">回覆</button>`
-    : `<button type="button" class="gs-al-b pri" data-gs-al="nudge">追蹤回覆</button>`}<button type="button" class="gs-al-b" data-gs-al="jump">跳到那一行</button>${canDefer ? `<button type="button" class="gs-al-b" data-gs-al="defer">寫延後理由</button>` : ''}${list.length > 1 ? `<button type="button" class="gs-al-b gs-al-n" data-gs-al="more" aria-haspopup="menu" title="還有 ${list.length - 1} 則逾期">+${list.length - 1}</button>` : ''}</span>`;
-  el.querySelector('[data-gs-al="reply"]')?.addEventListener('click', ev => gsOpenReply(r.id, ev.currentTarget));
-  el.querySelector('[data-gs-al="nudge"]')?.addEventListener('click', () => rqNudge(r.id));
-  el.querySelector('[data-gs-al="jump"]')?.addEventListener('click', () => rqJump(r.id));
-  el.querySelector('[data-gs-al="defer"]')?.addEventListener('click', ev => gsOpenDefer(r.id, ev.currentTarget));
-  el.querySelector('[data-gs-al="more"]')?.addEventListener('click', ev => gsOpenLateList(ev.currentTarget));
+  el.hidden = true;
+  el.innerHTML = '';
+  GS.alertIdx = 0;
 }
 /** G-14 ④：回覆時右側檢查器同時顯示這則請求的來源、位置、狀態、期限。 */
 DRAWERS.gsreq = id => {
@@ -1413,7 +1403,6 @@ function gsShortcuts() {
 /** 檢查器分頁：'insp'／'ai'／'log' 是容器自己的；'x:標籤' 是模組自己的分段（例如「備註」）。 */
 function gsSetITab(k) {
   const opts = gsModuleOpts();
-  if (k === 'log' && !can('audit')) k = 'insp';
   const mod = k === 'insp' ? opts.get('檢查器') : k === 'ai' ? opts.get('AI') : k.startsWith('x:') ? opts.get(k.slice(2)) : null;
   GS.itab = k;
   if (mod) { mod.click(); return; }
@@ -1477,7 +1466,7 @@ function gsPaintInspector() {
   // 停靠時不是 modal；不停靠時交還給原本的程式（日誌的停靠檢查器自己設 aria-modal）。
   if (full) { dr.setAttribute('aria-modal', 'false'); dr.dataset.gsAm = '1'; }
   else if (dr.dataset.gsAm) { if (!dr.classList.contains('jo-dock')) dr.setAttribute('aria-modal', 'true'); delete dr.dataset.gsAm; }
-  if (GS.itab === 'log' && !can('audit')) GS.itab = 'insp';
+  // 第 37 輪 G-18：「紀錄」分頁每個人都有——負責人看這一筆的全部改動，成員只看自己的（伺服器以列代號＋本人過濾）。
   // 模組自己的分段收進容器的分頁列：藏起模組那一排，容器的分頁代按。
   const segs = !open ? gsModuleSegs() : [];
   segs.forEach(x => x.classList.add('gs-absorbed'));
@@ -1498,7 +1487,7 @@ function gsPaintInspector() {
       b.addEventListener('click', () => gsSetITab('x:' + t));
       bar.insertBefore(b, logBtn);
     });
-    if (logBtn) logBtn.hidden = !can('audit');
+    if (logBtn) logBtn.hidden = false;
     bar.querySelectorAll('[data-gs-itab]').forEach(b => { const on = b.dataset.gsItab === GS.itab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   }
   // 容器自己的內容：AI（模組沒有自己的 AI 分段時）與紀錄
@@ -1529,11 +1518,12 @@ function gsPaintInspector() {
       : `<div class="gs-empty">這一筆還沒有 AI 備註</div>`);
     return;
   }
-  GS.paneKey = 'log:' + title;
-  const rows = (DB.audit || []).filter(a => a.label && title && (a.label === title || title.includes(a.label) || a.label.includes(title))).slice(0, 40);
-  pane.innerHTML = `<div class="gs-ip-h">${esc(title)}</div>` + (rows.length
-    ? rows.map(a => `<div class="gs-ip-r"><b>${esc(person(a.actor))}</b><span>${esc(a.ent)} · ${esc(a.field || '')}${a.after ? ' → ' + esc(a.after) : ''}</span><em>${esc(a.ts)}</em></div>`).join('')
-    : `<div class="gs-empty">這一筆還沒有修改紀錄</div>`);
+  const logObj = gsCurObject(cur);
+  const logKey = 'log:' + (logObj ? logObj.type + ':' + logObj.id : title);
+  if (GS.paneKey === logKey && pane.childNodes.length) return;
+  GS.paneKey = logKey;
+  // 第 37 輪 G-18：紀錄分頁讀伺服器的稽核紀錄（正式模式）；遮蔽與「成員只看自己的」在伺服器做。
+  atRecordPane(pane, title, logObj);
 }
 /** 檢查器裡這一筆是哪個物件（給 AI 分頁）：打開的抽屜，或停靠的模組檢查器上的代號。 */
 const GS_AI_TYPES = { issue: 'issue', tk: 'issue', project: 'project', occasion: 'occasion', oc: 'occasion', rhythm: 'rhythm', rh: 'rhythm', txn: 'txn', asset: 'asset', link: 'link', commitment: 'commitment', cm: 'commitment', decision: 'decision', thread: 'thread', request: 'request', gsreq: 'request' };
