@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-42 營運／專案延後項＋Owner 專案頁回報 — 2026-12-07
+- 結果：P-01 每專案一列加健康與下一個里程碑；#73 需求書出處；#63 里程碑負責人；P-09 甘特拖邊緣；O 系列伺服器遮蔽與 O-09 草稿雜湊；頻道規則；assertProjectEditor；#79 獎金有無保密；P-15 參與者、O-07 獎金參考與 AI 備註、P-a 連動預覽。
+- 驗證：安全、畫面各修正數次後 PASS；CI PASS。
+
 ### LOOP-49a 全站共用動作核心 — 2026-12-07
 - 結果：ui-actions.source.js／.css；UI_ACTIONS 登記表；主表接線；ssotDatePop／ssotPersonPop、狀態連動預覽；按鈕 24／28／36、觸控 40、一畫面一顆主按鈕；kbdHint、uiTip；金流 F-a／b／d／e。
 - 驗證：安全 PASS；畫面修正兩次後 PASS；CI PASS。
