@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26c 補缺：權限死按鈕與版面視覺 — 2026-12-08
+- 結果：上傳路由專案守門、權限入口只對有權者畫、訊息右鍵、記憶浮層、rqDur、ifPlain、ifConfirm、375 頻道抽屜、版面修正；check-permission-deadends 48/48。
+- 驗證：安全 PASS；畫面 PASS_WITH_NOTES；CI PASS。
+
 ### LOOP-26b 補缺：功能缺口 — 2026-12-08
 - 結果：V28 預覽授權、V26 最新備註、V10 下一件、V25 AI 釘專案、讀取失敗一行＋重試、Esc 焦點、⌘K 日誌行、375 實況抽屜；check-r26b-gaps 43/43。
 - 驗證：安全 PASS；畫面 PASS；CI PASS。

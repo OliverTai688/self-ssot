@@ -827,6 +827,18 @@
             "營運總表 @1024 開檢查器時黏底備註輸入框蓋住最後一則 AI 備註的套用鈕（既有）",
             "journal-desk 空白日起頭按鈕在 820／375 截字（既有）"
           ]
+        },
+        {
+          "part": "26c",
+          "result": "安全驗證 PASS（上傳守門不多擋不繞過、XSS 實測無注入）；畫面驗證 PASS_WITH_NOTES（五寬度逐一點按、0 blocking）；CI PASS。",
+          "carry": [
+            "drive/uploads PATCH（finalize／failed）沒套 projectUploadDenial：檢視者可把別人上傳中的檔標失敗",
+            "先上傳到文件庫再用 /drive PATCH action:file 歸進專案、/drive POST 建資料夾可繞過專案成員『檢視』設定（只看 capability）",
+            "檢視者可改別人訊息 meta.taskId（applyChatMessage 設計）",
+            "成員 edit 但無 workspace capability 時畫面畫上傳位、伺服器 403 drive:write（確認正式站授權）",
+            "負責人 layout 探針 @820 確認文件逐欄檢查器欄寬 35.5px（既有、資料相關）",
+            "ifConfirm 找不到錨點時直接建立；hover 工具列沒有回覆"
+          ]
         }
       ]
     },
@@ -1297,6 +1309,11 @@
     {
       "round": "26b",
       "at": "2026-12-08T10:03",
+      "verdict": "PASS"
+    },
+    {
+      "round": "26c",
+      "at": "2026-12-08T10:24",
       "verdict": "PASS"
     }
   ]
