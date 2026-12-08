@@ -1055,7 +1055,7 @@ function pmfInboxMain(p, inbox) {
   });
   const head = `<div class="om-head pmf-head"><div><h3 class="om-title">收件匣${unfiled.length ? `<span class="ssot-chip warn pmf-cnt">${unfiled.length} 個待整理</span>` : ''}</h3>
       <div class="ssot-cap pmf-sub">系統上傳（R2）· 聊天附件、LINE 媒體、拍照上傳先落在這裡，整理後搬進專案資料夾</div></div>
-      <span class="pm-mt-acts">${pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(inbox.id), 'btn pri')}</span></div>`;
+      <span class="pm-mt-acts">${can ? pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(inbox.id), 'btn pri') : ''}</span></div>`;
   return `${head}${ssotFilters({ id: 'pmfInbox', chips, search: { value: st.iq, placeholder: '找檔案', onInput: v => ((st.iq = v), render()) } })}${table}${batch}
     <div class="pmf-sec"><b>系統上傳的其他資料夾</b></div>${folderTable}
     <div class="pm-up" id="pmUpState" role="status" aria-live="polite" hidden></div>`;
@@ -1094,7 +1094,7 @@ function pmfSysFolderMain(p, f) {
   });
   const head = `<div class="om-head pmf-head"><div><h3 class="om-title">${esc(f.kind === 'ROOT' ? '系統上傳' : f.name)}<span class="pm-chip ${vis.tone} pmf-cnt">${esc(vis.label)}</span></h3>
       <div class="ssot-cap pmf-sub">系統上傳（R2）· ${esc(PM_KIND[f.kind] || '資料夾')} · ${files.length} 個檔案</div></div>
-      <span class="pm-mt-acts">${pmfBtn('新增資料夾', () => formPmFolder(f.id), 'btn')}${pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(f.id), 'btn pri')}</span></div>`;
+      <span class="pm-mt-acts">${pmCanLinkTo(p) ? pmfBtn('新增資料夾', () => formPmFolder(f.id), 'btn', 'data-pmf-sys-newfolder') + pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(f.id), 'btn pri', 'data-pmf-sys-up') : ''}</span></div>`;
   const notes = pmNoIndex(f) ? `<p class="pm-hint crit">${svg('lock', 12)}<span>這裡的檔案不建立全文索引</span></p>` : '';
   return head + notes + table + '<div class="pm-up" id="pmUpState" role="status" aria-live="polite" hidden></div>';
 }
@@ -1191,9 +1191,11 @@ PMV.drive = function (p) {
   if (st.src === 'system') {
     const top = pmRoot(p.id);
     if (!top) {
+      // 第 26f 輪：啟用（之後由 pm-rest 換成「到開始設定」）只畫給負責人與帶領人；其他人只看到說明，不畫按不動的按鈕。
+      const lead = isOwner() || p.owner === DB.me;
       main = pmEmpty(
-        '這個專案還沒有專案硬碟。啟用之後會有一個收件匣（分散上傳先落這裡）與一棵可以自己整理的資料夾樹。',
-        `<button class="btn pri" onclick="pmDriveEnable('full')">${svg('plus')} 啟用並建立預設資料夾</button><button class="btn" onclick="pmDriveEnable('min')">只建立收件匣</button>`
+        lead ? '這個專案還沒有專案硬碟。啟用之後會有一個收件匣（分散上傳先落這裡）與一棵可以自己整理的資料夾樹。' : '這個專案還沒有專案硬碟，由專案帶領人啟用。',
+        lead ? `<button class="btn pri" onclick="pmDriveEnable('full')">${svg('plus')} 啟用並建立預設資料夾</button><button class="btn" onclick="pmDriveEnable('min')">只建立收件匣</button>` : ''
       );
       return `<div class="ssot-split pmf"><div class="ssot-main">${main}</div></div>`;
     }

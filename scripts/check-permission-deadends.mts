@@ -9,6 +9,8 @@
  *   F. 確認浮層的說明字含 HTML（凍結確認、「客戶看得到這裡」）：照純文字畫，不把標籤或 &amp; 印出來。
  *   G. 沒參與的成員：專案檢查器「類型」不出現 NaN／undefined（寫「限參與者」）、底部與頁首的「編輯」不畫、
  *      專案快覽沒有「編輯階段」；手機對話頁的頻道檢查器預設收起。
+ *   H. 第 26f 輪：專案硬碟路由（drive 的 POST／PATCH 全部動作、drive/uploads 的 PATCH）先過專案守門才呼叫服務層。
+ *   I. 第 26f 輪：只能檢視的成員看不到專案硬碟的整理入口（新增資料夾、上傳、搬到這裡、啟用、對話附件）。
  *
  * 用 runtime 的複本（開頭注入 eval 掛鉤，src 不動）在 jsdom 掛載；--runtime <檔> 可換成別的 runtime（換回舊版應該失敗）。
  */
@@ -313,6 +315,79 @@ for (const c of [
     check('G 桌機：頻道檢查器照舊展開，沒有收合條', !w.one('[data-pmt-sheet]') && !!w.one('aside[data-pmt-ch-side] input[aria-label="頻道名稱"]'))
   } finally {
     w.r.workbench.destroy()
+  }
+}
+
+/* ================================================================== */
+/* H. 專案硬碟路由（第 26f 輪）：每個寫入都先過專案守門，再呼叫服務層      */
+/* ================================================================== */
+{
+  const drive = fs.readFileSync('src/app/api/company/operating/drive/route.ts', 'utf8')
+  const uploads = fs.readFileSync('src/app/api/company/operating/drive/uploads/route.ts', 'utf8')
+  const handler = (src: string, name: string) => {
+    const at = src.indexOf(`export async function ${name}(`)
+    const end = src.indexOf('\nexport ', at + 10)
+    return at < 0 ? '' : src.slice(at, end < 0 ? undefined : end)
+  }
+  /** 這段程式裡 gate 第一次出現的位置，要在每一個服務呼叫之前。 */
+  const before = (body: string, gate: RegExp, calls: string[]) => {
+    const g = body.search(gate)
+    return g >= 0 && calls.every((c) => body.indexOf(c + '(') > g)
+  }
+  const post = handler(drive, 'POST')
+  const patch = handler(drive, 'PATCH')
+  check('H drive POST（建資料夾、bootstrap）先過 projectWriteDenial 才呼叫服務', before(post, /projectWriteDenial\(member, projectId/, ['createProjectFolder', 'ensureProjectRootAndInbox', 'resolveProjectWorkspaceId']))
+  check('H drive PATCH action:file 先過 folderWriteDenial（目標資料夾的專案）才歸檔', before(patch, /folderWriteDenial\(member, folderId, "整理檔案"\)/, ['fileAssetIntoFolder']))
+  check('H drive PATCH 改名／搬移／可見性／刪除 先過 folderWriteDenial', before(patch, /folderWriteDenial\(member, folderId, "整理資料夾"\)/, ['renameProjectFolder', 'moveProjectFolder', 'setProjectFolderVisibility', 'softDeleteProjectFolder']))
+  const upPatch = handler(uploads, 'PATCH')
+  check('H drive/uploads PATCH（finalize、outcome:failed）先過 uploadSettleDenial', before(upPatch, /uploadSettleDenial\(member, projectId, assetId\)/, ['failProjectDriveAsset', 'finalizeProjectDriveAsset']))
+  check('H drive/uploads POST 把發起上傳的席位寫進 authorKey（PATCH 才分得出發起人）', /authorKey: member\.seat/.test(handler(uploads, 'POST')))
+  const actor = fs.readFileSync('src/lib/services/drive-route-actor.ts', 'utf8')
+  check('H 被拒的說法沿用「沒參與／只能檢視」、不帶專案名稱', /你在這個專案只能檢視，不能" \+ verb/.test(actor) && /你沒有參與這個專案，不能" \+ verb/.test(actor) && !/project\.name|\.name \+/.test(actor.slice(actor.indexOf('function denialFor'))))
+}
+
+/* ================================================================== */
+/* I. 只能檢視的成員：專案硬碟的整理入口不畫（第 26f 輪）                 */
+/* ================================================================== */
+for (const who of [
+  { me: 'yz' as const, viewOnly: true, label: '負責人', can: true },
+  { me: 'lily' as const, viewOnly: false, label: '帶領人（成員）', can: true },
+  { me: 'lily' as const, viewOnly: true, label: '只能檢視的成員', can: false },
+]) {
+  const v = await mount(who.me, { viewOnly: who.viewOnly, prep: FRESH(who.me === 'yz' ? 'yz' : who.viewOnly ? 'yz' : 'lily', who.viewOnly && who.me === 'lily' ? { lily: 'view' } : undefined) })
+  try {
+    await v.toProject('files')
+    const seen = v.ev(`(() => {
+      const p = P('${PJ}');
+      const inbox = pmInbox(p.id);
+      const sys = pmFolders(p.id).find(f => f.kind !== 'ROOT' && f.kind !== 'INBOX');
+      const a = pmAssets(p.id)[0];
+      const out = { folders: pmFolders(p.id).length, assets: pmAssets(p.id).length };
+      const acts = h => { const i = h.indexOf('class="pm-mt-acts">'); return i < 0 ? '' : h.slice(i, h.indexOf('</span></div>', i)).replace(/<[^>]+>/g, ' '); };
+      if (inbox) out.inboxUp = /上傳/.test(acts(pmfInboxMain(p, inbox)));
+      // 頁首按鈕列（pm-mt-acts，上面的 acts）裡的字樣；舊版沒有 data 標記也判得出來
+      if (sys) { const h = acts(pmfSysFolderMain(p, sys)); out.sysNew = /新增資料夾/.test(h); out.sysUp = /上傳/.test(h); }
+      if (a) { pmAssetDrawer(a.id); const box = getById('pmDrBody'); out.drawerOpen = !!box && !!(box.textContent || '').trim(); out.drawerMove = !!box && /整理到別的資料夾|搬到這裡/.test(box.textContent || ''); pmDrawerClose(); }
+      const fresh = P('PRJ-R26C-F');
+      pmfState(fresh).src = 'system';
+      const empty = PMV.drive(fresh);
+      // 按鈕的 onclick 在產生 runtime 時已編成閉包，這裡看按鈕字樣（pm-rest 的「到開始設定」也算）
+      const words = empty.replace(/<[^>]+>/g, ' ');
+      out.enable = /啟用並建立預設資料夾|只建立收件匣|到「開始設定」連結雲端資料夾/.test(words);
+      return out;
+    })()`) as Record<string, unknown>
+    check(`I ${who.label}：示範資料有專案硬碟（收件匣、資料夾、檔案）`, (seen.folders as number) > 2 && (seen.assets as number) > 0, seen)
+    check(`I ${who.label}：收件匣頁首「上傳」${who.can ? '有' : '不畫'}（伺服器 drive/uploads 同一條）`, seen.inboxUp === who.can, seen)
+    check(`I ${who.label}：系統資料夾頁首「新增資料夾」「上傳」${who.can ? '有' : '不畫'}（伺服器 drive POST 同一條）`, seen.sysNew === who.can && seen.sysUp === who.can, seen)
+    check(`I ${who.label}：檔案抽屜「整理到別的資料夾／搬到這裡」${who.can ? '有' : '不畫'}（伺服器 drive PATCH action:file 同一條）`, seen.drawerOpen === true && seen.drawerMove === who.can, seen)
+    const lead = who.me === 'yz' || !who.viewOnly
+    check(`I ${who.label}：還沒啟用的專案硬碟的啟用鈕${lead ? '有' : '不畫（只留說明）'}（pmDriveEnable 對非帶領人會拒）`, seen.enable === lead, seen)
+    await v.toProject('chat')
+    await v.click(v.one('[data-pmt-ch="CH-A-1"]'), 60)
+    const attach = !!v.one('[aria-label="加入附件（先進收件匣）"]')
+    check(`I ${who.label}：對話的「加入附件」${who.can ? '有' : '不畫'}（附件會上傳進專案收件匣）`, attach === who.can, attach)
+  } finally {
+    v.r.workbench.destroy()
   }
 }
 

@@ -78,6 +78,15 @@ type Scenario = {
 }
 /** 第 26c 輪：上傳路由的守門（drive-route-actor.canUploadToProjectDrive），main() 裡載入後填進來。 */
 let uploadGate: ((ids: Ids, actor: Actor) => Promise<{ applied: boolean; code: string; message: string }>) | null = null
+type GateFn = (ids: Ids, actor: Actor) => Promise<{ applied: boolean; code: string; message: string }>
+/**
+ * 第 26f 輪：專案硬碟路由（/api/company/operating/drive 的 POST／PATCH、drive/uploads 的 PATCH）的守門，
+ * 用路由真正呼叫的同一個函式（drive-route-actor 的 projectWriteDenial／folderWriteDenial／uploadSettleDenial）。
+ */
+const driveGates: Record<"folderCreate" | "folderPatch" | "fileInto" | "settleOwn" | "settleOther", GateFn | null> = { folderCreate: null, folderPatch: null, fileInto: null, settleOwn: null, settleOther: null }
+const gate = (k: keyof typeof driveGates): GateFn => (i, a) => driveGates[k]!(i, a)
+/** 上傳情境用的資產（每個情境×身分一組）：自己發起的、負責人發起的。 */
+const UPLOAD_SCENARIOS = new Set(["upload.finalize", "upload.fail-other"])
 
 const project = (id: string, owner: string, t: string) => ({ id, t, client: "探針客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
 const issue = (id: string, p: string, owner: string, st = "Todo") => ({ id, t: `探針工作 ${id}`, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
@@ -148,6 +157,12 @@ const SCENARIOS: Scenario[] = [
   { id: "intake.link", label: "收件匣把單據歸到這個專案（專案選單）", fe: (i) => `cfProjOptions().includes(${q(i.pid)})`, change: (i) => [{ collection: "intake", id: `IN-${i.n}-NEW`, op: "create", after: { id: `IN-${i.n}-NEW`, who: i.me, t: `探針單據 ${i.n}`, amt: 120, d: "2026-11-20", p: i.pid, st: "draft" } }] },
   // 這一場會議的與會者有成員（只是與會、在專案只能檢視時，會議欄位改得動，但上傳位不畫）
   { id: "meeting.upload", label: "會議四件套上傳位（上傳到專案硬碟）", needs: (i) => `!!OCC(${q(i.oc)})`, fe: (i) => `pmtCanMeeting(OCC(${q(i.oc)})) && pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: (i, a) => uploadGate!(i, a) },
+  // 第 26f 輪：專案硬碟路由的其他寫入（前端：檔案分頁「新增資料夾」、資料夾檢查器「編輯／搬移／刪除」、歸檔與檔案抽屜「搬到這裡」）
+  { id: "drive.folder.create", label: "drive POST 建資料夾（檔案分頁「新增資料夾」）", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: gate("folderCreate") },
+  { id: "drive.folder.patch", label: "drive PATCH 改名／搬移／可見性／刪除資料夾", needs: (i) => `!!pmFolder(${q(fldOf(i))})`, fe: (i) => `pmCanLinkTo(P(${q(i.pid)})) && !pmFolder(${q(fldOf(i))}).isSystem`, change: () => [], server: gate("folderPatch") },
+  { id: "drive.file.file", label: "drive PATCH action:file 歸檔到專案資料夾", needs: (i) => `!!pmFolder(${q(fldOf(i))})`, fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: gate("fileInto") },
+  { id: "upload.finalize", label: "drive/uploads PATCH 完成自己發起的上傳", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: gate("settleOwn") },
+  { id: "upload.fail-other", label: "drive/uploads PATCH 把負責人上傳中的檔標成失敗", fe: (i) => `(() => { const p = P(${q(i.pid)}); return !!p && (isOwner() || p.owner === DB.me) })()`, change: () => [], server: gate("settleOther") },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
@@ -156,6 +171,8 @@ const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCyc
 function q(s: string) {
   return JSON.stringify(s)
 }
+/** 每個（情境×身分）專案裡負責人建的一個團隊資料夾（第 26f 輪）。 */
+const fldOf = (i: Ids) => `FLD-${i.n}-D`
 
 async function main() {
   // 被拒的命令服務層會印整段 stack（[operating] command failed）；探針自己會列出結果，這些只是雜訊
@@ -240,6 +257,7 @@ async function main() {
         { collection: "threads", id: ids.th, op: "create", after: thread(ids.th, pid, [THREAD_FIRST]) },
         { collection: "issues", id: `${ids.iss}-U`, op: "create", after: issue(`${ids.iss}-U`, pid, "") },
         { collection: "occasions", id: ids.oc, op: "create", after: meeting(ids.oc, pid, s.id === "meeting.upload" ? { actorIds: ["yz", "lily"] } : {}) },
+        { collection: "folders", id: fldOf(ids), op: "create", after: { id: fldOf(ids), projectId: pid, parentId: "", kind: "GENERIC", visibility: "INTERNAL_ONLY", name: `探針資料夾 ${k}`, sortOrder: 10, isSystem: false, space: "team", author: "yz", note: "" } },
       ])
     }
   }
@@ -259,6 +277,28 @@ async function main() {
       const ok = await canUploadToProjectDrive({ profileId: profiles[a].id, workspaceId, seat: a }, resolveWorkbenchRowId("projects", i.pid))
       return { applied: ok, code: ok ? "" : "forbidden", message: ok ? "" : "drive/uploads 403（只能檢視、沒參與）" }
     }
+    // 第 26f 輪：上傳情境的資產（上傳中），一筆自己發起、一筆負責人發起
+    const { projectWriteDenial, folderWriteDenial, uploadSettleDenial } = await import("../../src/lib/services/drive-route-actor")
+    const assets = new Map<string, { own: string; other: string }>()
+    for (const s of SCENARIOS.filter((x) => UPLOAD_SCENARIOS.has(x.id))) {
+      for (const c of CTXS) {
+        const i = idsFor.get(`${s.id}|${c.key}`)!
+        const projectId = resolveWorkbenchRowId("projects", i.pid)
+        const mk = async (author: Actor, tag: string) =>
+          (await db.operatingAsset.create({
+            data: { workspaceId, refCode: `AST-${i.n}-${tag}`, kind: "pdf", displayName: `探針上傳 ${i.n}-${tag}.pdf`, bucket: `probe-${RUN}`, objectKey: `operating/${workspaceId}/project/${projectId}/2026-12/${i.n}-${tag}.pdf`, sizeBytes: 10, status: "uploading", space: "team", authorKey: author, origin: "library", projectId },
+            select: { id: true },
+          })).id
+        assets.set(i.n, { own: await mk(c.actor, "OWN"), other: await mk("yz", "YZ") })
+      }
+    }
+    const verdict = (denied: string | null) => ({ applied: !denied, code: denied ? "forbidden" : "", message: denied ?? "" })
+    const member = (a: Actor) => ({ profileId: profiles[a].id, workspaceId, seat: a })
+    driveGates.folderCreate = async (i, a) => verdict(await projectWriteDenial(member(a), resolveWorkbenchRowId("projects", i.pid), "建立資料夾"))
+    driveGates.folderPatch = async (i, a) => verdict(await folderWriteDenial(member(a), resolveWorkbenchRowId("folders", fldOf(i)), "整理資料夾"))
+    driveGates.fileInto = async (i, a) => verdict(await folderWriteDenial(member(a), resolveWorkbenchRowId("folders", fldOf(i)), "整理檔案"))
+    driveGates.settleOwn = async (i, a) => verdict(await uploadSettleDenial(member(a), resolveWorkbenchRowId("projects", i.pid), assets.get(i.n)!.own))
+    driveGates.settleOther = async (i, a) => verdict(await uploadSettleDenial(member(a), resolveWorkbenchRowId("projects", i.pid), assets.get(i.n)!.other))
   }
   const runtimeCopy = instrumentedRuntime()
   const realFetch = globalThis.fetch
@@ -369,7 +409,7 @@ async function main() {
     "",
     "另外自動化做不到的：",
     "- [ ] 專案刪除、轉移帶領人（畫面入口散在總表與檢查器，沒有單一權限函式）",
-    "- [ ] 非命令管線的寫入：/api/company/operating/uploads、drive、drive/uploads、drive/cloud、ai/*（POST/PATCH/DELETE 各自守門）",
+    "- [ ] 非命令管線的寫入：/api/company/operating/uploads、drive/cloud、ai/*（POST/PATCH/DELETE 各自守門）；drive（POST／PATCH）與 drive/uploads（POST／PATCH）已在情境表（第 26c、26f 輪）",
     "- [ ] 已結帳月份（period_closed）的交易／發票／出勤：畫面唯讀與伺服器拒絕是否一致",
     "- [ ] 推導列（derivedFrom）：opGuard() 與 guardDerived() 是否一致",
   ].join("\n")

@@ -440,6 +440,8 @@ export const APPLY_PRIORITY: Partial<Record<PersistedCollection, number>> = {
   objectives: 14,
   // 狀態變更會在同一筆命令裡建立專案主頻道並寫一則系統訊息；頻道要先落地。
   chatChannels: 15,
+  // 第 26f 輪：轉任務＝同一筆命令建任務、再把訊息標上 taskId；任務先落地，訊息那一列才查得到它（不論 diff 的順序）。
+  issues: 16,
   // 解除勾稽要先於交易的刪除與改金額落地（已勾稽的交易不能刪、金額鎖定；見 applyTransaction）。
   bank: 18,
 }

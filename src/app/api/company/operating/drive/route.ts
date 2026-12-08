@@ -21,6 +21,7 @@ import {
   type DriveFolderKind,
   type DriveVisibility,
 } from "@/lib/services/project-drive.service"
+import { bootstrapDenial, folderWriteDenial, projectWriteDenial, resolveDriveMember } from "@/lib/services/drive-route-actor"
 import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
@@ -180,6 +181,12 @@ export async function POST(request: NextRequest) {
 
     const projectId = projectKey(readString(body, "projectId"))
     if (!projectId) return errorResponse(400, "missing_project_id", "缺少專案代號。")
+    // 第 26f 輪：capability 之外，席位在這個專案也要「可以整理」（與上傳、畫面上的「新增資料夾」同一條）。
+    const member = await resolveDriveMember()
+    if (member instanceof NextResponse) return member
+    // 啟用專案硬碟（bootstrap）只給負責人與帶領人（第 26f 輪補，畫面上的啟用鈕同一條）
+    const denied = body?.action === "bootstrap" ? await bootstrapDenial(member, projectId) : await projectWriteDenial(member, projectId, "建立資料夾")
+    if (denied) return errorResponse(403, "forbidden", denied)
 
     if (body?.action === "bootstrap") {
       // workspaceId 在服務層解析，bootstrap 只是把它接過去。
@@ -221,17 +228,26 @@ export async function PATCH(request: NextRequest) {
 
     const action = readString(body, "action")
     const folderId = folderKey(readString(body, "folderId"))
+    // 第 26f 輪：五個動作都會寫進某個專案的資料夾樹，一律先看席位在那個專案能不能整理
+    // （資料夾所屬的專案；歸檔看目標資料夾）。只帶 capability 的成員不能繞過專案「成員」設定。
+    const member = await resolveDriveMember()
+    if (member instanceof NextResponse) return member
 
     if (action === "file") {
       const assetId = readString(body, "assetId")
       if (!assetId || !folderId) {
         return errorResponse(400, "missing_ids", "缺少檔案或資料夾代號。")
       }
+      const denied = await folderWriteDenial(member, folderId, "整理檔案")
+      if (denied) return errorResponse(403, "forbidden", denied)
       const result = await fileAssetIntoFolder(actor.profileId, assetId, folderId, { confirmClientVisible: body?.confirmShared === true })
       return NextResponse.json(result, { headers: noStoreHeaders })
     }
 
     if (!folderId) return errorResponse(400, "missing_folder_id", "缺少資料夾代號。")
+    if (!["rename", "move", "visibility", "delete"].includes(action)) return errorResponse(400, "unknown_action", "不認得這個動作。")
+    const denied = await folderWriteDenial(member, folderId, "整理資料夾")
+    if (denied) return errorResponse(403, "forbidden", denied)
 
     if (action === "rename") {
       const folder = await renameProjectFolder(actor.profileId, folderId, readString(body, "name"))

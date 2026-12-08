@@ -522,6 +522,7 @@ async function main() {
     const D = `D19-${ts}`
     const PA = `PRJ-${D}-A` // yz 帶的專案，lily 在裡面有一筆工作（參與者）
     const PL = `PRJ-${D}-L` // lily 帶的專案
+    const PV = `PRJ-${D}-V` // yz 帶的專案，lily 被設成「檢視」（第 26f 輪）
     const project = (id: string, owner: string, t: string) => ({ id, t, client: "測試客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
     const issue = (id: string, p: string, owner: string, st: string) => ({ id, t: "測試工作 " + id, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
     const ledgerRow = (amt: number) => ({ id: `T-${D}`, d: "2026-11-20", t: "測試交易", p: PA, cat: "外包", amt, pass: false, v: [], files: [], note: "" })
@@ -540,6 +541,15 @@ async function main() {
       { collection: "reimb", id: `RMB-${D}-L`, op: "create", after: reimb(`RMB-${D}-L`, "lily", 500, "已核") },
       { collection: "chatChannels", id: `CH-${D}`, op: "create", after: { id: `CH-${D}`, projectId: PA, kind: "MAIN", name: "主頻道", topic: "", readOnly: false, archived: false, sortOrder: 0, author: "yz" } },
       { collection: "chatMessages", id: `MSG-${D}-Y`, op: "create", after: message(`MSG-${D}-Y`, "yz", "負責人的訊息") },
+      // 第 26f 輪：只能檢視的專案裡負責人的訊息、別的專案的任務
+      { collection: "projects", id: PV, op: "create", after: { ...project(PV, "yz", "D19 專案 V"), members: { lily: "view" } } },
+      { collection: "issues", id: `ISS-${D}-V`, op: "create", after: issue(`ISS-${D}-V`, PV, "yz", "Todo") },
+      { collection: "issues", id: `ISS-${D}-O`, op: "create", after: issue(`ISS-${D}-O`, PL, "lily", "Todo") },
+      { collection: "chatChannels", id: `CH-${D}-V`, op: "create", after: { id: `CH-${D}-V`, projectId: PV, kind: "MAIN", name: "主頻道", topic: "", readOnly: false, archived: false, sortOrder: 0, author: "yz" } },
+      { collection: "chatMessages", id: `MSG-${D}-V`, op: "create", after: { ...message(`MSG-${D}-V`, "yz", "檢視專案裡負責人的訊息"), channelId: `CH-${D}-V` } },
+      // 第 26f 輪補：負責人寫的狀態紀錄、另一則負責人的訊息（同一命令先改訊息、後建任務）
+      { collection: "chatMessages", id: `MSG-${D}-S`, op: "create", after: { ...message(`MSG-${D}-S`, "yz", "專案 進行中 → 驗收中"), type: "status", origin: "SYSTEM", meta: { kind: "專案", from: "進行中", to: "驗收中", reason: "全員導入完成", ref: PA } } },
+      { collection: "chatMessages", id: `MSG-${D}-Y2`, op: "create", after: message(`MSG-${D}-Y2`, "yz", "負責人的第二則訊息") },
       { collection: "phaseCycles", id: `CY-${D}`, op: "create", after: cycle(100000) },
       { collection: "occasions", id: `OCC-${D}`, op: "create", after: derived("合約推導的活動") },
     ])
@@ -562,6 +572,14 @@ async function main() {
       ["a member cannot delete someone else's chat message", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "delete" }]],
       ["a member cannot rewrite someone else's chat message", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: message(`MSG-${D}-Y`, "yz", "被改掉的訊息") }]],
       ["a member cannot post in someone else's name", [{ collection: "chatMessages", id: `MSG-${D}-F`, op: "create", after: message(`MSG-${D}-F`, "yz", "冒名訊息") }]],
+      // 第 26f 輪：改別人訊息的 meta（已轉成任務）要能整理這個專案，而且只能連到同一個專案裡還在的任務
+      ["a view-only member cannot mark someone else's message as turned into a task", [{ collection: "chatMessages", id: `MSG-${D}-V`, op: "update", after: { ...message(`MSG-${D}-V`, "yz", "檢視專案裡負責人的訊息"), channelId: `CH-${D}-V`, meta: { taskId: `ISS-${D}-V` } } }]],
+      ["a participant cannot link someone else's message to a task in another project", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: { ...message(`MSG-${D}-Y`, "yz", "負責人的訊息"), meta: { taskId: `ISS-${D}-O` } } }]],
+      ["a participant cannot rewrite the mentions on someone else's message (r26f)", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: { ...message(`MSG-${D}-Y`, "yz", "負責人的訊息"), mentions: ["lily"] } }]],
+      ["a participant cannot set other meta keys on someone else's message (r26f)", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: { ...message(`MSG-${D}-Y`, "yz", "負責人的訊息"), meta: { pinned: true } } }]],
+      ["a participant cannot change where someone else's status record says the project went (r26f)", [{ collection: "chatMessages", id: `MSG-${D}-S`, op: "update", after: { ...message(`MSG-${D}-S`, "yz", "專案 進行中 → 驗收中"), type: "status", origin: "SYSTEM", meta: { kind: "專案", from: "進行中", to: "已結案", reason: "全員導入完成", ref: PA } } }]],
+      ["a participant cannot mark someone else's status record as a task (r26f)", [{ collection: "chatMessages", id: `MSG-${D}-S`, op: "update", after: { ...message(`MSG-${D}-S`, "yz", "專案 進行中 → 驗收中"), type: "status", origin: "SYSTEM", meta: { kind: "專案", from: "進行中", to: "驗收中", reason: "全員導入完成", ref: PA, taskId: `ISS-${D}-L` } } }]],
+      ["a participant cannot link someone else's message to a task that does not exist", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: { ...message(`MSG-${D}-Y`, "yz", "負責人的訊息"), meta: { taskId: `ISS-${D}-NOPE` } } }]],
       ["a participant cannot change a cycle's budget", [{ collection: "phaseCycles", id: `CY-${D}`, op: "update", after: cycle(1) }]],
       ["a participant cannot make a folder client-visible", [{ collection: "folders", id: `FLD-${D}-C`, op: "create", after: { id: `FLD-${D}-C`, projectId: PA, parentId: "", kind: "SHARED", visibility: "CLIENT_VISIBLE", name: "給客戶", sortOrder: 10, isSystem: false, space: "team", author: "lily", note: "" } }]],
       ["a derived record cannot be deleted", [{ collection: "occasions", id: `OCC-${D}`, op: "delete" }]],
@@ -579,6 +597,11 @@ async function main() {
       ["a member can file their own reimbursement", [{ collection: "reimb", id: `RMB-${D}-N`, op: "create", after: reimb(`RMB-${D}-N`, "lily", 120, "已送") }]],
       ["a member can post a chat message as themselves", [{ collection: "chatMessages", id: `MSG-${D}-L`, op: "create", after: message(`MSG-${D}-L`, "lily", "成員的訊息") }]],
       ["a member can link someone else's message to a task", [{ collection: "chatMessages", id: `MSG-${D}-Y`, op: "update", after: { ...message(`MSG-${D}-Y`, "yz", "負責人的訊息"), meta: { taskId: `ISS-${D}-L` } } }]],
+      // 第 26f 輪補：同一筆命令裡「改訊息」排在「建任務」前面也要過（任務先落地）
+      ["a member can turn someone else's message into a new task even when the message change comes first (r26f)", [
+        { collection: "chatMessages", id: `MSG-${D}-Y2`, op: "update", after: { ...message(`MSG-${D}-Y2`, "yz", "負責人的第二則訊息"), meta: { taskId: `ISS-${D}-P` } } },
+        { collection: "issues", id: `ISS-${D}-P`, op: "create", after: issue(`ISS-${D}-P`, PA, "lily", "Todo") },
+      ]],
       ["a participant can add a stage", [{ collection: "phases", id: `PH-${D}`, op: "create", after: { id: `PH-${D}`, projectId: PA, phase: "execution", label: "執行", startOn: "2026-11-01", endOn: "2026-11-30", cycleId: `CY-${D}`, ordinal: 1, stageKind: "" } }]],
       ["a participant can add an internal folder", [{ collection: "folders", id: `FLD-${D}-I`, op: "create", after: { id: `FLD-${D}-I`, projectId: PA, parentId: "", kind: "GENERIC", visibility: "INTERNAL_ONLY", name: "內部資料", sortOrder: 20, isSystem: false, space: "team", author: "lily", note: "" } }]],
       ["a derived record can still be marked done", [{ collection: "occasions", id: `OCC-${D}`, op: "update", after: { ...derived("合約推導的活動"), recap: "已履行" } }]],
@@ -602,6 +625,36 @@ async function main() {
     const issueY = await db.projectTask.findFirst({ where: { workbenchRef: `ISS-${D}-Y` }, select: { operatingStatus: true } })
     eq("D19 · someone else's task did not move", issueY?.operatingStatus, "Todo")
     const msgY = await db.projectChatMessage.findFirst({ where: { workbenchRef: `MSG-${D}-Y` }, select: { body: true, deletedAt: true, meta: true } })
+    const msgS = await db.projectChatMessage.findFirst({ where: { workbenchRef: `MSG-${D}-S` }, select: { meta: true, mentions: true } })
+    check("D19 · someone else's status record is untouched (r26f)", (msgS?.meta as { to?: string; taskId?: string } | null)?.to === "驗收中" && !(msgS?.meta as { taskId?: string } | null)?.taskId, JSON.stringify(msgS))
+    const msgYm = await db.projectChatMessage.findFirst({ where: { workbenchRef: `MSG-${D}-Y` }, select: { mentions: true, meta: true } })
+    check("D19 · someone else's mentions and other meta keys are untouched (r26f)", JSON.stringify(msgYm?.mentions ?? []) === "[]" && !(msgYm?.meta as { pinned?: boolean } | null)?.pinned, JSON.stringify(msgYm))
+    // 第 26f 輪補：專案硬碟——帶錯專案標失敗＝找不到（不回「已標失敗」）；啟用專案硬碟只給負責人與帶領人
+    {
+      const { failProjectDriveAsset, ProjectDriveNotFoundError } = await import("../src/lib/services/project-drive.service")
+      const actorMod = (await import("../src/lib/services/drive-route-actor")) as Record<string, unknown>
+      const pa = resolveWorkbenchRowId("projects", PA)
+      const pl = resolveWorkbenchRowId("projects", PL)
+      const up = await db.operatingAsset.create({
+        data: { workspaceId, refCode: `AST-${D}-UP`, kind: "pdf", displayName: `rt ${D} 上傳中.pdf`, bucket: "rt-r26f", objectKey: `operating/${workspaceId}/project/${pl}/2026-12/${D}.pdf`, sizeBytes: 10, status: "uploading", space: "team", authorKey: "lily", origin: "library", projectId: pl },
+        select: { id: true },
+      })
+      try {
+        const wrong = await failProjectDriveAsset(user.id, pa, up.id).then(() => "ok", (e) => (e instanceof ProjectDriveNotFoundError ? "not_found" : String(e)))
+        const st = await db.operatingAsset.findUnique({ where: { id: up.id }, select: { status: true } })
+        check("D19 · marking an upload failed under the wrong project is not found, and it stays uploading (r26f)", wrong === "not_found" && st?.status === "uploading", `${wrong} ${st?.status}`)
+        const bootstrapDenial = actorMod.bootstrapDenial as ((a: { profileId: string; workspaceId: string; seat: "yz" | "lily" }, projectId: string) => Promise<string | null>) | undefined
+        const lilyActor = { profileId: lilyProfile.id, workspaceId, seat: "lily" as const }
+        const verdicts = bootstrapDenial
+          ? [await bootstrapDenial({ profileId: user.id, workspaceId, seat: "yz" }, pa), await bootstrapDenial(lilyActor, pl), await bootstrapDenial(lilyActor, pa)]
+          : ["missing", "missing", null]
+        check("D19 · enabling the project drive: owner and lead yes, a participant who does not lead no (r26f)", verdicts[0] === null && verdicts[1] === null && typeof verdicts[2] === "string" && !String(verdicts[2]).includes("D19"), JSON.stringify(verdicts))
+      } finally {
+        await db.operatingAsset.deleteMany({ where: { id: up.id } }).catch(() => {})
+      }
+    }
+    const msgV = await db.projectChatMessage.findFirst({ where: { workbenchRef: `MSG-${D}-V` }, select: { meta: true } })
+    check("D19 · a view-only member left someone else's message unmarked (r26f)", !!msgV && !(msgV.meta as { taskId?: string } | null)?.taskId, JSON.stringify(msgV))
     check("D19 · someone else's message is intact and now links to the task", msgY?.body === "負責人的訊息" && !msgY.deletedAt && (msgY.meta as { taskId?: string } | null)?.taskId === `ISS-${D}-L`, JSON.stringify(msgY))
     const cyc = await db.projectPhaseCycle.findFirst({ where: { workbenchRef: `CY-${D}` }, select: { budgetAmount: true } })
     eq("D19 · the cycle budget did not move", cyc?.budgetAmount, 100000)

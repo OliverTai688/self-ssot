@@ -442,6 +442,8 @@ function pmAssetDrawer(rid) {
   if (!a) return;
   const here = pmFolder(a.folderId);
   const targets = pmFolders(a.projectId).filter(f => f.kind !== 'ROOT' && f.id !== a.folderId);
+  // 第 26f 輪：整理（歸檔、搬移）要能整理這個專案（伺服器 drive PATCH action:file 同一條）；只能檢視的人沒有這一段。
+  const canFile = pmCanLinkTo(P(a.projectId));
   const noIndex = here ? pmNoIndex(here) : false;
   pmDrawer({
     crumb: (here ? pmPathLabel(here) : '專案硬碟') + ' / ' + a.id,
@@ -456,13 +458,13 @@ function pmAssetDrawer(rid) {
         <dt>位置</dt><dd>${esc(here ? pmPathLabel(here) : '—')}</dd>
         <dt>全文索引</dt><dd>${noIndex ? '不建立（最高敏感）' : '可建立'}</dd>
       </dl></div>
-      <div class="pm-sec"><h4>整理到別的資料夾</h4>
+      ${canFile ? `<div class="pm-sec" data-pm-asset-move><h4>整理到別的資料夾</h4>
         ${targets.length
           ? `<div class="pm-move"><select id="pmMoveTo" aria-label="目標資料夾">${pmFilingOptions(targets).map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select>
              <button class="btn pri" onclick="pmAssetMove('${a.id}')">搬到這裡</button></div>
              <p class="pm-dim">只改位置紀錄；檔案本體不會被複製、移動或重新命名。</p>`
           : '<p class="pm-dim">還沒有別的資料夾可以整理過去。</p>'}
-      </div>`,
+      </div>` : ''}`,
     actions: `<button class="btn pri" onclick="pmAssetOpen('${a.id}')">${svg('download', 13)} 下載</button>
       <button class="btn" onclick="pmAssetCopy('${a.id}')">${svg('copy', 13)} 複製參考碼</button>`
   });

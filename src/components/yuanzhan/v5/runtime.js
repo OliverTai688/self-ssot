@@ -25418,6 +25418,8 @@ function pmAssetDrawer(rid) {
   if (!a) return;
   const here = pmFolder(a.folderId);
   const targets = pmFolders(a.projectId).filter(f => f.kind !== 'ROOT' && f.id !== a.folderId);
+  // 第 26f 輪：整理（歸檔、搬移）要能整理這個專案（伺服器 drive PATCH action:file 同一條）；只能檢視的人沒有這一段。
+  const canFile = pmCanLinkTo(P(a.projectId));
   const noIndex = here ? pmNoIndex(here) : false;
   pmDrawer({
     crumb: (here ? pmPathLabel(here) : '專案硬碟') + ' / ' + a.id,
@@ -25432,13 +25434,13 @@ function pmAssetDrawer(rid) {
         <dt>位置</dt><dd>${esc(here ? pmPathLabel(here) : '—')}</dd>
         <dt>全文索引</dt><dd>${noIndex ? '不建立（最高敏感）' : '可建立'}</dd>
       </dl></div>
-      <div class="pm-sec"><h4>整理到別的資料夾</h4>
+      ${canFile ? `<div class="pm-sec" data-pm-asset-move><h4>整理到別的資料夾</h4>
         ${targets.length ? `<div class="pm-move"><select id="pmMoveTo" aria-label="目標資料夾">${pmFilingOptions(targets).map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</select>
              <button class="btn pri" ${bind("click", (event, element) => {
       pmAssetMove(a.id);
     })}>搬到這裡</button></div>
              <p class="pm-dim">只改位置紀錄；檔案本體不會被複製、移動或重新命名。</p>` : '<p class="pm-dim">還沒有別的資料夾可以整理過去。</p>'}
-      </div>`,
+      </div>` : ''}`,
     actions: `<button class="btn pri" ${bind("click", (event, element) => {
       pmAssetOpen(a.id);
     })}>${svg('download', 13)} 下載</button>
@@ -56747,7 +56749,7 @@ function pmfInboxMain(p, inbox) {
   });
   const head = `<div class="om-head pmf-head"><div><h3 class="om-title">收件匣${unfiled.length ? `<span class="ssot-chip warn pmf-cnt">${unfiled.length} 個待整理</span>` : ''}</h3>
       <div class="ssot-cap pmf-sub">系統上傳（R2）· 聊天附件、LINE 媒體、拍照上傳先落在這裡，整理後搬進專案資料夾</div></div>
-      <span class="pm-mt-acts">${pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(inbox.id), 'btn pri')}</span></div>`;
+      <span class="pm-mt-acts">${can ? pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(inbox.id), 'btn pri') : ''}</span></div>`;
   return `${head}${ssotFilters({
     id: 'pmfInbox',
     chips,
@@ -56821,7 +56823,7 @@ function pmfSysFolderMain(p, f) {
   });
   const head = `<div class="om-head pmf-head"><div><h3 class="om-title">${esc(f.kind === 'ROOT' ? '系統上傳' : f.name)}<span class="pm-chip ${vis.tone} pmf-cnt">${esc(vis.label)}</span></h3>
       <div class="ssot-cap pmf-sub">系統上傳（R2）· ${esc(PM_KIND[f.kind] || '資料夾')} · ${files.length} 個檔案</div></div>
-      <span class="pm-mt-acts">${pmfBtn('新增資料夾', () => formPmFolder(f.id), 'btn')}${pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(f.id), 'btn pri')}</span></div>`;
+      <span class="pm-mt-acts">${pmCanLinkTo(p) ? pmfBtn('新增資料夾', () => formPmFolder(f.id), 'btn', 'data-pmf-sys-newfolder') + pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(f.id), 'btn pri', 'data-pmf-sys-up') : ''}</span></div>`;
   const notes = pmNoIndex(f) ? `<p class="pm-hint crit">${svg('lock', 12)}<span>這裡的檔案不建立全文索引</span></p>` : '';
   return head + notes + table + '<div class="pm-up" id="pmUpState" role="status" aria-live="polite" hidden></div>';
 }
@@ -56950,11 +56952,13 @@ PMV.drive = function (p) {
   if (st.src === 'system') {
     const top = pmRoot(p.id);
     if (!top) {
-      main = pmEmpty('這個專案還沒有專案硬碟。啟用之後會有一個收件匣（分散上傳先落這裡）與一棵可以自己整理的資料夾樹。', `<button class="btn pri" ${bind("click", (event, element) => {
+      // 第 26f 輪：啟用（之後由 pm-rest 換成「到開始設定」）只畫給負責人與帶領人；其他人只看到說明，不畫按不動的按鈕。
+      const lead = isOwner() || p.owner === DB.me;
+      main = pmEmpty(lead ? '這個專案還沒有專案硬碟。啟用之後會有一個收件匣（分散上傳先落這裡）與一棵可以自己整理的資料夾樹。' : '這個專案還沒有專案硬碟，由專案帶領人啟用。', lead ? `<button class="btn pri" ${bind("click", (event, element) => {
         pmDriveEnable('full');
       })}>${svg('plus')} 啟用並建立預設資料夾</button><button class="btn" ${bind("click", (event, element) => {
         pmDriveEnable('min');
-      })}>只建立收件匣</button>`);
+      })}>只建立收件匣</button>` : '');
       return `<div class="ssot-split pmf"><div class="ssot-main">${main}</div></div>`;
     }
     const f = pmFolder(st.sys) && pmFolder(st.sys).projectId === p.id ? pmFolder(st.sys) : pmInbox(p.id) || top;
@@ -65853,7 +65857,7 @@ function pmrLibView() {
 }
 function pmrLibUpload() {
   const p = P(S.pmr.lib.proj);
-  if (p && pmRoot(p.id) && typeof pmUploadPick === 'function') {
+  if (p && pmRoot(p.id) && pmCanLinkTo(p) && typeof pmUploadPick === 'function') {
     S.proj = p.id;
     return pmUploadPick((pmInbox(p.id) || pmRoot(p.id)).id);
   }
@@ -66516,7 +66520,7 @@ PMV.chat = function (p) {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     pmChatSend(cid);
-  })}>${esc(S.pmDraft[cid] || '')}</textarea><div class="pmt-comp-a">${pmtBtn(svg('upload', 15), () => pmChatAttach(cid), 'pmf-ic', 'aria-label="加入附件（先進收件匣）" title="附件（先進收件匣）"')}${pmtBtn('送', () => pmChatSend(cid), 'btn sm pri', 'data-pmt-send')}</div></div>`;
+  })}>${esc(S.pmDraft[cid] || '')}</textarea><div class="pmt-comp-a">${pmCanLinkTo(p) ? pmtBtn(svg('upload', 15), () => pmChatAttach(cid), 'pmf-ic', 'aria-label="加入附件（先進收件匣）" title="附件（先進收件匣）"') : ''}${pmtBtn('送', () => pmChatSend(cid), 'btn sm pri', 'data-pmt-send')}</div></div>`;
   // 視圖列「檔案」：這個頻道（與其他頻道）的附件一張表，點了預覽
   if (pmSub('chat') === 'files') {
     const atts = channels.flatMap(ch => pmMessages(ch.id).flatMap(m => ((m.meta || {}).assets || []).map(rid => ({

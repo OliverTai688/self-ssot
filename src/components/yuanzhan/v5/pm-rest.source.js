@@ -1112,7 +1112,7 @@ function pmrLibView() {
 }
 function pmrLibUpload() {
   const p = P(S.pmr.lib.proj);
-  if (p && pmRoot(p.id) && typeof pmUploadPick === 'function') {
+  if (p && pmRoot(p.id) && pmCanLinkTo(p) && typeof pmUploadPick === 'function') {
     S.proj = p.id;
     return pmUploadPick((pmInbox(p.id) || pmRoot(p.id)).id);
   }

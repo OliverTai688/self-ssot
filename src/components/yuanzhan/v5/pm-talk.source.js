@@ -491,7 +491,7 @@ PMV.chat = function (p) {
         if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
         pmChatSend(cid);
-      })}>${esc(S.pmDraft[cid] || '')}</textarea><div class="pmt-comp-a">${pmtBtn(svg('upload', 15), () => pmChatAttach(cid), 'pmf-ic', 'aria-label="加入附件（先進收件匣）" title="附件（先進收件匣）"')}${pmtBtn('送', () => pmChatSend(cid), 'btn sm pri', 'data-pmt-send')}</div></div>`;
+      })}>${esc(S.pmDraft[cid] || '')}</textarea><div class="pmt-comp-a">${pmCanLinkTo(p) ? pmtBtn(svg('upload', 15), () => pmChatAttach(cid), 'pmf-ic', 'aria-label="加入附件（先進收件匣）" title="附件（先進收件匣）"') : ''}${pmtBtn('送', () => pmChatSend(cid), 'btn sm pri', 'data-pmt-send')}</div></div>`;
   // 視圖列「檔案」：這個頻道（與其他頻道）的附件一張表，點了預覽
   if (pmSub('chat') === 'files') {
     const atts = channels.flatMap(ch => pmMessages(ch.id).flatMap(m => ((m.meta || {}).assets || []).map(rid => ({ a: astOf(rid), m, ch })))).filter(x => x.a);

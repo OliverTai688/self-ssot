@@ -13,7 +13,7 @@ import {
   finalizeProjectDriveAsset,
   resolveProjectDriveDownloadUrl,
 } from "@/lib/services/project-drive.service"
-import { projectUploadDenial, resolveDriveMember } from "@/lib/services/drive-route-actor"
+import { projectUploadDenial, resolveDriveMember, uploadSettleDenial } from "@/lib/services/drive-route-actor"
 import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
@@ -126,6 +126,7 @@ export async function POST(request: NextRequest) {
       name: typeof body?.name === "string" ? body.name : "",
       contentType: typeof body?.contentType === "string" ? body.contentType : null,
       bytes: Number(body?.bytes),
+      authorKey: member.seat,
     })
     return NextResponse.json(result, { headers: noStoreHeaders })
   } catch (error) {
@@ -146,6 +147,11 @@ export async function PATCH(request: NextRequest) {
     const projectId = projectKey(typeof body?.projectId === "string" ? body.projectId.trim() : "")
     const assetId = typeof body?.assetId === "string" ? body.assetId.trim() : ""
     if (!projectId || !assetId) return errorResponse(400, "missing_ids", "缺少專案或檔案代號。")
+    // 第 26f 輪：完成／取消上傳與發起上傳同一條（可以整理這個專案），而且只有發起的人、負責人、帶領人能動它。
+    const member = await resolveDriveMember()
+    if (member instanceof NextResponse) return member
+    const denied = await uploadSettleDenial(member, projectId, assetId)
+    if (denied) return errorResponse(403, "forbidden", denied)
 
     // 使用者取消、或前端自己就知道傳壞了：直接標 failed，不必浪費一次 HeadObject。
     if (body?.outcome === "failed") {

@@ -96,7 +96,64 @@ export async function canUploadToProjectDrive(actor: DriveMemberActor, projectId
 
 /** 同上，被拒時回一般說法（不帶專案名稱）：沒參與／只能檢視分開講；可以上傳回 null。 */
 export async function projectUploadDenial(actor: DriveMemberActor, projectId: string): Promise<string | null> {
-  const level = await projectDriveAccess(actor, projectId)
+  return projectWriteDenial(actor, projectId, "上傳檔案")
+}
+
+/**
+ * 專案硬碟的任何寫入（第 26f 輪）：上傳、完成或取消上傳、建資料夾、改名、搬移、改可見性、刪除、歸檔。
+ * 同一條「可以整理」（canEditProjectFiles）；被拒的說法不帶專案名稱、不分辨專案存不存在（不存在＝沒參與）。
+ * verb 只是句尾的動作（「上傳檔案」「整理專案硬碟」…）。
+ */
+export async function projectWriteDenial(actor: DriveMemberActor, projectId: string, verb: string): Promise<string | null> {
+  return denialFor(await projectDriveAccess(actor, projectId), verb)
+}
+
+function denialFor(level: ProjectAccessLevel, verb: string): string | null {
   if (canEditProjectFiles(level)) return null
-  return level === "view" ? "你在這個專案只能檢視，不能上傳檔案。" : "你沒有參與這個專案，不能上傳檔案。"
+  return level === "view" ? "你在這個專案只能檢視，不能" + verb + "。" : "你沒有參與這個專案，不能" + verb + "。"
+}
+
+/**
+ * 啟用專案硬碟（drive POST action:bootstrap，第 26f 輪補）：只給負責人與這個專案的帶領人（畫面上的啟用鈕同一條）。
+ * 沒參與／只能檢視沿用同一句；可以整理但不是帶領人的另回一句。
+ */
+export async function bootstrapDenial(actor: DriveMemberActor, projectId: string): Promise<string | null> {
+  const level = await projectDriveAccess(actor, projectId)
+  const denied = denialFor(level, "整理專案硬碟")
+  if (denied) return denied
+  return level === "owner" || level === "lead" ? null : "只有負責人或專案帶領人可以啟用專案硬碟。"
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * 只帶資料夾代號的寫入（drive 的 PATCH：rename／move／visibility／delete／file）：先找資料夾所屬的專案，
+ * 再走同一條 projectWriteDenial。負責人直接放行（找不到的資料夾交給服務層回 404）；
+ * 其他人找不到資料夾（不存在、已刪、代號不合法）一律回「沒參與」——不讓資料夾代號變成存在性查詢。
+ */
+export async function folderWriteDenial(actor: DriveMemberActor, folderId: string, verb: string): Promise<string | null> {
+  if (actor.seat === "yz") return null
+  const folder = UUID.test(folderId)
+    ? await db.projectFolder.findFirst({ where: { id: folderId, deletedAt: null }, select: { projectId: true } })
+    : null
+  if (!folder) return denialFor("none", verb)
+  return projectWriteDenial(actor, folder.projectId, verb)
+}
+
+/**
+ * 完成（finalize）或標失敗（outcome:failed）一筆專案硬碟的上傳（第 26f 輪）：
+ *   1. 這個專案要「可以整理」（與發起上傳同一條）；
+ *   2. 只有發起這次上傳的席位（authorKey，第 26f 輪起上傳時寫入）、負責人、專案帶領人能動它——
+ *      可以整理的其他成員不能把別人上傳中的檔標成失敗。沒有 authorKey 的舊列只給負責人與帶領人。
+ * 找不到這一列時放行給服務層（它會回 404；能走到這裡的人本來就看得到這個專案的檔案）。
+ */
+export async function uploadSettleDenial(actor: DriveMemberActor, projectId: string, assetId: string): Promise<string | null> {
+  const level = await projectDriveAccess(actor, projectId)
+  const denied = denialFor(level, "上傳檔案")
+  if (denied) return denied
+  if (level === "owner" || level === "lead") return null
+  if (!UUID.test(assetId)) return null
+  const asset = await db.operatingAsset.findFirst({ where: { id: assetId, projectId }, select: { authorKey: true } })
+  if (!asset) return null
+  return asset.authorKey && asset.authorKey === actor.seat ? null : "只有發起這次上傳的人或專案帶領人可以完成或取消它。"
 }

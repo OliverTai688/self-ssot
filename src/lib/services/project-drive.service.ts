@@ -1420,6 +1420,11 @@ export type CreateProjectUploadInput = {
   name: string
   contentType?: string | null
   bytes: number
+  /**
+   * 發起上傳的席位（第 26f 輪）。完成／取消這次上傳時路由用它判斷是不是本人（drive-route-actor.uploadSettleDenial）。
+   * 專案硬碟的列 space 一律是 team，作者欄不影響誰讀得到。
+   */
+  authorKey?: string | null
 }
 
 export type CreateProjectUploadResult = {
@@ -1486,7 +1491,7 @@ export async function createProjectDriveUpload(
           sizeBytes: input.bytes,
           status: "uploading",
           space: "team",
-          authorKey: null,
+          authorKey: input.authorKey ?? null,
           origin: PROJECT_ASSET_ORIGIN,
           bornAt: now,
           workbenchRef: refCode,
@@ -1533,6 +1538,7 @@ export async function finalizeProjectDriveAsset(
   assetId: string
 ): Promise<FinalizeProjectUploadResult> {
   await assertProjectCapability(profileId, projectId, "drive:write")
+  if (!UUID_PATTERN.test(assetId)) throw new ProjectDriveNotFoundError("找不到這個檔案。")
 
   const asset = await db.operatingAsset.findFirst({
     where: { id: assetId, projectId, deletedAt: null },
@@ -1594,8 +1600,13 @@ export async function failProjectDriveAsset(
   assetId: string
 ): Promise<{ status: "failed" }> {
   await assertProjectCapability(profileId, projectId, "drive:write")
+  // 第 26f 輪補：這一列不在這個專案（帶錯 projectId、代號不合法、已刪）＝找不到，不要回「已標失敗」。
+  const asset = UUID_PATTERN.test(assetId)
+    ? await db.operatingAsset.findFirst({ where: { id: assetId, projectId, deletedAt: null }, select: { id: true } })
+    : null
+  if (!asset) throw new ProjectDriveNotFoundError("找不到這個檔案。")
   await db.operatingAsset.updateMany({
-    where: { id: assetId, projectId, status: "uploading" },
+    where: { id: asset.id, projectId, status: "uploading" },
     data: { status: "failed" },
   })
   return { status: "failed" }

@@ -4069,7 +4069,7 @@ async function applyChatChannel(change: RowChange, ctx: ApplyContext): Promise<v
 async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("chatMessages", change.id)
   const existing = await q().projectChatMessage.findUnique({ where: { id } })
-  // 自己的訊息自己改、自己刪；負責人可以代為處理。別人的訊息只能被標上「已轉成任務」（meta）。
+  // 自己的訊息自己改、自己刪；負責人可以代為處理。別人的訊息只能被「可以整理這個專案」的人標上「已轉成任務」（meta）。
   const mine = isOwnerActor(ctx) || !existing || existing.authorKey === ctx.actorKey
 
   if (change.op === "delete") {
@@ -4134,11 +4134,48 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
     if (!mine) {
       const { meta: _meta, mentions: _mentions, ...content } = data
       if (!unchanged(existing, { ...content, workspaceId: existing!.workspaceId })) throw new ForbiddenChangeError("只能修改自己的訊息。")
+      // 第 26f 輪補：@ 提及不准別人改；meta 除了 taskId 其餘鍵不准別人改；狀態紀錄（status）別人一律不准改任何欄位
+      // （含 meta.to、reason、assets）。原樣送回（畫面順手帶上）照舊放行。
+      if (stableJson(existing!.mentions ?? []) !== stableJson(data.mentions ?? [])) throw new ForbiddenChangeError("只能修改自己的訊息。")
+      if (existing!.messageType === "status" && stableJson(existing!.meta ?? {}) !== stableJson(data.meta ?? {})) {
+        throw new ForbiddenChangeError("狀態紀錄只有寫下它的人能改。")
+      }
+      if (stableJson(chatMetaRest(existing!.meta)) !== stableJson(chatMetaRest(data.meta))) {
+        throw new ForbiddenChangeError("別人的訊息只能標上已轉成的任務。")
+      }
+      // 第 26f 輪：別人的訊息只能被標上「已轉成任務」（meta），而轉任務要能整理這個專案（與轉任務前半 applyIssue 的
+      // 新增任務同一條）；只能檢視的成員不能改別人訊息的 meta。標上的任務要是同一個專案裡、還在的任務。
+      if (!unchanged(existing, { meta: data.meta })) {
+        if (!(await projectAccess(ctx, channel.projectId)).participant) {
+          throw new ForbiddenChangeError("你在這個專案只能檢視，不能標記別人的訊息。")
+        }
+        const taskRef = chatTaskRef(data.meta)
+        if (taskRef && taskRef !== chatTaskRef(existing!.meta)) {
+          const task = await q().projectTask.findFirst({
+            where: { id: rowUuid("issues", taskRef), projectId: channel.projectId, deletedAt: null },
+            select: { id: true },
+          })
+          if (!task) throw new ForbiddenChangeError("訊息只能連到同一個專案裡的任務。")
+        }
+      }
     }
   }
 
   await q().projectChatMessage.upsert({ where: { id }, create: { id, ...data }, update: data })
   await syncChannelCounters(channelId)
+}
+
+/** 訊息 meta 去掉 taskId 之後的其餘鍵（別人只能動 taskId）。null／非物件一律當成空物件。 */
+function chatMetaRest(meta: unknown): Record<string, unknown> {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return {}
+  const { taskId: _taskId, ...rest } = meta as Record<string, unknown>
+  return rest
+}
+
+/** 訊息 meta 裡「已轉成的任務」代號（工作台的 ISS-…）；沒有就是 null。 */
+function chatTaskRef(meta: unknown): string | null {
+  const value = meta && typeof meta === "object" && !Array.isArray(meta) ? (meta as Record<string, unknown>).taskId : null
+  return typeof value === "string" && value.trim() ? value.trim() : null
 }
 
 /** 頻道的衍生計數由服務層單一 writer 維護（與 TimeSpine 同模式），不信任客戶端送的數字。 */
