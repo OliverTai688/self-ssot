@@ -116,7 +116,8 @@ const ccContractOf = pid => DB.contracts.find(c => c.p === pid);
 const ccTermsOf = cid => DB.terms.filter(t => t.c === cid).sort((a, b) => a.seq - b.seq);
 const ccProjectOfTerm = t => { const c = CT(t.c); return c ? P(c.p) : null; };
 /** 成員只看得到自己參與的專案（§9.6）；公司整體資金是負責人的（§18）。 */
-const ccVisibleProjects = () => DB.projects.filter(p => isOwner() || (typeof myProjects === 'function' && myProjects().includes(p.id)));
+// 合約與期款是金額（26h · Owner #84）：「檢視」成員不算，與伺服器 financeProjectIds 同一條
+const ccVisibleProjects = () => DB.projects.filter(p => isOwner() || (typeof pmSeesFinance === 'function' ? pmSeesFinance(p) : typeof myProjects === 'function' && myProjects().includes(p.id)));
 
 /* ---------- 客戶付款落差 ----------
    settledOn − expectedOn 的中位數。研究（AR forecasting）的結論是到期日本身

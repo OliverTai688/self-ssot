@@ -268,11 +268,15 @@ function saMaskTip(el) {
   const why = saStrip(el.textContent) || '依 §18 限閱';
   const row = el.closest('tr, .fld, .panel, [data-ssot-key]');
   const name = row ? saStrip((row.querySelector('.ssot-t1, .k, b, h4') || {}).textContent || '') : '';
+  // 26h（Owner #84）：「檢視」成員是參與者，只是看不到金額——原因要說對
+  const named = name ? DB.projects.find(x => x.t === name) : null;
+  const viewOnly = typeof pmIsViewOnly === 'function' && (named ? pmIsViewOnly(named) : S.wb === 'project' && !S.pmList && pmIsViewOnly(P(S.proj)));
+  const who = viewOnly ? `你在${name ? `「${esc(name)}」` : '這個專案'}是「檢視」成員：看得到進度、任務與文件。` : name ? `你沒有參與「${esc(name)}」。` : '';
   const tip = doc.createElement('div');
   tip.className = 'g20-mt';
   tip.dataset.g20Mtip = '1';
   tip.setAttribute('role', 'tooltip');
-  tip.innerHTML = `<div class="g20-mt-h">${svg('lock', 13)}<b>為什麼看不到</b></div><p>${name ? `你沒有參與「${esc(name)}」。` : ''}${esc(why)}：依契約 §18，這些數字只有參與者與負責人看得到；伺服器也不會送出它們，不是載入失敗。</p>${isOwner() ? '' : `<button type="button" class="g20-rf-a" data-g20-mask-ask>請${esc(saOwnerName())}開放 ${svg('arrowRight', 12)}</button>`}`;
+  tip.innerHTML = `<div class="g20-mt-h">${svg('lock', 13)}<b>為什麼看不到</b></div><p>${who}${esc(why)}：依契約 §18，這些數字只有編輯以上的參與者與負責人看得到；伺服器也不會送出它們，不是載入失敗。</p>${isOwner() ? '' : `<button type="button" class="g20-rf-a" data-g20-mask-ask>請${esc(saOwnerName())}開放 ${svg('arrowRight', 12)}</button>`}`;
   (root.querySelector('.app') || root).appendChild(tip);
   tip.querySelector('[data-g20-mask-ask]')?.addEventListener('click', () => {
     g20Ask(`請開放：${name ? name + ' 的' : ''}${why}`);
@@ -775,7 +779,7 @@ DRAWERS.g21proj = pid => {
   const lead = typeof pmCanEditProject === 'function' ? pmCanEditProject(p) : isOwner();
   const money = finance
     ? kv('未稅收入', `<span class="ssot-money">${esc(nt(revenue(p.id)))}</span>`) + kv('可分配毛利', `<span class="ssot-chip warn">試算</span> <span class="ssot-money">${esc(nt(gross(p.id)))}</span>`)
-    : `<div class="g21-lockcard" data-g20-moneylock>${svg('lock', 14)}<div><b>金額限參與者查看（§18）</b><p>不是載入失敗，是權限；伺服器也不會送出這些數字。</p></div></div>`;
+    : `<div class="g21-lockcard" data-g20-moneylock>${svg('lock', 14)}<div><b>金額限參與者查看（§18）</b><p>${typeof pmIsViewOnly === 'function' && pmIsViewOnly(p) ? '你在這個專案是「檢視」：看得到進度、任務與文件；金額只給編輯以上的參與者與負責人。' : ''}不是載入失敗，是權限；伺服器也不會送出這些數字。</p></div></div>`;
   const body = `<button type="button" class="g23-go g21-go" data-g21-go title="前往 專案 › ${esc(p.t)}">${svg('chevronRight', 13)} 前往專案</button>
     <div class="g21-sub">${esc([p.no, p.status || '商機', p.owner ? '負責 ' + person(p.owner) : ''].filter(Boolean).join(' · '))}</div>
     ${kv('階段', `<span class="ssot-st muted">${esc((typeof pmStageLine === 'function' && pmStageLine(p)) || '未分期')}</span>`)}

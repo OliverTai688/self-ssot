@@ -447,7 +447,7 @@ function pmCycleBlock(c) {
       <span class="pm-pl-m">
         <span class="pm-pl-due">${[c.startOn, c.endOn].filter(Boolean).join(' → ')}</span>
         ${c.budget != null ? `<span class="pm-pl-who">預算 ${nt(c.budget)}</span>` : ''}
-        <button class="btn sm" onclick="formPmStage(null,'${c.id}')">${svg('plus')} 階段</button>
+        ${pmCanLinkTo(P(c.projectId)) ? `<button class="btn sm" onclick="formPmStage(null,'${c.id}')">${svg('plus')} 階段</button>` : ''}
       </span>
     </div>
     ${open ? (stages.length ? stages.map(pmStageBlock).join('') : '<div class="pm-pl-none">這一期還沒有階段</div>') : ''}

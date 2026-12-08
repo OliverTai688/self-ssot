@@ -367,12 +367,14 @@ check('E 不參與的專案：左樹沒有入口（P-20）', !one(`.pm-tree [dat
   await tick(80)
 }
 check('E ⌘K 還是進得到 K（深連結）', /會計 SSOT/.test(text(one('.pm-ph'))), text(one('.pm-ph')).slice(0, 80))
-check('E 不參與的專案：毛利是「—」、不在 DOM', /^—$/.test(text(one('[data-pmd-num="gross"] .pmd-num-v'))) && !/系統試算/.test(text(one('[data-pmd-num="gross"]'))) && /限參與者/.test(one('[data-pmd-num="gross"]')?.getAttribute('title') || ''))
+// assert-change: 第 26 輪補缺 26h 畫面驗證——毛利格不再只放「—」與 hover：改成看得到的「限參與者」鎖；仍驗沒有數字、沒有「系統試算」、title 仍寫限參與者（更嚴）
+check('E 不參與的專案：毛利寫出「限參與者」鎖、沒有數字、不在 DOM', /限參與者/.test(text(one('[data-pmd-num="gross"] [data-pmd-num-lock]'))) && !/\d/.test(text(one('[data-pmd-num="gross"]'))) && !/系統試算/.test(text(one('[data-pmd-num="gross"]'))) && /限參與者/.test(one('[data-pmd-num="gross"]')?.getAttribute('title') || ''))
 check('E 不參與的專案：看不到備註段、沒有「備註」分段', !one('[data-pmd-notes]') && !all('.pmd-insp .pm-side-seg button').some((b) => text(b) === '備註'))
 check('E 不是 Owner：標題列沒有「成員」', !all('.pm-ph-act button').some((b) => text(b) === '成員'))
 await click(one(`.pm-tree [data-pm-tree-proj="${A}"]`), 60)
 await tab('plan')
-check('E 只「檢視」：階段檢查器沒有輸入框、說明你只能看', !!one('[data-pmd-stage]') && !one('[data-pmd-stage] input,[data-pmd-stage] select') && /你目前只能看/.test(text(one('[data-pmd-stage] .pmd-perm'))))
+// assert-change: 第 26 輪補缺 26h 畫面驗證——檢視成員的權限說明改成照實際做得到的寫（「檢視」：看得到、可以標完成與寫備註，不能新增或調整），取代籠統的「你目前只能看」；輸入框仍不得出現
+check('E 只「檢視」：階段檢查器沒有輸入框、說明照「檢視」寫（不能新增或調整）', !!one('[data-pmd-stage]') && !one('[data-pmd-stage] input,[data-pmd-stage] select') && /「檢視」/.test(text(one('[data-pmd-stage] .pmd-perm'))) && /不能新增或調整/.test(text(one('[data-pmd-stage] .pmd-perm'))) && !/參與這個專案的人/.test(text(one('[data-pmd-stage] .pmd-perm'))))
 await tab('tasks')
 await click(all('.ssot-filters .ssot-fc').find((b) => /^全部/.test(text(b))))
 await click(all('[data-ssot-tbl="pmTk"] tr.ssot-r').find((x) => text(x).includes('成效報告初稿')), 40)

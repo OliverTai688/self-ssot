@@ -7830,8 +7830,9 @@ enhanceDrawer = function () {
   }
 };
 // Sensitive finance is shown only for the actor's participating projects, including search/drawers.
+// 26h（Owner #84）：專案金額只給看得到金額的參與者（pmSeesFinance；「檢視」不算），與伺服器 financeProjectIds 同一條
 function canSeeTxn(t) {
-  return isOwner() || t.author === DB.me || myProjects().includes(t.p);
+  return isOwner() || t.author === DB.me || (typeof pmSeesFinance === 'function' ? pmSeesFinance(P(t.p)) : myProjects().includes(t.p));
 }
 const financialView = VIEWS.money;
 VIEWS.money = tab => {
@@ -18603,8 +18604,8 @@ function cfSetProj(pid) {
   render();
 }
 function cfProjectView() {
-  const ids = (isOwner() ? DB.projects.map(p => p.id) : myProjects()).filter(id => P(id));
-  if (!ids.length) return cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
+  const ids = (isOwner() ? DB.projects.map(p => p.id) : typeof myFinanceProjects === 'function' ? myFinanceProjects() : myProjects()).filter(id => P(id));
+  if (!ids.length) return cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : myProjects().length ? '你參與的專案都是「檢視」：看得到進度、任務與文件，金額只給編輯以上的參與者與負責人。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
   if (!ids.includes(S.proj)) S.proj = ids[0];
   const bar = `<div class="cf-bar"><div class="seg">${ids.map(id => `<button class="${S.proj === id ? 'on' : ''}" ${bind("click", (event, element) => {
     cfSetProj(id);
@@ -18921,7 +18922,8 @@ const ccProjectOfTerm = t => {
   return c ? P(c.p) : null;
 };
 /** 成員只看得到自己參與的專案（§9.6）；公司整體資金是負責人的（§18）。 */
-const ccVisibleProjects = () => DB.projects.filter(p => isOwner() || typeof myProjects === 'function' && myProjects().includes(p.id));
+// 合約與期款是金額（26h · Owner #84）：「檢視」成員不算，與伺服器 financeProjectIds 同一條
+const ccVisibleProjects = () => DB.projects.filter(p => isOwner() || (typeof pmSeesFinance === 'function' ? pmSeesFinance(p) : typeof myProjects === 'function' && myProjects().includes(p.id)));
 
 /* ---------- 客戶付款落差 ----------
    settledOn − expectedOn 的中位數。研究（AR forecasting）的結論是到期日本身
@@ -22791,6 +22793,10 @@ function pmStatusLog(pid, ref) {
 /** 寫一筆狀態紀錄。必須在 commit() 的 apply 裡呼叫，才會跟狀態本身同一筆命令送出。 */
 function pmStatusRecord(pid, rec) {
   let ch = DB.chatChannels.find(c => c.projectId === pid && c.kind === 'MAIN' && !c.archived);
+  // 26h：專案還沒有主頻道、本人又不能建頻道（只能檢視的成員；伺服器 applyChatChannel 同一條）——
+  // 不建頻道、不寫狀態訊息，只送狀態本身（任務、里程碑的完成伺服器照收）。誰在何時改的，伺服器的命令紀錄與
+  // 變更紀錄（operating_command_log、audit-trail）照樣記下，不靠這一則聊天訊息。
+  if (!ch && typeof pmCanNewChannel === 'function' && !pmCanNewChannel(P(pid))) return;
   if (!ch) {
     ch = {
       id: nid('CH'),
@@ -23313,7 +23319,8 @@ function pmAttention(p) {
     go: true
   }));
   const unfiled = pmUnfiled(p.id);
-  if (unfiled.length) out.push({
+  // 26h：收件匣待整理只給可以整理專案硬碟的人
+  if (unfiled.length && pmCanLinkTo(p)) out.push({
     key: 'drive:inbox',
     eyebrow: '檔案 · 收件匣',
     title: unfiled.length + ' 個檔案待整理',
@@ -23504,11 +23511,11 @@ PMV.overview = function (p) {
     label: '待審',
     value: reviewing,
     tone: reviewing ? 'warn' : ''
-  }, {
+  }, ...(pmCanLinkTo(p) ? [{
     label: '待整理檔案',
     value: unfiled,
     tone: unfiled ? 'warn' : ''
-  },
+  }] : []),
   // 專案財務只有負責人與參與者看得到（與既有總覽、財務分頁同一條規則）。
   isOwner() || can('projectFinance', p.id) ? {
     label: '可分配毛利',
@@ -23828,7 +23835,7 @@ function pmMembersForm(pid) {
         label: DB.people[w].n,
         type: 'select',
         half: true,
-        opts: [['', auto ? '自動（' + auto + '，可以整理）' : '不參與'], ['view', '檢視：看得到，不能整理'], ['edit', '編輯：可以整理檔案與階段']]
+        opts: [['', auto ? '自動（' + auto + '，可以整理）' : '不參與'], ['view', '檢視：看進度、任務與文件，不看金額、不能整理'], ['edit', '編輯：可以整理檔案與階段']]
       };
     }),
     values: Object.fromEntries(seats.map(w => [w, pmMemberLevel(p, w)])),
@@ -24759,9 +24766,9 @@ function pmCycleBlock(c) {
       <span class="pm-pl-m">
         <span class="pm-pl-due">${[c.startOn, c.endOn].filter(Boolean).join(' → ')}</span>
         ${c.budget != null ? `<span class="pm-pl-who">預算 ${nt(c.budget)}</span>` : ''}
-        <button class="btn sm" ${bind("click", (event, element) => {
+        ${pmCanLinkTo(P(c.projectId)) ? `<button class="btn sm" ${bind("click", (event, element) => {
     formPmStage(null, c.id);
-  })}>${svg('plus')} 階段</button>
+  })}>${svg('plus')} 階段</button>` : ''}
       </span>
     </div>
     ${open ? stages.length ? stages.map(pmStageBlock).join('') : '<div class="pm-pl-none">這一期還沒有階段</div>' : ''}
@@ -26266,7 +26273,8 @@ function formPmMeeting(id, withFolder) {
   if (!p) return;
   const e = id ? OCC(id) : null;
   if (e && !opGuard(e)) return;
-  const canFolder = !!pmRoot(p.id) && !(e && e.folderId);
+  // 26h：建會議資料夾要能整理專案硬碟（伺服器 applyFolder 同一條）
+  const canFolder = !!pmRoot(p.id) && !(e && e.folderId) && pmCanLinkTo(p);
   openForm({
     crumb: e ? '會議 · ' + e.id : '新會議',
     title: e ? '編輯會議' : '新增會議',
@@ -26620,9 +26628,9 @@ function pmMeetingDetail(p, o) {
     })}>${esc(a.name)}</button>`).join('') : '<span class="pm-dim">還沒有</span>'}
         </div>`;
   }).join('')}</div>
-      ${kit.files.filter(a => pmKitOf(a) === 'other').length ? `<p class="pm-dim">其他 ${kit.files.filter(a => pmKitOf(a) === 'other').length} 個檔案在資料夾裡。</p>` : ''}` : pmEmpty('這場會議還沒有資料夾。', pmRoot(p.id) ? `<button class="btn pri" ${bind("click", (event, element) => {
+      ${kit.files.filter(a => pmKitOf(a) === 'other').length ? `<p class="pm-dim">其他 ${kit.files.filter(a => pmKitOf(a) === 'other').length} 個檔案在資料夾裡。</p>` : ''}` : pmEmpty('這場會議還沒有資料夾。', pmRoot(p.id) ? `${pmCanLinkTo(p) ? `<button class="btn pri" ${bind("click", (event, element) => {
     formPmMeeting(o.id, true);
-  })}>${svg('plus')} 建立資料夾</button><button class="btn" ${bind("click", (event, element) => {
+  })}>${svg('plus')} 建立資料夾</button>` : ''}<button class="btn" ${bind("click", (event, element) => {
     formPmMeetingLink(o.id);
   })}>連結既有資料夾</button>` : `<button class="btn" ${bind("click", (event, element) => {
     pmJump('drive', 'tree', '會議');
@@ -26856,6 +26864,7 @@ function pmChatAttach(cid) {
   const c = DB.chatChannels.find(x => x.id === cid);
   const p = c ? P(c.projectId) : null;
   if (!p) return;
+  if (!pmCanLinkTo(p)) return deny();
   if (!pmRoot(p.id)) return toast('附件會落進專案硬碟的收件匣；請先到「檔案」分頁啟用專案硬碟');
   // 不指定資料夾 → 落進收件匣（待整理）。
   pmUploadPick('', done => {
@@ -34981,8 +34990,8 @@ cfProjectView = function () {
     finSetProjMode('line');
   })}>產品線</button></div>` : '';
   if (isOwner() && S.finProjMode === 'line') return seg + finProductView();
-  const ids = (isOwner() ? DB.projects.map(p => p.id) : myProjects()).filter(id => P(id));
-  if (!ids.length) return seg + cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
+  const ids = (isOwner() ? DB.projects.map(p => p.id) : myFinanceProjects()).filter(id => P(id));
+  if (!ids.length) return seg + cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : myProjects().length ? '你參與的專案都是「檢視」：看得到進度、任務與文件，金額只給編輯以上的參與者與負責人。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
   if (!ids.includes(S.proj)) S.proj = ids[0];
   const bar = `<div class="cf-bar"><div class="seg">${ids.map(id => `<button class="${S.proj === id ? 'on' : ''}" ${bind("click", (event, element) => {
     cfSetProj(id);
@@ -38116,10 +38125,36 @@ function pmCanLinkTo(p) {
   if (level) return level === 'edit';
   return DB.issues.some(t => t.p === p.id && t.owner === DB.me);
 }
-/** 參與這個專案（含「檢視」）：看得到專案備註與財務欄位（operating-store-scope 同一條）。 */
+/** 參與這個專案（含「檢視」）：看得到進度、任務、文件與專案備註（operating-store-scope 的 memberProjectIds 同一條）。 */
 function pmIsMember(p) {
   return !!p && (isOwner() || myProjects().includes(p.id));
 }
+/**
+ * 看得到這個專案的金額（第 26 輪補缺 26h · Owner #84）：負責人、帶領人、「編輯」（含沒設定但有自己負責的工作）。
+ * 明確設成「檢視」的成員只看進度、任務、文件；交易、預算、獎金比例與上限、期的預算、合約與收據照片伺服器都不送
+ * （operating-store-scope 的 financeProjectIds、下載授權的 canReadTxnInScope 同一條）。
+ */
+function pmSeesFinance(p) {
+  if (!p) return false;
+  if (isOwner() || p.owner === DB.me) return true;
+  const level = pmMemberLevel(p, DB.me);
+  if (level) return level === 'edit';
+  return DB.issues.some(t => t.p === p.id && t.owner === DB.me);
+}
+/** 我看得到金額的專案（金流的專案分頁、合約、專案金流都用這一份）。 */
+function myFinanceProjects() {
+  return isOwner() ? DB.projects.map(p => p.id) : myProjects().filter(id => pmSeesFinance(P(id)));
+}
+/** 這個專案我是不是「檢視」成員（鎖卡與提示要說對原因：不是沒參與，是只能看進度）。 */
+function pmIsViewOnly(p) {
+  return !!p && !isOwner() && p.owner !== DB.me && pmMemberLevel(p, DB.me) === 'view';
+}
+// can() 的兩個專案金額鍵改走同一條（原型的 can 用 myProjects，現在 myProjects 含「檢視」）
+const pmBaseCan = can;
+can = function (k, ctx) {
+  if (!isOwner() && (k === 'projectFinance' || k === 'budget')) return pmSeesFinance(P(ctx));
+  return pmBaseCan(k, ctx);
+};
 
 /* ------------------------------------------------------------------ */
 /* 掛到專案（P-07）：活動、節奏、承諾、議題物件、今日議題                 */
@@ -38533,11 +38568,12 @@ function pmmFromOm(row, kind, open) {
 function pmmOthers(p) {
   const out = [];
   const unfiled = pmUnfiled(p.id).length;
-  if (unfiled) out.push({
+  // 26h：收件匣待整理只給可以整理的人；會議缺結論只給改得了那場會議的人
+  if (unfiled && pmCanLinkTo(p)) out.push({
     text: '收件匣 ' + unfiled + ' 個檔案待整理',
     go: () => pmmGo(p.id, 'drive', null, 'tree')
   });
-  (DB.occasions || []).filter(o => o.projectId === p.id && pmmIsMeeting(o) && o.onDate <= TODAY && !o.recap).forEach(o => out.push({
+  (DB.occasions || []).filter(o => o.projectId === p.id && pmmIsMeeting(o) && o.onDate <= TODAY && !o.recap && pmtCanMeeting(o)).forEach(o => out.push({
     text: pmmMd(o.onDate) + ' ' + o.title + '缺結論',
     go: () => pmmGo(p.id, 'meeting', {
       meeting: o.id
@@ -38706,7 +38742,7 @@ const pmmPick = {
   }
 };
 function pmmCols() {
-  const money = isOwner() || DB.projects.some(p => pmIsMember(p) && p.budget);
+  const money = isOwner() || DB.projects.some(p => pmSeesFinance(p) && p.budget);
   return [{
     k: 'title',
     label: '專案 · 客戶',
@@ -38765,7 +38801,7 @@ function pmmCols() {
       get: () => ssotNoteSummary(r.p.id)
     }, r, 'pmMt')}</button>` : '<span class="ssot-dim">—</span>'
   },
-  // 財務欄位：負責人全部，成員只有自己參與的專案（伺服器 operating-store-scope 本來就不給其他的）。
+  // 財務欄位：負責人全部，成員只有看得到金額的專案（「檢視」不算；伺服器 operating-store-scope 本來就不給其他的）。
   // 第 10 輪多出評估：保留（第 3 輪已驗證的財務可見範圍；opt 欄，右側批次面板開著時收起）。
   ...(money ? [{
     k: 'budget',
@@ -38774,7 +38810,7 @@ function pmmCols() {
     w: '90px',
     opt: true,
     priority: 0,
-    get: r => pmIsMember(r.p) && r.p.budget ? r.p.budget : ''
+    get: r => pmSeesFinance(r.p) && r.p.budget ? r.p.budget : ''
   }] : [])];
 }
 PMV.index = function () {
@@ -48154,13 +48190,15 @@ function pmdNums(p) {
     value: String(open.length),
     tone: late ? 'danger' : open.length ? 'warn' : '',
     tip: (bySrc.map(([g, n]) => g + ' ' + n).join('、') || '沒有') + (late || waiting ? `；其中逾期 ${late}、等審核 ${waiting}` : '')
-  }, {
+  },
+  // 26h：「待整理檔案」是整理專案硬碟的入口，只對可以整理的人畫（只能檢視的成員歸不了檔，伺服器同一條）
+  ...(pmCanLinkTo(p) ? [{
     k: 'files',
     label: '待整理檔案',
     value: String(unfiled),
     tone: unfiled ? 'warn' : '',
     tip: unfiled ? '收件匣裡還沒歸檔的檔案' : '收件匣是空的'
-  }, member ? {
+  }] : []), pmSeesFinance(p) ? {
     k: 'gross',
     label: '可分配毛利',
     value: nt(gross(p.id)),
@@ -48169,16 +48207,19 @@ function pmdNums(p) {
   } : {
     k: 'gross',
     label: '可分配毛利',
-    value: '—',
-    tip: '限參與者查看'
+    value: '',
+    lock: '限參與者',
+    tip: member ? '你在這個專案是「檢視」：金額只給編輯以上的參與者與負責人' : '限參與者查看'
   }];
-  return `<div class="pmd-nums" role="list" aria-label="專案重點數字">${items.map(i => `<div class="pmd-num" role="listitem" data-pmd-num="${i.k}" title="${esc(i.tip || '')}"><span class="pmd-num-k">${esc(i.label)}</span><b class="pmd-num-v ${i.tone || ''}">${esc(i.value)}</b>${i.chip ? `<span class="ssot-chip muted pmd-num-chip">${esc(i.chip)}</span>` : ''}</div>`).join('')}</div>`;
+  return `<div class="pmd-nums" role="list" aria-label="專案重點數字">${items.map(i => `<div class="pmd-num" role="listitem" data-pmd-num="${i.k}" title="${esc(i.tip || '')}"><span class="pmd-num-k">${esc(i.label)}</span>${ /* 26h：看不到的數字寫出「限參與者」鎖，不只放在 hover */i.lock ? `<span class="pmd-num-lock" data-pmd-num-lock>${MASK(i.lock)}</span>` : `<b class="pmd-num-v ${i.tone || ''}">${esc(i.value)}</b>`}${i.chip ? `<span class="ssot-chip muted pmd-num-chip">${esc(i.chip)}</span>` : ''}</div>`).join('')}</div>`;
 }
 
 /** 期階梯細條：提案→接案→執行→驗收→結案；完成綠、進行藍、逾期紅。多期每期一條。 */
 function pmdLadder(p) {
   const cycles = pmCycles(p.id).filter(c => pmStages(c.id).length);
-  if (!cycles.length) return `<div class="pmd-ladder-none">${esc('這個專案還沒有分期。')}${pmdBtn('到計劃建立第一期', () => pmJump('plan', 'tree', '總覽'), 'pmd-link')}</div>`;
+  if (!cycles.length)
+    // 26h：建立第一期只有專案負責人做得到（applyPhaseCycle），其他人不給「建立」的入口
+    return `<div class="pmd-ladder-none">${esc('這個專案還沒有分期。')}${polishLeads(p.id) ? pmdBtn('到計劃建立第一期', () => pmJump('plan', 'tree', '總覽'), 'pmd-link', 'data-pmd-first-cycle') : ''}</div>`;
   return cycles.map((c, ci) => {
     const stages = pmStages(c.id);
     return `<section class="pmd-ladder" data-pmd-ladder="${esc(c.id)}" aria-label="${esc(pmCycleName(c))} 期階梯">
@@ -48200,7 +48241,8 @@ function pmdNowRows(p) {
   const rows = pmLinked(p.id).filter(x => !x.done).filter(x => x.late || x.due && x.due <= soon || x.issue && pmIsReview(x.issue) && ['IN_REVIEW', 'CHANGES_REQUESTED'].includes(x.issue.reviewResult)).sort((a, b) => rank(a) - rank(b) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
   const extra = [];
   const unfiled = pmUnfiled(p.id);
-  if (unfiled.length) {
+  // 26h：收件匣待整理與「歸檔」只給可以整理專案硬碟的人；會議缺結論的「寫結論」只給改得了那場會議的人
+  if (unfiled.length && pmCanLinkTo(p)) {
     const inbox = pmInbox(p.id);
     extra.push({
       key: 'x:inbox',
@@ -48223,7 +48265,7 @@ function pmdNowRows(p) {
       }
     });
   }
-  pmMeetings(p.id).filter(o => o.onDate <= TODAY && !o.recap).forEach(o => extra.push({
+  pmMeetings(p.id).filter(o => o.onDate <= TODAY && !o.recap && pmtCanMeeting(o)).forEach(o => extra.push({
     key: 'x:mt:' + o.id,
     title: pmmMd(o.onDate) + ' ' + o.title + ' 缺結論',
     src: {
@@ -48890,7 +48932,7 @@ function pmdCycleRows(p, c, sel) {
   const open = S.pmFold[key] !== true;
   const stages = pmStages(c.id);
   const ms = stages.flatMap(ph => pmMsOf(ph.id));
-  let out = pmdTreeRow('cy:' + c.id, 0, 'pmd-cy pm-pl-cycle-h', [`${pmdFold(key, open)}<b class="pmd-tt">${esc(pmCycleName(c) + (c.title ? '｜' + c.title : ''))}</b>${pmdBtn(svg('plus', 11) + ' 階段', () => formPmStage(null, c.id), 'pmd-link pmd-add-stage', 'data-pmd-add-stage')}`, pmStatusChip('cycle', c.id), esc([pmdMd(c.startOn), pmdMd(c.endOn)].filter(Boolean).join(' → ') || '—'), pmdBar(pmdPct(ms))]);
+  let out = pmdTreeRow('cy:' + c.id, 0, 'pmd-cy pm-pl-cycle-h', [`${pmdFold(key, open)}<b class="pmd-tt">${esc(pmCycleName(c) + (c.title ? '｜' + c.title : ''))}</b>${ /* 26h：新增階段只給可以整理的人（伺服器 applyPhase 同一條） */pmCanLinkTo(p) ? pmdBtn(svg('plus', 11) + ' 階段', () => formPmStage(null, c.id), 'pmd-link pmd-add-stage', 'data-pmd-add-stage') : ''}`, pmStatusChip('cycle', c.id), esc([pmdMd(c.startOn), pmdMd(c.endOn)].filter(Boolean).join(' → ') || '—'), pmdBar(pmdPct(ms))]);
   if (open) out += stages.map(ph => pmdStageRow(p, ph, 1, sel)).join('') || `<tr class="pmd-tr"><td colspan="4" class="ssot-dim" style="padding-left:32px">這一期還沒有階段</td></tr>`;
   return out;
 }
@@ -48997,6 +49039,12 @@ function pmdSetMs(m, patch, what) {
   }, () => keys.forEach(k => m[k] = before[k]));
 }
 const PMD_PERM = '期的範圍、預算與狀態：只有專案負責人。階段、里程碑、任務：參與這個專案的人。';
+/** 期與階段檢查器的權限說明：「檢視」成員照實際做得到的寫（26h）。 */
+function pmdPerm(pid) {
+  const p = P(pid);
+  if (p && typeof pmIsViewOnly === 'function' && pmIsViewOnly(p)) return '期的範圍與狀態：只有專案負責人。你在這個專案是「檢視」：看得到期、階段、里程碑與任務，可以把任務與里程碑標成完成、寫備註；不能新增或調整，也看不到預算。';
+  return PMD_PERM;
+}
 function pmdDates(obj, can, onSet, labels) {
   if (!can) return esc([obj.startOn, obj.endOn].filter(Boolean).join(' → ') || '—');
   const one = (k, label) => `<input type="date" class="om-in pmd-in pmd-date" data-pmd-f="${k}" aria-label="${esc(label)}" value="${esc(obj[k] || '')}" ${bind('change', (event, element) => {
@@ -49052,7 +49100,7 @@ function pmdStageInsp(p, ph) {
   <p class="pmd-rule">狀態由日期與里程碑推導：開始日已過＝進行中；結束日已過仍有未達成里程碑＝逾期；里程碑都達成且結束日已過＝已完成。</p>
   <div class="pm-tk-acts">${(st === 'now' || st === 'late') && polishJoins(ph.projectId) ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
   ${can ? pmdBtn(typeof OP_LIVE !== 'undefined' && OP_LIVE ? '刪除階段（里程碑移到「執行」階段）' : '刪除階段（里程碑回到未分階段）', () => pmdStageDelete(ph), 'pmd-del', 'data-pmd-stage-del') : ''}
-  <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${can ? '' : '你目前只能看。'}</p></div></div>`;
+  <div class="pmd-perm"><b>權限</b><p>${esc(pmdPerm(ph.projectId))}${can || pmIsViewOnly(P(ph.projectId)) ? '' : '你目前只能看。'}</p></div></div>`;
 }
 function pmdStageDelete(ph) {
   if (!polishJoins(ph.projectId)) return polishRefuse(POLISH_JOIN_ONLY);
@@ -49068,18 +49116,18 @@ function pmdStageDelete(ph) {
 }
 function pmdCycleInsp(p, c) {
   const lead = polishLeads(c.projectId);
-  const member = pmIsMember(p);
-  const budget = member ? pmdKv('預算', lead ? `<input type="number" min="0" class="om-in pmd-in pmd-num-in" data-pmd-f="budget" aria-label="預算" value="${c.budget == null ? '' : Number(c.budget)}" ${bind('change', (event, element) => pmdSetCycle(c, {
+  // 期的預算是金額（26h · Owner #84）：「檢視」成員伺服器不送，這裡寫限閱而不是「—」（「—」會被讀成沒編預算）
+  const budget = pmSeesFinance(p) ? pmdKv('預算', lead ? `<input type="number" min="0" class="om-in pmd-in pmd-num-in" data-pmd-f="budget" aria-label="預算" value="${c.budget == null ? '' : Number(c.budget)}" ${bind('change', (event, element) => pmdSetCycle(c, {
     budget: element.value === '' ? null : Math.max(0, Number(element.value) || 0)
-  }, '預算已更新'))}>` : esc(c.budget == null ? '—' : nt(c.budget))) : '';
+  }, '預算已更新'))}>` : esc(c.budget == null ? '—' : nt(c.budget))) : pmIsMember(p) ? pmdKv('預算', MASK('限參與者')) : '';
   return `<div class="pmd-cycle" data-pmd-cycle="${esc(c.id)}"><h4>${esc(pmCycleName(c) + (c.title ? '｜' + c.title : ''))}</h4><dl class="ssot-kv pmd-kv">
     ${pmdKv('狀態', pmStatusChip('cycle', c.id))}
     ${pmdKv('起訖', pmdDates(c, lead, patch => pmdSetCycle(c, patch, '這一期的起訖已更新')))}
     ${budget}
     ${pmdKv('階段', esc(pmStages(c.id).length + ' 個'))}
     ${pmdKv('備註', esc(c.note || '—'))}
-  </dl><div class="pm-tk-acts">${pmdBtn(svg('plus', 12) + ' 階段', () => formPmStage(null, c.id), 'btn sm')}${lead ? pmdBtn(svg('pen', 12) + ' 編輯這一期', () => formPmCycle(c.id), 'btn sm') : ''}</div>
-  <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${lead ? '' : '這一期的範圍與預算你只能看。'}</p></div></div>`;
+  </dl><div class="pm-tk-acts">${pmCanLinkTo(p) ? pmdBtn(svg('plus', 12) + ' 階段', () => formPmStage(null, c.id), 'btn sm', 'data-pmd-cycle-add-stage') : ''}${lead ? pmdBtn(svg('pen', 12) + ' 編輯這一期', () => formPmCycle(c.id), 'btn sm') : ''}</div>
+  <div class="pmd-perm"><b>權限</b><p>${esc(pmdPerm(c.projectId))}${lead || pmIsViewOnly(P(c.projectId)) ? '' : '這一期的範圍與預算你只能看。'}</p></div></div>`;
 }
 
 /** 計劃、里程碑的右側：檢查器｜備註（備註只給參與者，與總覽同一串）。 */
@@ -60766,7 +60814,7 @@ function flCompanyView() {
    F-20 專案金流
    ================================================================== */
 function flProjIds() {
-  return (isOwner() ? DB.projects.map(p => p.id) : myProjects()).filter(id => P(id));
+  return (isOwner() ? DB.projects.map(p => p.id) : myFinanceProjects()).filter(id => P(id));
 }
 function flProjRow(id) {
   const p = P(id),
@@ -60858,7 +60906,10 @@ function flProjectView() {
   const acts = own ? flSeg('pView', [['project', '專案'], ['line', '產品線']], '視圖') : '';
   if (own && S.fl.pView === 'line') return flPage('project-line', flHead('同一產品線少於 3 個已結案專案時只列個案', '產品線', acts) + finProductView(), '');
   const ids = flProjIds();
-  if (!ids.length) return flPage('project', flHead('', own ? '專案金流' : '我的專案', acts) + cfEmpty('還沒有專案', own ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : '你目前沒有參與的專案。', own ? newProjectAction() : ''), '');
+  // 26h（Owner #84）：「檢視」的專案看不到金額，但要列出來、寫「限參與者」，不讓它像是沒參與
+  const viewOnly = own ? [] : myProjects().filter(id => P(id) && !ids.includes(id));
+  const viewList = viewOnly.length ? `<section class="fl-sec fl-viewonly" data-fl-viewonly><h4>你是「檢視」的專案 · ${viewOnly.length} 個</h4><div class="ssot-dim">看得到進度、任務與文件；金額只給編輯以上的參與者與負責人。</div><ul class="fl-vo-list">${viewOnly.map(id => `<li data-fl-vo="${esc(id)}"><b>${esc(P(id).t)}</b>${MASK('限參與者')}</li>`).join('')}</ul></section>` : '';
+  if (!ids.length) return flPage('project', flHead('', own ? '專案金流' : '我的專案', acts) + cfEmpty('還沒有專案', own ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : viewOnly.length ? '你參與的專案都是「檢視」：看得到進度、任務與文件，金額只給編輯以上的參與者與負責人。' : '你目前沒有參與的專案。', own ? newProjectAction() : '') + viewList, '');
   const all = ids.map(flProjRow);
   const active = all.filter(r => !r.closed),
     closed = all.filter(r => r.closed);
@@ -60956,7 +61007,7 @@ function flProjectView() {
       ${bar('收款', b.collectPct, sel.ts.length ? `${settledN} / ${sel.ts.length} 期已收` : '沒有合約或期款', 'ok')}</section>`;
   })() : '';
   const cap = `${own ? '進行中 ' + active.length + ' 個專案' : '只顯示你參與的專案'} · 數字只讀帳本與確認文件`;
-  return flPage('project', flHead(esc(cap), own ? '專案金流' : '我的專案', acts) + filters + table + bars, sel ? flProjInsp(sel) : '');
+  return flPage('project', flHead(esc(cap), own ? '專案金流' : '我的專案', acts) + filters + table + bars + viewList, sel ? flProjInsp(sel) : '');
 }
 
 /* ==================================================================
@@ -64728,6 +64779,13 @@ function pmrNewDraft() {
     init: false
   };
 }
+/** 總覽右側切回專案檢查器：收掉抽屜、右側回「檢查器」、不選任何列（編輯、成員兩個入口共用）。 */
+function pmrShowInsp(p) {
+  if (S.stack && S.stack.length && typeof closeDrawer === 'function') closeDrawer(true);
+  if (S.pmr.ovSide) S.pmr.ovSide[p.id] = 'insp';
+  S.pmd.ov.sel = '';
+  S.pmd.ov.side = 'insp';
+}
 const pmrBaseFormProject = formProject;
 /** 新專案：總表插一列草稿；編輯：總覽右側檢查器的編輯狀態。 */
 formProject = function (id) {
@@ -64736,6 +64794,9 @@ formProject = function (id) {
     if (!p) return;
     if (!pmrCanEdit(p)) return deny();
     S.pmr.edit = p.id;
+    // 26h：編輯器畫在總覽的右側檢查器——先收掉蓋在上面的抽屜（快覽、專案檢查器），右側切回「檢查器」、不選任何列，
+    // 否則按了「編輯」畫面沒變（編輯器被抽屜或備註／任務檢查器擋住）
+    pmrShowInsp(p);
     if (S.wb !== 'project' || S.pmList || S.proj !== p.id) {
       S.proj = p.id;
       if (S.wb !== 'project') nav('project', 0);
@@ -64970,7 +65031,7 @@ function pmrMemberPop(p, who) {
   })}><b>${esc(title)}</b><em>${esc(sub)}</em></button>`;
   return `<div class="pmr-pop" role="listbox" aria-label="${esc(person(who))} 在這個專案" data-pmr-pop="${esc(who)}"><div class="pmr-pop-h">${esc(person(who))} 在這個專案</div>
     ${auto ? opt('auto', '自動（' + auto + '）', '可以整理') : ''}
-    ${opt('view', '檢視', '看得到，不能整理')}
+    ${opt('view', '檢視', '看進度、任務與文件；不看金額，不能整理')}
     ${opt('edit', '編輯', '可以整理檔案與階段')}
     ${opt('none', '不參與', '看不到這個專案', auto ? '有負責的工作時一定參與；把工作改給別人後才能設為不參與' : '')}
     <div class="pmr-pop-f">只有專案負責人能改；伺服器同樣只收負責人送的</div></div>`;
@@ -65009,14 +65070,18 @@ function pmrMembersSection(p) {
 }
 
 /** 「成員能做什麼」：範圍 × 每個參與的人。格子由等級推，與伺服器同一條規則。 */
-const PMR_SCOPES = [['cloud', '雲端資料夾（Google）', 'SSOT-13 · canEditProjectFiles'], ['upload', '系統上傳（R2）與收件匣', 'SSOT-13 · canSeeAsset'], ['cycle', '期的範圍、預算與狀態', 'SSOT-13 · polishLeads'], ['stage', '階段、里程碑、任務', 'SSOT-10 · applyIssue'], ['fin', '財務 · 已確認數字', 'FIN-10 · operating-store-scope'], ['bonus', '財務 · 獎金比例與上限', 'FIN-10'], ['notes', '備註（人與 AI）', 'P-18 · applyComment']];
+const PMR_SCOPES = [['cloud', '雲端資料夾（Google）', 'SSOT-13 · canEditProjectFiles'], ['upload', '系統上傳（R2）與收件匣', 'SSOT-13 · canSeeAsset'],
+// 26h（Owner #84）：期的預算是金額，跟期的範圍與狀態拆開——「檢視」看得到期，看不到預算
+['cycle', '期的範圍與狀態', 'SSOT-13 · polishLeads'], ['budget', '期與專案的預算', 'SSOT-13 · polishLeads · #84 financeProjectIds'], ['stage', '階段、里程碑、任務', 'SSOT-10 · applyIssue'], ['fin', '財務 · 已確認數字', 'FIN-10 · operating-store-scope'], ['bonus', '財務 · 獎金比例與上限', 'FIN-10'], ['notes', '備註（人與 AI）', 'P-18 · applyComment']];
 function pmrCan(level, scope) {
   if (level === 'owner') return 'edit';
   if (level === 'none') return 'none';
   if (scope === 'bonus') return 'lock';
   if (level === 'lead') return scope === 'fin' ? 'see' : 'edit';
   const edit = level === 'edit' || level === 'auto';
-  if (scope === 'cycle' || scope === 'fin') return 'see';
+  // 26h（Owner #84）：「檢視」看不到金額（財務、預算），伺服器 store 也不送
+  if (level === 'view' && (scope === 'fin' || scope === 'budget')) return 'none';
+  if (scope === 'cycle' || scope === 'fin' || scope === 'budget') return 'see';
   if (scope === 'notes') return 'edit';
   return edit ? 'edit' : 'see';
 }
@@ -65070,9 +65135,9 @@ pmMembersForm = function (pid) {
   if (!p) return;
   if (!isOwner()) return toast('專案成員由負責人調整。');
   S.pmr.perm[p.id] = true;
-  S.pmr.ovSide[p.id] = 'insp';
-  S.pmd.ov.sel = '';
-  S.pmd.ov.side = 'insp';
+  pmrShowInsp(p);
+  // 26h：「成員與權限」段在檢查器的檢視狀態裡；正在編輯專案時先離開編輯，段落才看得到
+  S.pmr.edit = '';
   if (pmKey() !== 'overview' || S.pmList) pmGo('overview');else render();
 };
 
@@ -65110,7 +65175,8 @@ function pmrMyTodo() {
       });
     });
     const unfiled = pmUnfiled(p.id).length;
-    if (unfiled) out.push({
+    // 26h：「歸檔」只給可以整理專案硬碟的人（只能檢視的成員歸不了檔）
+    if (unfiled && pmCanLinkTo(p)) out.push({
       k: 'f:' + p.id,
       rank: 2,
       t: '收件匣 ' + unfiled + ' 個檔案',
@@ -66371,7 +66437,7 @@ function pmtMeetingInsp(p, o) {
     })}>${av(k)}${esc(n)}</button>`;
   }).join('')}</span>`) + pmdKv('外部', `<input class="om-in pmt-inl" type="text" maxlength="120" value="${esc(o.guests || '')}" placeholder="客戶窗口，用頓號分開" aria-label="外部參與者" ${can ? '' : 'disabled'} ${set('guests', '外部參與者')}>`) + pmdKv('資料夾', folder ? pmtBtn(esc('會議 › ' + folder.name), () => pmJump('drive', 'tree', '會議', {
     folder: folder.id
-  }), 'pmd-link', 'data-pmt-folder') : pmRoot(p.id) && can ? `${pmtBtn('建立資料夾', () => formPmMeeting(o.id, true), 'pmd-link')} · ${pmtBtn('連結既有資料夾', () => formPmMeetingLink(o.id), 'pmd-link')}` : '<span class="ssot-dim">還沒連結雲端資料夾</span>');
+  }), 'pmd-link', 'data-pmt-folder') : pmRoot(p.id) && can ? `${ /* 26h：建資料夾要能整理專案硬碟；只能檢視的與會者只能連結既有資料夾 */pmCanLinkTo(p) ? pmtBtn('建立資料夾', () => formPmMeeting(o.id, true), 'pmd-link') + ' · ' : ''}${pmtBtn('連結既有資料夾', () => formPmMeetingLink(o.id), 'pmd-link')}` : '<span class="ssot-dim">還沒連結雲端資料夾</span>');
   const recap = `<section class="pmt-recap" data-pmt-recap><div class="pmd-sec-h"><b>結論</b><span class="pmd-sp"></span>${o.recap ? decided ? `<span class="ssot-chip ok">${svg('check', 10)} 已轉決議 ${esc(decided.decisionId || '')}</span>` : can ? pmtBtn('轉成決議', () => pmMeetingDecide(o.id), 'pmd-link', 'data-pmt-decide') : '' : ''}</div><div class="pmt-recap-box${pmtNoRecap(o) ? ' empty' : ''}"><textarea id="pmtRecap" rows="3" maxlength="2000" aria-label="結論" placeholder="這場會議決定了什麼、產出了什麼…" ${can ? '' : 'disabled'} ${bind('keydown', (event, element) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
       event.preventDefault();
@@ -66806,6 +66872,8 @@ function pmtCloseThread(p, tid) {
 function pmtMemberFinance(p) {
   if (!p) return '';
   if (!pmIsMember(p)) return pmdSplit(pmEmpty('這個專案的財務只給參與的人看。'), '');
+  // 26h（Owner #84）：「檢視」成員只看進度、任務、文件，金額伺服器不送
+  if (!pmSeesFinance(p)) return pmdSplit(pmEmpty('你在這個專案是「檢視」：看得到進度、任務與文件；金額只給編輯以上的參與者與負責人。'), '');
   const docs = pmAssets(p.id).filter(a => PMR_LIB_TYPE(a) === '確認文件');
   const row = (label, val, src, attrs) => `<tr ${attrs || ''}><td>${label}</td><td>${val}</td><td class="ssot-dim">${src}</td></tr>`;
   const none = what => `<span class="ssot-chip muted">沒有資料</span> <span class="ssot-dim">${esc(what)}</span>`;
@@ -76950,6 +77018,8 @@ function omQaDraft() {
   if (!d.projectId && q.presetProj) d.projectId = q.presetProj;
   if (!d.who || !d.who.length) d.who = [DB.me];
   Object.assign(d, q.edits || {});
+  // 26h：任務、里程碑只能掛到可以整理的專案——篩選帶入的、AI 看懂的專案若是本人只能檢視的，就不帶（不要等送出才被拒）
+  if ((q.kind === 'task' || q.kind === 'milestone') && d.projectId && !omQaProjects(q.kind).some(p => p.id === d.projectId)) d.projectId = '';
   if (!d.title) d.title = '';
   return d;
 }
@@ -77185,7 +77255,8 @@ function omQaCreate() {
   };
   let id = '';
   if (kind === 'task') {
-    if (!pmIsMember(P(d.projectId)) && !isOwner()) return deny();
+    // 26h：新增任務要能整理這個專案（只能檢視的不行；伺服器 applyIssue 同一條）
+    if (!isOwner() && !(typeof pmCanLinkTo === 'function' ? pmCanLinkTo(P(d.projectId)) : pmIsMember(P(d.projectId)))) return deny();
     id = nid('ISS');
     commit('create', 'Issue', d.title, () => {
       DB.issues.push({
@@ -83022,11 +83093,15 @@ function saMaskTip(el) {
   const why = saStrip(el.textContent) || '依 §18 限閱';
   const row = el.closest('tr, .fld, .panel, [data-ssot-key]');
   const name = row ? saStrip((row.querySelector('.ssot-t1, .k, b, h4') || {}).textContent || '') : '';
+  // 26h（Owner #84）：「檢視」成員是參與者，只是看不到金額——原因要說對
+  const named = name ? DB.projects.find(x => x.t === name) : null;
+  const viewOnly = typeof pmIsViewOnly === 'function' && (named ? pmIsViewOnly(named) : S.wb === 'project' && !S.pmList && pmIsViewOnly(P(S.proj)));
+  const who = viewOnly ? `你在${name ? `「${esc(name)}」` : '這個專案'}是「檢視」成員：看得到進度、任務與文件。` : name ? `你沒有參與「${esc(name)}」。` : '';
   const tip = doc.createElement('div');
   tip.className = 'g20-mt';
   tip.dataset.g20Mtip = '1';
   tip.setAttribute('role', 'tooltip');
-  tip.innerHTML = `<div class="g20-mt-h">${svg('lock', 13)}<b>為什麼看不到</b></div><p>${name ? `你沒有參與「${esc(name)}」。` : ''}${esc(why)}：依契約 §18，這些數字只有參與者與負責人看得到；伺服器也不會送出它們，不是載入失敗。</p>${isOwner() ? '' : `<button type="button" class="g20-rf-a" data-g20-mask-ask>請${esc(saOwnerName())}開放 ${svg('arrowRight', 12)}</button>`}`;
+  tip.innerHTML = `<div class="g20-mt-h">${svg('lock', 13)}<b>為什麼看不到</b></div><p>${who}${esc(why)}：依契約 §18，這些數字只有編輯以上的參與者與負責人看得到；伺服器也不會送出它們，不是載入失敗。</p>${isOwner() ? '' : `<button type="button" class="g20-rf-a" data-g20-mask-ask>請${esc(saOwnerName())}開放 ${svg('arrowRight', 12)}</button>`}`;
   (root.querySelector('.app') || root).appendChild(tip);
   tip.querySelector('[data-g20-mask-ask]')?.addEventListener('click', () => {
     g20Ask(`請開放：${name ? name + ' 的' : ''}${why}`);
@@ -83749,7 +83824,7 @@ DRAWERS.g21proj = pid => {
   const role = !isOwner() && typeof pmrMyRole === 'function' ? pmrMyRole(p) : '';
   const finance = isOwner() || can('projectFinance', p.id);
   const lead = typeof pmCanEditProject === 'function' ? pmCanEditProject(p) : isOwner();
-  const money = finance ? kv('未稅收入', `<span class="ssot-money">${esc(nt(revenue(p.id)))}</span>`) + kv('可分配毛利', `<span class="ssot-chip warn">試算</span> <span class="ssot-money">${esc(nt(gross(p.id)))}</span>`) : `<div class="g21-lockcard" data-g20-moneylock>${svg('lock', 14)}<div><b>金額限參與者查看（§18）</b><p>不是載入失敗，是權限；伺服器也不會送出這些數字。</p></div></div>`;
+  const money = finance ? kv('未稅收入', `<span class="ssot-money">${esc(nt(revenue(p.id)))}</span>`) + kv('可分配毛利', `<span class="ssot-chip warn">試算</span> <span class="ssot-money">${esc(nt(gross(p.id)))}</span>`) : `<div class="g21-lockcard" data-g20-moneylock>${svg('lock', 14)}<div><b>金額限參與者查看（§18）</b><p>${typeof pmIsViewOnly === 'function' && pmIsViewOnly(p) ? '你在這個專案是「檢視」：看得到進度、任務與文件；金額只給編輯以上的參與者與負責人。' : ''}不是載入失敗，是權限；伺服器也不會送出這些數字。</p></div></div>`;
   const body = `<button type="button" class="g23-go g21-go" data-g21-go title="前往 專案 › ${esc(p.t)}">${svg('chevronRight', 13)} 前往專案</button>
     <div class="g21-sub">${esc([p.no, p.status || '商機', p.owner ? '負責 ' + person(p.owner) : ''].filter(Boolean).join(' · '))}</div>
     ${kv('階段', `<span class="ssot-st muted">${esc(typeof pmStageLine === 'function' && pmStageLine(p) || '未分期')}</span>`)}

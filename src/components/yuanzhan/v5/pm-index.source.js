@@ -235,7 +235,7 @@ function pmMembersForm(pid) {
     fields: seats.map(w => {
       const auto = pmMemberAuto(p, w);
       return { k: w, label: DB.people[w].n, type: 'select', half: true,
-        opts: [['', auto ? '自動（' + auto + '，可以整理）' : '不參與'], ['view', '檢視：看得到，不能整理'], ['edit', '編輯：可以整理檔案與階段']] };
+        opts: [['', auto ? '自動（' + auto + '，可以整理）' : '不參與'], ['view', '檢視：看進度、任務與文件，不看金額、不能整理'], ['edit', '編輯：可以整理檔案與階段']] };
     }),
     values: Object.fromEntries(seats.map(w => [w, pmMemberLevel(p, w)])),
     effects: ['雲端資料夾與專案硬碟誰看得到、誰能整理', '成員看得到這個專案的財務'],

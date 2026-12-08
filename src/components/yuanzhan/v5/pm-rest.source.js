@@ -197,6 +197,13 @@ const PMR_BUDGET_TIP = '確認層（RES-048）第 15 輪接上後改讀預算單
 function pmrNewDraft() {
   return { t: '', client: '', goal: (DB.goals && DB.goals[0] && DB.goals[0].id) || '', type: '未確認', owner: isOwner() ? DB.me : DB.me, status: '商機', next: '', tier: 0, rate: '', cap: '', budget: '', init: false };
 }
+/** 總覽右側切回專案檢查器：收掉抽屜、右側回「檢查器」、不選任何列（編輯、成員兩個入口共用）。 */
+function pmrShowInsp(p) {
+  if (S.stack && S.stack.length && typeof closeDrawer === 'function') closeDrawer(true);
+  if (S.pmr.ovSide) S.pmr.ovSide[p.id] = 'insp';
+  S.pmd.ov.sel = '';
+  S.pmd.ov.side = 'insp';
+}
 const pmrBaseFormProject = formProject;
 /** 新專案：總表插一列草稿；編輯：總覽右側檢查器的編輯狀態。 */
 formProject = function (id) {
@@ -205,6 +212,9 @@ formProject = function (id) {
     if (!p) return;
     if (!pmrCanEdit(p)) return deny();
     S.pmr.edit = p.id;
+    // 26h：編輯器畫在總覽的右側檢查器——先收掉蓋在上面的抽屜（快覽、專案檢查器），右側切回「檢查器」、不選任何列，
+    // 否則按了「編輯」畫面沒變（編輯器被抽屜或備註／任務檢查器擋住）
+    pmrShowInsp(p);
     if (S.wb !== 'project' || S.pmList || S.proj !== p.id) {
       S.proj = p.id;
       if (S.wb !== 'project') nav('project', 0);
@@ -455,7 +465,7 @@ function pmrMemberPop(p, who) {
     })}><b>${esc(title)}</b><em>${esc(sub)}</em></button>`;
   return `<div class="pmr-pop" role="listbox" aria-label="${esc(person(who))} 在這個專案" data-pmr-pop="${esc(who)}"><div class="pmr-pop-h">${esc(person(who))} 在這個專案</div>
     ${auto ? opt('auto', '自動（' + auto + '）', '可以整理') : ''}
-    ${opt('view', '檢視', '看得到，不能整理')}
+    ${opt('view', '檢視', '看進度、任務與文件；不看金額，不能整理')}
     ${opt('edit', '編輯', '可以整理檔案與階段')}
     ${opt('none', '不參與', '看不到這個專案', auto ? '有負責的工作時一定參與；把工作改給別人後才能設為不參與' : '')}
     <div class="pmr-pop-f">只有專案負責人能改；伺服器同樣只收負責人送的</div></div>`;
@@ -494,7 +504,9 @@ function pmrMembersSection(p) {
 const PMR_SCOPES = [
   ['cloud', '雲端資料夾（Google）', 'SSOT-13 · canEditProjectFiles'],
   ['upload', '系統上傳（R2）與收件匣', 'SSOT-13 · canSeeAsset'],
-  ['cycle', '期的範圍、預算與狀態', 'SSOT-13 · polishLeads'],
+  // 26h（Owner #84）：期的預算是金額，跟期的範圍與狀態拆開——「檢視」看得到期，看不到預算
+  ['cycle', '期的範圍與狀態', 'SSOT-13 · polishLeads'],
+  ['budget', '期與專案的預算', 'SSOT-13 · polishLeads · #84 financeProjectIds'],
   ['stage', '階段、里程碑、任務', 'SSOT-10 · applyIssue'],
   ['fin', '財務 · 已確認數字', 'FIN-10 · operating-store-scope'],
   ['bonus', '財務 · 獎金比例與上限', 'FIN-10'],
@@ -506,7 +518,9 @@ function pmrCan(level, scope) {
   if (scope === 'bonus') return 'lock';
   if (level === 'lead') return scope === 'fin' ? 'see' : 'edit';
   const edit = level === 'edit' || level === 'auto';
-  if (scope === 'cycle' || scope === 'fin') return 'see';
+  // 26h（Owner #84）：「檢視」看不到金額（財務、預算），伺服器 store 也不送
+  if (level === 'view' && (scope === 'fin' || scope === 'budget')) return 'none';
+  if (scope === 'cycle' || scope === 'fin' || scope === 'budget') return 'see';
   if (scope === 'notes') return 'edit';
   return edit ? 'edit' : 'see';
 }
@@ -554,9 +568,9 @@ pmMembersForm = function (pid) {
   if (!p) return;
   if (!isOwner()) return toast('專案成員由負責人調整。');
   S.pmr.perm[p.id] = true;
-  S.pmr.ovSide[p.id] = 'insp';
-  S.pmd.ov.sel = '';
-  S.pmd.ov.side = 'insp';
+  pmrShowInsp(p);
+  // 26h：「成員與權限」段在檢查器的檢視狀態裡；正在編輯專案時先離開編輯，段落才看得到
+  S.pmr.edit = '';
   if (pmKey() !== 'overview' || S.pmList) pmGo('overview');
   else render();
 };
@@ -583,7 +597,8 @@ function pmrMyTodo() {
         else if (x.late) out.push({ k: 'l:' + x.key, rank: 1, t: x.title, sub: short + ' · ' + (x.src && x.src.label ? x.src.label : '') + ' · 逾期 ' + pmmLateDays(x.due) + ' 天', crit: true, act: '開啟', go: () => x.open() });
       });
     const unfiled = pmUnfiled(p.id).length;
-    if (unfiled) out.push({ k: 'f:' + p.id, rank: 2, t: '收件匣 ' + unfiled + ' 個檔案', sub: short + ' · 系統上傳', act: '歸檔', go: () => pmmGo(p.id, 'drive') });
+    // 26h：「歸檔」只給可以整理專案硬碟的人（只能檢視的成員歸不了檔）
+    if (unfiled && pmCanLinkTo(p)) out.push({ k: 'f:' + p.id, rank: 2, t: '收件匣 ' + unfiled + ' 個檔案', sub: short + ' · 系統上傳', act: '歸檔', go: () => pmmGo(p.id, 'drive') });
     pmMeetings(p.id)
       .filter(o => o.onDate <= TODAY && !o.recap && (o.actorIds || []).includes(DB.me))
       .forEach(o => out.push({ k: 'm:' + o.id, rank: 3, t: pmrMd(o.onDate).replace('-', '/') + ' ' + o.title, sub: short + ' · 缺結論', act: '寫結論', go: () => ((pmSel(p.id).meeting = o.id), pmmGo(p.id, 'meeting')) }));

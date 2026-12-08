@@ -157,3 +157,7 @@
 .fl-page .ssot-tbl td[data-col="base"],.fl-page .ssot-tbl td[data-col="ot"],.fl-page .ssot-tbl td[data-col="b"],.fl-page .ssot-tbl td[data-col="amount"]{white-space:nowrap}
 .fl-wf-s{font-size:11px;color:var(--text-3,#626b77);white-space:nowrap}
 @media(max-width:760px){.fl-page .ssot-tbl .ssot-h-person[data-col="who"],.fl-page .ssot-tbl .ssot-d-person[data-col="who"]{display:table-cell}}
+/* 26h：你是「檢視」的專案（金額限參與者） */
+.fl-vo-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fl-vo-list li{display:flex;align-items:center;gap:10px;min-width:0}
+.fl-vo-list li b{font-weight:500;color:var(--text,#e6edf3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

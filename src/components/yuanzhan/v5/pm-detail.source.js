@@ -174,14 +174,15 @@ function pmdNums(p) {
       tone: late ? 'danger' : open.length ? 'warn' : '',
       tip: (bySrc.map(([g, n]) => g + ' ' + n).join('、') || '沒有') + (late || waiting ? `；其中逾期 ${late}、等審核 ${waiting}` : '')
     },
-    { k: 'files', label: '待整理檔案', value: String(unfiled), tone: unfiled ? 'warn' : '', tip: unfiled ? '收件匣裡還沒歸檔的檔案' : '收件匣是空的' },
-    member
+    // 26h：「待整理檔案」是整理專案硬碟的入口，只對可以整理的人畫（只能檢視的成員歸不了檔，伺服器同一條）
+    ...(pmCanLinkTo(p) ? [{ k: 'files', label: '待整理檔案', value: String(unfiled), tone: unfiled ? 'warn' : '', tip: unfiled ? '收件匣裡還沒歸檔的檔案' : '收件匣是空的' }] : []),
+    pmSeesFinance(p)
       ? { k: 'gross', label: '可分配毛利', value: nt(gross(p.id)), chip: '系統試算', tip: '可分配毛利＝專案收入－外包、素材等扣除項（帳本試算）；月結時以確認文件為準' }
-      : { k: 'gross', label: '可分配毛利', value: '—', tip: '限參與者查看' }
+      : { k: 'gross', label: '可分配毛利', value: '', lock: '限參與者', tip: member ? '你在這個專案是「檢視」：金額只給編輯以上的參與者與負責人' : '限參與者查看' }
   ];
   return `<div class="pmd-nums" role="list" aria-label="專案重點數字">${items
     .map(
-      i => `<div class="pmd-num" role="listitem" data-pmd-num="${i.k}" title="${esc(i.tip || '')}"><span class="pmd-num-k">${esc(i.label)}</span><b class="pmd-num-v ${i.tone || ''}">${esc(i.value)}</b>${
+      i => `<div class="pmd-num" role="listitem" data-pmd-num="${i.k}" title="${esc(i.tip || '')}"><span class="pmd-num-k">${esc(i.label)}</span>${/* 26h：看不到的數字寫出「限參與者」鎖，不只放在 hover */ i.lock ? `<span class="pmd-num-lock" data-pmd-num-lock>${MASK(i.lock)}</span>` : `<b class="pmd-num-v ${i.tone || ''}">${esc(i.value)}</b>`}${
         i.chip ? `<span class="ssot-chip muted pmd-num-chip">${esc(i.chip)}</span>` : ''
       }</div>`
     )
@@ -192,7 +193,8 @@ function pmdNums(p) {
 function pmdLadder(p) {
   const cycles = pmCycles(p.id).filter(c => pmStages(c.id).length);
   if (!cycles.length)
-    return `<div class="pmd-ladder-none">${esc('這個專案還沒有分期。')}${pmdBtn('到計劃建立第一期', () => pmJump('plan', 'tree', '總覽'), 'pmd-link')}</div>`;
+    // 26h：建立第一期只有專案負責人做得到（applyPhaseCycle），其他人不給「建立」的入口
+    return `<div class="pmd-ladder-none">${esc('這個專案還沒有分期。')}${polishLeads(p.id) ? pmdBtn('到計劃建立第一期', () => pmJump('plan', 'tree', '總覽'), 'pmd-link', 'data-pmd-first-cycle') : ''}</div>`;
   return cycles
     .map((c, ci) => {
       const stages = pmStages(c.id);
@@ -223,7 +225,8 @@ function pmdNowRows(p) {
     .sort((a, b) => rank(a) - rank(b) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
   const extra = [];
   const unfiled = pmUnfiled(p.id);
-  if (unfiled.length) {
+  // 26h：收件匣待整理與「歸檔」只給可以整理專案硬碟的人；會議缺結論的「寫結論」只給改得了那場會議的人
+  if (unfiled.length && pmCanLinkTo(p)) {
     const inbox = pmInbox(p.id);
     extra.push({
       key: 'x:inbox',
@@ -236,7 +239,7 @@ function pmdNowRows(p) {
     });
   }
   pmMeetings(p.id)
-    .filter(o => o.onDate <= TODAY && !o.recap)
+    .filter(o => o.onDate <= TODAY && !o.recap && pmtCanMeeting(o))
     .forEach(o =>
       extra.push({
         key: 'x:mt:' + o.id,
@@ -958,7 +961,7 @@ function pmdCycleRows(p, c, sel) {
   const stages = pmStages(c.id);
   const ms = stages.flatMap(ph => pmMsOf(ph.id));
   let out = pmdTreeRow('cy:' + c.id, 0, 'pmd-cy pm-pl-cycle-h', [
-    `${pmdFold(key, open)}<b class="pmd-tt">${esc(pmCycleName(c) + (c.title ? '｜' + c.title : ''))}</b>${pmdBtn(svg('plus', 11) + ' 階段', () => formPmStage(null, c.id), 'pmd-link pmd-add-stage', 'data-pmd-add-stage')}`,
+    `${pmdFold(key, open)}<b class="pmd-tt">${esc(pmCycleName(c) + (c.title ? '｜' + c.title : ''))}</b>${/* 26h：新增階段只給可以整理的人（伺服器 applyPhase 同一條） */ pmCanLinkTo(p) ? pmdBtn(svg('plus', 11) + ' 階段', () => formPmStage(null, c.id), 'pmd-link pmd-add-stage', 'data-pmd-add-stage') : ''}`,
     pmStatusChip('cycle', c.id),
     esc([pmdMd(c.startOn), pmdMd(c.endOn)].filter(Boolean).join(' → ') || '—'),
     pmdBar(pmdPct(ms))
@@ -1075,6 +1078,13 @@ function pmdSetMs(m, patch, what) {
 }
 
 const PMD_PERM = '期的範圍、預算與狀態：只有專案負責人。階段、里程碑、任務：參與這個專案的人。';
+/** 期與階段檢查器的權限說明：「檢視」成員照實際做得到的寫（26h）。 */
+function pmdPerm(pid) {
+  const p = P(pid);
+  if (p && typeof pmIsViewOnly === 'function' && pmIsViewOnly(p))
+    return '期的範圍與狀態：只有專案負責人。你在這個專案是「檢視」：看得到期、階段、里程碑與任務，可以把任務與里程碑標成完成、寫備註；不能新增或調整，也看不到預算。';
+  return PMD_PERM;
+}
 
 function pmdDates(obj, can, onSet, labels) {
   if (!can) return esc([obj.startOn, obj.endOn].filter(Boolean).join(' → ') || '—');
@@ -1133,7 +1143,7 @@ function pmdStageInsp(p, ph) {
   <p class="pmd-rule">狀態由日期與里程碑推導：開始日已過＝進行中；結束日已過仍有未達成里程碑＝逾期；里程碑都達成且結束日已過＝已完成。</p>
   <div class="pm-tk-acts">${(st === 'now' || st === 'late') && polishJoins(ph.projectId) ? pmdBtn(svg('check', 12) + ' 完成這個階段', () => pmStageClose(ph.id), 'btn sm pri', 'data-pmd-stage-close') : ''}</div>
   ${can ? pmdBtn(typeof OP_LIVE !== 'undefined' && OP_LIVE ? '刪除階段（里程碑移到「執行」階段）' : '刪除階段（里程碑回到未分階段）', () => pmdStageDelete(ph), 'pmd-del', 'data-pmd-stage-del') : ''}
-  <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${can ? '' : '你目前只能看。'}</p></div></div>`;
+  <div class="pmd-perm"><b>權限</b><p>${esc(pmdPerm(ph.projectId))}${can || pmIsViewOnly(P(ph.projectId)) ? '' : '你目前只能看。'}</p></div></div>`;
 }
 
 function pmdStageDelete(ph) {
@@ -1151,8 +1161,8 @@ function pmdStageDelete(ph) {
 
 function pmdCycleInsp(p, c) {
   const lead = polishLeads(c.projectId);
-  const member = pmIsMember(p);
-  const budget = member
+  // 期的預算是金額（26h · Owner #84）：「檢視」成員伺服器不送，這裡寫限閱而不是「—」（「—」會被讀成沒編預算）
+  const budget = pmSeesFinance(p)
     ? pmdKv(
         '預算',
         lead
@@ -1161,15 +1171,17 @@ function pmdCycleInsp(p, c) {
             )}>`
           : esc(c.budget == null ? '—' : nt(c.budget))
       )
-    : '';
+    : pmIsMember(p)
+      ? pmdKv('預算', MASK('限參與者'))
+      : '';
   return `<div class="pmd-cycle" data-pmd-cycle="${esc(c.id)}"><h4>${esc(pmCycleName(c) + (c.title ? '｜' + c.title : ''))}</h4><dl class="ssot-kv pmd-kv">
     ${pmdKv('狀態', pmStatusChip('cycle', c.id))}
     ${pmdKv('起訖', pmdDates(c, lead, patch => pmdSetCycle(c, patch, '這一期的起訖已更新')))}
     ${budget}
     ${pmdKv('階段', esc(pmStages(c.id).length + ' 個'))}
     ${pmdKv('備註', esc(c.note || '—'))}
-  </dl><div class="pm-tk-acts">${pmdBtn(svg('plus', 12) + ' 階段', () => formPmStage(null, c.id), 'btn sm')}${lead ? pmdBtn(svg('pen', 12) + ' 編輯這一期', () => formPmCycle(c.id), 'btn sm') : ''}</div>
-  <div class="pmd-perm"><b>權限</b><p>${esc(PMD_PERM)}${lead ? '' : '這一期的範圍與預算你只能看。'}</p></div></div>`;
+  </dl><div class="pm-tk-acts">${pmCanLinkTo(p) ? pmdBtn(svg('plus', 12) + ' 階段', () => formPmStage(null, c.id), 'btn sm', 'data-pmd-cycle-add-stage') : ''}${lead ? pmdBtn(svg('pen', 12) + ' 編輯這一期', () => formPmCycle(c.id), 'btn sm') : ''}</div>
+  <div class="pmd-perm"><b>權限</b><p>${esc(pmdPerm(c.projectId))}${lead || pmIsViewOnly(P(c.projectId)) ? '' : '這一期的範圍與預算你只能看。'}</p></div></div>`;
 }
 
 /** 計劃、里程碑的右側：檢查器｜備註（備註只給參與者，與總覽同一串）。 */

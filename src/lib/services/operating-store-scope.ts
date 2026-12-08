@@ -6,11 +6,15 @@
  * 這一層在伺服器把成員不該拿到的列拿掉，畫面、重新整理（/store）、AI 語料走的都是同一份。
  *
  * 規則跟畫面的判斷一致（runtime 的 myProjects()、canSeeTxn()、can()）：
- *   - 專案：清單照給，但非參與專案的預算、獎金率、上限拿掉（寫入端只讓負責人改這三欄）。
- *   - 交易：只有「參與的專案」的交易（專案負責人，或專案裡有自己負責的工作）。公司層級的交易不給。
+ *   - 「參與」分兩層（26h · Owner #84）：看得到專案（memberProjectIds，含明確設成「檢視」的成員）與
+ *     看得到金額（financeProjectIds，canSeeProjectFinance：帶領人、編輯、有自己負責的工作；「檢視」不算）。
+ *     檢視成員只看進度、任務、文件；下面標「金額」的各項比照不參與。
+ *   - 專案：清單照給，但看不到金額的專案拿掉預算、獎金率、上限（寫入端只讓負責人改這三欄）。
+ *   - 交易（金額）：只有看得到金額的專案的交易。公司層級的交易不給。
+ *   - 期的預算（金額）：看不到金額的專案拿掉 phaseCycles[].budget（期本身照給，關卡另依參與過濾）。
  *   - 薪資試算、出勤：只有自己的。出勤設定只留「有沒有發布」、自己的約定工時與哪些月份已鎖定。
  *   - 報帳、收件匣：只有自己送的。
- *   - 合約、期款：只有參與的專案。
+ *   - 合約、期款（金額）：只有看得到金額的專案。
  *   - 銀行明細、現金帳戶、支出假設、發票：不給（對帳、現金燈、發票都是負責人的頁面）。
  *   - 專案備註（掛在專案上的留言，P-18）：只有參與的專案。
  *   - 月結：只留「哪個月鎖了」，異常說明、快照、401、寄件、報告都拿掉。
@@ -27,7 +31,7 @@
  */
 
 import { findingScopeFor } from "@/lib/services/operating-findings-scope"
-import { canSeeAsset, isReceiptAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
+import { canSeeAsset, canSeeProjectFinance, isReceiptAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
 import { KEYED_COLLECTIONS, PERSISTED_COLLECTIONS, identifyRow, snapshotCollections, type CollectionSnapshot, type PersistedCollection } from "@/lib/ui-data/yuanzhan/operating-commands"
 
 type Row = Record<string, unknown>
@@ -53,6 +57,17 @@ export function memberProjectIds(store: Record<string, unknown>, seatKeys: strin
     const members = p.members && typeof p.members === "object" ? (p.members as Record<string, unknown>) : {}
     if (str(p.id) && [...mine].some((seat) => members[seat] === "view" || members[seat] === "edit")) ids.add(str(p.id))
   }
+  return ids
+}
+
+/**
+ * 看得到金額的專案（26h · Owner #84）：參與等級是帶領人或編輯（含沒設定但有自己負責的工作）。
+ * 明確設成「檢視」的成員不在裡面——交易、預算、獎金比例與上限、期的預算、合約與期款、預算確認值都比照不參與。
+ * 與下載授權的 canReadTxnInScope、畫面的 can('projectFinance')／pmSeesFinance 同一條。
+ */
+export function financeProjectIds(store: Record<string, unknown>, seatKeys: string[]): Set<string> {
+  const ids = new Set<string>()
+  for (const [id, level] of memberProjectLevels(store, seatKeys)) if (canSeeProjectFinance(level)) ids.add(id)
   return ids
 }
 
@@ -122,32 +137,46 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
   if (scope.full) return store
   const mine = new Set(scope.seatKeys)
   const projects = memberProjectIds(store, scope.seatKeys)
+  // 看得到金額的專案（26h · Owner #84）：參與裡扣掉明確設成「檢視」的
+  const finance = financeProjectIds(store, scope.seatKeys)
   const out: Record<string, unknown> = { ...store }
 
-  // 專案清單成員都看得到（專案頁、指派），但預算、獎金率與上限只留參與的專案
+  // 專案清單成員都看得到（專案頁、指派），但預算、獎金率與上限只留看得到金額的專案
   if ("projects" in store) {
     out.projects = arr(store.projects).map((p) => {
-      if (projects.has(str(p.id))) return p
+      const id = str(p.id)
+      if (finance.has(id)) return p
       const rest: Row = { ...p }
       delete rest.budget
       delete rest.rate
       delete rest.cap
-      // 專案健康（第 42 輪）是帶領人對專案的判斷，只給參與的人
-      delete rest.health
+      // 專案健康（第 42 輪）是帶領人對專案的判斷，只給參與的人（「檢視」也算參與：健康不是金額）
+      if (!projects.has(id)) delete rest.health
       return rest
     })
   }
-  // 里程碑獎金（O-07 獎金參考；Owner #9）：只給參與的專案。之前專案的 budget／rate／cap 拿掉了，
+  // 里程碑獎金（O-07 獎金參考；Owner #9）：只給看得到金額的專案。之前專案的 budget／rate／cap 拿掉了，
   // milestones[].bonus 卻還在（既有外洩，第 21 輪收掉）。寫入端沒收到 bonus 就沿用資料庫的值，不會被清成 0。
+  // 關卡（viewer-gate.ts）再收一層：不是帶領人一律 bonusHidden、沒有 bonus 欄（Owner #79），「檢視」也一樣。
   if ("milestones" in store) {
     out.milestones = arr(store.milestones).map((m) => {
-      if (projects.has(str(m.projectId)) || !("bonus" in m)) return m
+      if (finance.has(str(m.projectId)) || !("bonus" in m)) return m
       const rest: Row = { ...m }
       delete rest.bonus
       return rest
     })
   }
-  if ("txns" in store) out.txns = arr(store.txns).filter((t) => projects.has(str(t.p)))
+  // 期的預算（26h）：期本身是進度，照給（關卡另依參與過濾）；預算是金額，看不到金額的專案拿掉。
+  // 寫入端：期的預算只有帶領人能改（applyPhaseCycle），檢視成員改不了，不會因為沒收到而被清掉。
+  if ("phaseCycles" in store) {
+    out.phaseCycles = arr(store.phaseCycles).map((c) => {
+      if (finance.has(str(c.projectId)) || !("budget" in c)) return c
+      const rest: Row = { ...c }
+      delete rest.budget
+      return rest
+    })
+  }
+  if ("txns" in store) out.txns = arr(store.txns).filter((t) => finance.has(str(t.p)))
   // 專案備註串（P-18）：掛在專案上的備註只給參與這個專案的人（寫入端 applyComment 同一條）
   if ("objectComments" in store) {
     const allProjects = new Set(arr(store.projects).map((p) => str(p.id)).filter(Boolean))
@@ -192,7 +221,7 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
   if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))
   if ("intake" in store) out.intake = arr(store.intake).filter((x) => mine.has(str(x.who)))
 
-  if ("contracts" in store) out.contracts = arr(store.contracts).filter((c) => projects.has(str(c.p)))
+  if ("contracts" in store) out.contracts = arr(store.contracts).filter((c) => finance.has(str(c.p)))
   if ("terms" in store) {
     const contracts = new Set(arr(out.contracts).map((c) => str(c.id)))
     out.terms = arr(store.terms).filter((t) => contracts.has(str(t.c)))
@@ -205,7 +234,7 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
     out.facts = arr(store.facts).filter((f) => {
       const field = str(f.f)
       if (field.startsWith("bonus.")) return mine.has(str(f.seat))
-      if (field.startsWith("budget.")) return projects.has(str(f.p))
+      if (field.startsWith("budget.")) return finance.has(str(f.p))
       return false
     })
   }

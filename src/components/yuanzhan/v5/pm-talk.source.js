@@ -329,7 +329,7 @@ function pmtMeetingInsp(p, o) {
       })}>${av(k)}${esc(n)}</button>`;
     }).join('')}</span>`) +
     pmdKv('外部', `<input class="om-in pmt-inl" type="text" maxlength="120" value="${esc(o.guests || '')}" placeholder="客戶窗口，用頓號分開" aria-label="外部參與者" ${can ? '' : 'disabled'} ${set('guests', '外部參與者')}>`) +
-    pmdKv('資料夾', folder ? pmtBtn(esc('會議 › ' + folder.name), () => pmJump('drive', 'tree', '會議', { folder: folder.id }), 'pmd-link', 'data-pmt-folder') : pmRoot(p.id) && can ? `${pmtBtn('建立資料夾', () => formPmMeeting(o.id, true), 'pmd-link')} · ${pmtBtn('連結既有資料夾', () => formPmMeetingLink(o.id), 'pmd-link')}` : '<span class="ssot-dim">還沒連結雲端資料夾</span>');
+    pmdKv('資料夾', folder ? pmtBtn(esc('會議 › ' + folder.name), () => pmJump('drive', 'tree', '會議', { folder: folder.id }), 'pmd-link', 'data-pmt-folder') : pmRoot(p.id) && can ? `${/* 26h：建資料夾要能整理專案硬碟；只能檢視的與會者只能連結既有資料夾 */ pmCanLinkTo(p) ? pmtBtn('建立資料夾', () => formPmMeeting(o.id, true), 'pmd-link') + ' · ' : ''}${pmtBtn('連結既有資料夾', () => formPmMeetingLink(o.id), 'pmd-link')}` : '<span class="ssot-dim">還沒連結雲端資料夾</span>');
   const recap = `<section class="pmt-recap" data-pmt-recap><div class="pmd-sec-h"><b>結論</b><span class="pmd-sp"></span>${
     o.recap ? (decided ? `<span class="ssot-chip ok">${svg('check', 10)} 已轉決議 ${esc(decided.decisionId || '')}</span>` : can ? pmtBtn('轉成決議', () => pmMeetingDecide(o.id), 'pmd-link', 'data-pmt-decide') : '') : ''
   }</div><div class="pmt-recap-box${pmtNoRecap(o) ? ' empty' : ''}"><textarea id="pmtRecap" rows="3" maxlength="2000" aria-label="結論" placeholder="這場會議決定了什麼、產出了什麼…" ${can ? '' : 'disabled'} ${bind('keydown', (event, element) => {
@@ -715,6 +715,8 @@ function pmtCloseThread(p, tid) {
 function pmtMemberFinance(p) {
   if (!p) return '';
   if (!pmIsMember(p)) return pmdSplit(pmEmpty('這個專案的財務只給參與的人看。'), '');
+  // 26h（Owner #84）：「檢視」成員只看進度、任務、文件，金額伺服器不送
+  if (!pmSeesFinance(p)) return pmdSplit(pmEmpty('你在這個專案是「檢視」：看得到進度、任務與文件；金額只給編輯以上的參與者與負責人。'), '');
   const docs = pmAssets(p.id).filter(a => PMR_LIB_TYPE(a) === '確認文件');
   const row = (label, val, src, attrs) => `<tr ${attrs || ''}><td>${label}</td><td>${val}</td><td class="ssot-dim">${src}</td></tr>`;
   const none = (what) => `<span class="ssot-chip muted">沒有資料</span> <span class="ssot-dim">${esc(what)}</span>`;

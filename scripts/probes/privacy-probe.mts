@@ -110,6 +110,10 @@ const KINDS: Record<string, string> = {
   MEDIAPX: "成員沒參與的節奏紀錄上的錄音（第 44 輪 #68：檔名與 object_key）",
   PRIVDOING: "負責人私人日誌裡正在做的一行（第 41 輪：轉任務也不帶原文、不留連結）",
   AGCLOSED: "給別人的議題結案通知（第 45 輪：closedNotice 只給通知對象本人）",
+  // 26h（Owner #84）：明確設成「檢視」的專案——成員只看進度、任務、文件，金額比照不參與
+  TXNPV: "「檢視」專案的交易（26h · Owner #84）",
+  CONTRACTPV: "「檢視」專案的合約（26h · Owner #84）",
+  PVRCPT: "歸進「檢視」專案的收據照片（26h · Owner #84）",
 }
 
 /**
@@ -121,6 +125,11 @@ const NUM_KINDS: Record<string, { label: string; value: number }> = {
   // Owner #79（第 42 輪）：參與但不是帶領人——金額不給，連「有沒有獎金」都分不出來（形狀比對見 MSSHAPE）
   MSBONUSPA: { label: "參與但不是帶領人的里程碑獎金", value: 1_400_000_000 + Math.floor(Math.random() * 99_999_999) },
   CTTOTAL: { label: "沒參與專案的合約總額", value: 1_500_000_000 + Math.floor(Math.random() * 99_999_999) },
+  // 26h（Owner #84）：「檢視」專案的預算、期的預算、合約總額、交易金額
+  PVBUDGET: { label: "「檢視」專案的預算（26h）", value: 1_600_000_000 + Math.floor(Math.random() * 99_999_999) },
+  PVCYCLE: { label: "「檢視」專案的期預算（26h）", value: 1_700_000_000 + Math.floor(Math.random() * 99_999_999) },
+  PVCTTOTAL: { label: "「檢視」專案的合約總額（26h）", value: 1_800_000_000 + Math.floor(Math.random() * 99_999_999) },
+  PVTXNAMT: { label: "「檢視」專案的交易金額（26h）", value: 1_900_000_000 + Math.floor(Math.random() * 99_999_999) },
 }
 for (const [k, v] of Object.entries(NUM_KINDS)) KINDS[k] = v.label
 const numHit = (body: string, n: number) => new RegExp(`(?<![0-9])${n}(?![0-9])`).test(body)
@@ -182,6 +191,7 @@ async function main() {
 
   const PX = `PRJ-${TAG}-X` // 負責人帶、成員沒參與
   const PA = `PRJ-${TAG}-A` // 負責人帶、成員有一筆工作（參與者，不是帶領人）
+  const PV = `PRJ-${TAG}-V` // 負責人帶、成員明確設成「檢視」（26h · Owner #84：只看進度、任務、文件）
   const project = (id: string, t: string) => ({ id, t, client: "探針客戶", owner: "yz", status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
   const issue = (id: string, p: string, ownerKey: string, t: string) => ({ id, t, p, owner: ownerKey, st: "Todo", pri: 2, size: "M", rel: [], cf: {}, sub: [] })
   const farDay = () => `2031-${String(1 + Math.floor(Math.random() * 12)).padStart(2, "0")}-${String(1 + Math.floor(Math.random() * 28)).padStart(2, "0")}`
@@ -192,6 +202,13 @@ async function main() {
   await seed("projects", [
     { collection: "projects", id: PX, op: "create", after: project(PX, `${TAG} 不參與專案`) },
     { collection: "projects", id: PA, op: "create", after: project(PA, `${TAG} 參與專案`) },
+    { collection: "projects", id: PV, op: "create", after: { ...project(PV, `${TAG} 檢視專案`), members: { lily: "view" }, budget: NUM_KINDS.PVBUDGET.value } },
+  ])
+  // 26h：「檢視」專案——任務與期照給（對照），期的預算、交易、合約不給（標記）
+  await seed("pvrows", [
+    { collection: "issues", id: `ISS-${TAG}-PVL`, op: "create", after: issue(`ISS-${TAG}-PVL`, PV, "lily", CTRL("PVTASK")) },
+    { collection: "phaseCycles", id: `CY-${TAG}-PV`, op: "create", after: { id: `CY-${TAG}-PV`, projectId: PV, ordinal: 1, title: `${TAG} 檢視第一期`, budget: NUM_KINDS.PVCYCLE.value, startOn: "2031-01-01", endOn: "2031-03-31", status: "ACTIVE", note: "" } },
+    { collection: "contracts", id: `CT-${MARK("CONTRACTPV")}`, op: "create", after: { id: `CT-${MARK("CONTRACTPV")}`, p: PV, title: MARK("CONTRACTPV"), total: NUM_KINDS.PVCTTOTAL.value, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACTPV") } },
   ])
   await seed("issues", [
     { collection: "issues", id: `ISS-${MARK("PXTASK")}`, op: "create", after: issue(`ISS-${MARK("PXTASK")}`, PX, "yz", MARK("PXTASK")) },
@@ -215,6 +232,7 @@ async function main() {
   await seed("txns", [
     { collection: "txns", id: `T-${MARK("TXNCO")}`, op: "create", after: txn(`T-${MARK("TXNCO")}`, "", MARK("TXNCO")) },
     { collection: "txns", id: `T-${MARK("TXNPX")}`, op: "create", after: txn(`T-${MARK("TXNPX")}`, PX, MARK("TXNPX")) },
+    { collection: "txns", id: `T-${MARK("TXNPV")}`, op: "create", after: { ...txn(`T-${MARK("TXNPV")}`, PV, MARK("TXNPV")), amt: -NUM_KINDS.PVTXNAMT.value } },
   ])
   await seed("contract", [{ collection: "contracts", id: `CT-${MARK("CONTRACT")}`, op: "create", after: { id: `CT-${MARK("CONTRACT")}`, p: PX, title: MARK("CONTRACT"), total: NUM_KINDS.CTTOTAL.value, st: "signed", signedOn: "2026-11-01", termsDays: 30, clause: MARK("CONTRACT") } }])
   // 第 39 輪修正：掛在專案上的議題串、會議、Evidence Repo、承諾，審核人情境
@@ -305,7 +323,8 @@ async function main() {
   }
   const pxId = await projectUuid(PX)
   const paId = await projectUuid(PA)
-  if (!pxId || !paId) seedErrors.push("專案沒有寫進資料庫，檔案無法掛上專案")
+  const pvId = await projectUuid(PV)
+  if (!pxId || !paId || !pvId) seedErrors.push("專案沒有寫進資料庫，檔案無法掛上專案")
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, "")
   const assets: Record<string, { refCode: string; id: string; objectKey: string; name: string }> = {}
   const asset = async (key: string, name: string, extra: Record<string, unknown>) => {
@@ -343,6 +362,9 @@ async function main() {
   await asset("PAFILE", CTRL("PAFILE"), { projectId: paId })
   // 26e：負責人的收據照片（不在專案上）。名稱與 OCR 文字都帶標記，所有 GET 路由掃得到
   await asset("OWNRCPT", MARK("OWNRCPT"), { origin: "cashflow", kind: "image", mimeType: "image/jpeg" })
+  // 26h：歸進「檢視」專案的收據照片（標記）；同一個專案的一般文件（對照，檢視成員照看）
+  await asset("PVRCPT", MARK("PVRCPT"), { origin: "cashflow", kind: "image", mimeType: "image/jpeg", projectId: pvId })
+  await asset("PVFILE", CTRL("PVFILE"), { projectId: pvId })
 
   const sessions: string[] = []
   const drafts: string[] = []
@@ -597,14 +619,14 @@ async function main() {
 
     // ---- 參數池 ----
     const ids = {
-      project: [PX, PA, pxId ?? "", paId ?? ""].filter(Boolean),
+      project: [PX, PA, PV, pxId ?? "", paId ?? "", pvId ?? ""].filter(Boolean),
       asset: Object.values(assets).flatMap((a) => [a.refCode, a.id]),
       objectKey: Object.values(assets).map((a) => a.objectKey),
       session: sessions,
       draft: drafts,
       memory: memories,
       personal: personalConvs,
-      misc: [`ISS-${MARK("PXTASK")}`, `MS-${MARK("PXMS")}`, `PH-${MARK("PXPHASE")}`, `T-${MARK("TXNCO")}`, `CT-${MARK("CONTRACT")}`, `FLD-${MARK("PXFOLDER")}`, chId, `DOC-${MARK("PRIVDOC")}`, `LIB-${MARK("PRIVFILE")}`, `RM-${MARK("REMINDER")}`, periodId, journalDay],
+      misc: [`ISS-${MARK("PXTASK")}`, `MS-${MARK("PXMS")}`, `PH-${MARK("PXPHASE")}`, `T-${MARK("TXNCO")}`, `CT-${MARK("CONTRACT")}`, `T-${MARK("TXNPV")}`, `CT-${MARK("CONTRACTPV")}`, `FLD-${MARK("PXFOLDER")}`, chId, `DOC-${MARK("PRIVDOC")}`, `LIB-${MARK("PRIVFILE")}`, `RM-${MARK("REMINDER")}`, periodId, journalDay],
     }
     const allIds = [...new Set([...ids.project, ...ids.asset, ...ids.session, ...ids.draft, ...ids.memory, ...ids.personal, ...ids.misc])]
     const TYPES = ["asset", "project", "issue", "task", "milestone", "journal", "txn", "contract", "doc", "request", "link", "file", "agenda", "reminder", "decision", "note"]
@@ -711,7 +733,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", ...(personalLive ? ["PAIMINE"] : [])]
+    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "PVTASK", "PVFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

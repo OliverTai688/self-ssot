@@ -310,12 +310,14 @@ function kit(r: Mounted) {
 }
 {
   // 成員只參與第一個專案（其他專案的負責人與工作都不是她）
+  let viewName = ''
   const r = (await mountAll('showcase', runtimePath, (state) => {
     media(1440)()
     const data = state.data as Record<string, unknown> & { projects: Array<Record<string, unknown>>; issues: Array<Record<string, unknown>> }
     data.me = 'lily'
     // 第二個專案只把她設成「檢視」：列在她的總表裡，但沒有財務權限（§18，can projectFinance）
     data.projects.forEach((p, i) => { p.owner = i === 0 ? 'lily' : 'yz'; if (i === 1) p.members = { lily: 'view' } })
+    viewName = String(data.projects[1]?.t ?? '')
     data.issues.forEach((t) => { if (t.owner === 'lily') t.owner = 'yz' })
   }, { walk: false })) as unknown as Mounted
   const { one, all, click } = kit(r)
@@ -329,6 +331,13 @@ function kit(r: Mounted) {
   cell?.dispatchEvent(new Event('focus'))
   await tick(30)
   check('G-20 成員：鎖格的「為什麼」氣泡（沒參與、§18、請○○開放）', /為什麼看不到/.test(text(one('[data-g20-mtip]'))) && /你沒有參與「/.test(text(one('[data-g20-mtip]'))) && /請.*開放/.test(text(one('[data-g20-mtip]'))), text(one('[data-g20-mtip]')))
+  // 26h（Owner #84）：「檢視」的專案列在她的總表裡，但金額是鎖格；氣泡說的是「檢視成員」，不是「沒有參與」
+  const viewRow = rows.find((tr) => text(tr.querySelector('.pm-mt-name b')).includes(viewName))
+  const viewCell = viewRow?.querySelector('td[data-col="g20rev"] .masked') as HTMLElement | null
+  check('#84 成員：設成「檢視」的專案金額欄是鎖格、沒有數字', !!viewName && !!viewCell && !/\d/.test(text(viewRow?.querySelector('td[data-col="g20rev"]'))), [viewName, text(viewRow?.querySelector('td[data-col="g20rev"]'))])
+  viewCell?.dispatchEvent(new Event('focus'))
+  await tick(30)
+  check('#84 成員：「檢視」專案的鎖格氣泡寫「檢視」成員與看得到的範圍，不寫「你沒有參與」', /「檢視」成員/.test(text(one('[data-g20-mtip]'))) && /進度、任務與文件/.test(text(one('[data-g20-mtip]'))) && !/你沒有參與/.test(text(one('[data-g20-mtip]'))), text(one('[data-g20-mtip]')))
   check('第一次修正 全程沒有 runtime 錯誤（成員）', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }

@@ -104,6 +104,7 @@ function pmChatAttach(cid) {
   const c = DB.chatChannels.find(x => x.id === cid);
   const p = c ? P(c.projectId) : null;
   if (!p) return;
+  if (!pmCanLinkTo(p)) return deny();
   if (!pmRoot(p.id)) return toast('附件會落進專案硬碟的收件匣；請先到「檔案」分頁啟用專案硬碟');
   // 不指定資料夾 → 落進收件匣（待整理）。
   pmUploadPick('', done => {

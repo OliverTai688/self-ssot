@@ -54,7 +54,8 @@ function formPmMeeting(id, withFolder) {
   if (!p) return;
   const e = id ? OCC(id) : null;
   if (e && !opGuard(e)) return;
-  const canFolder = !!pmRoot(p.id) && !(e && e.folderId);
+  // 26h：建會議資料夾要能整理專案硬碟（伺服器 applyFolder 同一條）
+  const canFolder = !!pmRoot(p.id) && !(e && e.folderId) && pmCanLinkTo(p);
   openForm({
     crumb: e ? '會議 · ' + e.id : '新會議',
     title: e ? '編輯會議' : '新增會議',
@@ -279,7 +280,7 @@ function pmMeetingDetail(p, o) {
       ${kit.files.filter(a => pmKitOf(a) === 'other').length
         ? `<p class="pm-dim">其他 ${kit.files.filter(a => pmKitOf(a) === 'other').length} 個檔案在資料夾裡。</p>` : ''}`
     : pmEmpty('這場會議還沒有資料夾。', pmRoot(p.id)
-      ? `<button class="btn pri" onclick="formPmMeeting('${o.id}',true)">${svg('plus')} 建立資料夾</button><button class="btn" onclick="formPmMeetingLink('${o.id}')">連結既有資料夾</button>`
+      ? `${pmCanLinkTo(p) ? `<button class="btn pri" onclick="formPmMeeting('${o.id}',true)">${svg('plus')} 建立資料夾</button>` : ''}<button class="btn" onclick="formPmMeetingLink('${o.id}')">連結既有資料夾</button>`
       : `<button class="btn" onclick="pmJump('drive','tree','會議')">先到檔案分頁啟用專案硬碟</button>`);
 
   const todoBody = `<div class="pm-todo">

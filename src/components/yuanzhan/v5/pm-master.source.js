@@ -61,10 +61,36 @@ function pmCanLinkTo(p) {
   if (level) return level === 'edit';
   return DB.issues.some(t => t.p === p.id && t.owner === DB.me);
 }
-/** 參與這個專案（含「檢視」）：看得到專案備註與財務欄位（operating-store-scope 同一條）。 */
+/** 參與這個專案（含「檢視」）：看得到進度、任務、文件與專案備註（operating-store-scope 的 memberProjectIds 同一條）。 */
 function pmIsMember(p) {
   return !!p && (isOwner() || myProjects().includes(p.id));
 }
+/**
+ * 看得到這個專案的金額（第 26 輪補缺 26h · Owner #84）：負責人、帶領人、「編輯」（含沒設定但有自己負責的工作）。
+ * 明確設成「檢視」的成員只看進度、任務、文件；交易、預算、獎金比例與上限、期的預算、合約與收據照片伺服器都不送
+ * （operating-store-scope 的 financeProjectIds、下載授權的 canReadTxnInScope 同一條）。
+ */
+function pmSeesFinance(p) {
+  if (!p) return false;
+  if (isOwner() || p.owner === DB.me) return true;
+  const level = pmMemberLevel(p, DB.me);
+  if (level) return level === 'edit';
+  return DB.issues.some(t => t.p === p.id && t.owner === DB.me);
+}
+/** 我看得到金額的專案（金流的專案分頁、合約、專案金流都用這一份）。 */
+function myFinanceProjects() {
+  return isOwner() ? DB.projects.map(p => p.id) : myProjects().filter(id => pmSeesFinance(P(id)));
+}
+/** 這個專案我是不是「檢視」成員（鎖卡與提示要說對原因：不是沒參與，是只能看進度）。 */
+function pmIsViewOnly(p) {
+  return !!p && !isOwner() && p.owner !== DB.me && pmMemberLevel(p, DB.me) === 'view';
+}
+// can() 的兩個專案金額鍵改走同一條（原型的 can 用 myProjects，現在 myProjects 含「檢視」）
+const pmBaseCan = can;
+can = function (k, ctx) {
+  if (!isOwner() && (k === 'projectFinance' || k === 'budget')) return pmSeesFinance(P(ctx));
+  return pmBaseCan(k, ctx);
+};
 
 /* ------------------------------------------------------------------ */
 /* 掛到專案（P-07）：活動、節奏、承諾、議題物件、今日議題                 */
@@ -379,9 +405,10 @@ function pmmFromOm(row, kind, open) {
 function pmmOthers(p) {
   const out = [];
   const unfiled = pmUnfiled(p.id).length;
-  if (unfiled) out.push({ text: '收件匣 ' + unfiled + ' 個檔案待整理', go: () => pmmGo(p.id, 'drive', null, 'tree') });
+  // 26h：收件匣待整理只給可以整理的人；會議缺結論只給改得了那場會議的人
+  if (unfiled && pmCanLinkTo(p)) out.push({ text: '收件匣 ' + unfiled + ' 個檔案待整理', go: () => pmmGo(p.id, 'drive', null, 'tree') });
   (DB.occasions || [])
-    .filter(o => o.projectId === p.id && pmmIsMeeting(o) && o.onDate <= TODAY && !o.recap)
+    .filter(o => o.projectId === p.id && pmmIsMeeting(o) && o.onDate <= TODAY && !o.recap && pmtCanMeeting(o))
     .forEach(o => out.push({ text: pmmMd(o.onDate) + ' ' + o.title + '缺結論', go: () => pmmGo(p.id, 'meeting', { meeting: o.id }) }));
   return out;
 }
@@ -566,7 +593,7 @@ const pmmPick = {
 };
 
 function pmmCols() {
-  const money = isOwner() || DB.projects.some(p => pmIsMember(p) && p.budget);
+  const money = isOwner() || DB.projects.some(p => pmSeesFinance(p) && p.budget);
   return [
     {
       k: 'title',
@@ -602,9 +629,9 @@ function pmmCols() {
             })}>${ssotCell({ type: 'note', get: () => ssotNoteSummary(r.p.id) }, r, 'pmMt')}</button>`
           : '<span class="ssot-dim">—</span>'
     },
-    // 財務欄位：負責人全部，成員只有自己參與的專案（伺服器 operating-store-scope 本來就不給其他的）。
+    // 財務欄位：負責人全部，成員只有看得到金額的專案（「檢視」不算；伺服器 operating-store-scope 本來就不給其他的）。
     // 第 10 輪多出評估：保留（第 3 輪已驗證的財務可見範圍；opt 欄，右側批次面板開著時收起）。
-    ...(money ? [{ k: 'budget', label: '預算', type: 'money', w: '90px', opt: true, priority: 0, get: r => (pmIsMember(r.p) && r.p.budget ? r.p.budget : '') }] : [])
+    ...(money ? [{ k: 'budget', label: '預算', type: 'money', w: '90px', opt: true, priority: 0, get: r => (pmSeesFinance(r.p) && r.p.budget ? r.p.budget : '') }] : [])
   ];
 }
 

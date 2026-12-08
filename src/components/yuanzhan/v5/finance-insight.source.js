@@ -127,8 +127,8 @@ function finSetProjMode(k) { S.finProjMode = k; render(); }
 cfProjectView = function () {
   const seg = isOwner() ? `<div class="seg" style="margin-bottom:12px"><button class="${S.finProjMode === 'line' ? '' : 'on'}" onclick="finSetProjMode('proj')">專案</button><button class="${S.finProjMode === 'line' ? 'on' : ''}" onclick="finSetProjMode('line')">產品線</button></div>` : '';
   if (isOwner() && S.finProjMode === 'line') return seg + finProductView();
-  const ids = (isOwner() ? DB.projects.map(p => p.id) : myProjects()).filter(id => P(id));
-  if (!ids.length) return seg + cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
+  const ids = (isOwner() ? DB.projects.map(p => p.id) : myFinanceProjects()).filter(id => P(id));
+  if (!ids.length) return seg + cfEmpty('還沒有專案', isOwner() ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : myProjects().length ? '你參與的專案都是「檢視」：看得到進度、任務與文件，金額只給編輯以上的參與者與負責人。' : '你目前沒有參與的專案。', isOwner() ? newProjectAction() : '');
   if (!ids.includes(S.proj)) S.proj = ids[0];
   const bar = `<div class="cf-bar"><div class="seg">${ids.map(id => `<button class="${S.proj === id ? 'on' : ''}" onclick="cfSetProj('${id}')">${esc(P(id).t)}</button>`).join('')}</div>${isOwner() ? '' : '<span class="cf-muted">只顯示你參與的專案</span>'}</div>`;
   return seg + bar + finBarsPanel(S.proj) + '<div style="height:12px"></div>' + vWaterfall(S.proj) + '<div style="height:12px"></div>' + cfPrev(5);

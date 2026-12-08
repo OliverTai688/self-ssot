@@ -11,6 +11,12 @@
  *      專案快覽沒有「編輯階段」；手機對話頁的頻道檢查器預設收起。
  *   H. 第 26f 輪：專案硬碟路由（drive 的 POST／PATCH 全部動作、drive/uploads 的 PATCH）先過專案守門才呼叫服務層。
  *   I. 第 26f 輪：只能檢視的成員看不到專案硬碟的整理入口（新增資料夾、上傳、搬到這裡、啟用、對話附件）。
+ *   J. 第 26 輪補缺 26h：只能檢視的成員看不到「按了會被伺服器拒」的整理入口——總覽的「待整理檔案」與收件匣「歸檔」、
+ *      我的待處理的「歸檔」、計劃的「＋階段」（樹狀表與期檢查器）、會議的「建立資料夾」（連結既有資料夾照留）、
+ *      對話的「加入附件」。可以整理的成員（編輯）同一個專案都有（對照組）。
+ *   K. 26h 第 2 次修正（畫面驗證）：金流「我的專案」列出檢視的專案並寫「限參與者」（全是檢視時說清楚）、總覽「可分配毛利」
+ *      寫出「限參與者」鎖、成員矩陣「檢視」看不到財務與預算、沒有主頻道時檢視成員標完成不建頻道（伺服器會拒）、
+ *      期／階段檢查器的權限說明照檢視寫、營運快速新增不帶只能檢視的專案、負責人按「編輯」會收掉蓋在上面的抽屜。
  *
  * 用 runtime 的複本（開頭注入 eval 掛鉤，src 不動）在 jsdom 掛載；--runtime <檔> 可換成別的 runtime（換回舊版應該失敗）。
  */
@@ -259,8 +265,8 @@ for (const c of [
 /* ================================================================== */
 for (const c of [
   { me: 'lily' as const, prep: FRESH('yz'), label: '沒參與的成員', lead: false, masked: true },
-  // 只能檢視的成員看得到專案財務（pmIsMember），沒填比例時副行不畫
-  { me: 'lily' as const, prep: FRESH('yz', { lily: 'view' }), label: '只能檢視的成員', lead: false, masked: false },
+  // 26h（Owner #84）：只能檢視的成員看不到專案金額，「類型」副行與沒參與一樣寫「限參與者」
+  { me: 'lily' as const, prep: FRESH('yz', { lily: 'view' }), label: '只能檢視的成員', lead: false, masked: true },
   { me: 'yz' as const, prep: FRESH('yz'), label: '負責人', lead: true, masked: false },
 ]) {
   const v = await mount(c.me, { prep: c.prep })
@@ -388,6 +394,102 @@ for (const who of [
     check(`I ${who.label}：對話的「加入附件」${who.can ? '有' : '不畫'}（附件會上傳進專案收件匣）`, attach === who.can, attach)
   } finally {
     v.r.workbench.destroy()
+  }
+}
+
+try {
+  fs.unlinkSync(RUNTIME)
+} catch {}
+/* ================================================================== */
+/* J. 26h：只能檢視的成員的整理入口（伺服器會拒的不畫）                    */
+/* ================================================================== */
+for (const c of [
+  { level: 'view', label: '只能檢視的成員', want: false },
+  { level: 'edit', label: '編輯成員（對照）', want: true },
+]) {
+  const v = await mount('lily', { prep: (d) => { const p = (d.projects as Row[]).find((x) => x.id === PJ)!; p.owner = 'yz'; p.members = { lily: c.level } } })
+  try {
+    const helpers = v.ev(`(() => { const p = P('${PJ}'); return { link: pmCanLinkTo(p), member: pmIsMember(p), unfiled: pmUnfiled(p.id).length } })()`) as Row
+    check(`J ${c.label}：前提（看得到專案、收件匣有待整理的檔；可以整理＝${c.want}）`, helpers.member === true && (helpers.unfiled as number) > 0 && helpers.link === c.want, helpers)
+    await v.toProject('overview')
+    const numFiles = !!v.one('[data-pmd-num="files"]')
+    const fileAct = v.all('[data-pmd-act]').some((b) => text(b) === '歸檔')
+    check(`J ${c.label}：總覽的「待整理檔案」數字與收件匣「歸檔」${c.want ? '有' : '不畫'}`, numFiles === c.want && fileAct === c.want, { numFiles, fileAct })
+    const firstCycle = v.ev(`pmdLadder({ id: 'PRJ-R26H-NONE', owner: 'yz' }).includes('到計劃建立第一期')`)
+    check(`J ${c.label}：還沒分期的專案不給「到計劃建立第一期」（只有專案負責人建得了期）`, firstCycle === false, firstCycle)
+    const todo = v.ev(`pmrMyTodo().filter(x => x.k === 'f:${PJ}').length`) as number
+    const others = v.ev(`pmmOthers(P('${PJ}')).filter(x => /收件匣/.test(x.text)).length`) as number
+    check(`J ${c.label}：我的待處理與總表「其他待處理」的收件匣歸檔${c.want ? '有' : '不列'}`, (todo > 0) === c.want && (others > 0) === c.want, { todo, others })
+    await v.toProject('plan')
+    const addStage = !!v.one('[data-pmd-add-stage]')
+    const cyc = v.ev(`(() => { const c = pmCycles('${PJ}')[0]; return c ? pmdCycleInsp(P('${PJ}'), c) : '' })()`) as string
+    check(`J ${c.label}：計劃樹狀表與期檢查器的「＋階段」${c.want ? '有' : '不畫'}（伺服器 applyPhase 同一條）`, addStage === c.want && !!cyc && cyc.includes('data-pmd-cycle-add-stage') === c.want, { addStage, cyc: !!cyc })
+    await v.toProject('meeting')
+    const meetText = text(v.r.root)
+    check(`J ${c.label}：會議「建立資料夾」${c.want ? '有' : '不畫'}，「連結既有資料夾」照留（與會者改得了會議）`, /連結既有資料夾/.test(meetText) && /建立資料夾/.test(meetText) === c.want, { link: /連結既有資料夾/.test(meetText), create: /建立資料夾/.test(meetText) })
+    await v.toProject('chat')
+    const attach = !!v.one('[aria-label="加入附件（先進收件匣）"]')
+    check(`J ${c.label}：對話的「加入附件」${c.want ? '有' : '不畫'}（附件上傳到專案硬碟，drive/uploads 同一條）`, attach === c.want && !!v.one('#pmChatInput'), attach)
+    if (!c.want) {
+      const src = fs.readFileSync(runtimeSrc, 'utf8')
+      check('J 條件寫在畫面裡（不是按了才擋）：歸檔、＋階段、建立資料夾、附件都先問 pmCanLinkTo', /unfiled\.length && pmCanLinkTo\(p\)/.test(src) && /pmCanLinkTo\(p\) \? pmdBtn\(svg\('plus', 11\) \+ ' 階段'/.test(src) && /pmCanLinkTo\(p\) \? pmtBtn\('建立資料夾'/.test(src) && /pmCanLinkTo\(p\) \? pmtBtn\(svg\('upload', 15\), \(\) => pmChatAttach/.test(src))
+    }
+  } finally {
+    v.r.workbench.destroy()
+  }
+}
+
+/* ================================================================== */
+/* K. 26h 第 2 次修正                                                   */
+/* ================================================================== */
+{
+  const viewPrep = (d: Row) => { const p = (d.projects as Row[]).find((x) => x.id === PJ)!; p.owner = 'yz'; p.members = { lily: 'view' } }
+  const v = await mount('lily', { prep: viewPrep })
+  try {
+    // 1. 金流 › 我的專案：檢視的那筆列出、寫「限參與者」
+    const mixed = v.ev(`(() => { const ids = flProjIds(); const html = flProjectView(); return { ids, html } })()`) as { ids: string[]; html: string }
+    const voBlock = /data-fl-viewonly[\s\S]*data-fl-vo="PRJ-2026-004"[\s\S]*限參與者/.test(mixed.html)
+    check('K1 金流我的專案：檢視的專案不在金額表，但列在「你是『檢視』的專案」並寫「限參與者」', !mixed.ids.includes(PJ) && voBlock, mixed.ids)
+    const allView = v.ev(`(() => { const keep = DB.projects.map(p => [p.owner, p.members]); DB.projects.forEach(p => { if (p.owner === DB.me) p.owner = 'yz'; if (myProjects().includes(p.id)) p.members = { ...(p.members || {}), [DB.me]: 'view' } }); DB.issues.filter(i => i.owner === DB.me).forEach(i => { const p = P(i.p); if (p) p.members = { ...(p.members || {}), [DB.me]: 'view' } }); const out = { ids: flProjIds(), mine: myProjects().length, html: flProjectView() }; DB.projects.forEach((p, i) => { p.owner = keep[i][0]; p.members = keep[i][1] }); return out })()`) as { ids: string[]; mine: number; html: string }
+    check('K1 金流我的專案：全部是檢視時寫「你參與的專案都是『檢視』」，不寫「你目前沒有參與的專案」', allView.ids.length === 0 && allView.mine > 0 && /你參與的專案都是「檢視」/.test(allView.html) && !/你目前沒有參與的專案/.test(allView.html), { ids: allView.ids, mine: allView.mine })
+    // 2. 總覽可分配毛利：看得到的「限參與者」
+    const nums = v.ev(`pmdNums(P('${PJ}'))`) as string
+    check('K2 總覽「可分配毛利」寫出「限參與者」鎖（不是只有「—」與 hover）', /data-pmd-num="gross"[^]*?data-pmd-num-lock[^]*?限參與者/.test(nums), nums.slice(-300))
+    // 3. 成員矩陣
+    const can = v.ev(`[pmrCan('view','fin'), pmrCan('view','budget'), pmrCan('view','cycle'), pmrCan('edit','fin'), pmrCan('edit','budget'), PMR_SCOPES.map(x => x[1]).join('|')]`) as string[]
+    check('K3 成員矩陣：檢視看不到財務與預算、看得到期的範圍與狀態；編輯照舊看得到；期的列不再寫「預算」', can[0] === 'none' && can[1] === 'none' && can[2] === 'see' && can[3] === 'see' && can[4] === 'see' && /期的範圍與狀態/.test(can[5]) && !/期的範圍、預算與狀態/.test(can[5]), can)
+    // 4. 沒有主頻道時標完成：不建頻道、不寫狀態訊息（伺服器 applyChatChannel 對檢視一律拒）
+    const rec = v.ev(`(() => { DB.chatMessages = DB.chatMessages.filter(m => !DB.chatChannels.some(c => c.id === m.channelId && c.projectId === '${PJ}')); DB.chatChannels = DB.chatChannels.filter(c => c.projectId !== '${PJ}'); const ch = DB.chatChannels.length, msg = DB.chatMessages.length; pmStatusRecord('${PJ}', { kind: '任務', ent: 'task', ref: 'X', name: 'X', from: '進行中', to: '完成', reason: '' }); return [DB.chatChannels.length - ch, DB.chatMessages.length - msg] })()`) as number[]
+    check('K4 沒有主頻道的專案：檢視成員標完成不建頻道、不寫狀態訊息（只送完成本身）', rec[0] === 0 && rec[1] === 0, rec)
+    // 5. 期／階段檢查器的權限說明
+    const perm = v.ev(`typeof pmdPerm === 'function' ? pmdPerm('${PJ}') : PMD_PERM`) as string
+    check('K5 期／階段檢查器的權限說明照「檢視」寫（不寫「階段、里程碑、任務：參與這個專案的人」）', /「檢視」/.test(perm) && !/參與這個專案的人/.test(perm), perm)
+    // 6. 營運快速新增：只能檢視的專案不帶
+    const qa = v.ev(`(() => { S.omQa = { kind: 'task', text: '寫報告', presetDate: '', presetProj: '${PJ}', edits: {}, ai: null, fixMs: false }; const d = omQaDraft(); S.omQa = null; return [d.projectId, omQaProjects('task').some(p => p.id === '${PJ}')] })()`) as unknown[]
+    check('K6 營運快速新增任務：篩選帶入的只能檢視的專案不帶、也不在選項裡', qa[0] === '' && qa[1] === false, qa)
+  } finally {
+    v.r.workbench.destroy()
+  }
+  const e = await mount('lily', { prep: (d) => { const p = (d.projects as Row[]).find((x) => x.id === PJ)!; p.owner = 'yz'; p.members = { lily: 'edit' } } })
+  try {
+    const rec = e.ev(`(() => { DB.chatChannels = DB.chatChannels.filter(c => c.projectId !== '${PJ}'); const ch = DB.chatChannels.length; pmStatusRecord('${PJ}', { kind: '任務', ent: 'task', ref: 'X', name: 'X', from: '進行中', to: '完成', reason: '' }); return DB.chatChannels.length - ch })()`) as number
+    check('K4 對照：可以整理的成員照舊替狀態紀錄建主頻道', rec === 1, rec)
+  } finally {
+    e.r.workbench.destroy()
+  }
+  // 7. 負責人按「編輯」：蓋在上面的抽屜收掉、編輯器出現
+  const o = await mount('yz')
+  try {
+    await o.toProject('overview')
+    o.ev(`peek('project', '${PJ}')`)
+    await tick(120)
+    const opened = !!o.one('#drawer.on')
+    await o.click(o.all('.pm-ph-act button').find((b) => text(b) === '編輯'), 150)
+    check('K7 負責人按專案「編輯」：抽屜收掉，右側是編輯專案（成員與權限的入口在這裡）', opened && !o.one('#drawer.on') && !!o.one('.pmr-insp-in') && /編輯專案/.test(text(o.one('.pmr-ititle'))), { opened, drawer: !!o.one('#drawer.on') })
+    await o.click(o.all('.pm-ph-act button').find((b) => text(b) === '成員'), 150)
+    check('K7 再按「成員」：離開編輯，檢查器出現「成員與權限」段與對照表', !o.one('.pmr-insp-in') && /成員與權限/.test(text(o.one('.pmd-insp'))) && !!o.one('[data-pmr-perm]'), text(o.one('.pmd-insp')).slice(0, 120))
+  } finally {
+    o.r.workbench.destroy()
   }
 }
 

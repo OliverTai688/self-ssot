@@ -138,8 +138,9 @@ async function projectAsMember(leads: boolean) {
   // assert-change: after G-20 錯誤與權限不走 toast（第 37 輪）——權限的拒絕改成貼著按鈕的拒絕卡 [data-g20-refuse]；改驗新位置，並驗 toast 裡沒有它
   check('B · 不參與這個專案：點階段的狀態直接說明', /只有參與這個專案的人/.test(refusals(r.root)) && !/只有參與這個專案的人/.test(toasts(r.root)) && !r.root.querySelector('.pm-pop-o'), refusals(r.root) || toasts(r.root))
   const addStage = all(r.root, '.pm-pl-cycle-h button').find((b) => text(b).includes('階段'))
-  await click(addStage)
-  check('B · 不參與這個專案：「＋階段」不打開表單', !r.root.querySelector('[id="f_label"]'), toasts(r.root))
+  if (addStage) await click(addStage)
+  // assert-change: 第 26 輪補缺 26h——不能整理的人「＋階段」整顆不畫（原本畫了、按了才擋）；改驗沒有按鈕，且仍沒有打開表單（更嚴）
+  check('B · 不參與這個專案：「＋階段」不畫、也沒有表單', !addStage && !r.root.querySelector('[id="f_label"]'), toasts(r.root))
   await tab(r.root, '檔案')
   // 檔案分頁預設是雲端資料夾（只在正式資料顯示）；專案硬碟在「系統上傳」。
   // 第 10 輪（P-11／P-13）：切換鈕合進檔案左樹；不參與的專案整頁不顯示檔案（伺服器 drive:read 同一條）。

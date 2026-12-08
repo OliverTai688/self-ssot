@@ -4,7 +4,7 @@ import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import {
   canSeeAsset,
-  canViewProject,
+  canSeeProjectFinance,
   isReceiptAsset,
   participatingTaskWhere,
   normalizeMemberAccess,
@@ -88,7 +88,10 @@ export async function canReadAssetInProjectScope(asset: ScopedAsset, viewer: Ass
   return assetVisibleAtLevel(asset, level, viewer)
 }
 
-/** 交易附件（舊路徑）：成員只拿得到參與專案的交易，公司層級的交易不給（與 store 的 txns 過濾同一條）。projectRef 是工作台編號。 */
+/**
+ * 交易附件（舊路徑）與交易憑證：成員只拿得到看得到金額的專案的交易（canSeeProjectFinance；「檢視」成員不算，
+ * 26h · Owner #84），公司層級的交易不給（與 store 的 txns 過濾同一條）。projectRef 是工作台編號。
+ */
 export async function canReadTxnInScope(projectRef: string | null, viewer: AssetScopeViewer): Promise<boolean> {
   if (viewer.full) return true
   if (!projectRef) return false
@@ -97,5 +100,5 @@ export async function canReadTxnInScope(projectRef: string | null, viewer: Asset
     select: { projectId: true },
   })
   if (!profile) return false
-  return canViewProject(await projectLevelForViewer(viewer, profile.projectId))
+  return canSeeProjectFinance(await projectLevelForViewer(viewer, profile.projectId))
 }

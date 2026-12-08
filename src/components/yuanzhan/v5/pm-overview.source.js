@@ -54,7 +54,8 @@ function pmAttention(p) {
     }));
 
   const unfiled = pmUnfiled(p.id);
-  if (unfiled.length) out.push({
+  // 26h：收件匣待整理只給可以整理專案硬碟的人
+  if (unfiled.length && pmCanLinkTo(p)) out.push({
     key: 'drive:inbox', eyebrow: '檔案 · 收件匣', title: unfiled.length + ' 個檔案待整理',
     summary: unfiled.slice(0, 3).map(a => a.name).join('、') + (unfiled.length > 3 ? ' …' : ''),
     meta: [{ text: '待整理', tone: 'warn' }], go: true
@@ -184,7 +185,7 @@ PMV.overview = function (p) {
     { label: '里程碑', value: ms.filter(m => m.state === 'done').length + ' / ' + ms.length },
     { label: '待辦', value: todo.length, tone: late ? 'crit' : '', note: late ? late + ' 件逾期' : '' },
     { label: '待審', value: reviewing, tone: reviewing ? 'warn' : '' },
-    { label: '待整理檔案', value: unfiled, tone: unfiled ? 'warn' : '' },
+    ...(pmCanLinkTo(p) ? [{ label: '待整理檔案', value: unfiled, tone: unfiled ? 'warn' : '' }] : []),
     // 專案財務只有負責人與參與者看得到（與既有總覽、財務分頁同一條規則）。
     isOwner() || can('projectFinance', p.id)
       ? { label: '可分配毛利', value: nt(gross(p.id)), unit: 'NT$' }

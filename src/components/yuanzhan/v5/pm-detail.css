@@ -218,3 +218,5 @@ tr.pmd-tr.pm-pl-cycle-h,tr.pmd-tr.pm-pl-stage-h{display:table-row;padding:0;gap:
 /* 「標為已達成」確認：貼著按鈕的小浮層 */
 .pmd-anchor{position:relative}
 .pmd-confirm.pmd-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:min(320px,calc(100vw - 40px))}
+/* 26h：看不到的數字（可分配毛利）寫出鎖，與數字同一列高度 */
+.pmd-num-lock{display:flex;align-items:center;min-height:26px}

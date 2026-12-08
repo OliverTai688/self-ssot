@@ -1147,6 +1147,8 @@ function omQaDraft() {
   if (!d.projectId && q.presetProj) d.projectId = q.presetProj;
   if (!d.who || !d.who.length) d.who = [DB.me];
   Object.assign(d, q.edits || {});
+  // 26h：任務、里程碑只能掛到可以整理的專案——篩選帶入的、AI 看懂的專案若是本人只能檢視的，就不帶（不要等送出才被拒）
+  if ((q.kind === 'task' || q.kind === 'milestone') && d.projectId && !omQaProjects(q.kind).some(p => p.id === d.projectId)) d.projectId = '';
   if (!d.title) d.title = '';
   return d;
 }
@@ -1377,7 +1379,8 @@ function omQaCreate() {
   };
   let id = '';
   if (kind === 'task') {
-    if (!pmIsMember(P(d.projectId)) && !isOwner()) return deny();
+    // 26h：新增任務要能整理這個專案（只能檢視的不行；伺服器 applyIssue 同一條）
+    if (!isOwner() && !(typeof pmCanLinkTo === 'function' ? pmCanLinkTo(P(d.projectId)) : pmIsMember(P(d.projectId)))) return deny();
     id = nid('ISS');
     commit('create', 'Issue', d.title, () => {
       DB.issues.push({ id, t: d.title, p: d.projectId, owner: d.who[0] || DB.me, size: 'M', pri: 2, st: 'Todo', created: TODAY, started: '', done: '', due: d.date || '', blocker: '', exp: '', ev: 0, rel: [], cf: {}, sub: [], author: DB.me, kind: 'TODO', msId: '' });

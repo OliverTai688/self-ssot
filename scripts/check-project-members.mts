@@ -9,7 +9,7 @@
  *
  * 伺服器寫入（只有負責人能改參與者、檢視者不能寫階段）由 ops:roundtrip 驗；雲端資料夾路由用同一條 projectAccessLevel。
  */
-import { canEditProjectFiles, canSeeConfidential, canViewProject, normalizeMemberAccess, projectAccessLevel } from '../src/lib/services/project-member-access'
+import { canEditProjectFiles, canSeeAsset, canSeeConfidential, canSeeProjectFinance, canViewProject, normalizeMemberAccess, projectAccessLevel } from '../src/lib/services/project-member-access'
 import { scopeOperatingStore } from '../src/lib/services/operating-store-scope'
 import { mountAll } from './operating-runtime-harness'
 
@@ -40,19 +40,28 @@ const text = (el: Element | null | undefined) => (el?.textContent || '').replace
 
 /* 2. 讀取過濾 */
 {
+  // 26h（Owner #84）：「檢視」成員只看進度、任務、文件——交易、合約、預算比照不參與；「編輯」照給
   const store = {
     projects: [
-      { id: 'P1', owner: 'yz', members: { lily: 'view' }, budget: 100 },
+      { id: 'P1', owner: 'yz', members: { lily: 'view' }, budget: 100, rate: 5, cap: 10 },
       { id: 'P2', owner: 'yz', members: {}, budget: 200 },
+      { id: 'P3', owner: 'yz', members: { lily: 'edit' }, budget: 300 },
     ],
     issues: [],
-    txns: [{ id: 'T1', p: 'P1' }, { id: 'T2', p: 'P2' }],
-    contracts: [{ id: 'C1', p: 'P1' }, { id: 'C2', p: 'P2' }],
+    txns: [{ id: 'T1', p: 'P1' }, { id: 'T2', p: 'P2' }, { id: 'T3', p: 'P3' }],
+    contracts: [{ id: 'C1', p: 'P1' }, { id: 'C2', p: 'P2' }, { id: 'C3', p: 'P3' }],
   }
   const scoped = scopeOperatingStore(store, { full: false, seatKeys: ['lily'] }) as typeof store
-  check('明確加入（檢視）的專案，成員拿得到交易', scoped.txns.map((t) => t.id).join() === 'T1')
-  check('明確加入的專案，合約也拿得到', scoped.contracts.map((c) => c.id).join() === 'C1')
-  check('沒加入的專案預算照樣拿掉', !('budget' in (scoped.projects.find((p) => p.id === 'P2') as object)) && (scoped.projects.find((p) => p.id === 'P1') as { budget?: number }).budget === 100)
+  const pj = (id: string) => scoped.projects.find((p) => p.id === id) as Record<string, unknown>
+  // assert-change: Owner #84（2026-12-08）推翻舊規則——「檢視」成員不再拿得到交易、合約與預算（只看進度、任務、文件）；舊的三條改成相反方向，另加「編輯」對照組（參與者照常拿得到）
+  check('#84 明確加入（檢視）的專案：成員拿不到交易；編輯拿得到', scoped.txns.map((t) => t.id).join() === 'T3', scoped.txns.map((t) => t.id).join())
+  check('#84 明確加入（檢視）的專案：合約也拿不到；編輯拿得到', scoped.contracts.map((c) => c.id).join() === 'C3', scoped.contracts.map((c) => c.id).join())
+  check('#84 檢視與沒加入的專案預算、獎金比例、上限都拿掉；編輯的預算照給', !('budget' in pj('P2')) && !('budget' in pj('P1')) && !('rate' in pj('P1')) && !('cap' in pj('P1')) && pj('P3').budget === 300)
+  check('#84 檢視的專案本身照給（清單、成員設定）', !!pj('P1') && JSON.stringify(pj('P1').members) === JSON.stringify({ lily: 'view' }))
+  check('#84 canSeeProjectFinance：負責人、帶領人、編輯；檢視與沒參與不行', canSeeProjectFinance('owner') && canSeeProjectFinance('lead') && canSeeProjectFinance('edit') && !canSeeProjectFinance('view') && !canSeeProjectFinance('none'))
+  const receipt = (level: Parameters<typeof canSeeAsset>[0]['level'], isAuthor = false) => canSeeAsset({ full: false, projectBound: true, level, confidential: false, isAuthor, receipt: true })
+  const doc = (level: Parameters<typeof canSeeAsset>[0]['level']) => canSeeAsset({ full: false, projectBound: true, level, confidential: false, isAuthor: false })
+  check('#84 歸進專案的收據照片：檢視看不到、編輯看得到、上傳者本人照給；專案一般文件檢視照看', !receipt('view') && receipt('edit') && receipt('lead') && receipt('view', true) && doc('view') && !doc('none'))
 }
 
 /* 3. 畫面 */

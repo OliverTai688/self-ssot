@@ -189,7 +189,7 @@ function flCompanyView() {
 /* ==================================================================
    F-20 專案金流
    ================================================================== */
-function flProjIds() { return (isOwner() ? DB.projects.map(p => p.id) : myProjects()).filter(id => P(id)); }
+function flProjIds() { return (isOwner() ? DB.projects.map(p => p.id) : myFinanceProjects()).filter(id => P(id)); }
 function flProjRow(id) {
   const p = P(id), b = finProjectBars(id), c = ccContractOf(id);
   const ts = c ? ccTermsOf(c.id) : [];
@@ -250,7 +250,14 @@ function flProjectView() {
   const acts = own ? flSeg('pView', [['project', '專案'], ['line', '產品線']], '視圖') : '';
   if (own && S.fl.pView === 'line') return flPage('project-line', flHead('同一產品線少於 3 個已結案專案時只列個案', '產品線', acts) + finProductView(), '');
   const ids = flProjIds();
-  if (!ids.length) return flPage('project', flHead('', own ? '專案金流' : '我的專案', acts) + cfEmpty('還沒有專案', own ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : '你目前沒有參與的專案。', own ? newProjectAction() : ''), '');
+  // 26h（Owner #84）：「檢視」的專案看不到金額，但要列出來、寫「限參與者」，不讓它像是沒參與
+  const viewOnly = own ? [] : myProjects().filter(id => P(id) && !ids.includes(id));
+  const viewList = viewOnly.length
+    ? `<section class="fl-sec fl-viewonly" data-fl-viewonly><h4>你是「檢視」的專案 · ${viewOnly.length} 個</h4><div class="ssot-dim">看得到進度、任務與文件；金額只給編輯以上的參與者與負責人。</div><ul class="fl-vo-list">${viewOnly
+        .map(id => `<li data-fl-vo="${esc(id)}"><b>${esc(P(id).t)}</b>${MASK('限參與者')}</li>`)
+        .join('')}</ul></section>`
+    : '';
+  if (!ids.length) return flPage('project', flHead('', own ? '專案金流' : '我的專案', acts) + cfEmpty('還沒有專案', own ? '建立專案後，這裡會顯示每個專案的收入、成本與可分配毛利。' : viewOnly.length ? '你參與的專案都是「檢視」：看得到進度、任務與文件，金額只給編輯以上的參與者與負責人。' : '你目前沒有參與的專案。', own ? newProjectAction() : '') + viewList, '');
   const all = ids.map(flProjRow);
   const active = all.filter(r => !r.closed), closed = all.filter(r => r.closed);
   let rows = S.fl.pF === 'closed' ? closed : S.fl.pF === 'all' ? all : active;
@@ -289,7 +296,7 @@ function flProjectView() {
       ${bar('收款', b.collectPct, sel.ts.length ? `${settledN} / ${sel.ts.length} 期已收` : '沒有合約或期款', 'ok')}</section>`;
   })() : '';
   const cap = `${own ? '進行中 ' + active.length + ' 個專案' : '只顯示你參與的專案'} · 數字只讀帳本與確認文件`;
-  return flPage('project', flHead(esc(cap), own ? '專案金流' : '我的專案', acts) + filters + table + bars, sel ? flProjInsp(sel) : '');
+  return flPage('project', flHead(esc(cap), own ? '專案金流' : '我的專案', acts) + filters + table + bars + viewList, sel ? flProjInsp(sel) : '');
 }
 
 /* ==================================================================

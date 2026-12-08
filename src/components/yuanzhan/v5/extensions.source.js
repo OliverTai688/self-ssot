@@ -292,7 +292,8 @@ enhanceDrawer=function(){previousEnhanceDrawer();const cur=S.stack.at(-1);if(!cu
  for(const btn of $('#drFoot').querySelectorAll('button')){if(btn.textContent.includes('編輯')||btn.classList.contains('dgr')){btn.disabled=true;btn.title='僅作者可編輯'}if(btn.textContent.includes('推進')&&!progressable(item)){btn.disabled=true;btn.title='僅作者或負責人更新進度'}}
  }};
 // Sensitive finance is shown only for the actor's participating projects, including search/drawers.
-function canSeeTxn(t){return isOwner()||t.author===DB.me||myProjects().includes(t.p)}
+// 26h（Owner #84）：專案金額只給看得到金額的參與者（pmSeesFinance；「檢視」不算），與伺服器 financeProjectIds 同一條
+function canSeeTxn(t){return isOwner()||t.author===DB.me||(typeof pmSeesFinance==='function'?pmSeesFinance(P(t.p)):myProjects().includes(t.p))}
 const financialView=VIEWS.money;
 VIEWS.money=tab=>{if(isOwner())return financialView(tab);const all=DB.txns;DB.txns=all.filter(canSeeTxn);try{return financialView(tab)}finally{DB.txns=all}};
 const financialSearch=buildCmdk;buildCmdk=()=>{const all=DB.txns;DB.txns=all.filter(canSeeTxn);try{return financialSearch()}finally{DB.txns=all}};

@@ -176,6 +176,10 @@ function pmStatusLog(pid, ref) {
 /** 寫一筆狀態紀錄。必須在 commit() 的 apply 裡呼叫，才會跟狀態本身同一筆命令送出。 */
 function pmStatusRecord(pid, rec) {
   let ch = DB.chatChannels.find(c => c.projectId === pid && c.kind === 'MAIN' && !c.archived);
+  // 26h：專案還沒有主頻道、本人又不能建頻道（只能檢視的成員；伺服器 applyChatChannel 同一條）——
+  // 不建頻道、不寫狀態訊息，只送狀態本身（任務、里程碑的完成伺服器照收）。誰在何時改的，伺服器的命令紀錄與
+  // 變更紀錄（operating_command_log、audit-trail）照樣記下，不靠這一則聊天訊息。
+  if (!ch && typeof pmCanNewChannel === 'function' && !pmCanNewChannel(P(pid))) return;
   if (!ch) {
     ch = { id: nid('CH'), projectId: pid, kind: 'MAIN', name: '專案主頻道', topic: '', readOnly: false, archived: false, sortOrder: 0, dropFolderId: '', author: DB.me };
     DB.chatChannels.push(ch);

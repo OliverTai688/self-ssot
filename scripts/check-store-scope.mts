@@ -188,6 +188,33 @@ async function main() {
   const nobody = scopeOperatingStore(FULL, { full: false, seatKeys: [] }) as Record<string, unknown>
   check('沒有席位的人什麼金流都拿不到', (nobody.txns as unknown[]).length === 0 && (nobody.payroll as unknown[]).length === 0 && Object.keys(nobody.timesheet as object).join(',') === '__settings' && JSON.stringify((nobody.timesheet as Row).__settings).includes('"normal":{}'))
 
+  // 26h（Owner #84）：明確設成「檢視」的專案——進度、任務、文件照給；金額（交易、預算、獎金比例與上限、期的預算、
+  // 合約與期款、預算確認值、歸進專案的收據照片）比照不參與。lily 在那個專案另有自己的工作：明確設定優先，仍是檢視。
+  const VIEW: Record<string, unknown> = {
+    projects: [{ id: 'PRJ-V', t: '檢視專案', owner: 'yz', members: { lily: 'view' }, budget: 7084001, rate: 17, cap: 23, health: 'ok', status: '進行中' }, { id: 'PRJ-E', t: '編輯專案', owner: 'yz', members: { lily: 'edit' }, budget: 7084011, rate: 17, cap: 23, status: '進行中' }],
+    issues: [{ id: 'ISS-V', t: 'Lily 在檢視專案的工作', p: 'PRJ-V', owner: 'lily', st: 'Doing' }],
+    milestones: [{ id: 'MS-V', projectId: 'PRJ-V', title: '檢視里程碑', bonus: 7084002 }, { id: 'MS-E', projectId: 'PRJ-E', title: '編輯里程碑', bonus: 7084012 }],
+    phaseCycles: [{ id: 'CY-V', projectId: 'PRJ-V', ordinal: 1, budget: 7084003 }, { id: 'CY-E', projectId: 'PRJ-E', ordinal: 1, budget: 7084013 }],
+    txns: [txn('TV', 1, '檢視專案支出', -7084005, { p: 'PRJ-V' }), txn('TE', 1, '編輯專案支出', -7084015, { p: 'PRJ-E' })],
+    contracts: [{ id: 'C-V', p: 'PRJ-V', total: 7084004 }, { id: 'C-E', p: 'PRJ-E', total: 7084014 }],
+    terms: [{ id: 'TM-V', c: 'C-V', seq: 1, amount: 7084006 }, { id: 'TM-E', c: 'C-E', seq: 1, amount: 7084016 }],
+    facts: [{ id: 'F-V', f: 'budget.projectBudget', p: 'PRJ-V', value: 7084007 }, { id: 'F-E', f: 'budget.projectBudget', p: 'PRJ-E', value: 7084017 }],
+    assets: [
+      { id: 'A-VR', name: '檢視專案收據.jpg', projectId: 'PRJ-V', origin: 'cashflow', author: 'yz' },
+      { id: 'A-VD', name: '檢視專案文件.pdf', projectId: 'PRJ-V', origin: 'library', author: 'yz' },
+      { id: 'A-ER', name: '編輯專案收據.jpg', projectId: 'PRJ-E', origin: 'cashflow', author: 'yz' },
+    ],
+  }
+  const v = scopeOperatingStore(VIEW, { full: false, seatKeys: ['lily'] }) as Record<string, unknown>
+  const vIds = (k: string) => ((v[k] || []) as Row[]).map((r) => String(r.id))
+  const vRow = (k: string, id: string) => ((v[k] || []) as Row[]).find((r) => r.id === id) as Row
+  check('#84 檢視：專案、任務、里程碑、期、一般文件照給', !!vRow('projects', 'PRJ-V') && vIds('issues').includes('ISS-V') && vIds('milestones').includes('MS-V') && vIds('phaseCycles').includes('CY-V') && vIds('assets').includes('A-VD'))
+  check('#84 檢視：專案的預算、獎金比例、上限拿掉（健康照給，不是金額）', !('budget' in vRow('projects', 'PRJ-V')) && !('rate' in vRow('projects', 'PRJ-V')) && !('cap' in vRow('projects', 'PRJ-V')) && vRow('projects', 'PRJ-V').health === 'ok')
+  check('#84 檢視：交易、合約、期款、預算確認值、歸進專案的收據都不給；編輯照給', JSON.stringify([vIds('txns'), vIds('contracts'), vIds('terms'), vIds('facts')]) === JSON.stringify([['TE'], ['C-E'], ['TM-E'], ['F-E']]) && !vIds('assets').includes('A-VR') && vIds('assets').includes('A-ER'), JSON.stringify([vIds('txns'), vIds('contracts'), vIds('terms'), vIds('facts'), vIds('assets')]))
+  check('#84 檢視：期的預算與里程碑獎金拿掉；編輯照給（獎金另由關卡只給帶領人）', !('budget' in vRow('phaseCycles', 'CY-V')) && !('bonus' in vRow('milestones', 'MS-V')) && vRow('phaseCycles', 'CY-E').budget === 7084013 && vRow('milestones', 'MS-E').bonus === 7084012)
+  const vText = JSON.stringify(v)
+  check('#84 檢視：store 裡沒有任何一個檢視專案的金額', ['7084001', '7084002', '7084003', '7084004', '7084005', '7084006', '7084007'].every((n) => !vText.includes(n)))
+
   // 成員用過濾後的資料開工作台：每個模組的每個分頁都要畫得出來、不丟錯
   const member = await mount(MEMBER, JSON.parse(JSON.stringify(m)))
   const errors: string[] = []
@@ -205,6 +232,21 @@ async function main() {
   await member.go(0)
   check('成員的收件匣看得到自己的收據', member.text().includes('收據'), member.text().slice(0, 80))
   member.wb.destroy()
+
+  // 26h：「檢視」成員用過濾後的資料逐頁打開（專案頁、金流），不丟錯、不出現 NaN
+  const viewer = await mount(MEMBER, JSON.parse(JSON.stringify(v)))
+  const vErrors: string[] = []
+  const vNaN: string[] = []
+  const vOrig = console.error
+  console.error = (...a: unknown[]) => { vErrors.push(a.map(String).join(' ').slice(0, 160)); }
+  for (const wb of ['project', 'money']) {
+    for (let i = 0; i < 12; i++) {
+      try { viewer.wb.navigate(wb, i); await tick(); if (/NaN/.test(viewer.text())) vNaN.push(`${wb}/${i}`) } catch (e) { vErrors.push(`${wb}/${i}: ${String(e).slice(0, 120)}`) }
+    }
+  }
+  console.error = vOrig
+  check('#84 檢視成員逐一打開專案與金流分頁，沒有錯誤、沒有 NaN', vErrors.length === 0 && vNaN.length === 0, [...vErrors.slice(0, 3), ...vNaN].join(' | '))
+  viewer.wb.destroy()
 
   console.log(`\n${checks - failed}/${checks} passed`)
   if (failed) process.exit(1)

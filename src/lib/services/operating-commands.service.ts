@@ -454,6 +454,18 @@ function unchanged(existing: object | null | undefined, next: Record<string, unk
   const current = existing as Record<string, unknown>
   return Object.keys(next).every((key) => stableJson(current[key]) === stableJson(next[key]))
 }
+/**
+ * 26h 安全修正 B1：「沒權限的人送來的列跟資料庫一樣就放行」這種比對，比的欄位若有送出者在 store 看不到的值
+ * （預算、獎金比例／上限、健康…），猜對放行、猜錯被拒，等於讓人逐一試出數字。這些欄位一律先用資料庫的現值蓋掉再比——
+ * 猜對、猜錯、不帶，結果都一樣；而且這條路徑只會 return 或拒絕，請求裡的值不會被寫進去。
+ */
+function withExisting<T extends Record<string, unknown>>(next: T, existing: object | null | undefined, keys: readonly string[]): T {
+  if (!existing) return next
+  const current = existing as Record<string, unknown>
+  const out: Record<string, unknown> = { ...next }
+  for (const key of keys) if (key in out) out[key] = current[key] ?? null
+  return out as T
+}
 
 type ProjectAccess = { inWorkspace: boolean; lead: boolean; participant: boolean; viewer: boolean }
 
@@ -1065,7 +1077,13 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
       // 成員可以開自己帶的專案，不能替別人開。
       if (ownerId !== actorProfileId(ctx)) throw new ForbiddenChangeError("新專案的負責人只能是你自己；要指派給別人請找負責人。")
     } else if (!lead) {
-      if (unchanged(existing, { ...core, ...brief }) && unchanged(existing.operatingProfile, profileCore)) return
+      // 26h B1 同型：健康（第 42 輪）沒參與的人在 store 看不到——對他們用現值蓋掉再比，猜不出來；
+      // 看得到健康的參與者照舊整列比（他們改健康會被拒，R42）。
+      const seesHealth = (await projectAccess(ctx, id)).viewer
+      // 看不到健康的人，畫面上的列本來就沒有 health；帶了就是自己拼的列——不管值對不對一律拒（結果不取決於值）
+      if (!seesHealth && "health" in row) throw new ForbiddenChangeError("只有這個專案的負責人可以修改它。")
+      const compared = seesHealth ? { ...core, ...brief } : withExisting({ ...core, ...brief }, existing, ["health"])
+      if (unchanged(existing, compared) && unchanged(existing.operatingProfile, profileCore)) return
       throw new ForbiddenChangeError("只有這個專案的負責人可以修改它。")
     } else if (ownerId !== existing.ownerId) {
       throw new ForbiddenChangeError("專案負責人只能由負責人轉移。")
@@ -2039,7 +2057,11 @@ async function applyTransaction(change: RowChange, ctx: ApplyContext): Promise<v
   const notes = "notes" in row ? toTxnNotes(row.notes) : undefined
   // 帳本只有負責人寫（RES-032：成員的單據走收件匣與報帳，由負責人歸帳）。
   if (!isOwnerActor(ctx)) {
-    if (unchanged(existing, data) && (notes === undefined || stableJson(existing?.notes ?? null) === stableJson(notes))) return
+    // 26h B1 同型：成員只看得到「看得到金額的專案」的交易（store 的 financeProjectIds；公司層級的不給）。
+    // 看不到的交易（含不存在的代號）一律拒，不做「一樣就放行」的比對——否則猜對金額放行、猜錯被拒。
+    const ref = existing?.projectRef ?? data.projectRef
+    const visible = !!existing && !!ref && (await projectAccess(ctx, rowUuid("projects", ref))).participant
+    if (visible && unchanged(existing, data) && (notes === undefined || stableJson(existing?.notes ?? null) === stableJson(notes))) return
     throw new ForbiddenChangeError(CASH_OWNER_ONLY)
   }
   // CASH-12：類別只能是固定清單內的（伺服器與工作台同一份清單）。舊資料沒改類別的照舊可以存（例如只加註）。
@@ -2254,10 +2276,8 @@ async function applyBankEntry(change: RowChange, ctx: ApplyContext): Promise<voi
     // F-14：對帳單的餘額（可空）。沒帶就沿用原值，舊版工作台送來的列不會把餘額清掉。
     balance: row.bal === undefined ? existing?.balance ?? null : Number.isFinite(Number(row.bal)) && row.bal !== null && row.bal !== "" ? Math.round(Number(row.bal)) : null,
   }
-  if (!isOwnerActor(ctx)) {
-    if (unchanged(existing, data)) return
-    throw new ForbiddenChangeError("銀行明細只有負責人可以匯入與對帳。")
-  }
+  // 26h B1 同型：成員的 store 沒有任何銀行明細，不會有「順手帶上」的列；一律拒，不比對金額（避免猜數字）
+  if (!isOwnerActor(ctx)) throw new ForbiddenChangeError("銀行明細只有負責人可以匯入與對帳。")
   await q().operatingBankEntry.upsert({ where: { id }, create: { id, ...data, workbenchRef: change.id }, update: { ...data, workbenchRef: change.id } })
 }
 
@@ -2321,7 +2341,8 @@ async function applyPayrollDraft(change: RowChange, ctx: ApplyContext): Promise<
     separate: row.separate === true,
   }
   if (!isOwnerActor(ctx)) {
-    if (unchanged(existing, data)) return
+    // 26h B1 同型：成員只看得到自己那一列薪資試算；別人的（含負責人的）一律拒，不比對金額（避免猜數字）
+    if (change.id === ctx.actorKey && unchanged(existing, data)) return
     throw new ForbiddenChangeError(PAYROLL_OWNER_ONLY)
   }
   await q().operatingPayrollDraft.upsert({
@@ -3943,7 +3964,14 @@ async function applyPhaseCycle(change: RowChange, ctx: ApplyContext): Promise<vo
   }
 
   if (!access.lead || !existingLead) {
-    if (unchanged(existing, data)) return
+    // 26h 安全修正 B1：期的預算「檢視」與沒參與的成員在 store 看不到——帶了預算（猜對猜錯）一律拒；
+    // 沒帶的列（畫面順手帶上的）用現值蓋掉再比，不會因為「資料庫有預算、列裡沒有」被拒而透露有沒有編預算。
+    // 這條路徑只 return 或拒絕，請求的預算不會寫進去。
+    // 看得到金額的參與者（編輯）照舊整列比：他們改預算會被拒（D19）。
+    const seesBudget = access.participant && (!existing || existing.projectId === projectId)
+    // 看不到預算的人，畫面上的期本來就沒有 budget；帶了就是自己拼的列——不管值對不對一律拒（結果不取決於值）
+    if (!seesBudget && "budget" in row) throw new ForbiddenChangeError(CYCLE_FORBIDDEN)
+    if (unchanged(existing, seesBudget ? data : withExisting(data, existing, ["budgetAmount"]))) return
     throw new ForbiddenChangeError(CYCLE_FORBIDDEN)
   }
   // 期是 soft-delete 的一般表：讀取已排除已刪的列，重建由 soft-delete 的 beforeRevive 守；這裡與其他處理器同一條寫法。
@@ -4352,6 +4380,14 @@ async function applyConfirmedFact(change: RowChange, ctx: ApplyContext): Promise
   const existing = await q().confirmedFact.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
   if (change.op === "delete") throw new ForbiddenChangeError("確認值只能新增；要改請再確認一次新的值（舊的會留著）。")
   if (existing) {
+    // 26h B1 同型：成員只看得到自己的獎金確認值與看得到金額的專案的預算確認值（operating-store-scope 的 facts）。
+    // 看不到的那幾列一律拒、不比對值（否則猜對放行、猜錯被拒）；訊息與「不存在、成員新增」同一句。
+    if (!isOwnerActor(ctx)) {
+      const visible = existing.field.startsWith("bonus.")
+        ? existing.seatKey === ctx.actorKey
+        : existing.field.startsWith("budget.") && !!existing.subjectRef && (await projectAccess(ctx, rowUuid("projects", existing.subjectRef))).participant
+      if (!visible) throw new ForbiddenChangeError("只有負責人能確認獎金與預算。")
+    }
     // 只新增：已寫入的確認值一個欄位都不改（被取代由伺服器補標記）。
     // 畫面順手帶到、內容沒變的列（例如本地標了「已被取代」）照現值比對，一樣就不寫也不擋。
     const row = (change.after ?? {}) as Record<string, unknown>

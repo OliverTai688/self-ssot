@@ -1867,6 +1867,149 @@ async function main() {
           }
         }
 
+        // 26h（Owner #84）：明確設成「檢視」的成員只看進度、任務、文件——交易（金額、憑證）、預算、獎金比例與上限、
+        // 期的預算、合約與期款、歸進專案的收據照片都比照不參與：store 不送、憑證與收據下載 404（與不存在相同）、
+        // 搜尋與 AI 附件不帶出；專案文件、任務、里程碑照舊。「編輯」照給（對照組）。lily 在檢視專案裡也有自己的有編號工作：
+        // 明確設定優先於推導，仍是檢視。
+        {
+          const VH = `VH-${ts}`
+          const PV = `PRJ-${VH}-V` // lily＝檢視（另有一筆自己的有編號工作）
+          const PE = `PRJ-${VH}-E` // lily＝編輯
+          const MARK = 7_084_084
+          // 金額標記：檢視專案用 MARK+1..5，編輯專案用 MARK+11..15（store 裡不能出現前者的任何一個）
+          const money = (i: number) => ({ budget: MARK + 10 * i + 1, rate: 17, cap: 23 })
+          const mk = await run("yz", `rt-26h-setup-${ts}`, [
+            { collection: "projects", id: PV, op: "create", after: { ...project(PV, "yz", `26h 檢視 ${PV}`), ...money(0), members: { lily: "view" } } },
+            { collection: "projects", id: PE, op: "create", after: { ...project(PE, "yz", `26h 編輯 ${PE}`), ...money(1), members: { lily: "edit" } } },
+          ])
+          check("26h setup: the owner creates a view project and an edit project with budget, rate and cap", mk.applied, JSON.stringify(mk.rejected ?? ""))
+          const pidOf = async (r: string) => (await db.operatingProjectProfile.findFirst({ where: { workbenchRef: r }, select: { projectId: true } }))?.projectId ?? ""
+          const [pvId, peId] = [await pidOf(PV), await pidOf(PE)]
+          const rows = await run("yz", `rt-26h-rows-${ts}`, [
+            ...[PV, PE].flatMap((P, i) => [
+              { collection: "issues" as const, id: `ISS-${VH}-${i}`, op: "create" as const, after: issue(`ISS-${VH}-${i}`, P, "lily", "Todo") },
+              { collection: "milestones" as const, id: `MS-${VH}-${i}`, op: "create" as const, after: { id: `MS-${VH}-${i}`, projectId: P, title: `26h 里程碑 ${i}`, dueOn: "2031-08-20", accept: "", state: "open", bonus: MARK + 10 * i + 2 } },
+              { collection: "phaseCycles" as const, id: `CY-${VH}-${i}`, op: "create" as const, after: { id: `CY-${VH}-${i}`, projectId: P, ordinal: 1, title: "第一期", budget: MARK + 10 * i + 3, startOn: "2031-01-01", endOn: "2031-03-31", status: "ACTIVE", note: "" } },
+              { collection: "contracts" as const, id: `CT-${VH}-${i}`, op: "create" as const, after: { id: `CT-${VH}-${i}`, p: P, total: MARK + 10 * i + 4, termsDays: 30, clause: "§9.1", signedOn: "2031-01-01" } },
+            ]),
+          ])
+          check("26h setup: tasks, milestones with a bonus, cycles with a budget and contracts on both projects", rows.applied, JSON.stringify(rows.rejected ?? ""))
+          const vhTxns: string[] = []
+          const vhAssets: string[] = []
+          try {
+            const vk = (k: string) => `operating/${workspaceId}/asset/rt/${ts}-26h-${k}.jpg`
+            // VR／ER：交易憑證（收據照片，不在專案上）；VF／EF：歸進專案的收據照片；VD：檢視專案的一般文件
+            for (const [k, projectRef, projectId, origin] of [
+              ["VR", PV, null, "cashflow"], ["ER", PE, null, "cashflow"],
+              ["VF", null, pvId, "cashflow"], ["EF", null, peId, "cashflow"],
+              ["VD", null, pvId, "library"],
+            ] as const) {
+              vhAssets.push((await db.operatingAsset.create({
+                data: { workspaceId, refCode: ref(`VH-${k}`), workbenchRef: ref(`VH-${k}`), kind: "image", displayName: `rt 26h ${k}-${ts}.jpg`, bucket: "rt-proof", objectKey: vk(k), mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin, projectId },
+                select: { id: true },
+              })).id)
+              if (projectRef) {
+                vhTxns.push((await db.operatingTransaction.create({
+                  data: { workspaceId, onDate: new Date("2026-12-05"), title: `rt 26h 交易-${k}-${ts}`, workbenchRef: `TXN-VH-${ts}-${k}`, projectRef, amount: -(MARK + (projectRef === PE ? 15 : 5)), attachments: [{ name: `${k}.jpg`, objectKey: vk(k) }] },
+                  select: { id: true },
+                })).id)
+              }
+            }
+            const lilyStore = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>
+            const by = (c: string, id: string) => (lilyStore[c] ?? []).find((r) => String(r.id) === id)
+            const txnRefs = new Set((lilyStore.txns ?? []).map((t) => String(t.id)))
+            const assetRefs = new Set((lilyStore.assets ?? []).map((a) => String(a.id)))
+            const grant = (k: string) =>
+              resolveDownloadGrant({ workspaceId, objectKey: vk(k), seatKeys: ["lily"], isOwnerSeat: false, profileId: lilyProfile.id }).then(() => "ok", (e) => (e instanceof AssetNotFoundError ? "404" : String(e)))
+            const pv = by("projects", PV) ?? {}
+            const pe = by("projects", PE) ?? {}
+
+            // 檢視：看得到進度、任務、文件
+            check("26h · view: the project, its task, milestone and cycle are still in the store", !!by("projects", PV) && !!by("issues", `ISS-${VH}-0`) && !!by("milestones", `MS-${VH}-0`) && !!by("phaseCycles", `CY-${VH}-0`))
+            check("26h · view: the project document is in the store and downloads (200)", assetRefs.has(ref("VH-VD")) && (await grant("VD")) === "ok")
+            // 檢視：金額比照不參與
+            check("26h · view: no budget, bonus rate or cap on the project", !("budget" in pv) && !("rate" in pv) && !("cap" in pv), JSON.stringify(pv))
+            check("26h · view: no transaction of that project in the store", !txnRefs.has(`TXN-VH-${ts}-VR`))
+            check("26h · view: no contract of that project in the store", !by("contracts", `CT-${VH}-0`))
+            check("26h · view: the cycle carries no budget", !("budget" in (by("phaseCycles", `CY-${VH}-0`) ?? { budget: 0 })), JSON.stringify(by("phaseCycles", `CY-${VH}-0`)))
+            check("26h · view (#79): the milestone has no bonus field, only bonusHidden", !("bonus" in (by("milestones", `MS-${VH}-0`) ?? { bonus: 0 })) && by("milestones", `MS-${VH}-0`)?.bonusHidden === true, JSON.stringify(by("milestones", `MS-${VH}-0`)))
+            check("26h · view: the transaction voucher → 404 (same as a key that does not exist)", (await grant("VR")) === "404")
+            check("26h · view: a receipt filed into the project → 404, and not in the store", (await grant("VF")) === "404" && !assetRefs.has(ref("VH-VF")))
+            const storeText = JSON.stringify(lilyStore)
+            check("26h · view: none of the view project's marker amounts appears anywhere in the store", [1, 2, 3, 4, 5].every((n) => !storeText.includes(String(MARK + n))), [1, 2, 3, 4, 5].filter((n) => storeText.includes(String(MARK + n))).join())
+            const hV = await hydrate("lily", "VH-VF")
+            check("26h · view: the filed receipt is not hydrated as an AI attachment", hV.includes("沒有權限讀") && !hV.includes(`rt 26h VF-${ts}`), hV)
+            const { searchProjectLibrary } = await import("../src/lib/services/project-library-search.service")
+            const found = await searchProjectLibrary({ workspaceId, profileId: lilyProfile.id, q: `rt 26h` })
+            const foundNames = found.hits.map((h) => JSON.stringify(h)).join("\n")
+            check("26h · view: library search finds the project document but not the filed receipt", foundNames.includes(`VD-${ts}`) && !foundNames.includes(`VF-${ts}`), foundNames.slice(0, 400))
+            // 編輯（對照組）：照給
+            check("26h · edit: budget, rate and cap are there", pe.budget === MARK + 11 && pe.rate === 17 && pe.cap === 23, JSON.stringify(pe))
+            check("26h · edit: the transaction, contract and cycle budget are there", txnRefs.has(`TXN-VH-${ts}-ER`) && !!by("contracts", `CT-${VH}-1`) && by("phaseCycles", `CY-${VH}-1`)?.budget === MARK + 13)
+            check("26h · edit: the voucher and the filed receipt download (200)", (await grant("ER")) === "ok" && (await grant("EF")) === "ok" && assetRefs.has(ref("VH-EF")))
+            check("26h · edit (#79): still no bonus for a non-lead member", !("bonus" in (by("milestones", `MS-${VH}-1`) ?? { bonus: 0 })) && by("milestones", `MS-${VH}-1`)?.bonusHidden === true)
+            // 負責人照全部
+            const yzStore = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>
+            check("26h · owner: sees the view project's budget, transaction and contract", (yzStore.projects ?? []).some((p) => p.id === PV && p.budget === MARK + 1) && (yzStore.txns ?? []).some((t) => t.id === `TXN-VH-${ts}-VR`) && (yzStore.contracts ?? []).some((c) => c.id === `CT-${VH}-0`))
+            // 檢視成員的寫入沒有變：任務照舊被拒（只能檢視），不因為少了金額欄而清掉資料庫的值
+            const pvRow = await db.operatingProjectProfile.findFirst({ where: { workbenchRef: PV }, select: { budgetAmount: true, bonusRatePct: true, bonusCapPct: true } })
+            check("26h · view: the database still holds the project's budget, rate and cap", pvRow?.budgetAmount === MARK + 1 && Number(pvRow?.bonusRatePct) === 17 && Number(pvRow?.bonusCapPct) === 23, JSON.stringify(pvRow))
+
+            // 26h 安全修正 B1：沒權限的人送來「跟資料庫一樣的列」會放行——比的欄位若有他看不到的值，猜對放行、猜錯被拒＝試得出數字。
+            // 修正後看不到的值一律用現值蓋掉再比（期、專案健康），或看不到的列一律拒（交易、銀行、別人的薪資、看不到的確認值）。
+            // 每一種都送「猜對」與「猜錯」（期另加「不帶」），結果要一樣，資料庫也不能動。
+            const outcome = (r: { applied: boolean; rejected?: { code?: string } | null }) => (r.applied ? "applied" : `rejected:${r.rejected?.code ?? "?"}`)
+            const cyRow = (budget: unknown) => ({ id: `CY-${VH}-0`, projectId: PV, ordinal: 1, title: "第一期", ...(budget === undefined ? {} : { budget }), startOn: "2031-01-01", endOn: "2031-03-31", status: "ACTIVE", note: "" })
+            const cyBefore = JSON.stringify(await db.projectPhaseCycle.findFirst({ where: { workbenchRef: `CY-${VH}-0` }, select: { budgetAmount: true, title: true, updatedAt: true } }))
+            const cyOut = [] as string[]
+            for (const [i, b] of [[0, undefined], [1, MARK + 999], [2, MARK + 3]] as const) cyOut.push(outcome(await run("lily", `rt-26h-b1-cy-${i}-${ts}`, [{ collection: "phaseCycles", id: `CY-${VH}-0`, op: "update", after: cyRow(b) }])))
+            const cyAfter = JSON.stringify(await db.projectPhaseCycle.findFirst({ where: { workbenchRef: `CY-${VH}-0` }, select: { budgetAmount: true, title: true, updatedAt: true } }))
+            // 不帶預算＝畫面順手帶上的列（檢視成員的 store 本來就沒有 budget）：照現值比、放行不寫；帶了預算（猜對、猜錯）一律拒——結果不取決於值
+            check("26h B1 · view member sends the cycle without / with a wrong / with the right budget: without passes as a no-op, wrong and right are refused alike, database unchanged", cyOut[0] === "applied" && cyOut[1] === cyOut[2] && cyOut[1].startsWith("rejected") && cyBefore === cyAfter, JSON.stringify({ cyOut, cyBefore, cyAfter }))
+            const cyRename = await run("lily", `rt-26h-b1-cy-rename-${ts}`, [{ collection: "phaseCycles", id: `CY-${VH}-0`, op: "update", after: { ...cyRow(MARK + 3), title: "檢視者改名" } }])
+            check("26h B1 · a view member still cannot change the cycle itself (rename is refused)", !cyRename.applied && cyRename.rejected?.code === "forbidden", JSON.stringify(cyRename.rejected ?? "applied"))
+
+            // 同型：專案健康（沒參與的人 store 看不到）
+            const PN = `PRJ-${VH}-N`
+            const mkN = await run("yz", `rt-26h-b1-pn-${ts}`, [{ collection: "projects", id: PN, op: "create", after: { ...project(PN, "yz", `26h 不參與 ${PN}`), health: "WATCH" } }])
+            const hOut = [] as string[]
+            for (const h of ["WATCH", "RISK"]) hOut.push(outcome(await run("lily", `rt-26h-b1-h-${h}-${ts}`, [{ collection: "projects", id: PN, op: "update", after: { ...project(PN, "yz", `26h 不參與 ${PN}`), health: h } }])))
+            const pnHealth = (await db.project.findFirst({ where: { id: resolveWorkbenchRowId("projects", PN) }, select: { health: true } }))?.health
+            const hNone = outcome(await run("lily", `rt-26h-b1-h-none-${ts}`, [{ collection: "projects", id: PN, op: "update", after: project(PN, "yz", `26h 不參與 ${PN}`) }]))
+            check("26h B1 同型 · project health: a non-participant guessing right or wrong is refused alike (no health: passes as a no-op), health unchanged", mkN.applied && hOut[0] === hOut[1] && hOut[0].startsWith("rejected") && hNone === "applied" && pnHealth === "WATCH", JSON.stringify({ hOut, hNone, pnHealth, mk: mkN.rejected }))
+
+            // 同型：交易（看不到的交易一律拒，不比金額）、銀行明細、別人的薪資試算、看不到的確認值
+            const TX = `T-${VH}-B1`
+            const txRow = (amt: number) => ({ id: TX, d: "2031-05-20", t: "26h B1 交易", p: PV, cat: "外包", amt, pass: false, v: [], files: [], note: "" })
+            const BK = `B-${VH}-B1`
+            const bkRow = (amt: number) => ({ id: BK, d: "2031-05-20", t: "26h B1 明細", amt, m: "" })
+            const mkF = await run("yz", `rt-26h-b1-fin-${ts}`, [{ collection: "txns", id: TX, op: "create", after: txRow(-(MARK + 7)) }, { collection: "bank", id: BK, op: "create", after: bkRow(-(MARK + 8)) }])
+            check("26h B1 setup: the owner records a transaction on the view project and a bank line", mkF.applied, JSON.stringify(mkF.rejected ?? ""))
+            const txOut = [outcome(await run("lily", `rt-26h-b1-tx-r-${ts}`, [{ collection: "txns", id: TX, op: "update", after: txRow(-(MARK + 7)) }])), outcome(await run("lily", `rt-26h-b1-tx-w-${ts}`, [{ collection: "txns", id: TX, op: "update", after: txRow(-1) }]))]
+            check("26h B1 同型 · transaction of a view project: right and wrong amount both refused", txOut.every((o) => o.startsWith("rejected")), JSON.stringify(txOut))
+            const bkOut = [outcome(await run("lily", `rt-26h-b1-bk-r-${ts}`, [{ collection: "bank", id: BK, op: "update", after: bkRow(-(MARK + 8)) }])), outcome(await run("lily", `rt-26h-b1-bk-w-${ts}`, [{ collection: "bank", id: BK, op: "update", after: bkRow(-1) }]))]
+            check("26h B1 同型 · bank line: right and wrong amount both refused", bkOut.every((o) => o.startsWith("rejected")), JSON.stringify(bkOut))
+            const payBefore = await db.operatingPayrollDraft.findUnique({ where: { workspaceId_actorKey: { workspaceId, actorKey: "yz" } } })
+            const payRow = { base: MARK + 9, overtime: 0, milestone: 0, separate: false }
+            const setPay = await run("yz", `rt-26h-b1-pay-${ts}`, [{ collection: "payroll", id: "yz", op: "update", after: payRow }])
+            const payOut = [outcome(await run("lily", `rt-26h-b1-pay-r-${ts}`, [{ collection: "payroll", id: "yz", op: "update", after: payRow }])), outcome(await run("lily", `rt-26h-b1-pay-w-${ts}`, [{ collection: "payroll", id: "yz", op: "update", after: { ...payRow, base: 1 } }]))]
+            check("26h B1 同型 · the owner's payroll draft: a member's right and wrong guess both refused", setPay.applied && payOut.every((o) => o.startsWith("rejected")), JSON.stringify({ payOut, set: setPay.rejected }))
+            if (payBefore) await db.operatingPayrollDraft.update({ where: { workspaceId_actorKey: { workspaceId, actorKey: "yz" } }, data: { baseAmount: payBefore.baseAmount, overtime: payBefore.overtime, milestone: payBefore.milestone, separate: payBefore.separate } })
+            else await db.operatingPayrollDraft.deleteMany({ where: { workspaceId, actorKey: "yz" } })
+            const CF = `CF-${VH}-B1`
+            await db.confirmedFact.create({ data: { id: resolveWorkbenchRowId("facts", CF), workspaceId, workbenchRef: CF, subjectRef: PV, period: "2031-01", field: "budget.projectBudget", value: MARK + 6, sourceKind: "manual", sourceLabel: "rt 26h", confirmedBy: "yz", confirmedByProfile: yzProfile.id } })
+            const fRow = (value: number) => ({ id: CF, f: "budget.projectBudget", p: PV, period: "2031-01", value, src: "manual" })
+            const fOut = [outcome(await run("lily", `rt-26h-b1-f-r-${ts}`, [{ collection: "facts", id: CF, op: "update", after: fRow(MARK + 6) }])), outcome(await run("lily", `rt-26h-b1-f-w-${ts}`, [{ collection: "facts", id: CF, op: "update", after: fRow(1) }]))]
+            check("26h B1 同型 · budget confirmation of a view project: right and wrong value both refused", fOut.every((o) => o.startsWith("rejected")), JSON.stringify(fOut))
+            await db.confirmedFact.deleteMany({ where: { workbenchRef: CF } })
+            await db.operatingTransaction.deleteMany({ where: { workbenchRef: TX } })
+            await db.operatingBankEntry.deleteMany({ where: { workbenchRef: BK } })
+          } finally {
+            if (vhTxns.length) await db.operatingTransaction.deleteMany({ where: { id: { in: vhTxns } } }).catch(() => {})
+            if (vhAssets.length) await db.operatingAsset.deleteMany({ where: { id: { in: vhAssets } } }).catch(() => {})
+          }
+        }
+
         // H1：project_id 對不到工作台專案（被刪掉、沒有工作台編號）→ 失效即收緊；store、ai/objects、下載、附件一致
         const { randomUUID } = await import("node:crypto")
         const noRef = await db.project.create({ data: { name: `rt 無編號專案-${ts}`, ownerId: lilyProfile.id, workspaceId }, select: { id: true } })

@@ -68,6 +68,13 @@ export const canViewProject = (level: ProjectAccessLevel) => level !== "none"
 export const canEditProjectFiles = (level: ProjectAccessLevel) => level === "owner" || level === "lead" || level === "edit"
 /** 機密檔（sensitivity=confidential）只給負責人與這個專案的帶領人。 */
 export const canSeeConfidential = (level: ProjectAccessLevel) => level === "owner" || level === "lead"
+/**
+ * 看得到這個專案的金額（第 26 輪補缺 26h · Owner #84）：交易（金額、對方、憑證）、預算、獎金比例與上限、
+ * 期的預算、合約與期款、歸進專案的收據照片。只給負責人、帶領人與「編輯」等級的參與者（含沒設定但有自己負責的工作）；
+ * 明確設成「檢視」的成員只看進度、任務、文件——伺服器 store 不送、下載授權回 404，與畫面「金額限參與者查看」一致。
+ * 里程碑獎金另有更嚴的一條（只給帶領人，Owner #9／#79，viewer-gate.ts）。
+ */
+export const canSeeProjectFinance = (level: ProjectAccessLevel) => level === "owner" || level === "lead" || level === "edit"
 /** 金流那道門進來的檔（收據照片、交易憑證、節奏表檔）：只有上傳者本人與負責人直接看得到。 */
 export const isReceiptAsset = (asset: { origin?: unknown }) => asset.origin === "cashflow"
 
@@ -80,6 +87,7 @@ export const isReceiptAsset = (asset: { origin?: unknown }) => asset.origin === 
  *   - 不屬於任何專案：非機密照給（space／作者另外判斷），機密只給負責人。
  *   - 金流收件的收據照片（origin=cashflow、不在專案上）：只有上傳者本人與負責人（第 26 輪補缺 26e NB1，
  *     與收件匣「成員只讀自己交的」同一條）。交易憑證另由下載授權依交易的可見範圍放行。
+ *   - 歸進專案的收據照片：看得到這個專案金額的人（canSeeProjectFinance；「檢視」不算）與上傳者本人（26h · Owner #84）。
  */
 export function canSeeAsset(input: {
   full: boolean
@@ -94,5 +102,7 @@ export function canSeeAsset(input: {
   if (input.receipt && !input.projectBound) return input.isAuthor
   if (!input.projectBound) return !input.confidential
   if (input.confidential) return canSeeConfidential(input.level)
+  // 歸進專案的收據照片是金額的一部分（26h · Owner #84）：「檢視」成員看不到，上傳者本人照給
+  if (input.receipt) return canSeeProjectFinance(input.level) || input.isAuthor
   return canViewProject(input.level) || input.isAuthor
 }
