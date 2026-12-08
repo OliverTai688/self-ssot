@@ -1313,6 +1313,8 @@ export async function fileAssetIntoFolder(
       space: true,
       authorKey: true,
       sensitivity: true,
+      // 26e：收據照片（origin=cashflow）只給上傳者與負責人——成員不能把別人的收據歸進自己的專案而讀到
+      origin: true,
     },
   })
   if (!asset) throw new ProjectDriveNotFoundError("找不到這個檔案。")
@@ -1616,7 +1618,7 @@ export async function resolveProjectDriveDownloadUrl(
   const workspaceId = await resolveProjectWorkspaceId(profileId, projectId)
   const asset = await db.operatingAsset.findFirst({
     where: { workspaceId, projectId, objectKey, deletedAt: null },
-    select: { bucket: true, objectKey: true, workspaceId: true, space: true, authorKey: true, projectId: true, sensitivity: true },
+    select: { bucket: true, objectKey: true, workspaceId: true, space: true, authorKey: true, projectId: true, sensitivity: true, origin: true },
   })
   if (!asset) throw new ProjectDriveNotFoundError("找不到這個檔案。")
   // 專案範圍（熱修 B3）：沒參與這個專案、或不是帶領人卻要機密檔 → 與「不存在」同一個回應，不簽網址
@@ -1671,6 +1673,7 @@ export async function listFolderContents(
       authorKey: true,
       projectId: true,
       sensitivity: true,
+      origin: true,
     },
     orderBy: [{ createdAt: "desc" }],
   })
@@ -1680,7 +1683,7 @@ export async function listFolderContents(
   const seatKeys = viewer.seatKey ? [viewer.seatKey] : []
   const assets = rawAssets
     .filter((a) => canSeatReadAsset(a, { workspaceId: a.workspaceId, seatKeys }) && assetVisibleAtLevel(a, level, viewer))
-    .map(({ workspaceId: _w, space: _s, authorKey: _a, projectId: _p, sensitivity: _x, ...rest }) => rest)
+    .map(({ workspaceId: _w, space: _s, authorKey: _a, projectId: _p, sensitivity: _x, origin: _o, ...rest }) => rest)
   return {
     folderId: folder.id,
     indexing: resolveIndexingPolicy({ folder, ancestors: ancestorsFromPath(folder, rows) }),

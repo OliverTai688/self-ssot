@@ -16,7 +16,7 @@ import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/ser
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
 import { SOFT_DELETE_RESTORE_DAYS, currentSoftDeleteScope, delegateNameOf, primaryKeyOf, withSoftDeleteScope, type SoftDeleteScope } from "@/lib/soft-delete"
 import { REJECTED_MAX_PER_BATCH, REJECTED_RATE_PER_MIN, auditCollections, auditEntity, auditStub, recordReadBack, rejectedRecently, rejectedValues } from "@/lib/services/operating-audit-values"
-import { canEditProjectFiles, canViewProject, normalizeMemberAccess, projectAccessLevel } from "@/lib/services/project-member-access"
+import { canEditProjectFiles, canViewProject, normalizeMemberAccess, participatingTaskWhere, projectAccessLevel } from "@/lib/services/project-member-access"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
   HIGH_RISK_COLLECTIONS,
@@ -469,7 +469,7 @@ async function projectAccess(ctx: ApplyContext, projectId: string): Promise<Proj
   const lead = project.ownerId === actorProfileId(ctx)
   // 參與＝可以整理（PROJ-03）：負責人明確設成「檢視」的人不能寫；沒設定的照舊看有沒有自己負責的工作。
   const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[ctx.actorKey] ?? null
-  const hasTask = !lead && !explicit && !!(await q().projectTask.findFirst({ where: { projectId, ownerKey: ctx.actorKey }, select: { id: true } }))
+  const hasTask = !lead && !explicit && !!(await q().projectTask.findFirst({ where: participatingTaskWhere(projectId, ctx.actorKey), select: { id: true } }))
   const level = projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
   const participant = canEditProjectFiles(level)
   // 看得到這個專案（含負責人設成「檢視」的人）：專案備註串（P-18）用這一條。
@@ -3094,6 +3094,16 @@ function toAttachments(value: unknown): Attachment[] {
 }
 
 const INTAKE_STATUSES = new Set(["draft", "unfiled", "posted", "discarded"])
+const INTAKE_FILE_NOT_YOURS = "找不到這個檔案；請重新上傳照片。"
+
+/** 這個 objectKey 是不是這位席位自己上傳、還沒刪掉的檔（資產表；舊 key 沒有那一列＝不是）。 */
+async function ownUploadedAsset(ctx: ApplyContext, objectKey: string): Promise<boolean> {
+  const asset = await q().operatingAsset.findFirst({
+    where: { workspaceId: ctx.workspaceId, objectKey, deletedAt: null },
+    select: { authorKey: true },
+  })
+  return !!asset && !!asset.authorKey && asset.authorKey === ctx.actorKey
+}
 
 async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("intake", change.id)
@@ -3130,6 +3140,12 @@ async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<vo
     postedRef: str(row.txn),
   }
   if (!isOwnerActor(ctx)) {
+    // 26e 安全修正：收件的照片會在負責人歸帳時原樣變成交易憑證（交易看得到的人就拿得到）。
+    // 所以成員只能放「自己上傳的」檔：新放的或換掉的 objectKey 要在資產表找得到、而且上傳者是自己；
+    // 找不到、或是別人的，同一個訊息拒絕（不透露那個 key 存不存在）。沒換照片（與資料庫同一個 key）不查。
+    const nextKey = toAttachment(row.file)?.objectKey ?? null
+    const prevKey = (toAttachment(existing?.file) ?? null)?.objectKey ?? null
+    if (nextKey && nextKey !== prevKey && !(await ownUploadedAsset(ctx, nextKey))) throw new ForbiddenChangeError(INTAKE_FILE_NOT_YOURS)
     // 已入帳（負責人歸帳過）的收件，成員不能再改：要更正請找負責人。
     // 報帳連結與憑證檔也算在內（第 27 輪安全驗證 B1）
     if (existing?.status === "posted" && !unchanged(existing, { status: data.status, amount: data.amount, onDate: data.onDate, projectRef: data.projectRef, title: data.title, reimbRef: data.reimbRef, file: toAttachment(row.file) })) throw new ForbiddenChangeError("已入帳的單據不能修改；需要更正請找負責人。")

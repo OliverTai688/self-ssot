@@ -54,3 +54,5 @@ _tmp_*
 # 第 26 輪補缺 26d：收據本機辨識的 tesseract worker 與核心（建置時由 scripts/copy-tesseract.mjs 從 node_modules 複製）
 /public/vendor/tesseract/
 /public/vendor/tesseract-core/
+# 第 26 輪補缺 26e：收據辨識模型權重（建置時由 scripts/copy-tesseract.mjs 下載鎖版本、比對 SHA-256 後放這裡）
+/public/vendor/tesseract-data/

@@ -7,7 +7,7 @@ import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
 import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
-import { canEditProjectFiles, normalizeMemberAccess, projectAccessLevel, type ProjectAccessLevel } from "@/lib/services/project-member-access"
+import { canEditProjectFiles, normalizeMemberAccess, participatingTaskWhere, projectAccessLevel, type ProjectAccessLevel } from "@/lib/services/project-member-access"
 import { db } from "@/lib/db"
 
 export const noStoreHeaders = { "Cache-Control": "private, no-store, max-age=0" }
@@ -81,7 +81,7 @@ export async function projectDriveAccess(actor: DriveMemberActor, projectId: str
   const lead = project.ownerId === actor.profileId
   const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[actor.seat] ?? null
   const hasTask =
-    !lead && !explicit && !!(await db.projectTask.findFirst({ where: { projectId, ownerKey: actor.seat }, select: { id: true } }))
+    !lead && !explicit && !!(await db.projectTask.findFirst({ where: participatingTaskWhere(projectId, actor.seat), select: { id: true } }))
   return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
 }
 

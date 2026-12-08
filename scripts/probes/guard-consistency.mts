@@ -38,7 +38,7 @@ const RUN = randomBytes(4).toString("hex").toUpperCase()
 const TAG = `GRD${RUN}`
 
 type Actor = "yz" | "lily"
-type Ctx = { key: string; label: string; actor: Actor; project: "X" | "A" | "L" | "V" }
+type Ctx = { key: string; label: string; actor: Actor; project: "X" | "A" | "L" | "V" | "U" }
 /** 三種身分（另加「成員帶領的專案」一欄，帶領人與參與者的權限不同；安全線 H2 再加「只能檢視的成員」一欄）。 */
 const CTXS: Ctx[] = [
   { key: "owner", label: "負責人", actor: "yz", project: "X" },
@@ -46,6 +46,8 @@ const CTXS: Ctx[] = [
   { key: "member-out", label: "沒參與成員", actor: "lily", project: "X" },
   { key: "member-lead", label: "成員帶領的專案", actor: "lily", project: "L" },
   { key: "member-view", label: "只能檢視的成員", actor: "lily", project: "V" },
+  // 26e 安全修正 NB-d：專案裡只有一筆「沒有工作台編號」的工作掛在成員名下。store／畫面判不參與，伺服器也要判不參與
+  { key: "member-unnumbered", label: "只有無編號工作的成員", actor: "lily", project: "U" },
 ]
 
 type Change = { collection: string; id: string; op: "create" | "update" | "delete"; after?: unknown }
@@ -206,11 +208,20 @@ async function main() {
       n++
       const k = `${TAG}-${n}`
       const pid = `PRJ-${k}`
-      const flavor = { X: ["yz", "負責人帶·沒參與"], A: ["yz", "負責人帶·成員參與"], L: ["lily", "成員帶領"], V: ["yz", "負責人帶·成員只能檢視"] }[c.project]
+      const flavor = { X: ["yz", "負責人帶·沒參與"], A: ["yz", "負責人帶·成員參與"], L: ["lily", "成員帶領"], V: ["yz", "負責人帶·成員只能檢視"], U: ["yz", "負責人帶·成員只有無編號工作"] }[c.project]
       await seedOk("yz", `project-${n}`, [
         { collection: "projects", id: pid, op: "create", after: { ...project(pid, flavor[0], `${k} ${flavor[1]}`), ...(c.project === "V" ? { members: { lily: "view" } } : {}) } },
         ...(c.project === "A" ? [{ collection: "issues", id: `ISS-${k}-L`, op: "create" as const, after: issue(`ISS-${k}-L`, pid, "lily") }] : []),
       ])
+      // 無編號工作只能直接寫資料庫（命令一定帶編號）；標題帶 RUN，收尾時一起清掉
+      if (c.project === "U") {
+        const seedPool = new Pool({ connectionString: dbUrl })
+        const r = await seedPool
+          .query(`insert into project_tasks (project_id, title, owner_key, operating_status, updated_at) select project_id, $2, 'lily', 'Todo', now() from operating_project_profiles where workbench_ref = $1`, [pid, `${TAG} 無編號工作 ${k}`])
+          .catch((e) => ({ rowCount: 0, error: String(e) }))
+        await seedPool.end()
+        if (r.rowCount !== 1) seedErrors.push(`unnumbered-task-${n}: ${"error" in r ? r.error : "專案沒有寫進資料庫"}`)
+      }
       const ids: Ids = { ord: n, pid, iss: `ISS-${k}`, ms: `MS-${k}`, ph: `PH-${k}`, cy: `CY-${k}`, ch: `CH-${k}`, msg: `MSG-${k}`, n: k, me: c.actor, period: `2033-${String((n % 12) + 1).padStart(2, "0")}`, rh: `RH-${k}`, cm: `CMT-${k}`, doc: `DOC-${k}`, ag: `DOC-AG-${k}-${c.project}`, th: `TH-${k}`, oc: `OCC-${k}` }
       idsFor.set(`${s.id}|${c.key}`, ids)
       await seedOk("yz", `seed-${n}`, [

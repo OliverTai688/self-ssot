@@ -7,7 +7,8 @@
  *   A. 預填解析：各種收據文字（電子發票、民國年、全形、千分位、NT$／NTD／新台幣、找零與稅額干擾）→ 金額日期；辨識不到退回 null
  *   B. 畫面（jsdom，真的點）：照片才有「辨識金額日期」；瀏覽器跑不動／載入失敗／辨識不到 → 一行「請手填」、欄位不動；
  *      第一次先顯示大小、可以取消；辨識到的只填進欄位（草稿），按「確認，下一張」才存；已經填的金額不覆蓋
- *   C. 靜態：辨識相關檔案沒有 AI 呼叫、AI 帳本、對外辨識服務；worker 與核心走自家網域；建置會複製；只在按下時動態載入
+ *   C. 靜態：辨識相關檔案沒有 AI 呼叫、AI 帳本、對外辨識服務；worker、核心與模型權重走自家網域（權重鎖版本＋SHA-256）；建置會複製；只在按下時動態載入
+ *   D. 收據照片的可見性（26e NB1）：只有上傳者本人與負責人；store 過濾與下載授權同一條（DB 實測在 ops:roundtrip）
  *
  * 辨識引擎本身在 jsdom 裡跑不動：用 node 的 module.register 把 `tesseract.js` 換成假的 createWorker（只在這支檢查裡），
  * 正式程式碼沒有任何測試掛勾。
@@ -74,12 +75,13 @@ register(
 )
 type FakeWorker = { recognize: (b: Blob, o?: unknown) => Promise<{ data: { text: string } }>; terminate: () => Promise<void> }
 const g = globalThis as unknown as Record<string, unknown>
-const engine = { calls: [] as unknown[][], text: '', fail: '', recognized: 0, opts: [] as unknown[] }
+const engine = { calls: [] as unknown[][], text: '', fail: '', recognized: 0, opts: [] as unknown[], onLoading: null as null | ((log: (m: { status: string; progress: number }) => void) => Promise<void>) }
 g.__roCreateWorker = async (...a: unknown[]): Promise<FakeWorker> => {
   engine.calls.push(a)
   const opts = (a[2] || {}) as { logger?: (m: { status: string; progress: number }) => void }
   opts.logger?.({ status: 'loading language traineddata', progress: 0.5 })
   await tick(5)
+  if (engine.onLoading && opts.logger) await engine.onLoading(opts.logger)
   if (engine.fail) throw new Error(engine.fail)
   return {
     recognize: async (_b: Blob, o?: unknown) => {
@@ -217,7 +219,8 @@ const IMG = (id: string, extra: Record<string, unknown> = {}) => ({ id, who: 'li
   const call = engine.calls[engine.calls.length - 1] || []
   const opts = (call[2] || {}) as Record<string, unknown>
   check('B 引擎：繁中＋英文、LSTM', JSON.stringify(call[0]) === JSON.stringify(['chi_tra', 'eng']) && call[1] === 1, call.slice(0, 2))
-  check('B worker 與辨識核心從自家網域（/vendor/…），不用 blob、不改模型來源', opts.workerPath === 'http://localhost/vendor/tesseract/7.0.0/worker.min.js' && opts.corePath === 'http://localhost/vendor/tesseract-core/7.0.0/' && opts.workerBlobURL === false && !('langPath' in opts), opts)
+  // assert-change: 26e NB2（Owner #81 不用第三方）——模型權重改由自家網域提供，langPath 從「不設（jsDelivr）」改成必須是 /vendor/tesseract-data/<鎖定版本>
+  check('B worker、辨識核心與模型權重都從自家網域（/vendor/…），不用 blob', opts.workerPath === 'http://localhost/vendor/tesseract/7.0.0/worker.min.js' && opts.corePath === 'http://localhost/vendor/tesseract-core/7.0.0/' && opts.workerBlobURL === false && opts.langPath === 'http://localhost/vendor/tesseract-data/1.0.0', opts)
   check('B 辨識時自動轉正（rotateAuto），歪掉的照片也讀得到', JSON.stringify(engine.opts[engine.opts.length - 1]) === JSON.stringify({ rotateAuto: true }), engine.opts)
   check('B 辨識到的金額、日期填進欄位', m.val('#fcAmt-R1') === '1280' && m.val('#fcDate-R1') === '2026-12-05', { amt: m.val('#fcAmt-R1'), d: m.val('#fcDate-R1') })
   check('B 一行提示：本機辨識、請核對後再確認', /本機辨識：金額 1,280、日期 2026-12-05（已填入，請核對後再確認）/.test(m.note()), m.note())
@@ -254,6 +257,48 @@ const IMG = (id: string, extra: Record<string, unknown> = {}) => ({ id, who: 'li
   m.wb.destroy()
 }
 
+{
+  // B8（26e NB4）：辨識列緊接在日期之後（金額、日期旁邊），在「是什麼／歸屬」之前
+  // B9（26e NB3）：第一次下載的進度只就地更新進度列：不重畫、縮圖的 uploads?key 不會跟著進度一直重抓
+  ;(await import('../src/lib/finance/receipt-ocr/ocr-client')).stopOcr()
+  ;(g.localStorage as Storage).removeItem('receipt-ocr-ready-7.0.0')
+  const m = await mount([IMG('R5')])
+  const at = (sel: string) => m.one(sel)
+  const follows = (a: Element | null, b: Element | null) => !!a && !!b && !!(a.compareDocumentPosition(b) & 4 /* FOLLOWING */)
+  const dateField = at('#fcDate-R5')?.closest('.fc-f') ?? null
+  const titleField = at('#fcTitle-R5')?.closest('.fc-f') ?? null
+  const row = at('[data-ro="R5"]')
+  check('B 辨識列在日期之後、「是什麼」之前（不再排在歸屬晶片後面）', follows(dateField, row) && follows(row, titleField) && row?.parentElement?.matches('.fc-fields'), { date: !!dateField, row: !!row, title: !!titleField })
+  engine.text = RECEIPT
+  const seen: Array<{ same: boolean; label: string; width: string; keyReqs: number }> = []
+  engine.onLoading = async (log) => {
+    const box0 = at('[data-ro-run="R5"]')
+    const keyReqs0 = requests.filter((r) => r.url.startsWith('/api/company/operating/uploads?key=')).length
+    for (let i = 1; i <= 30; i++) {
+      log({ status: 'loading language traineddata', progress: i / 30 })
+      await tick(2)
+      const box = at('[data-ro-run="R5"]')
+      seen.push({
+        same: box === box0 && !!box,
+        label: flat(box?.querySelector('[data-ro-label]') ?? null),
+        width: ((box?.querySelector('.ro-bar i') as HTMLElement | null)?.style.width) ?? '',
+        keyReqs: requests.filter((r) => r.url.startsWith('/api/company/operating/uploads?key=')).length - keyReqs0,
+      })
+    }
+  }
+  await m.click(at('[data-ro-btn="R5"]'))
+  await until(() => at('[data-ro-go]'))
+  await m.click(at('[data-ro-go]'))
+  await until(() => m.note())
+  engine.onLoading = null
+  const last = seen[seen.length - 1]
+  check('B 下載進度 30 跳：進度列是同一個節點（沒有整頁重畫）', seen.length === 30 && seen.every((x) => x.same), seen.map((x) => x.same))
+  check('B 下載進度就地更新：文字與寬度跟著走到 100%', /下載辨識模型 100%/.test(last?.label ?? '') && last?.width === '100%' && seen[9]?.width === '33%', { first: seen[0], tenth: seen[9], last })
+  check('B 下載進度不會讓縮圖的 uploads?key 被重抓（30 跳期間 0 次）', seen.every((x) => x.keyReqs === 0), seen.map((x) => x.keyReqs))
+  check('B 進度之後辨識照常完成、只預填', m.val('#fcAmt-R5') === '1280' && /本機辨識：金額 1,280/.test(m.note()), m.note())
+  m.wb.destroy()
+}
+
 check('B 畫面沒有 runtime 錯誤', errors.length === 0, errors.slice(0, 3))
 console.error = baseError
 
@@ -272,16 +317,46 @@ const fetches = [...code(files.ext).matchAll(/fetch\(([^)]*)\)/g)].map((x) => x[
 check('C 擴充只取回本人的照片（uploads?key=、短效網址、本機 data:），沒有其他對外請求', fetches.length === 3 && fetches.every((a) => /^'\/api\/company\/operating\/uploads\?key='|^downloadUrl$|^f\.data$/.test(a.trim())), fetches)
 check('C 照片前處理在本機 canvas；不支援濾鏡或出錯就用原圖', /prepareReceiptImage\(image\)/.test(files.client) && /OffscreenCanvas === "undefined"[^\n]*return image/.test(files.client) && /!\("filter" in g\)\) return image/.test(files.client) && /catch \{\n\s*return image/.test(files.client))
 check('C 用戶端與解析沒有 fetch／XHR／sendBeacon', ![files.client, files.parse].some((f) => /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(code(f))))
-check('C worker 與核心走自家網域、不用 blob worker', /workerPath: `\$\{origin\}\/vendor\/tesseract\/\$\{TESSERACT_VERSION\}\/worker\.min\.js`/.test(files.client) && /corePath: `\$\{origin\}\/vendor\/tesseract-core\/\$\{TESSERACT_CORE_VERSION\}\/`/.test(files.client) && /workerBlobURL: false/.test(files.client) && !/langPath|cdn\.jsdelivr|unpkg/.test(code(files.client)))
+// assert-change: 26e NB2——langPath 現在必須設、而且指向自家網域 /vendor/tesseract-data/<OCR_DATA_VERSION>；仍不准出現 CDN 網域
+check('C worker、核心與模型權重走自家網域、不用 blob worker', /workerPath: `\$\{origin\}\/vendor\/tesseract\/\$\{TESSERACT_VERSION\}\/worker\.min\.js`/.test(files.client) && /corePath: `\$\{origin\}\/vendor\/tesseract-core\/\$\{TESSERACT_CORE_VERSION\}\/`/.test(files.client) && /workerBlobURL: false/.test(files.client) && /langPath: `\$\{origin\}\/vendor\/tesseract-data\/\$\{OCR_DATA_VERSION\}`/.test(files.client) && !/cdn\.jsdelivr|unpkg|https?:\/\//.test(code(files.client)))
 const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; dependencies: Record<string, string> }
 const tjs = JSON.parse(read('node_modules/tesseract.js/package.json')) as { version: string; license: string }
 const core = JSON.parse(read(path.join(realpathSync('node_modules/tesseract.js'), '..', 'tesseract.js-core', 'package.json'))) as { version: string; license: string }
 check('C 版本一致：用戶端常數＝安裝的 tesseract.js／core（Apache-2.0）', files.client.includes(`TESSERACT_VERSION = "${tjs.version}"`) && files.client.includes(`TESSERACT_CORE_VERSION = "${core.version}"`) && pkg.dependencies['tesseract.js'] === tjs.version && tjs.license === 'Apache-2.0' && core.license === 'Apache-2.0', { tjs, core })
 check('C 建置先把 worker 與核心複製到 public/vendor（不進 git）', /node scripts\/copy-tesseract\.mjs/.test(pkg.scripts.build) && /\/public\/vendor\/tesseract\//.test(read('.gitignore')) && /\/public\/vendor\/tesseract-core\//.test(read('.gitignore')))
+// 26e NB2：模型權重也在建置時放到自家網域：鎖版本、寫死 SHA-256、不符就讓建置失敗；不進 git
+const copyScript = read('scripts/copy-tesseract.mjs')
+const dataVer = (files.client.match(/OCR_DATA_VERSION = "([^"]+)"/) || [])[1]
+check('C 模型權重：用戶端與建置腳本鎖同一版（@tesseract.js-data@<版本>）', !!dataVer && copyScript.includes(`DATA_VERSION = "${dataVer}"`) && /@tesseract\.js-data\/\$\{lang\}@\$\{DATA_VERSION\}/.test(copyScript), dataVer)
+const hashes = [...copyScript.matchAll(/lang: "(chi_tra|eng)", bytes: \d+, sha256: "([0-9a-f]{64})"/g)].map((x) => x[1])
+check('C 模型權重：繁中、英文各寫死一個 SHA-256，下載與複製後都比對，不符 process.exit(1)', hashes.join(',') === 'chi_tra,eng' && /hash !== w\.sha256/.test(copyScript) && (copyScript.match(/process\.exit\(1\)/g) || []).length >= 2, hashes)
+check('C 模型權重放 public/vendor/tesseract-data（不進 git）', /\/public\/vendor\/tesseract-data\//.test(read('.gitignore')) && /"public", "vendor", "tesseract-data"/.test(copyScript))
 const rt = readFileSync(new URL(runtimePath, import.meta.url), 'utf8')
 check('C 只在按下時動態載入（runtime 沒有靜態 import 辨識引擎）', rt.includes("import('@/lib/finance/receipt-ocr/ocr-client')") && !/^import .*(tesseract|receipt-ocr)/m.test(rt))
 check('C 樣式只用主題 token（hex 只出現在 var() 的備援值）', !/#[0-9a-fA-F]{3,8}/.test(files.css.replace(/var\([^)]*\)/g, '')))
 check('C 手機（≤820）可點範圍至少 --tap-min', /@media\(max-width:820px\)\{[^}]*min-height:var\(--tap-min,40px\)/.test(files.css.replace(/\s+/g, '')))
+
+/* ---------- D. 收據照片的可見性（26e NB1；資料庫實測在 ops:roundtrip 的 NB1 段） ---------- */
+{
+  const { memberCanSeeAsset } = await import('../src/lib/services/operating-store-scope')
+  const { canSeeAsset } = await import('../src/lib/services/project-member-access')
+  const levels = new Map()
+  const receipt = (author: string, extra: Record<string, unknown> = {}) => ({ id: 'AST-CASH-' + author, origin: 'cashflow', author, space: 'team', projectId: '', sensitivity: '', ...extra })
+  check('D 成員的 store 不含負責人的收據照片（origin=cashflow）', !memberCanSeeAsset(receipt('yz'), levels, ['lily']))
+  check('D 成員的 store 仍含自己上傳的收據照片', memberCanSeeAsset(receipt('lily'), levels, ['lily']))
+  check('D 其他團隊檔（日誌／文件庫，不在專案上）照舊給成員', memberCanSeeAsset({ ...receipt('yz'), origin: 'journal' }, levels, ['lily']) && memberCanSeeAsset({ ...receipt('yz'), origin: 'library' }, levels, ['lily']))
+  check('D 規則在 canSeeAsset：收據只給上傳者與負責人（full）', !canSeeAsset({ full: false, projectBound: false, level: 'none', confidential: false, isAuthor: false, receipt: true }) && canSeeAsset({ full: false, projectBound: false, level: 'none', confidential: false, isAuthor: true, receipt: true }) && canSeeAsset({ full: true, projectBound: false, level: 'none', confidential: false, isAuthor: false, receipt: true }))
+  const svc = read('src/lib/services/operating-assets.service.ts')
+  check('D 下載授權：未歸專案的收據照片非本人非負責人回 404（AssetNotFoundError，不是 403）；例外只有看得到的交易憑證與自己收件的照片', /isReceiptAsset\(asset\) && !asset\.projectId && !params\.isOwnerSeat && !viewer\.full[^\n]*\n\s*if \(!\(await txnAttachmentVisible\(workspaceId, objectKey, viewer\)\) && !\(await ownIntakeHasKey\(workspaceId, objectKey, seatKeys\)\)\) \{\n\s*throw new AssetNotFoundError\(\)/.test(svc))
+  const cmd = read('src/lib/services/operating-commands.service.ts')
+  check('D 收件寫入：成員新放或換掉的照片 key 要是自己上傳的（資產表 authorKey），否則同一個訊息拒絕', /if \(nextKey && nextKey !== prevKey && !\(await ownUploadedAsset\(ctx, nextKey\)\)\) throw new ForbiddenChangeError\(INTAKE_FILE_NOT_YOURS\)/.test(cmd) && /return !!asset && !!asset\.authorKey && asset\.authorKey === ctx\.actorKey/.test(cmd))
+  const drive = read('src/lib/services/project-drive.service.ts')
+  check('D 專案硬碟歸檔、下載、列清單的查詢都帶 origin（收據規則在那裡也生效）', (drive.match(/origin: true/g) || []).length >= 3)
+  // 26e 安全修正 NB-d：伺服器「以工作判參與」只有一個寫法（participatingTaskWhere），與 store 一樣排除無工作台編號的工作
+  const pma = read('src/lib/services/project-member-access.ts')
+  const taskSites = ['src/lib/services/asset-project-access.ts', 'src/lib/services/drive-route-actor.ts', 'src/lib/services/operating-commands.service.ts'].map((f) => read(f))
+  check('D 以工作判參與：共用 participatingTaskWhere（任務與專案都要有工作台編號），三個伺服器入口都用它、沒有各寫一套', /workbenchRef: \{ not: null \},\n\s*project: \{ operatingProfile: \{ is: \{ workbenchRef: \{ not: null \} \} \} \}/.test(pma) && taskSites.every((src) => /projectTask\.findFirst\(\{ where: participatingTaskWhere\(/.test(src) && !/projectTask\.findFirst\(\{ where: \{ projectId, ownerKey/.test(src)))
+}
 
 console.log(`\n${pass}/${pass + fail} passed`)
 process.exit(fail ? 1 : 0)

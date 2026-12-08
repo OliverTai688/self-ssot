@@ -74,6 +74,7 @@ const KINDS: Record<string, string> = {
   CONFFILE: "參與專案裡的機密檔（只給帶領人）",
   CONFCO: "公司層級機密檔",
   PRIVASSET: "負責人私人空間的檔案",
+  OWNRCPT: "負責人的收據照片（金流收件，origin=cashflow；26e：只有上傳者與負責人）",
   PRIVDOC: "負責人私人文件物件",
   PRIVFILE: "負責人私人文件庫檔案",
   TXNCO: "負責人／公司層級交易",
@@ -340,6 +341,8 @@ async function main() {
   await asset("CONFCO", MARK("CONFCO"), { sensitivity: "confidential", sensitivitySource: "probe" })
   await asset("PRIVASSET", MARK("PRIVASSET"), { space: "personal" })
   await asset("PAFILE", CTRL("PAFILE"), { projectId: paId })
+  // 26e：負責人的收據照片（不在專案上）。名稱與 OCR 文字都帶標記，所有 GET 路由掃得到
+  await asset("OWNRCPT", MARK("OWNRCPT"), { origin: "cashflow", kind: "image", mimeType: "image/jpeg" })
 
   const sessions: string[] = []
   const drafts: string[] = []

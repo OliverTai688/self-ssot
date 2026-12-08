@@ -5,6 +5,8 @@ import { db } from "@/lib/db"
 import {
   canSeeAsset,
   canViewProject,
+  isReceiptAsset,
+  participatingTaskWhere,
   normalizeMemberAccess,
   projectAccessLevel,
   type ProjectAccessLevel,
@@ -61,11 +63,11 @@ export async function projectLevelForViewer(viewer: AssetScopeViewer, projectId:
   const explicit = viewer.seatKey ? normalizeMemberAccess(project.operatingProfile.memberAccess)[viewer.seatKey] ?? null : null
   const hasTask =
     !lead && !explicit && !!viewer.seatKey &&
-    !!(await db.projectTask.findFirst({ where: { projectId, ownerKey: viewer.seatKey }, select: { id: true } }))
+    !!(await db.projectTask.findFirst({ where: participatingTaskWhere(projectId, viewer.seatKey), select: { id: true } }))
   return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
 }
 
-type ScopedAsset = { projectId: string | null; sensitivity: string | null; authorKey: string | null }
+type ScopedAsset = { projectId: string | null; sensitivity: string | null; authorKey: string | null; origin?: string | null }
 
 /** 已知這個專案的參與等級時的判斷（同一個專案的多個檔只查一次等級）。規則本身在 canSeeAsset。 */
 export function assetVisibleAtLevel(asset: ScopedAsset, level: ProjectAccessLevel, viewer: AssetScopeViewer): boolean {
@@ -75,6 +77,7 @@ export function assetVisibleAtLevel(asset: ScopedAsset, level: ProjectAccessLeve
     level,
     confidential: asset.sensitivity === "confidential",
     isAuthor: !!viewer.seatKey && asset.authorKey === viewer.seatKey,
+    receipt: isReceiptAsset(asset),
   })
 }
 

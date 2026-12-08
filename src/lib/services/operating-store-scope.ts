@@ -27,7 +27,7 @@
  */
 
 import { findingScopeFor } from "@/lib/services/operating-findings-scope"
-import { canSeeAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
+import { canSeeAsset, isReceiptAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
 import { KEYED_COLLECTIONS, PERSISTED_COLLECTIONS, identifyRow, snapshotCollections, type CollectionSnapshot, type PersistedCollection } from "@/lib/ui-data/yuanzhan/operating-commands"
 
 type Row = Record<string, unknown>
@@ -87,6 +87,7 @@ export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessL
     level: projectId ? (levels.get(projectId) ?? "none") : "none",
     confidential: str(asset.sensitivity) === "confidential",
     isAuthor: !!str(asset.author) && seatKeys.includes(str(asset.author)),
+    receipt: isReceiptAsset(asset),
   })
 }
 

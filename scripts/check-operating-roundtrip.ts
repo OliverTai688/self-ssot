@@ -624,6 +624,17 @@ async function main() {
         })
       const snap = async (ref: string) => JSON.stringify(await rowOf(ref))
       const forbidden = (res: { applied: boolean; rejected?: { code?: string } }) => !res.applied && res.rejected?.code === "forbidden"
+      // 26e：成員的收件只能放自己上傳的照片（資產表上傳者＝自己）。fileA／fileB 是 lily 上傳的；OWNK 是負責人的收據
+      const OWNK = `operating/intake/${K}/owner-receipt.jpg`
+      const PHOTO = `operating/intake/${K}/owner-replaced.jpg`
+      const int27Assets = await Promise.all(
+        ([[fileA.objectKey, "lily", "A"], [fileB.objectKey, "lily", "B"], [OWNK, "yz", "O"], [PHOTO, "yz", "P"]] as const).map(([objectKey, authorKey, k]) =>
+          db.operatingAsset.create({
+            data: { workspaceId, refCode: `AST-RT-${K}-${k}`, workbenchRef: `AST-RT-${K}-${k}`, kind: "image", displayName: `rt 收件照片-${k}.jpg`, bucket: "rt-proof", objectKey, mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey, origin: "cashflow" },
+            select: { id: true },
+          }),
+        ),
+      )
       try {
         // 1. 成員自己的草稿：建立、修改、刪除都可以
         const c1 = await run("lily", `rt-int27-create-${ts}`, [{ collection: "intake", id: IL, op: "create", after: intake(IL, "lily", { amt: null, st: "draft" }) }])
@@ -684,8 +695,39 @@ async function main() {
         const otherDel = await run("lily", `rt-int27-other-del-${ts}`, [{ collection: "intake", id: IY, op: "delete" }])
         check("INTAKE-27 · a member cannot delete someone else's intake", forbidden(otherDel), JSON.stringify(otherDel.rejected ?? "applied"))
         check("INTAKE-27 · someone else's intake is unchanged in the DB", (await snap(IY)) === theirs, `${theirs} → ${await snap(IY)}`)
+
+        // 6.（26e 安全修正）成員不能把別人的收據 key「洗」進自己的收件：負責人歸帳時照片會原樣變成交易憑證
+        const IW = `INT-${K}-W`
+        const fileOf = (objectKey: string) => ({ ...fileA, objectKey, name: "借來的.jpg" })
+        const launder = await run("lily", `rt-int27-launder-${ts}`, [{ collection: "intake", id: IW, op: "create", after: intake(IW, "lily", { st: "draft", file: fileOf(OWNK) }) }])
+        check("NB1-LAUNDER · a member cannot file the owner's receipt key in her own intake (rejected)", forbidden(launder), JSON.stringify(launder.rejected ?? "applied"))
+        const keyInDb = await db.operatingIntakeItem.count({ where: { workspaceId, file: { path: ["objectKey"], equals: OWNK } } })
+        check("NB1-LAUNDER · the owner's key did not reach the DB", keyInDb === 0 && !(await rowOf(IW)), String(keyInDb))
+        const ghost = await run("lily", `rt-int27-ghost-${ts}`, [{ collection: "intake", id: IW, op: "create", after: intake(IW, "lily", { st: "draft", file: fileOf(`operating/intake/${K}/does-not-exist.jpg`) }) }])
+        check("NB1-LAUNDER · a key with no asset row is rejected the same way (same message: existence is not revealed)", forbidden(ghost) && ghost.rejected?.message === launder.rejected?.message, JSON.stringify([ghost.rejected, launder.rejected]))
+        const own = await run("lily", `rt-int27-own-${ts}`, [{ collection: "intake", id: IW, op: "create", after: intake(IW, "lily", { st: "draft", file: fileA }) }])
+        check("NB1-LAUNDER · a member can still file her own uploaded photo", own.applied, JSON.stringify(own.rejected ?? ""))
+        const swapBefore = await snap(IW)
+        const swap = await run("lily", `rt-int27-swap-${ts}`, [{ collection: "intake", id: IW, op: "update", after: intake(IW, "lily", { st: "draft", file: fileOf(OWNK) }) }])
+        check("NB1-LAUNDER · a member cannot swap her intake photo for the owner's receipt key", forbidden(swap) && (await snap(IW)) === swapBefore, JSON.stringify(swap.rejected ?? "applied"))
+        const posting = await run("yz", `rt-int27-launder-post-${ts}`, [{ collection: "txns", id: `T-${K}-W`, op: "create", after: { id: `T-${K}-W`, d: "2026-11-25", t: "rt 歸帳", p: "公司層級", cat: "其他", amt: -100, pass: false, v: ["收據"], files: [fileA], note: "由收件 " + IW } }])
+        check("NB1-LAUNDER setup: the owner posts the member's (own) photo as a voucher", posting.applied, JSON.stringify(posting.rejected ?? ""))
+        // 負責人替成員換照片（cfAttachIntake）：新照片上傳者是負責人，成員看自己的收件仍拿得到；別人拿不到
+        const replace = await run("yz", `rt-int27-replace-${ts}`, [{ collection: "intake", id: IW, op: "update", after: intake(IW, "lily", { st: "draft", file: fileOf(PHOTO) }) }])
+        check("NB1-REPLACE setup: the owner replaces the photo on the member's intake", replace.applied, JSON.stringify(replace.rejected ?? ""))
+        const unchangedResend = await run("lily", `rt-int27-replace-resend-${ts}`, [{ collection: "intake", id: IW, op: "update", after: intake(IW, "lily", { st: "draft", amt: 321, file: fileOf(PHOTO) }) }])
+        check("NB1-REPLACE · the member can keep editing her intake that carries the owner-uploaded photo (key unchanged)", unchangedResend.applied, JSON.stringify(unchangedResend.rejected ?? ""))
+        const { resolveDownloadGrant: rdg, AssetNotFoundError: ANF } = await import("../src/lib/services/operating-assets.service")
+        const g = async (objectKey: string, who: "yz" | "lily", profileId: string, seatKeys: string[]) =>
+          rdg({ workspaceId, objectKey, seatKeys, isOwnerSeat: who === "yz", profileId }).then(() => "ok", (e) => (e instanceof ANF ? "404" : String(e)))
+        check("NB1-REPLACE · the member still gets the photo on her own intake", (await g(PHOTO, "lily", lilyProfile.id, ["lily"])) === "ok")
+        check("NB1-LAUNDER · the member still cannot get the owner's other receipt", (await g(OWNK, "lily", lilyProfile.id, ["lily"])) === "404")
+        await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: `T-${K}-W` } })
+        await db.operatingIntakeItem.deleteMany({ where: { workspaceId, workbenchRef: IW } })
       } finally {
-        await db.operatingIntakeItem.deleteMany({ where: { workspaceId, workbenchRef: { in: [IL, IY] } } }).catch(() => {})
+        await db.operatingIntakeItem.deleteMany({ where: { workspaceId, workbenchRef: { in: [IL, IY, `INT-${K}-W`] } } }).catch(() => {})
+        await db.operatingTransaction.deleteMany({ where: { workspaceId, workbenchRef: `T-${K}-W` } }).catch(() => {})
+        await db.operatingAsset.deleteMany({ where: { id: { in: int27Assets.map((a) => a.id) } } }).catch(() => {})
       }
     }
 
@@ -1615,6 +1657,156 @@ async function main() {
         const hYz = await Promise.all(assetSpecs.map((a) => hydrate("yz", a.key)))
         check("B3 · AI attachment: the owner passes the gate for every file", hYz.every((h, i) => !h.includes("沒有權限讀") && h.includes(assetSpecs[i].name)), JSON.stringify(hYz))
 
+        // 26e NB1：金流收件的收據照片（origin=cashflow、不在專案上）只有上傳者本人與負責人拿得到下載網址。
+        // 其他人一律 404（與不存在的 key 同一個回應），store 也不送這一列；已經成為交易憑證的，交易看得到的人才拿得到。
+        {
+          const rk = (key: string) => `operating/${workspaceId}/asset/rt/${ts}-receipt-${key}.jpg`
+          const receiptSpecs = [
+            { key: "YZ", author: "yz" },
+            { key: "LILY", author: "lily" },
+            { key: "TXA", author: "yz" },
+            { key: "TXX", author: "yz" },
+            { key: "TXC", author: "yz" },
+            { key: "MULTI", author: "yz" },
+            { key: "PRJ", author: "yz" },
+          ] as const
+          for (const r of receiptSpecs) {
+            const row = await db.operatingAsset.create({
+              data: {
+                workspaceId, refCode: ref(`RC-${r.key}`), workbenchRef: ref(`RC-${r.key}`), kind: "image", displayName: `rt 收據-${r.key}-${ts}.jpg`, bucket: "rt-proof",
+                objectKey: rk(r.key), mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: r.author, origin: "cashflow",
+                // 26e 修正：歸進專案的收據照專案規則（與 canSeeAsset／store 同一條）
+                ...(r.key === "PRJ" ? { projectId: paId } : {}),
+              },
+              select: { id: true },
+            })
+            assetIds.push(row.id)
+          }
+          const rtTxnIds: string[] = []
+          try {
+            // MULTI：同一張收據掛在兩筆交易上，先建的那筆（PX）成員看不到、後建的（PA）看得到 → 任一筆看得到就放行
+            for (const [tag, key, projectRef] of [["TXA", "TXA", PA], ["TXX", "TXX", PX], ["TXC", "TXC", null], ["MX", "MULTI", PX], ["MA", "MULTI", PA]] as const) {
+              const t = await db.operatingTransaction.create({
+                data: { workspaceId, onDate: new Date("2026-12-05"), title: `rt 收據交易-${tag}-${ts}`, workbenchRef: `TXN-RT-${ts}-${tag}`, projectRef, amount: -100, attachments: [{ name: `${key}.jpg`, objectKey: rk(key) }] },
+                select: { id: true },
+              })
+              rtTxnIds.push(t.id)
+            }
+            const lilyAssetSet = await assetsOf(lilyProfile.id)
+            const lilyAssetsHas = (r: string) => lilyAssetSet.has(r)
+            const rGrant = async (who: "yz" | "lily", key: string) => {
+              try {
+                await resolveDownloadGrant({ workspaceId, objectKey: rk(key), seatKeys: [who], isOwnerSeat: who === "yz", profileId: who === "yz" ? yzProfile.id : lilyProfile.id })
+                return { ok: true, notFound: false, text: "" }
+              } catch (error) {
+                return { ok: false, notFound: error instanceof AssetNotFoundError, text: error instanceof Error ? error.message : String(error) }
+              }
+            }
+            const own = await rGrant("lily", "YZ")
+            check("NB1 · download: a member with the owner's receipt key → 404 (not 403), nothing signed", !own.ok && own.notFound, JSON.stringify(own))
+            // 不存在的 key 會一路查到舊路徑（要 bucket 名稱）；臨時庫沒有 R2 環境變數就借一個名字，查完還原
+            const bucketBefore = process.env.R2_BUCKET_NAME
+            process.env.R2_BUCKET_NAME = bucketBefore ?? "rt-proof"
+            const missing = await rGrant("lily", "NOPE")
+            if (bucketBefore === undefined) delete process.env.R2_BUCKET_NAME
+            check("NB1 · download: the 404 is the same response as a key that does not exist", !missing.ok && missing.notFound && missing.text === own.text, JSON.stringify({ own, missing }))
+            check("NB1 · download: the uploader (member) gets their own receipt", (await rGrant("lily", "LILY")).ok)
+            check("NB1 · download: the owner gets a member's receipt", (await rGrant("yz", "LILY")).ok)
+            check("NB1 · download: the owner gets their own receipt", (await rGrant("yz", "YZ")).ok)
+            check("NB1 · download: a receipt filed into a transaction of a project the member is in → the member gets it (voucher)", (await rGrant("lily", "TXA")).ok)
+            const txx = await rGrant("lily", "TXX")
+            check("NB1 · download: a receipt filed into a transaction of a project the member is not in → 404", !txx.ok && txx.notFound, JSON.stringify(txx))
+            const txc = await rGrant("lily", "TXC")
+            check("NB1 · download: a receipt filed into a company-level transaction → 404 for a member", !txc.ok && txc.notFound, JSON.stringify(txc))
+            check("NB1 · download: the owner gets every receipt", (await Promise.all(["YZ", "LILY", "TXA", "TXX", "TXC"].map((k) => rGrant("yz", k)))).every((g) => g.ok))
+            check("NB1 · download: a receipt on several transactions → any one the member can see is enough (not just the first row)", (await rGrant("lily", "MULTI")).ok)
+            check("NB1 · download: a receipt filed into a project follows the project rule (participant gets it), same as the store", (await rGrant("lily", "PRJ")).ok && lilyAssetsHas(ref("RC-PRJ")))
+            // 另一個成員（不是上傳者、不是負責人）：目前席位只有 yz／lily 兩種身分，這裡用一個沒有席位的 Profile 代表
+            const other = await db.profile.upsert({ where: { email: `rt-other-${ts}@example.test` }, create: { email: `rt-other-${ts}@example.test`, fullName: "rt other", role: "PARTNER" }, update: {}, select: { id: true } })
+            try {
+              const o = await resolveDownloadGrant({ workspaceId, objectKey: rk("LILY"), seatKeys: ["other"], isOwnerSeat: false, profileId: other.id }).then(() => "ok", (e) => (e instanceof AssetNotFoundError ? "404" : String(e)))
+              check("NB1 · download: someone who is neither the uploader nor the owner → 404", o === "404", o)
+            } finally {
+              await db.profile.delete({ where: { id: other.id } }).catch(() => undefined)
+            }
+            const lilyStoreAssets = JSON.stringify(((await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, unknown>).assets ?? [])
+            check("NB1 · store: a member's store has no row, name or key of the owner's receipt", !lilyStoreAssets.includes(rk("YZ")) && !lilyStoreAssets.includes(`rt 收據-YZ-${ts}`) && !lilyStoreAssets.includes(ref("RC-YZ")))
+            check("NB1 · store: a member's store still has their own receipt", lilyStoreAssets.includes(ref("RC-LILY")))
+            const yzStoreAssets = await assetsOf(yzProfile.id)
+            check("NB1 · store: the owner's store has every receipt", receiptSpecs.every((r) => yzStoreAssets.has(ref(`RC-${r.key}`))))
+            const hR = await hydrate("lily", "RC-YZ")
+            check("NB1 · AI attachment: the owner's receipt is not hydrated for a member", hR.includes("沒有權限讀") && !hR.includes(`rt 收據-YZ-${ts}`), hR)
+          } finally {
+            if (rtTxnIds.length) await db.operatingTransaction.deleteMany({ where: { id: { in: rtTxnIds } } })
+          }
+        }
+
+        // 26e 安全修正 NB-d：伺服器的「以工作判參與」與 store 同一條（participatingTaskWhere）。
+        // 成員只有一筆「沒有工作台編號」的工作 → store 判不參與（交易與金額遮蔽），下載授權、專案硬碟、寫入守門也都要判不參與；
+        // 有編號的工作 → 照常參與；工作軟刪除 → 不參與。
+        {
+          const NB = `NBD-${ts}`
+          const PT = `PRJ-${NB}-T` // lily 只有無編號工作
+          const PE = `PRJ-${NB}-E` // lily 有有編號工作
+          const PD = `PRJ-${NB}-D` // lily 的工作已軟刪除
+          const mkP = await run("yz", `rt-nbd-setup-${ts}`, [PT, PE, PD].map((id) => ({ collection: "projects", id, op: "create" as const, after: project(id, "yz", `NB-d ${id}`) })))
+          check("NB-d setup: the owner creates three projects", mkP.applied, JSON.stringify(mkP.rejected ?? ""))
+          const pidOf = async (r: string) => (await db.operatingProjectProfile.findFirst({ where: { workbenchRef: r }, select: { projectId: true } }))?.projectId ?? ""
+          const [ptId, peId, pdId] = [await pidOf(PT), await pidOf(PE), await pidOf(PD)]
+          const nbTasks: string[] = []
+          const nbTxns: string[] = []
+          const nbAssets: string[] = []
+          try {
+            nbTasks.push((await db.projectTask.create({ data: { projectId: ptId, title: "NB-d 無編號工作", ownerKey: "lily", operatingStatus: "Todo" }, select: { id: true } })).id)
+            nbTasks.push((await db.projectTask.create({ data: { projectId: peId, title: "NB-d 有編號工作", workbenchRef: `ISS-${NB}-E`, ownerKey: "lily", operatingStatus: "Todo" }, select: { id: true } })).id)
+            const del = await db.projectTask.create({ data: { projectId: pdId, title: "NB-d 已刪工作", workbenchRef: `ISS-${NB}-D`, ownerKey: "lily", operatingStatus: "Todo" }, select: { id: true } })
+            nbTasks.push(del.id)
+            await db.projectTask.update({ where: { id: del.id }, data: { deletedAt: new Date() } })
+            const nk = (k: string) => `operating/${workspaceId}/asset/rt/${ts}-nbd-${k}.jpg`
+            for (const [k, projectRef, projectId, origin] of [
+              ["TR", PT, null, "cashflow"], ["ER", PE, null, "cashflow"], ["DR", PD, null, "cashflow"],
+              ["TF", null, ptId, "library"], ["EF", null, peId, "library"], ["DF", null, pdId, "library"],
+            ] as const) {
+              nbAssets.push((await db.operatingAsset.create({
+                data: { workspaceId, refCode: ref(`NBD-${k}`), workbenchRef: ref(`NBD-${k}`), kind: "image", displayName: `rt NB-d ${k}-${ts}.jpg`, bucket: "rt-proof", objectKey: nk(k), mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin, projectId },
+                select: { id: true },
+              })).id)
+              if (projectRef) {
+                nbTxns.push((await db.operatingTransaction.create({
+                  data: { workspaceId, onDate: new Date("2026-12-05"), title: `rt NB-d 交易-${k}-${ts}`, workbenchRef: `TXN-NBD-${ts}-${k}`, projectRef, amount: -77702, attachments: [{ name: `${k}.jpg`, objectKey: nk(k) }] },
+                  select: { id: true },
+                })).id)
+              }
+            }
+            const lilyStore = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>
+            const txnRefs = new Set((lilyStore.txns ?? []).map((t) => String(t.id)))
+            const assetRefs = new Set((lilyStore.assets ?? []).map((a) => String(a.id)))
+            const nbGrant = (k: string) =>
+              resolveDownloadGrant({ workspaceId, objectKey: nk(k), seatKeys: ["lily"], isOwnerSeat: false, profileId: lilyProfile.id }).then(() => "ok", (e) => (e instanceof AssetNotFoundError ? "404" : String(e)))
+            const { projectDriveAccess } = await import("../src/lib/services/drive-route-actor")
+            const driveLevel = (projectId: string) => projectDriveAccess({ profileId: lilyProfile.id, workspaceId, seat: "lily" }, projectId)
+
+            check("NB-d · only an unnumbered task: the store has no transaction of that project", !txnRefs.has(`TXN-NBD-${ts}-TR`))
+            check("NB-d · only an unnumbered task: that transaction's voucher → 404", (await nbGrant("TR")) === "404")
+            check("NB-d · only an unnumbered task: a file filed into that project → 404, and not in the store", (await nbGrant("TF")) === "404" && !assetRefs.has(ref("NBD-TF")))
+            check("NB-d · only an unnumbered task: the project drive level is none", (await driveLevel(ptId)) === "none")
+            const wPT = await run("lily", `rt-nbd-write-t-${ts}`, [{ collection: "issues", id: `ISS-${NB}-TW`, op: "create", after: issue(`ISS-${NB}-TW`, PT, "lily", "Todo") }])
+            check("NB-d · only an unnumbered task: writing into that project is refused (not a participant)", !wPT.applied && !(await db.projectTask.findFirst({ where: { workbenchRef: `ISS-${NB}-TW` } })), JSON.stringify(wPT.rejected ?? "applied"))
+
+            check("NB-d · a numbered task: the store has the transaction", txnRefs.has(`TXN-NBD-${ts}-ER`))
+            check("NB-d · a numbered task: the voucher and the project file → 200, file in the store", (await nbGrant("ER")) === "ok" && (await nbGrant("EF")) === "ok" && assetRefs.has(ref("NBD-EF")))
+            check("NB-d · a numbered task: the project drive level is edit", (await driveLevel(peId)) === "edit")
+
+            check("NB-d · a soft-deleted task: no transaction in the store, voucher and project file → 404", !txnRefs.has(`TXN-NBD-${ts}-DR`) && (await nbGrant("DR")) === "404" && (await nbGrant("DF")) === "404")
+            check("NB-d · a soft-deleted task: the project drive level is none", (await driveLevel(pdId)) === "none")
+          } finally {
+            await db.projectTask.deleteMany({ where: { workbenchRef: `ISS-${NB}-TW` } }).catch(() => {})
+            if (nbTxns.length) await db.operatingTransaction.deleteMany({ where: { id: { in: nbTxns } } }).catch(() => {})
+            if (nbAssets.length) await db.operatingAsset.deleteMany({ where: { id: { in: nbAssets } } }).catch(() => {})
+            if (nbTasks.length) await db.projectTask.deleteMany({ where: { id: { in: nbTasks } } }).catch(() => {})
+          }
+        }
+
         // H1：project_id 對不到工作台專案（被刪掉、沒有工作台編號）→ 失效即收緊；store、ai/objects、下載、附件一致
         const { randomUUID } = await import("node:crypto")
         const noRef = await db.project.create({ data: { name: `rt 無編號專案-${ts}`, ownerId: lilyProfile.id, workspaceId }, select: { id: true } })
@@ -1707,6 +1899,15 @@ async function main() {
         check("filing · the lead still cannot open it in AI or download it", (await denied(() => readableObject(lilyAi, "asset", ref("NC")))).status === 404 && !(await grant("lily", "NC")).ok)
         const fN2 = await fileTry(n2Id)
         check("filing · a readable team file can still be filed", fN2 === "ok", fN2)
+        // 26e 修正：成員（帶領人）不能把負責人的收據照片歸進自己帶的專案而讀到它（歸檔查詢現在帶 origin）
+        const rcpt = await db.operatingAsset.create({
+          data: { workspaceId, refCode: ref("RCF"), workbenchRef: ref("RCF"), kind: "image", displayName: `rt 負責人收據-${ts}.jpg`, bucket: "rt-proof", objectKey: keyOf("RCF"), mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "cashflow" },
+          select: { id: true },
+        })
+        assetIds.push(rcpt.id)
+        const fR = await fileTry(rcpt.id)
+        const rAfter = await db.operatingAsset.findUnique({ where: { id: rcpt.id }, select: { projectId: true } })
+        check("filing · a lead cannot pull the owner's receipt photo into their project", fR !== "ok" && !rAfter?.projectId && !fR.includes("負責人收據"), fR)
       } finally {
         if (extraSessionIds.length) {
           await db.operatingAiMessage.deleteMany({ where: { sessionId: { in: extraSessionIds } } }).catch(() => {})

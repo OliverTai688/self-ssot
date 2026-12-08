@@ -3,8 +3,9 @@
  *
  *   - 收據照依 #44 不送 AI、不接任何辨識服務、不記 AI 帳本：影像在本人的瀏覽器裡用 tesseract.js 辨識（繁中＋英文）。
  *   - 只有在本人按「辨識金額日期」時才動態載入這個模組與 tesseract.js（不進主 bundle）；辨識在 tesseract.js 的 Web Worker 裡跑。
- *   - worker 與辨識核心（wasm）由自己的網域提供（建置時 scripts/copy-tesseract.mjs 複製到 public/vendor/）；
- *     對外只下載辨識模型權重（traineddata，@tesseract.js-data 公開套件），第一次先顯示大小、可以取消，之後讀瀏覽器快取。
+ *   - worker、辨識核心（wasm）與辨識模型權重（traineddata）都由自己的網域提供（建置時 scripts/copy-tesseract.mjs
+ *     放到 public/vendor/；權重鎖 @tesseract.js-data 的版本並比對 SHA-256，第 26 輪補缺 26e NB2）。辨識時沒有任何對外請求；
+ *     第一次先顯示大小、可以取消，之後讀瀏覽器快取。
  *   - 辨識結果只當預填：放進本人的金額、日期欄位，本人確認或修改後才存。辨識不到或跑不動就照舊手填。
  */
 import { parseReceiptText, type ReceiptGuess } from "./parse"
@@ -12,8 +13,10 @@ import { parseReceiptText, type ReceiptGuess } from "./parse"
 /** 和 scripts/copy-tesseract.mjs 複製的版本一致（檢查腳本會比對 package 版本）。 */
 export const TESSERACT_VERSION = "7.0.0"
 export const TESSERACT_CORE_VERSION = "7.0.0"
+/** 辨識模型權重 @tesseract.js-data/{chi_tra,eng} 的版本（和 scripts/copy-tesseract.mjs 的 DATA_VERSION 一致）。 */
+export const OCR_DATA_VERSION = "1.0.0"
 export const OCR_LANGS = ["chi_tra", "eng"] as const
-/** 第一次要下載的大小：模型權重（繁中約 1.7 MB、英文約 3 MB，gzip）＋自家網域的辨識核心約 3.9 MB。 */
+/** 第一次要下載的大小：模型權重（繁中約 1.7 MB、英文約 3 MB，gzip）＋辨識核心約 3.9 MB，都從自家網域。 */
 export const OCR_DOWNLOAD_MB = 9
 const READY_KEY = `receipt-ocr-ready-${TESSERACT_VERSION}`
 
@@ -53,6 +56,7 @@ async function ensureWorker(onProgress: (ratio: number, status: string) => void,
       const w = (await createWorker([...OCR_LANGS], 1 /* OEM.LSTM_ONLY */, {
         workerPath: `${origin}/vendor/tesseract/${TESSERACT_VERSION}/worker.min.js`,
         corePath: `${origin}/vendor/tesseract-core/${TESSERACT_CORE_VERSION}/`,
+        langPath: `${origin}/vendor/tesseract-data/${OCR_DATA_VERSION}`,
         workerBlobURL: false,
         logger: (m: { status?: string; progress?: number }) => onProgress(typeof m.progress === "number" ? m.progress : 0, String(m.status ?? "")),
       })) as unknown as TesseractWorker

@@ -15,6 +15,8 @@
  * 純函式，伺服器（寫入守門、雲端資料夾路由、讀取過濾）與檢查腳本共用同一條。
  */
 
+import type { Prisma } from "@prisma/client"
+
 export type MemberLevel = "view" | "edit"
 export type ProjectAccessLevel = "owner" | "lead" | "edit" | "view" | "none"
 
@@ -45,10 +47,29 @@ export function projectAccessLevel(input: {
   return "none"
 }
 
+/**
+ * 「專案裡有自己負責的工作」在資料庫上的唯一寫法（26e 安全修正 NB-d）。伺服器端所有「以工作判參與」的查詢
+ * （下載授權與專案硬碟的 asset-project-access、雲端資料夾的 drive-route-actor、寫入守門的 operating-commands）
+ * 都用這一個，與 store 的 memberProjectIds／memberProjectLevels 同一條：
+ *   store 只收有工作台編號的工作（withRef），而且工作要掛在有工作台編號的專案上（issue.p 才不是空的）；
+ *   軟刪除的工作由 withSoftDelete 自動排除，兩邊一樣。
+ * 少任何一個條件，伺服器就會把「畫面上不參與（金額遮蔽）」的人判成參與，憑證與專案檔因此拿得到。
+ */
+export function participatingTaskWhere(projectId: string, seatKey: string) {
+  return {
+    projectId,
+    ownerKey: seatKey,
+    workbenchRef: { not: null },
+    project: { operatingProfile: { is: { workbenchRef: { not: null } } } },
+  } satisfies Prisma.ProjectTaskWhereInput
+}
+
 export const canViewProject = (level: ProjectAccessLevel) => level !== "none"
 export const canEditProjectFiles = (level: ProjectAccessLevel) => level === "owner" || level === "lead" || level === "edit"
 /** 機密檔（sensitivity=confidential）只給負責人與這個專案的帶領人。 */
 export const canSeeConfidential = (level: ProjectAccessLevel) => level === "owner" || level === "lead"
+/** 金流那道門進來的檔（收據照片、交易憑證、節奏表檔）：只有上傳者本人與負責人直接看得到。 */
+export const isReceiptAsset = (asset: { origin?: unknown }) => asset.origin === "cashflow"
 
 /**
  * 檔案物件看不看得到（熱修 round-10b B3）。成員的 store（operating-store-scope.ts）、下載簽網址、
@@ -57,6 +78,8 @@ export const canSeeConfidential = (level: ProjectAccessLevel) => level === "owne
  *   - 掛在專案上（projectBound）：參與等級不是 none 才看得到，自己上傳的非機密檔照給；機密檔只給帶領人。
  *     專案對不到（被刪掉、沒有工作台編號）＝等級 none —— 失效即收緊。
  *   - 不屬於任何專案：非機密照給（space／作者另外判斷），機密只給負責人。
+ *   - 金流收件的收據照片（origin=cashflow、不在專案上）：只有上傳者本人與負責人（第 26 輪補缺 26e NB1，
+ *     與收件匣「成員只讀自己交的」同一條）。交易憑證另由下載授權依交易的可見範圍放行。
  */
 export function canSeeAsset(input: {
   full: boolean
@@ -64,8 +87,11 @@ export function canSeeAsset(input: {
   level: ProjectAccessLevel
   confidential: boolean
   isAuthor: boolean
+  /** 金流收件的收據照片（isReceiptAsset）。沒給＝不是。 */
+  receipt?: boolean
 }): boolean {
   if (input.full) return true
+  if (input.receipt && !input.projectBound) return input.isAuthor
   if (!input.projectBound) return !input.confidential
   if (input.confidential) return canSeeConfidential(input.level)
   return canViewProject(input.level) || input.isAuthor

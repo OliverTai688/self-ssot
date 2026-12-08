@@ -2,7 +2,8 @@
    收據照本機辨識金額日期（第 26 輪補缺 26d · Owner #81）
    - 收據照依 #44 不送 AI、不記 AI 帳本、不接任何辨識服務：在本人的瀏覽器裡辨識（tesseract.js，
      Web Worker；worker 與核心由自家網域提供，只有辨識模型權重第一次從公開來源下載、之後讀快取）。
-   - 收件匣卡片與檢查器的金額／日期欄位下面多一顆「辨識金額日期」（只有照片才有）。
+   - 收件匣卡片與檢查器的日期欄位下面（緊接金額、日期，在「是什麼／歸屬」之前；26e NB4）多一顆「辨識金額日期」（只有照片才有）。
+   - 下載與辨識的進度只就地更新進度列（26e NB3），不整頁重畫：縮圖的短效網址不會因為進度被重抓。
    - 辨識出的金額、日期只當預填：填進這一筆的草稿欄位，本人核對或修改後按原本的確認才存。
      已經填了金額就不覆蓋，只在提示裡說辨識到多少。
    - 跑不動、載入失敗或辨識不到：一行提示，照舊手填。
@@ -21,9 +22,26 @@ const roBaseFields = fcFields;
 fcFields = function (x, onEnter) {
   const html = roBaseFields(x, onEnter);
   if (!x || !x.file || !cfIsImage(x.file) || !(x.file.objectKey || x.file.data || roLocal.has(x.file))) return html;
+  // 放在日期那一格之後：負責人的歸屬晶片很多時，按鈕與提示仍緊貼金額、日期
+  const d = html.indexOf('<span>日期</span>');
+  const end = d < 0 ? -1 : html.indexOf('</label>', d);
+  if (end >= 0) return html.slice(0, end + 8) + roRow(x) + html.slice(end + 8);
   const at = html.lastIndexOf('</div>');
   return at < 0 ? html + roRow(x) : html.slice(0, at) + roRow(x) + html.slice(at);
 };
+const roLabel = st => st.phase === 'loading' ? `下載辨識模型 ${Math.round((st.ratio || 0) * 100)}%` : '辨識中…（在你的裝置上）';
+/** 進度只改進度列本身（文字與寬度），不呼叫 render()。找不到（換頁了）就算了，下次 render 會依 RO.run 畫回來。 */
+function roPaintProgress(st) {
+  const pct = Math.round((st.ratio || 0) * 100);
+  root.querySelectorAll(`[data-ro-run="${CSS.escape(st.id)}"]`).forEach(box => {
+    const label = box.querySelector('[data-ro-label]');
+    if (label) label.textContent = roLabel(st);
+    const bar = box.querySelector('.ro-bar');
+    if (st.phase !== 'loading') { if (bar) bar.remove(); return; }
+    const fill = bar && bar.querySelector('i');
+    if (fill) fill.style.width = pct + '%';
+  });
+}
 
 function roRow(x) {
   const st = RO.run && RO.run.id === x.id ? RO.run : null;
@@ -34,8 +52,7 @@ function roRow(x) {
   }
   if (st) {
     const pct = Math.round((st.ratio || 0) * 100);
-    const label = st.phase === 'loading' ? `下載辨識模型 ${pct}%` : '辨識中…（在你的裝置上）';
-    return `<div class="ro-box ro-run" data-ro-run="${esc(x.id)}" role="status"><span>${esc(label)}</span>${st.phase === 'loading' ? `<span class="ro-bar"><i style="width:${pct}%"></i></span>` : ''}${btn('取消', () => roCancel(), 'data-ro-cancel')}</div>`;
+    return `<div class="ro-box ro-run" data-ro-run="${esc(x.id)}" role="status"><span data-ro-label>${esc(roLabel(st))}</span>${st.phase === 'loading' ? `<span class="ro-bar"><i style="width:${pct}%"></i></span>` : ''}${btn('取消', () => roCancel(), 'data-ro-cancel')}</div>`;
   }
   return `<div class="ro-line" data-ro="${esc(x.id)}">${btn(`${svg('search', 12)}辨識金額日期`, () => roStart(x.id), `data-ro-btn="${esc(x.id)}" ${RO.run ? 'disabled' : ''}`, 'ro-btn')}${note ? `<span class="ro-note${note.ok ? '' : ' miss'}" role="status" data-ro-note>${esc(note.text)}</span>` : ''}</div>`;
 }
@@ -98,7 +115,7 @@ async function roGo(download) {
       if (phase === st.phase && phase === 'running') return;
       st.phase = phase;
       st.ratio = ratio;
-      render();
+      roPaintProgress(st);
     }, ctrl.signal);
     if (RO.run !== st) return;
     RO.run = null;

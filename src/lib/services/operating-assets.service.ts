@@ -3,7 +3,8 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 
 import { db } from "@/lib/db"
-import { assetScopeViewer, canReadAssetInProjectScope, canReadTxnInScope } from "@/lib/services/asset-project-access"
+import { assetScopeViewer, canReadAssetInProjectScope, canReadTxnInScope, type AssetScopeViewer } from "@/lib/services/asset-project-access"
+import { isReceiptAsset } from "@/lib/services/project-member-access"
 import { headObject } from "@/lib/storage/object-head"
 import { getR2BucketName } from "@/lib/storage/r2-client"
 import {
@@ -351,6 +352,17 @@ export async function resolveDownloadGrant(params: {
   }
   if (asset) {
     if (!canSeatReadAsset(asset, { workspaceId, seatKeys })) throw new AssetForbiddenError()
+    // 金流收件的收據照片（第 26 輪補缺 26e NB1；不在專案上——歸進專案的照專案規則，與 canSeeAsset／store 同一條）：
+    // 只有上傳者本人與負責人。其他人一律與「不存在」同一個回應（404，不是 403），拿到別人的 key 也判斷不出在不在。
+    // 例外兩條：(1) 它已經成了交易憑證，看得到那筆交易的人；(2) 它是自己那筆收件的照片（負責人替成員換照片時，
+    // 新照片的上傳者是負責人）。成員不能把別人的 key 放進自己的收件（operating-commands 的 applyIntakeItem 擋），
+    // 交易只有負責人寫，所以這兩條洗不進來。
+    if (isReceiptAsset(asset) && !asset.projectId && !params.isOwnerSeat && !viewer.full && !(asset.authorKey && seatKeys.includes(asset.authorKey))) {
+      if (!(await txnAttachmentVisible(workspaceId, objectKey, viewer)) && !(await ownIntakeHasKey(workspaceId, objectKey, seatKeys))) {
+        throw new AssetNotFoundError()
+      }
+      return { bucket: asset.bucket, objectKey: asset.objectKey, displayName: asset.displayName }
+    }
     // 別的專案的檔與機密檔：與「不存在」同一個回應，不帶檔名
     if (!(await canReadAssetInProjectScope(asset, viewer))) throw new AssetNotFoundError()
     return { bucket: asset.bucket, objectKey: asset.objectKey, displayName: asset.displayName }
@@ -392,6 +404,29 @@ export async function resolveDownloadGrant(params: {
   }
 
   throw new AssetNotFoundError()
+}
+
+/** 這個 key 是不是某一筆交易的憑證，而且那筆交易這個檢視者看得到。 */
+async function txnAttachmentVisible(workspaceId: string, objectKey: string, viewer: AssetScopeViewer): Promise<boolean> {
+  const txns = await db.operatingTransaction.findMany({
+    where: { workspaceId },
+    select: { attachments: true, projectRef: true },
+  })
+  // 同一個 key 掛在多筆交易上：任一筆看得到就放行（結果不取決於列的順序）
+  for (const txn of txns) {
+    if (jsonHasObjectKey(txn.attachments, objectKey) && (await canReadTxnInScope(txn.projectRef, viewer))) return true
+  }
+  return false
+}
+
+/** 這個 key 是不是這位席位自己那筆收件（未刪除）的照片。 */
+async function ownIntakeHasKey(workspaceId: string, objectKey: string, seatKeys: string[]): Promise<boolean> {
+  if (!seatKeys.length) return false
+  const items = await db.operatingIntakeItem.findMany({
+    where: { workspaceId, actorKey: { in: seatKeys }, deletedAt: null },
+    select: { file: true },
+  })
+  return items.some((item) => jsonHasObjectKey(item.file, objectKey))
 }
 
 /** JSON 欄位可能是物件也可能是陣列，兩種都要看；型別不對就是沒有。 */
