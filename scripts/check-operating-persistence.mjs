@@ -179,6 +179,8 @@ function instantiate({ serverVersion, versionGetOk = [], rejectCode = '', server
       queue: (cmds) => { OP_QUEUE.push(...cmds) },
       flush: () => opFlush(),
       queuedRefs: () => OP_QUEUE.map((c) => c.clientRef),
+      // 第 26 輪補缺 26g：打開通知匣＝讀過。新版在一個安靜的動作（opQuietCommit）裡標；舊版在動作之外標、靠自動保存（opTouch）送
+      quiet: (apply) => (typeof opQuietCommit === 'function' ? opQuietCommit('通知', '通知已讀', apply) : (apply(), opTouch())),
     };`
 
   const names = Object.keys(deps)
@@ -583,6 +585,86 @@ async function caseStaleAppliedDropped() {
   check('journal_stale 409 附 applied：已套用的那一筆只送過一次、佇列裡沒有它', posts.filter((p) => p.split('+').includes('S1')).length === 1 && !t.api.queuedRefs().includes('S1'), posts)
 }
 
+/**
+ * 第 26 輪補缺 26g：打開通知匣一次標 250 則已讀。先前在動作之外標、靠 1.5 秒後的自動保存送 →「自動保存一次改了 250 列」
+ * 被攔下、換回未讀、跳「資料沒有載入完整」，之後每次打開都重來。現在在動作的 apply() 裡標：不攔、全部存成已讀、沒有錯誤提示。
+ */
+async function caseMarkAllSeenNotHeld() {
+  const rows = many(250).map((r) => ({ ...r, seenAt: 0 }))
+  const server = JSON.parse(JSON.stringify(rows))
+  const t = instantiate({ serverVersion: 57, rows, serverRequests: server })
+  await sleep(10)
+  t.api.quiet(() => { for (const r of t.DB.requests) r.seenAt = 9 })
+  await sleep(1900)
+  const [status, note] = t.api.status()
+  check('通知 250 則標已讀：全部存成已讀（伺服器 250 則）', server.filter((r) => r.seenAt === 9).length === 250, { saved: server.filter((r) => r.seenAt === 9).length })
+  check('通知 250 則標已讀：畫面沒有被換回未讀', t.DB.requests.every((r) => r.seenAt === 9), t.DB.requests.filter((r) => r.seenAt !== 9).length)
+  check('通知 250 則標已讀：不攔、沒有「資料沒有載入完整」', status === 'idle' && !/沒有載入完整|攔下/.test(note), { status, note })
+}
+
+/**
+ * 第 26 輪補缺 26g：漂移欄位收斂。被這次動作碰到的列，只送 apply() 真正改到的欄位；同一列在動作之外被改的欄位換回基準線的值。
+ *  (1) 250 列漂移（基準線看起來壞了 → 被攔換回），動作改的那一列本身也有一個漂移欄位：送出的那一列只帶動作改的 seenAt，漂移的 to 是基準線的值
+ *  (2) 沒有大量漂移（一列有一個動作以外改的欄位）：動作那一筆只帶動作改的欄位；漂移欄位之後由自動保存單獨送（不會因此遺失）
+ *  (3) 新增整列照送、刪除照舊
+ */
+async function caseDriftFieldsNotSent() {
+  const rows = many(250)
+  const server = JSON.parse(JSON.stringify(rows))
+  const t = instantiate({ serverVersion: 57, rows, serverRequests: server })
+  await sleep(10)
+  for (const r of t.DB.requests) r.to = '' // 250 列都在 apply() 之外被改掉（含這次動作要改的第 1 列）
+  t.api.viaCommit('改一列', () => { t.DB.requests[0].seenAt = 99 })
+  await sleep(300)
+  const first = t.bodies[0] && t.bodies[0].commands[0]
+  check('漂移欄位：動作碰到的那一列，送出的 to 是基準線的值（漂移的空白沒有寫上伺服器）', server[0].seenAt === 99 && server[0].to === 'yz' && server.every((r) => r.to === 'yz'), { row0: server[0], cmd: first })
+  check('漂移欄位：畫面上那一列換回伺服器（to＝yz）、保留這次的修改', t.DB.requests[0].to === 'yz' && t.DB.requests[0].seenAt === 99, t.DB.requests[0])
+
+  const rows2 = many(3)
+  const server2 = JSON.parse(JSON.stringify(rows2))
+  const t2 = instantiate({ serverVersion: 57, rows: rows2, serverRequests: server2 })
+  await sleep(10)
+  t2.DB.requests[1].to = 'lily' // 動作以外改的欄位（少量，不像資料壞掉）
+  const sentAfter = []
+  t2.api.viaCommit('改一列', () => { t2.DB.requests[1].seenAt = 42 })
+  await sleep(120)
+  for (const b of t2.bodies) for (const c of b.commands) sentAfter.push(c)
+  const firstBody = t2.bodies[0]
+  check('漂移欄位（少量）：動作那一筆只帶動作改的欄位（seenAt），to 還是基準線的值', !!firstBody && firstBody.commands.length === 1 && server2[1].seenAt === 42 && server2[1].to === 'yz', { server: server2[1], bodies: t2.bodies.length })
+  await sleep(1900)
+  check('漂移欄位（少量）：動作以外改的欄位之後由自動保存單獨送出（沒有遺失）', server2[1].to === 'lily' && server2[1].seenAt === 42 && t2.api.status()[0] === 'idle', { server: server2[1], status: t2.api.status(), bodies: t2.bodies.length })
+
+  const t3 = instantiate({ serverVersion: 57, rows: many(3), serverRequests: many(3) })
+  await sleep(10)
+  t3.api.viaCommit('新增一列', () => { t3.DB.requests.push({ id: 'NEW1', to: 'yz', seenAt: 5 }) })
+  await sleep(150)
+  t3.api.viaCommit('刪一列', () => { t3.DB.requests.splice(0, 1) })
+  await sleep(150)
+  const ops = t3.bodies.flatMap((b) => b.commands.flatMap((c) => c.ops))
+  check('漂移欄位收斂不影響新增（整列）與刪除', ops.join(',') === 'create,delete', ops)
+}
+
+/** 第 26 輪補缺 26g 修正 1（順手）：自動保存也套「某集合一次改了一半以上、而且至少 20 列」的規則（與 commit 的漂移規則一致）。 */
+async function caseAutosaveHalfCollectionHeld() {
+  const rows = many(40)
+  const server = JSON.parse(JSON.stringify(rows))
+  const t = instantiate({ serverVersion: 57, rows, serverRequests: server })
+  await sleep(10)
+  for (const r of t.DB.requests.slice(0, 25)) r.to = '' // 40 列裡 25 列被改（不是一個動作）
+  t.api.enqueue()
+  await sleep(250)
+  const sent = t.bodies.flatMap((b) => b.commands.flatMap((c) => c.ids))
+  const [status, note] = t.api.status()
+  check('自動保存一次改了某集合一半以上（25/40）且 ≥20 列：攔下不送、換回伺服器上的內容', sent.length === 0 && server.every((r) => r.to === 'yz') && t.DB.requests.every((r) => r.to === 'yz'), { sent: sent.length })
+  check('自動保存半數規則：一行寫原因', status === 'error' && /自動保存一次改了「requests」25 列（共 40 列）/.test(note), { status, note })
+  const t2 = instantiate({ serverVersion: 57, rows: many(40), serverRequests: many(40) })
+  await sleep(10)
+  for (const r of t2.DB.requests.slice(0, 19)) r.seenAt = 2 // 19 列（未滿 20）照送
+  t2.api.enqueue()
+  await sleep(250)
+  check('自動保存半數規則：未滿 20 列照常送出', t2.bodies.flatMap((b) => b.commands.flatMap((c) => c.ids)).length === 19 && t2.api.status()[0] === 'idle', t2.api.status())
+}
+
 await caseStaleVersionRecovers()
 await caseHappyPath()
 await caseQueueNeverDropped()
@@ -603,6 +685,9 @@ await caseChunkFollowsApplyOrder()
 await caseDriftHeldButApplyMassPasses()
 await caseRequestDeleteCap()
 await caseStaleAppliedDropped()
+await caseMarkAllSeenNotHeld()
+await caseDriftFieldsNotSent()
+await caseAutosaveHalfCollectionHeld()
 
 console.log(failures ? `\n${failures} failing` : '\noperating persistence: all checks passed')
 process.exit(failures ? 1 : 0)

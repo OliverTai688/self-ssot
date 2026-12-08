@@ -270,5 +270,52 @@ await click(one(g, '.sr-tree [data-sr-node="notify"]'), 80)
 check('G 畫面：設定被改成 mute:ask 也不會把「請你回覆」藏起來；可關的種類（@ 我）照樣關掉', !!row(g, 'ask:REQ-R45-ASK2') && !row(g, 'notice:REQ-R45-N1'))
 g.workbench.destroy()
 
+/* H. 第 26 輪補缺 26g：打開通知匣＝讀過，未讀 >200 則也不被攔（database 模式、真的 runtime） ----------------- */
+{
+  const { createV5State } = await import('../src/lib/ui-data/yuanzhan/v5-state')
+  const gg = globalThis as unknown as Record<string, unknown>
+  const srv = { version: 7, requests: [] as Row[], posts: 0 }
+  const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) })
+  const prevFetch = gg.fetch
+  gg.fetch = async (url: string, init?: { method?: string; body?: string }) => {
+    if (init?.method === 'POST' && init.body) {
+      const payload = JSON.parse(init.body) as { baseVersion: number; commands: { changes: { collection: string; id: string; op: string; after?: Row }[] }[] }
+      if (payload.baseVersion !== srv.version) return json(409, { code: 'version_conflict', version: srv.version })
+      srv.posts += 1
+      for (const c of payload.commands) for (const x of c.changes) {
+        if (x.collection !== 'requests' || x.op === 'delete') continue
+        const at = srv.requests.findIndex((r) => r.id === x.id)
+        if (at >= 0) srv.requests[at] = JSON.parse(JSON.stringify(x.after))
+      }
+      srv.version += 1
+      return json(200, { version: srv.version, applied: payload.commands.map(() => 'ok'), rejected: [] })
+    }
+    if (String(url).includes('/store')) return json(200, { version: srv.version, store: { requests: JSON.parse(JSON.stringify(srv.requests)) } })
+    if (String(url).includes('/settings')) return json(200, {})
+    return json(200, { version: srv.version })
+  }
+  srv.requests = Array.from({ length: 250 }, (_, i) => base('REQ-26G-' + String(i).padStart(3, '0'), { from: 'lily', to: 'yz', text: '通知 ' + i, kind: 'notice', sentAt: now - (i + 1) * 60e3, seenAt: 0 }))
+  const YZ = { email: 'yz@example.test', actor: 'yz', role: 'owner', canSwitchActor: false }
+  const h = (await mountAll('empty', runtimePath, () => {
+    const st = createV5State('empty', YZ as never, null, 'database', { requests: JSON.parse(JSON.stringify(srv.requests)) }, 7) as unknown as Record<string, unknown>
+    st.demoClock = false
+    return st
+  }, { walk: false })) as unknown as Mounted
+  await tick(80)
+  ;(h.root.querySelector('#noticeBtn') as HTMLElement | null)?.click()
+  await tick(2600)
+  const badge = h.root.querySelector('#opSaveState') as HTMLElement | null
+  const status = `${badge?.dataset.state || ''} ${badge?.textContent || ''}`
+  const toasts = text(h.root.querySelector('#toasts'))
+  const seenServer = srv.requests.filter((r) => Number(r.seenAt) > 0).length
+  const seenLocal = (h.workbench.snapshot().requests || []).filter((r) => r.to === 'yz' && Number(r.seenAt) > 0).length
+  check('H 未讀 250 則：打開通知＝讀過，250 則都存成已讀（伺服器）', seenServer === 250, { seenServer, posts: srv.posts })
+  check('H 未讀 250 則：畫面上也還是已讀（沒有被換回未讀）', seenLocal === 250, seenLocal)
+  check('H 未讀 250 則：沒有攔截提示、沒有「資料沒有載入完整」', !/沒有載入完整|攔下|沒存進去/.test(status + ' ' + toasts) && badge?.dataset.state !== 'error', { status, toasts })
+  check('H 打開通知匣不跳「已更新」提示（標已讀是安靜的）', !/更新|通知已讀/.test(toasts), toasts)
+  h.workbench.destroy()
+  gg.fetch = prevFetch
+}
+
 console.log(`\n${pass}/${pass + fail} passed`)
 process.exit(fail ? 1 : 0)

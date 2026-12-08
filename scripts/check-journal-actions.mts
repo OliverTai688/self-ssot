@@ -378,6 +378,7 @@ r.workbench.destroy()
   const a0 = asrc.indexOf('const JRN_SEEN'), a1 = asrc.indexOf('/* 送出成功')
   const body = asrc.slice(a0, a1).replace(/if \(typeof OP_LIVE[^\n]*\n/, '')
   const b = (id: string, text: string) => ({ id, t: 'p', ind: 0, text })
+  const texts0 = (s: string) => s.split('|').map((x) => x.slice(x.indexOf('=') + 1))
   const run = (orig: Row[], localEdit: (l: Row) => void, remote: Row, sent = false) => {
     const local = { title: 'd', blocks: JSON.parse(JSON.stringify(orig)) }
     const book: Row = { d: local }
@@ -391,7 +392,12 @@ r.workbench.destroy()
   const orig = [b('a', '甲'), b('b', '乙'), b('c', '丙')]
   check('J 分頁 A 改第一行、分頁 B 改第二行：合併後兩行都在', run(orig, (l) => { l.blocks[1].text = '乙 B改' }, { blocks: [b('a', '甲 A改'), b('b', '乙'), b('c', '丙')] }) === 'a=甲 A改|b=乙 B改|c=丙')
   check('J 別處刪掉、本地沒動的行跟著刪', run(orig, (l) => { l.blocks[0].text = '甲 B改' }, { blocks: [b('a', '甲'), b('b', '乙')] }) === 'a=甲 B改|b=乙')
-  check('J 同一行兩邊都改：以本地為準（不丟本地正在打的字）', run(orig, (l) => { l.blocks[2].text = '丙 本地' }, { blocks: [b('a', '甲'), b('b', '乙'), b('c', '丙 遠端')] }) === 'a=甲|b=乙|c=丙 本地')
+  // assert-change: 第 26 輪補缺 26g（Owner 指示）同一行兩邊都改不再「以本地為準」蓋掉另一邊：在同一處各打不同的字＝重疊 → 伺服器版留原位、本機版接下一行（新 id），兩版都在
+  {
+    const fork = run(orig, (l) => { l.blocks[2].text = '丙 本地' }, { blocks: [b('a', '甲'), b('b', '乙'), b('c', '丙 遠端')] })
+    const ids = fork.split('|').map((x: string) => x.split('=')[0])
+    check('J 同一行兩邊都在同一處改（重疊）：伺服器版留在原位、本機版接在下一行，兩版都在（不丟任何一邊）', texts0(fork).join('|') === '甲|乙|丙 遠端|丙 本地' && ids[2] === 'c' && ids[3] !== 'c' && new Set(ids).size === 4, fork)
+  }
   // R1／R2：這一頁改過的行已經送出成功（伺服器收下），之後另一個分頁再改或刪掉它 → 合併採用伺服器的，不蓋回舊內容
   check('J R1 本頁改過且已存好的行，另一分頁刪掉：合併後不會「刪了又出現」', run(orig, (l) => { l.blocks[1].text = '乙 本頁改過' }, { blocks: [b('a', '甲'), b('c', '丙')] }, true) === 'a=甲|c=丙')
   check('J R2 本頁改過且已存好的行，另一分頁又改：採用另一分頁的新內容', run(orig, (l) => { l.blocks[1].text = '乙 本頁改過' }, { blocks: [b('a', '甲'), b('b', '乙 另一頁再改'), b('c', '丙')] }, true) === 'a=甲|b=乙 另一頁再改|c=丙')
@@ -407,16 +413,337 @@ r.workbench.destroy()
   check('J 伺服器那一行是本地這一行較早送出的版本（打到一半）：不會多出一行', run(orig, (l) => { l.blocks.push(b('x', '打到一半再打完')) }, { blocks: [...orig, b('x', '打到一半')] }) === 'a=甲|b=乙|c=丙|x=打到一半再打完')
   check('J 另一邊同 id 是空行：不多出空行', run(orig, (l) => { l.blocks.push(b('x', '本地的字')) }, { blocks: [...orig, b('x', '')] }) === 'a=甲|b=乙|c=丙|x=本地的字')
   {
+    // assert-change: 第 26 輪補缺 26g（協調者指示）原本「50 次不撞」是機率性的（3 碼亂數，約 2.6% 會撞、CI 偶發失敗）。亂數段加寬到 8 碼（crypto），
+    // 斷言改成更嚴、而且決定性：注入固定的亂數源跑 10000 次全不同＋亂數段至少 8 碼；真的 crypto 也跑 10000 次全不同
     const asrc2 = fs.readFileSync('src/components/yuanzhan/v5/runtime.js', 'utf8')
-    const m = asrc2.match(/const newBid = \(\) => ([^;]+);/)
-    const mk = m ? new Function('let BSEQ = 0; const newBid = () => ' + m[1] + '; return newBid;')() as () => string : null
-    // 兩個剛載入的分頁：序號都從 1 起、同一毫秒
-    const ids = new Set<string>()
+    const i0 = asrc2.indexOf('let BSEQ = 0;'), i1 = asrc2.indexOf(';\n', asrc2.indexOf('const newBid = () =>', i0)) + 1
+    const block = i0 >= 0 && i1 > i0 ? asrc2.slice(i0, i1) : ''
+    // 兩個剛載入的分頁：序號都從 1 起、同一毫秒（每次新建一份 BSEQ＝0 的 newBid）
+    const fresh = (g: unknown) => (block ? new Function('globalThis', block + '; return newBid;')(g) as () => string : null)
+    let seq = 0
+    const fakeCrypto = { crypto: { getRandomValues: (a: Uint32Array) => { for (let k = 0; k < a.length; k++) a[k] = (seq++ * 2654435761) >>> 0; return a } } }
+    const det = new Set<string>(), real = new Set<string>()
     const t0 = Date.now
     Date.now = () => 1796000000000
-    try { for (let k = 0; k < 50; k++) { const fresh = m ? new Function('let BSEQ = 0; const newBid = () => ' + m[1] + '; return newBid;')() as () => string : null; if (fresh) ids.add(fresh()) } } finally { Date.now = t0 }
-    check('J 新行 id：兩個剛載入的分頁同一毫秒也不會撞（50 次不同）', !!mk && ids.size === 50, [...ids].slice(0, 3))
+    try {
+      for (let k = 0; k < 10000; k++) { const f = fresh(fakeCrypto); if (f) det.add(f()) }
+      for (let k = 0; k < 10000; k++) { const f = fresh(globalThis); if (f) real.add(f()) }
+    } finally { Date.now = t0 }
+    // assert-change: 原「50 次不同」換成下面兩條更嚴、決定性的斷言（10000 次、注入亂數源；亂數段 ≥8 碼）
+    const shape = [...det, ...real].every((id) => /^blk1_[0-9a-z]{3}[0-9a-z]{8,}$/.test(id))
+    check('J 新行 id：兩個剛載入的分頁同一毫秒也不會撞（注入亂數源 10000 次全不同、亂數段至少 8 碼）', !!block && det.size === 10000 && shape, { n: det.size, sample: [...det].slice(0, 3) })
+    check('J 新行 id：真的 crypto 亂數 10000 次也全不同', !!block && real.size === 10000, { n: real.size, sample: [...real].slice(0, 3) })
   }
+}
+
+/* J2. 第 26 輪補缺 26g（Owner 2026-12-08）：兩分頁同時改「同一行」——三方合併，不丟任何一邊 -------------- */
+{
+  const psrc = fs.readFileSync('src/components/yuanzhan/v5/operating-persistence.source.js', 'utf8')
+  const p0 = psrc.indexOf('function opUnionJournalDay('), p1 = psrc.indexOf('\n}\n', p0) + 2
+  const baseUnion = new Function(`${psrc.slice(p0, p1)}; return opUnionJournalDay;`)()
+  const asrc = fs.readFileSync('src/components/yuanzhan/v5/journal-actions.source.js', 'utf8')
+  const a0 = asrc.indexOf('const JRN_SEEN'), a1 = asrc.indexOf('/* 送出成功')
+  const body = asrc.slice(a0, a1).replace(/if \(typeof OP_LIVE[^\n]*\n/, '')
+  const b = (id: string, text: string, extra: Row = {}) => ({ id, t: 'p', ind: 0, text, ...extra })
+  /** 回傳合併後的行（id=字）與合併時記到的「兩個版本都留著」次數 */
+  const run = (orig: Row[], localEdit: (l: Row) => void, remote: Row) => {
+    const local = { title: 'd', blocks: JSON.parse(JSON.stringify(orig)) }
+    const book: Row = { d: local }
+    const api = new Function('opRead', 'baseUnion', `let opUnionJournalDay = baseUnion; function jrnBlocksHash() { return '' } ${body}; return { union: opUnionJournalDay, seenBook: jrnSeenBook, forks: () => typeof JRN_FORKS === 'number' ? JRN_FORKS : 0 };`)((c: string) => (c === 'journal' ? book : {}), baseUnion)
+    api.seenBook('journal')
+    localEdit(local)
+    api.union(local, remote)
+    return { s: local.blocks.map((x: Row) => x.id + '=' + x.text).join('|'), blocks: local.blocks as Row[], forks: api.forks() as number }
+  }
+  const texts = (s: string) => s.split('|').map((x) => x.slice(x.indexOf('=') + 1))
+  const BASE_L = '今天和客戶開會討論報價'
+  const orig = [b('a', '甲'), b('L', BASE_L), b('c', '丙')]
+  const edit = (t: string) => (l: Row) => { l.blocks[1].text = t }
+  const remote = (t: string, extra: Row[] = []) => ({ blocks: [b('a', '甲'), b('L', t), b('c', '丙'), ...extra] })
+
+  const front = run(orig, edit('今天和客戶開會討論報價，結論下週回覆'), remote('早上，今天和客戶開會討論報價'))
+  check('J2 不重疊（一邊在前面加字、一邊在後面加字）：字元級三方合併成一行，兩邊的字都在', front.s === 'a=甲|L=早上，今天和客戶開會討論報價，結論下週回覆|c=丙' && front.forks === 0, front.s)
+  const segs = run(orig, edit('今天和廠商開會討論報價'), remote('今天和客戶開會討論合約'))
+  check('J2 不重疊（改同一行的不同段）：兩邊的修改都在、只有一行', segs.s === 'a=甲|L=今天和廠商開會討論合約|c=丙' && segs.forks === 0, segs.s)
+  const ovl = run(orig, edit('今天和客戶開會討論報價（本機補的）'), remote('今天和客戶開會討論報價（另一頁補的）'))
+  const ovlIds = ovl.blocks.map((x) => x.id)
+  check('J2 重疊（同一處各打不同的字）：伺服器版留在原位、本機版緊接下一行（新 id），只多一行', texts(ovl.s).join('|') === '甲|今天和客戶開會討論報價（另一頁補的）|今天和客戶開會討論報價（本機補的）|丙' && ovlIds[1] === 'L' && ovlIds[2] !== 'L' && new Set(ovlIds).size === 4 && ovl.blocks.length === 4, ovl.s)
+  check('J2 重疊：記下一次「兩個版本都留著」（畫面提示用）', ovl.forks === 1, ovl.forks)
+  const ovl2 = run(orig, edit('今天和廠商談'), remote('今天和客戶吃飯'))
+  check('J2 重疊（同一段兩邊改成不同的字）：兩個版本都在', texts(ovl2.s).join('|') === '甲|今天和客戶吃飯|今天和廠商談|丙', ovl2.s)
+  const same = run(orig, edit('今天和客戶開會討論報價，已寄出'), remote('今天和客戶開會討論報價，已寄出'))
+  check('J2 兩邊改成一樣：只有一行', same.s === 'a=甲|L=今天和客戶開會討論報價，已寄出|c=丙' && same.forks === 0, same.s)
+  const delLocal = run(orig, (l) => { l.blocks.splice(1, 1) }, remote('今天和客戶開會討論報價，另一頁改了'))
+  check('J2 本機刪掉這一行、另一頁改了它：保留改過的那行', delLocal.s === 'a=甲|L=今天和客戶開會討論報價，另一頁改了|c=丙', delLocal.s)
+  const delRemote = run(orig, edit('今天和客戶開會討論報價，本機改了'), { blocks: [b('a', '甲'), b('c', '丙')] })
+  check('J2 另一頁刪掉這一行、本機改了它：保留改過的那行', delRemote.s === 'a=甲|L=今天和客戶開會討論報價，本機改了|c=丙', delRemote.s)
+  const attrs = run(orig, (l) => { l.blocks[1].text = '今天和客戶開會討論報價，結論下週回覆' }, { blocks: [b('a', '甲'), b('L', '早上，今天和客戶開會討論報價', { t: 'todo', done: true }), b('c', '丙')] })
+  check('J2 一邊改字、一邊把這行轉成待辦並勾選：字與型別都留著', attrs.blocks[1].text === '早上，今天和客戶開會討論報價，結論下週回覆' && attrs.blocks[1].t === 'todo' && attrs.blocks[1].done === true && attrs.blocks.length === 3, attrs.blocks[1])
+  const emoji = run([b('L', '進度👍完成')], (l) => { l.blocks[0].text = '進度👍完成。明天驗收' }, { blocks: [b('L', '專案A：進度👍完成')] })
+  check('J2 含 emoji（代理對）的行也照字元合併、不切壞字', emoji.s === 'L=專案A：進度👍完成。明天驗收', emoji.s)
+  // 第 26 輪補缺 26g 修正 1：只開一個分頁，刪掉的行在合併重送後不會復活（伺服器那一行還是上次看到的樣子＝本機刪的）
+  const del1 = run(orig, (l) => { l.blocks.splice(1, 1) }, remote(BASE_L))
+  check('J2 本機刪掉一行、伺服器那一行沒動（別人寫了別的東西造成的合併）：不補回、不復活', del1.s === 'a=甲|c=丙', del1.s)
+  const del2 = run(orig, (l) => { l.blocks.splice(1, 1) }, { blocks: [b('a', '甲 別人改的'), b('L', BASE_L), b('c', '丙')] })
+  check('J2 本機刪掉一行、同一天別的行被別處改了：刪的那行不復活、別處的修改照收', del2.s === 'a=甲 別人改的|c=丙', del2.s)
+  const del3 = run(orig, (l) => { l.blocks.splice(1, 1) }, { blocks: [b('a', '甲'), b('n', '別處新增的行'), b('L', BASE_L), b('c', '丙')] })
+  check('J2 本機刪掉一行、別處同時新增一行：刪的那行不復活、別處新增的照補', del3.s === 'a=甲|n=別處新增的行|c=丙', del3.s)
+  const del4 = run(orig, (l) => { l.blocks.splice(1, 1) }, remote(BASE_L + '，另一頁補了一句'))
+  check('J2 本機刪掉一行、另一頁改了它（刪對改）：仍保留改過的那行', del4.s === 'a=甲|L=' + BASE_L + '，另一頁補了一句|c=丙', del4.s)
+  const many = run(orig, edit('早上今天和客戶開會討論報價'), remote('今天和客戶開會討論報價晚上'))
+  const again = run(many.blocks, () => {}, { blocks: many.blocks })
+  check('J2 合併完再合併一次（伺服器已是合併後的樣子）：不會再多出行', again.s === many.s && again.blocks.length === 3, again.s)
+}
+
+/* J3. 第 26 輪補缺 26g 修正 2：JRN_SEEN 只代表伺服器上現在有的行；游標跟著合併插入的字移動 ------------------ */
+{
+  const psrc = fs.readFileSync('src/components/yuanzhan/v5/operating-persistence.source.js', 'utf8')
+  const p0 = psrc.indexOf('function opUnionJournalDay('), p1 = psrc.indexOf('\n}\n', p0) + 2
+  const baseUnion = new Function(`${psrc.slice(p0, p1)}; return opUnionJournalDay;`)()
+  const asrc = fs.readFileSync('src/components/yuanzhan/v5/journal-actions.source.js', 'utf8')
+  const a0 = asrc.indexOf('const JRN_SEEN'), a1 = asrc.indexOf('/* 送出成功')
+  const body = asrc.slice(a0, a1).replace(/if \(typeof OP_LIVE[^\n]*\n/, '')
+  const b = (id: string, text: string) => ({ id, t: 'p', ind: 0, text })
+  const mk = (local: Row) => new Function('opRead', 'baseUnion', `let opUnionJournalDay = baseUnion; function jrnBlocksHash() { return '' } ${body}; return { union: opUnionJournalDay, seenBook: jrnSeenBook, seenDay: jrnSeenDay, mapCaret: typeof jrnMapCaret === 'function' ? jrnMapCaret : null };`)((c: string) => (c === 'journal' ? { d: local } : {}), baseUnion)
+  const ids = (l: Row) => l.blocks.map((x: Row) => x.id + '=' + x.text).join('|')
+  {
+    // 刪掉一行 → 伺服器收下（送出成功）→ 按「復原」把那一行放回本地 → 送出撞 409、併回伺服器現況（伺服器上沒有那一行）
+    const local = { title: 'd', blocks: [b('a', '甲'), b('X', '要刪的'), b('c', '丙')] }
+    const api = mk(local)
+    api.seenBook('journal')
+    local.blocks.splice(1, 1)
+    api.seenDay('journal', 'd', JSON.parse(JSON.stringify(local)))
+    local.blocks.splice(1, 0, b('X', '要刪的'))
+    api.union(local, { blocks: [b('a', '甲'), b('c', '丙')] })
+    check('J3 刪除已存好、按復原放回、復原那次撞 409：行還在（不被當成「遠端刪掉」再刪一次）', ids(local) === 'a=甲|X=要刪的|c=丙', ids(local))
+  }
+  {
+    const local = { title: 'd', blocks: [b('a', '甲'), b('X', '別處刪'), b('c', '丙'), b('n', '本地新打的')] }
+    const api = mk(local)
+    api.seenDay('journal', 'd', { blocks: [b('a', '甲'), b('X', '別處刪'), b('c', '丙')] })
+    api.union(local, { blocks: [b('a', '甲'), b('c', '丙')] })
+    check('J3 別處真的刪掉、本地沒動那一行：仍跟著刪（本地新打的行保留）', ids(local) === 'a=甲|c=丙|n=本地新打的', ids(local))
+  }
+  {
+    const local = { title: 'd', blocks: [b('a', '甲'), b('X', '已存'), b('c', '丙')] }
+    const api = mk(local)
+    api.seenBook('journal')
+    api.seenDay('journal', 'd', { blocks: [b('a', '甲'), b('c', '丙')] })
+    local.blocks.splice(1, 1)
+    api.union(local, { blocks: [b('a', '甲'), b('c', '丙'), b('z', '另一頁新增')] })
+    check('J3 刪除已存好之後再合併：刪的行不復活、另一頁新增的照補', ids(local) === 'a=甲|c=丙|z=另一頁新增', ids(local))
+  }
+  {
+    const api = mk({ blocks: [] })
+    const m = api.mapCaret as null | ((f: string, t: string, c: number) => number)
+    check('J3 游標跟著合併移動：另一頁在行首補了「甲前」，原本在「報告完成」第 4 字後的游標移到第 6 字後', !!m && m('報告完成', '甲前報告完成', 4) === 6 && m('報告', '甲前報告', 2) === 4, m && [m('報告完成', '甲前報告完成', 4), m('報告', '甲前報告', 2)])
+    check('J3 游標跟著合併移動：插在游標後面的字不影響游標位置', !!m && m('報告完成', '報告完成，下週回覆', 2) === 2 && m('報告完成', '報告完成', 3) === 3, m && m('報告完成', '報告完成，下週回覆', 2))
+  }
+}
+
+/* K. 26g 真的 runtime（database 模式）：409 journal_stale 重送與遠端合併兩條路徑 -------------------- */
+{
+  const { JSDOM } = await import('jsdom')
+  const { createV5State } = await import('../src/lib/ui-data/yuanzhan/v5-state')
+  const { operatingToday } = await import('../src/lib/ui-data/yuanzhan/v5-state')
+  const { journalBlocksHash } = await import('../src/lib/services/journal-cas')
+  const DAY = operatingToday()
+  type Cmd = { changes: { collection: string; id: string; op: string; after?: Row; baseHash?: string }[] }
+  const srv = { version: 7, journal: {} as Row, posts: [] as string[], undone: new Set<string>() }
+  const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) })
+  const fetchK = async (url: string, init?: { method?: string; body?: string }) => {
+    if (init?.method === 'POST' && init.body) {
+      const payload = JSON.parse(init.body) as { baseVersion: number; commands: Cmd[] }
+      if (payload.baseVersion !== srv.version) { srv.posts.push('409 version'); return json(409, { code: 'version_conflict', version: srv.version }) }
+      for (const c of payload.commands) for (const x of c.changes) {
+        if (x.collection !== 'journal' || typeof x.baseHash !== 'string') continue
+        const cur = srv.journal[x.id]
+        if (x.baseHash !== (cur ? journalBlocksHash(cur.blocks) : '')) { srv.posts.push('409 journal_stale'); return json(409, { code: 'journal_stale', version: srv.version, applied: [] }) }
+      }
+      for (const c of payload.commands) for (const x of c.changes) if (x.collection === 'journal' && x.op !== 'delete') srv.journal[x.id] = JSON.parse(JSON.stringify(x.after))
+      for (const c of payload.commands as (Cmd & { undoOf?: string })[]) if (c.undoOf) srv.undone.add(c.undoOf)
+      srv.version += 1
+      srv.posts.push('200')
+      return json(200, { version: srv.version, applied: payload.commands.map(() => 'ok'), rejected: [] })
+    }
+    if (String(url).includes('/store')) return json(200, { version: srv.version, store: { journal: JSON.parse(JSON.stringify(srv.journal)) } })
+    // 提示上的「復原」先問伺服器這一筆能不能復原（operating-undo）
+    if (String(url).includes('/undo?refs=')) { const ref = decodeURIComponent(String(url).split('refs=')[1] || ''); return json(200, { items: [{ ref, status: srv.undone.has(ref) ? 'already_undone' : 'ok' }] }) }
+    return json(200, { version: srv.version })
+  }
+  const BASE_TEXT = '今天和客戶開會討論報價'
+  const day = (t: string, extra: Row[] = []) => ({ title: DAY, visibility: 'company', blocks: [{ id: 'k-a', t: 'p', ind: 0, text: '第一行' }, { id: 'k-L', t: 'p', ind: 0, text: t }, ...extra] })
+  const YZ = { email: 'yz@example.test', actor: 'yz', role: 'owner', canSwitchActor: false }
+  const mountK = async () => {
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true })
+    const gg = globalThis as unknown as Record<string, unknown>
+    gg.window = dom.window
+    gg.document = dom.window.document
+    const w = dom.window as unknown as Record<string, any>
+    for (const k of ['Node', 'Element', 'HTMLElement', 'CustomEvent', 'Event', 'MutationObserver', 'AbortController', 'AbortSignal', 'DataTransfer', 'DOMParser', 'XMLSerializer', 'NodeFilter', 'KeyboardEvent', 'MouseEvent', 'Range']) if (w[k]) gg[k] = w[k]
+    gg.getComputedStyle = dom.window.getComputedStyle
+    gg.requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0)
+    gg.cancelAnimationFrame = (id: number) => clearTimeout(id)
+    gg.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+    gg.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} }
+    w.Element.prototype.scrollIntoView = function () {}
+    if (!('innerText' in w.HTMLElement.prototype)) Object.defineProperty(w.HTMLElement.prototype, 'innerText', { configurable: true, get(this: HTMLElement) { return this.textContent ?? '' }, set(this: HTMLElement, v: string) { this.textContent = v } })
+    gg.fetch = fetchK
+    srv.version = 7
+    srv.posts = []
+    srv.journal = { [DAY]: day(BASE_TEXT) }
+    const base = { journal: JSON.parse(JSON.stringify(srv.journal)), journalPeer: {}, dayLogs: [{ id: 'DL-start', day: DAY, w: 'yz', t: '09:00', kind: 'start', text: '開始一天' }], todayIssues: [], lineComments: [], journalComments: [], requests: [] }
+    const state = createV5State('empty', YZ as never, null, 'database', base)
+    const mod = await import(runtimePath || '../src/components/yuanzhan/v5/runtime.js')
+    const root = dom.window.document.createElement('div')
+    root.className = 'v5-root'
+    dom.window.document.body.appendChild(root)
+    const wb = mod.mountV5(root, JSON.parse(JSON.stringify(state))) as Mounted['workbench']
+    await tick(60)
+    wb.navigate('journal', 0)
+    await tick(60)
+    const lines = () => Array.from(root.querySelectorAll('#doc .eb-tx[data-id]')) as HTMLElement[]
+    return {
+      dom, root, wb,
+      type(t: string) {
+        const el = root.querySelector('#doc .eb-tx[data-id="k-L"]') as HTMLElement | null
+        if (!el) throw new Error('找不到 k-L 那一行')
+        el.focus()
+        el.textContent = t
+        el.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+      },
+      screen: () => lines().map((el) => el.textContent || '').filter((t) => t && t !== '第一行'),
+      toasts: () => (root.querySelector('#toasts')?.textContent || '').replace(/\s+/g, ' '),
+      returnToTab: () => dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange')),
+    }
+  }
+  const saved = () => ((srv.journal[DAY]?.blocks || []) as Row[]).map((x) => String(x.text)).filter((t) => t !== '第一行')
+  const tick2 = (ms: number) => new Promise((res) => setTimeout(res, ms))
+
+  // K1：409 journal_stale 路徑、不重疊。另一個分頁已經存了「早上，」在前面（全公司版本號剛好沒動到 → 版本檢查通過、日誌比對不通過）
+  let k = await mountK()
+  srv.journal[DAY] = day('早上，' + BASE_TEXT)
+  k.type(BASE_TEXT + '，結論下週回覆')
+  await tick2(3200)
+  check('K1 409 journal_stale 路徑（不重疊）：真的撞到 journal_stale 再重送成功', srv.posts.includes('409 journal_stale') && srv.posts.at(-1) === '200', srv.posts)
+  check('K1 合併後第一次重送就帶著新的 baseHash（只撞一次 journal_stale，不多繞一圈）', srv.posts.filter((p) => p === '409 journal_stale').length === 1, srv.posts)
+  check('K1 伺服器只有一行、兩邊的字都在', saved().join('|') === '早上，' + BASE_TEXT + '，結論下週回覆', saved())
+  check('K1 畫面同一行、兩邊的字都在', k.screen().join('|') === '早上，' + BASE_TEXT + '，結論下週回覆', k.screen())
+  k.wb.destroy()
+
+  // K2：409 journal_stale 路徑、重疊。兩邊都在行尾各補了不同的字 → 伺服器版在原位、本機版下一行，一行提示
+  k = await mountK()
+  srv.journal[DAY] = day(BASE_TEXT + '（另一頁補的）')
+  k.type(BASE_TEXT + '（本機補的）')
+  await tick2(3200)
+  check('K2 409 journal_stale 路徑（重疊）：伺服器上兩個版本都在、伺服器版在前、只多一行', saved().join('|') === BASE_TEXT + '（另一頁補的）|' + BASE_TEXT + '（本機補的）' && (srv.journal[DAY].blocks as Row[]).length === 3, saved())
+  check('K2 畫面兩個版本都在（伺服器版在原位）', k.screen().join('|') === BASE_TEXT + '（另一頁補的）|' + BASE_TEXT + '（本機補的）', k.screen())
+  check('K2 一行提示「另一個分頁也改了這一行，兩個版本都留著」', k.toasts().includes('另一個分頁也改了這一行，兩個版本都留著'), k.toasts())
+  k.wb.destroy()
+
+  // K3：遠端合併路徑（另一個分頁存了、版本前進；這一頁回到分頁時併回，打的字還沒自動保存）
+  k = await mountK()
+  k.type(BASE_TEXT + '，結論下週回覆')
+  srv.journal[DAY] = day('早上，' + BASE_TEXT)
+  srv.version += 1
+  k.returnToTab()
+  await tick2(2600)
+  check('K3 遠端合併路徑（不重疊）：沒有撞 409、伺服器一行兩邊的字都在', !srv.posts.some((p) => p.startsWith('409')) && saved().join('|') === '早上，' + BASE_TEXT + '，結論下週回覆', { posts: srv.posts, saved: saved() })
+  check('K3 畫面同一行、兩邊的字都在', k.screen().join('|') === '早上，' + BASE_TEXT + '，結論下週回覆', k.screen())
+  k.wb.destroy()
+
+  // K5／K6（26g 修正 1）：只開一個分頁刪掉一行。刪之前同公司有人寫了別的東西（版本號前進、這一天沒變）
+  const delLine = async (kk: Awaited<ReturnType<typeof mountK>>) => {
+    const h = kk.root.querySelector('.eb[data-id="k-L"] > .eb-h') as HTMLElement | null
+    h?.click()
+    await tick2(60)
+    const it = Array.from(kk.root.querySelectorAll('.jrn-menu [role="menuitem"]')).find((el) => (el.querySelector('.jrn-ml')?.textContent || '').trim() === '刪除這一行') as HTMLElement | undefined
+    it?.click()
+    await tick2(60)
+    return !!it
+  }
+  const hasL = () => ((srv.journal[DAY]?.blocks || []) as Row[]).some((x) => x.id === 'k-L')
+  k = await mountK()
+  srv.version += 1 // 別人寫了別的東西（409 version_conflict → 併回伺服器現況 → 重送）
+  const menuOk5 = await delLine(k)
+  await tick2(2500)
+  check('K5 409 version_conflict 路徑：刪掉的行不復活（伺服器、畫面都沒有）', menuOk5 && srv.posts.includes('409 version') && !hasL() && !k.root.querySelector('#doc .eb-tx[data-id="k-L"]'), { menuOk5, posts: srv.posts, server: saved(), screen: k.screen() })
+  k.wb.destroy()
+
+  // K6：在書寫區把那一行清空、行首按 Backspace 刪掉（還沒自動保存），這時另一頁新增了一行、版本前進，接著回到分頁 → 遠端合併
+  k = await mountK()
+  k.type('')
+  const elL = k.root.querySelector('#doc .eb-tx[data-id="k-L"]') as HTMLElement | null
+  let menuOk6 = false
+  if (elL) {
+    const win6 = k.dom.window
+    const range = win6.document.createRange()
+    range.setStart(elL, 0)
+    range.collapse(true)
+    const sel = win6.getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(range)
+    elL.dispatchEvent(new win6.KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    await tick2(60)
+    menuOk6 = !k.root.querySelector('#doc .eb-tx[data-id="k-L"]')
+  }
+  srv.version += 1
+  srv.journal[DAY] = day(BASE_TEXT, [{ id: 'k-n', t: 'p', ind: 0, text: '另一頁新增的行' }])
+  k.returnToTab()
+  await tick2(2500)
+  check('K6 遠端合併路徑（回到分頁）：刪掉的行不復活、別處新增的行照補', menuOk6 && !srv.posts.some((p) => p.startsWith('409')) && !hasL() && saved().join('|') === '另一頁新增的行' && k.screen().join('|') === '另一頁新增的行', { menuOk6, posts: srv.posts, server: saved(), screen: k.screen() })
+  k.wb.destroy()
+
+  // K7（修正 2 · B1）：刪掉一行（存好）→ 有人寫了別的東西 → 按提示的「復原」→ 復原那次撞 409 → 行要回來
+  k = await mountK()
+  const menuOk7 = await delLine(k)
+  await tick2(800)
+  const goneFirst = !hasL()
+  srv.version += 1
+  const undoBtn = k.root.querySelector('#toasts button.undo') as HTMLElement | null
+  undoBtn?.click()
+  await tick2(2500)
+  check('K7 刪除後按「復原」、復原那次撞 409：行回到伺服器與畫面', menuOk7 && goneFirst && !!undoBtn && srv.posts.includes('409 version') && hasL() && !!k.root.querySelector('#doc .eb-tx[data-id="k-L"]'), { menuOk7, goneFirst, undoBtn: !!undoBtn, posts: srv.posts, server: saved(), screen: k.screen() })
+  k.wb.destroy()
+
+  // K8（修正 2 · B2）：書寫區按 Enter（留下 ⌘Z 快照）→ 另一頁新增 Z、這一頁回到分頁併進來 → ⌘Z 不能把 Z 刪掉
+  k = await mountK()
+  const elK = k.root.querySelector('#doc .eb-tx[data-id="k-L"]') as HTMLElement | null
+  let snapOk = false
+  if (elK) {
+    const w8 = k.dom.window
+    elK.focus()
+    const rg = w8.document.createRange()
+    rg.selectNodeContents(elK)
+    rg.collapse(false)
+    w8.getSelection()?.removeAllRanges()
+    w8.getSelection()?.addRange(rg)
+    elK.dispatchEvent(new w8.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await tick2(60)
+    snapOk = k.root.querySelectorAll('#doc .eb-tx').length >= 3
+    await tick2(2200) // 新的空行存好
+  }
+  srv.version += 1
+  ;(srv.journal[DAY].blocks as Row[]).push({ id: 'k-z', t: 'p', ind: 0, text: '另一頁新增的Z' })
+  k.returnToTab()
+  await tick2(1500)
+  const zIn = !!k.root.querySelector('#doc .eb-tx[data-id="k-z"]')
+  const anyLine = k.root.querySelector('#doc .eb-tx') as HTMLElement | null
+  anyLine?.dispatchEvent(new k.dom.window.KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }))
+  await tick2(2500)
+  const zSrv = ((srv.journal[DAY]?.blocks || []) as Row[]).some((x) => x.id === 'k-z')
+  check('K8 ⌘Z 快照在合併之前：⌘Z 不會把另一頁新增、已併進來的行刪掉（伺服器與畫面都還在）', snapOk && zIn && zSrv && !!k.root.querySelector('#doc .eb-tx[data-id="k-z"]'), { snapOk, zIn, zSrv, posts: srv.posts, server: saved(), screen: k.screen() })
+  k.wb.destroy()
+
+  // K4：遠端合併路徑、重疊
+  k = await mountK()
+  k.type(BASE_TEXT + '（本機補的）')
+  srv.journal[DAY] = day(BASE_TEXT + '（另一頁補的）')
+  srv.version += 1
+  k.returnToTab()
+  await tick2(2600)
+  check('K4 遠端合併路徑（重疊）：伺服器與畫面兩個版本都在、只多一行', saved().join('|') === BASE_TEXT + '（另一頁補的）|' + BASE_TEXT + '（本機補的）' && k.screen().join('|') === saved().join('|'), { saved: saved(), screen: k.screen() })
+  k.wb.destroy()
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

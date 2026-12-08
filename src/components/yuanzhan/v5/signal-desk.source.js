@@ -818,10 +818,18 @@ const sdBaseMarkAll = ntMarkAllSeen;
 ntMarkAllSeen = function () {
   const unreadComments = SD_SEEN ? ntItems().filter(i => sdNtComment(i) && !i.seen).map(sdNtKey) : [];
   const unreadRm = (DB.reminders || []).filter(r => r.who === DB.me && !r.seenAt && (r.st === 'sent' || r.st === 'failed'));
-  const n = sdBaseMarkAll();
+  // 第 26 輪補缺 26g：已讀標記全部在同一個動作的 apply() 裡做（通知、議題、提醒的 seenAt），排進佇列的是「這次動作」——
+  // 先前在動作之外標、靠自動保存送：未讀超過 200 則時被「自動保存一次改了 200 列以上」攔下換回未讀，每次打開都重來、
+  // 還跳「資料沒有載入完整」；1.5 秒內做了別的事也會被當成漂移換回。打開通知匣不出「已更新」提示（opQuietCommit）。
+  let n = 0;
+  const mark = () => {
+    n = sdBaseMarkAll();
+    const t = Date.now();
+    unreadRm.forEach(r => { r.seenAt = t; });
+  };
+  if (typeof opQuietCommit === 'function') opQuietCommit('通知', '通知已讀', mark);
+  else mark();
   sdNtSeenSave(unreadComments);
-  // 提醒通知的已讀要存回提醒列（seenAt）：跟著同一筆命令送出。
-  if (unreadRm.length) commit('update', '提醒', `${unreadRm.length} 則提醒通知已讀`, () => { const t = Date.now(); unreadRm.forEach(r => { r.seenAt = t; }); return ['標為已讀']; });
   return n + unreadComments.length + unreadRm.length;
 };
 const sdBaseNtOpen = ntOpen;

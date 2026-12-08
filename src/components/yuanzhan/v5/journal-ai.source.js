@@ -430,7 +430,7 @@ function jaSessionRow(s) {
     return `<div class="ja-s on"><input id="jaRename" class="ja-rn" value="${esc(s.title)}" aria-label="對話名稱" onkeydown="jaRenameKey(event,'${s.id}')" onblur="jaRenameDone('${s.id}',this.value)"></div>`;
   }
   return `<div class="ja-s ${on ? 'on' : ''}">
-    <button class="ja-s-t" onclick="jaOpen('${s.id}')" ${s.isOwner ? `ondblclick="jaStartRename('${s.id}')"` : ''} title="${esc(s.title)}">${s.pinned ? svg('star', 11) : ''}${s.shared ? svg('layers', 11) : ''}<span>${esc(s.title)}</span>${s.isOwner ? '' : `<i class="ja-s-by">${esc(person(s.ownerKey) || s.ownerKey)}</i>`}</button>
+    <button class="ja-s-t" onclick="jaOpen('${s.id}')" ${s.isOwner ? ` ondblclick="jaStartRename('${s.id}')"` : ''} title="${esc(s.title)}">${s.pinned ? svg('star', 11) : ''}${s.shared ? svg('layers', 11) : ''}<span>${esc(s.title)}</span>${s.isOwner ? '' : `<i class="ja-s-by">${esc(person(s.ownerKey) || s.ownerKey)}</i>`}</button>
     ${s.isOwner ? `<span class="ja-s-a">
       <button aria-label="改名" title="改名" onclick="jaStartRename('${s.id}')">${svg('pen', 11)}</button>
       <button aria-label="${s.pinned ? '取消釘選' : '釘選'}" title="${s.pinned ? '取消釘選' : '釘選'}" onclick="jaTogglePin('${s.id}')">${svg('star', 11)}</button>

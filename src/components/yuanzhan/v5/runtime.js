@@ -3120,7 +3120,18 @@ const priFlag = p => `<span class="flag ${PRI[p || 4][1]}" title="優先級 ${PR
    —— Enter 換行、Tab 縮排、Shift+Tab 退階、# 召喚 component
    ================================================================== */
 let BSEQ = 0;
-const newBid = () => 'blk' + ++BSEQ + '_' + Date.now().toString(36).slice(-3) + Math.random().toString(36).slice(2, 5);
+const newBidRand = () => {
+  let s = '';
+  try {
+    const a = new Uint32Array(2);
+    globalThis.crypto.getRandomValues(a);
+    s = a[0].toString(36).padStart(7, '0').slice(-4) + a[1].toString(36).padStart(7, '0').slice(-4);
+  } catch {
+    s = (Math.random().toString(36).slice(2) + '00000000').slice(0, 4) + (Math.random().toString(36).slice(2) + '00000000').slice(0, 4);
+  }
+  return s;
+};
+const newBid = () => 'blk' + ++BSEQ + '_' + Date.now().toString(36).slice(-3) + newBidRand();
 function jdoc() {
   return currentJournal();
 }
@@ -3407,7 +3418,9 @@ function ebHtml(b) {
   })} ${bind("click", (event, element) => {
     blockMenu(b.id);
   })}>${svg('grip')}</span>`;
-  const dnd = `ondragover="dragOver(event,'${b.id}')" ${bind("dragleave", (event, element) => {
+  const dnd = ` ${bind("dragover", (event, element) => {
+    dragOver(event, b.id);
+  })} ${bind("dragleave", (event, element) => {
     element.classList.remove('dropbefore', 'dropafter');
   })} ${bind("drop", (event, element) => {
     dropBlk(event, b.id);
@@ -15419,6 +15432,11 @@ function opEnqueue(op, ent, label, before, detail, options) {
   const suspects = bulk ? null : opMassSuspects(changes, from, label, now, pre);
   if (suspects) changes = changes.filter(c => !suspects.rows.has(c));
 
+  // 漂移欄位收斂（第 26 輪補缺 26g）：這次動作（apply）碰到的列，只送 apply 真正改到的欄位；
+  // 同一列裡在動作之外被改的欄位（漂移）換回基準線的值再送，不跟著這次動作一起寫上伺服器。
+  const narrowed = !bulk && pre && label !== '自動保存' ? opNarrowTouched(changes, from, pre, now) : null;
+  if (narrowed) changes = changes.filter(c => !narrowed.drop.has(c));
+
   // 超量（第 26 輪補缺 26a · V09）：先前超過位元組或筆數上限就整包不送、也不推進基準線 ——
   // 之後每一次比對都含著那一包，於是之後所有保存都卡在「變更過大」，重新整理後全部不見。
   // 現在切成多批（每批都在上限內、依伺服器的套用順序、各自有 clientRef 冪等鍵）照常送；
@@ -15472,7 +15490,71 @@ function opEnqueue(op, ent, label, before, detail, options) {
     // 換回伺服器上的內容：佇列裡還沒送的列保留本地（opMergeRemote 逐列合併）。
     if (OP_QUEUE.length > command0 || OP_SENDING) OP_ROLLBACK_AFTER_FLUSH = true;else opRollbackMerge();
   } else if (OP_QUEUE.length > command0 && label !== '自動保存' && !OP_ROLLBACK_AFTER_FLUSH && !OP_ROLLBACK_RETRY) OP_REFUSED_NOTE = '';
+  // 漂移的欄位不是這次動作的一部分：沒有被攔（基準線看起來正常）時，交給之後的自動保存單獨比對、照自動保存的規則送。
+  // 有被攔的話（notes），換回伺服器現況會連那幾列一起換掉、不再送：基準線維持現況，不讓合併前的收集（opCapture）把漂移欄位當成新的編輯送出。
+  if (narrowed && narrowed.withheld && !notes.length) {
+    // 收斂過的列：基準線記成「實際送出的那一份」，漂移的欄位仍是差異 —— 不跟著這次動作送，但也不會因此被當成已保存。
+    for (const [col, id, json] of narrowed.base) if (now[col] && typeof now[col] === 'object' && !Array.isArray(now[col])) now[col][id] = json;
+    opTouch();
+  }
   if (flush && OP_QUEUE.length > command0) opFlush();
+}
+
+/** 與 snapshotCollections 的 stableStringify 同一個寫法（鍵排序、略過 undefined）。 */
+function opStable(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(opStable).join(',') + ']';
+  return '{' + Object.keys(value).filter(k => value[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + opStable(value[k])).join(',') + '}';
+}
+
+/**
+ * 漂移欄位收斂（第 26 輪補缺 26g）：被這次動作碰到的列（apply 前後不同的 update），
+ * 送出的 after＝基準線那一列＋apply 改到的欄位（以最上層欄位為單位）；apply 沒改、但和基準線不同的欄位換回基準線的值。
+ * 只處理日誌以外的 update；新增整列照送、刪除照舊、apply 沒碰到的列（整列漂移）交給 opMassSuspects。
+ * 回 null＝沒有要收斂的列；否則 { drop：收斂後與基準線相同、不必送的變更，base：[集合, id, 送出那一份的快照字串]，withheld：有欄位被留下 }。
+ */
+function opNarrowTouched(changes, from, pre, now) {
+  const journal = c => c.collection === 'journal' || c.collection === 'privateJournal';
+  const drop = new Set();
+  const base = [];
+  let withheld = false;
+  for (const c of changes) {
+    if (c.op !== 'update' || journal(c) || !c.after || typeof c.after !== 'object') continue;
+    const b = opSnapRow(from, c.collection, c.id),
+      p = opSnapRow(pre, c.collection, c.id),
+      n = opSnapRow(now, c.collection, c.id);
+    if (typeof b !== 'string' || typeof p !== 'string' || typeof n !== 'string' || p === n || b === p) continue;
+    let B, P, N;
+    try {
+      B = JSON.parse(b);
+      P = JSON.parse(p);
+      N = JSON.parse(n);
+    } catch {
+      continue;
+    }
+    if (!B || !P || !N || typeof B !== 'object' || typeof P !== 'object' || typeof N !== 'object' || Array.isArray(N)) continue;
+    const after = {};
+    let held = false;
+    for (const key of new Set([...Object.keys(N), ...Object.keys(B), ...Object.keys(P)])) {
+      if (opStable(P[key]) === opStable(N[key])) {
+        // apply 沒改這一欄：用基準線的值（基準線沒有這一欄就不送）
+        if (opStable(B[key]) !== opStable(N[key])) held = true;
+        if (B[key] !== undefined) after[key] = B[key];
+      } else if (N[key] !== undefined) after[key] = N[key];
+    }
+    if (!held) continue;
+    withheld = true;
+    // 快照用哪一種序列化就記哪一種（真的快照是 stableStringify；測試替身可能是 JSON.stringify）
+    const json = n === opStable(N) ? opStable(after) : JSON.stringify(after);
+    c.after = after;
+    if (json === b || opStable(after) === opStable(B)) drop.add(c);
+    base.push([c.collection, c.id, json]);
+  }
+  return withheld ? {
+    drop,
+    base,
+    withheld
+  } : null;
 }
 
 /**
@@ -15520,6 +15602,17 @@ function opMassSuspects(changes, from, label, now, pre) {
     if (updates.length > OP_MAX_CHANGES) {
       updates.forEach(c => rows.add(c));
       why.push('自動保存一次改了 ' + updates.length + ' 列');
+    } else {
+      // 第 26 輪補缺 26g：與 commit 的漂移規則一致——某集合一次被自動保存改了一半以上、而且至少 20 列，也攔
+      const byCol = new Map();
+      for (const c of updates) byCol.set(c.collection, (byCol.get(c.collection) || []).concat(c));
+      for (const [col, list] of byCol) {
+        const size = from && from[col] && typeof from[col] === 'object' ? Object.keys(from[col]).length : 0;
+        if (list.length >= OP_MASS_MIN_ROWS && list.length * 2 >= size) {
+          list.forEach(c => rows.add(c));
+          why.push('自動保存一次改了「' + col + '」' + list.length + ' 列（共 ' + size + ' 列）');
+        }
+      }
     }
   } else if (pre && now) {
     const same = c => opSnapRow(pre, c.collection, c.id) === opSnapRow(now, c.collection, c.id);
@@ -15606,6 +15699,29 @@ if (typeof commit === 'function') {
       OP_PRE_APPLY = outer;
     }
   };
+}
+
+/**
+ * 不出提示、不進「剛剛做的事」的小動作（第 26 輪補缺 26g：打開通知匣＝讀過）。存檔上和 commit() 一樣：
+ * apply() 前取快照、apply() 改的列當成「這次動作」排進佇列（不是自動保存、不算漂移），所以一次標 250 則已讀
+ * 不會被「自動保存一次改了 200 列以上」或「動作以外的漂移」攔下換回。沒開 database 時只執行 apply()。
+ */
+function opQuietCommit(ent, label, apply) {
+  if (!OP_LIVE || !OP_BASELINE) return apply();
+  const outer = OP_PRE_APPLY;
+  try {
+    try {
+      OP_PRE_APPLY = opSnap();
+    } catch {
+      OP_PRE_APPLY = null;
+    }
+    const out = apply();
+    opSettle();
+    opEnqueue('update', ent, label, OP_BASELINE);
+    return out;
+  } finally {
+    OP_PRE_APPLY = outer;
+  }
 }
 
 /** 一筆變更序列化後的長度（與伺服器收到的 JSON 同一個量法）。 */
@@ -30949,7 +31065,9 @@ function jaSessionRow(s) {
   return `<div class="ja-s ${on ? 'on' : ''}">
     <button class="ja-s-t" ${bind("click", (event, element) => {
     jaOpen(s.id);
-  })} ${s.isOwner ? `ondblclick="jaStartRename('${s.id}')"` : ''} title="${esc(s.title)}">${s.pinned ? svg('star', 11) : ''}${s.shared ? svg('layers', 11) : ''}<span>${esc(s.title)}</span>${s.isOwner ? '' : `<i class="ja-s-by">${esc(person(s.ownerKey) || s.ownerKey)}</i>`}</button>
+  })} ${s.isOwner ? ` ${bind("dblclick", (event, element) => {
+    jaStartRename(s.id);
+  })}` : ''} title="${esc(s.title)}">${s.pinned ? svg('star', 11) : ''}${s.shared ? svg('layers', 11) : ''}<span>${esc(s.title)}</span>${s.isOwner ? '' : `<i class="ja-s-by">${esc(person(s.ownerKey) || s.ownerKey)}</i>`}</button>
     ${s.isOwner ? `<span class="ja-s-a">
       <button aria-label="改名" title="改名" ${bind("click", (event, element) => {
     jaStartRename(s.id);
@@ -51600,16 +51718,19 @@ const sdBaseMarkAll = ntMarkAllSeen;
 ntMarkAllSeen = function () {
   const unreadComments = SD_SEEN ? ntItems().filter(i => sdNtComment(i) && !i.seen).map(sdNtKey) : [];
   const unreadRm = (DB.reminders || []).filter(r => r.who === DB.me && !r.seenAt && (r.st === 'sent' || r.st === 'failed'));
-  const n = sdBaseMarkAll();
-  sdNtSeenSave(unreadComments);
-  // 提醒通知的已讀要存回提醒列（seenAt）：跟著同一筆命令送出。
-  if (unreadRm.length) commit('update', '提醒', `${unreadRm.length} 則提醒通知已讀`, () => {
+  // 第 26 輪補缺 26g：已讀標記全部在同一個動作的 apply() 裡做（通知、議題、提醒的 seenAt），排進佇列的是「這次動作」——
+  // 先前在動作之外標、靠自動保存送：未讀超過 200 則時被「自動保存一次改了 200 列以上」攔下換回未讀，每次打開都重來、
+  // 還跳「資料沒有載入完整」；1.5 秒內做了別的事也會被當成漂移換回。打開通知匣不出「已更新」提示（opQuietCommit）。
+  let n = 0;
+  const mark = () => {
+    n = sdBaseMarkAll();
     const t = Date.now();
     unreadRm.forEach(r => {
       r.seenAt = t;
     });
-    return ['標為已讀'];
-  });
+  };
+  if (typeof opQuietCommit === 'function') opQuietCommit('通知', '通知已讀', mark);else mark();
+  sdNtSeenSave(unreadComments);
   return n + unreadComments.length + unreadRm.length;
 };
 const sdBaseNtOpen = ntOpen;
@@ -86068,11 +86189,178 @@ function jrnFreshBid(blocks) {
   do id = (typeof newBid === 'function' ? newBid() : 'blk' + Date.now().toString(36)) + Math.random().toString(36).slice(2, 5); while (have.has(id));
   return id;
 }
+/* 第 26 輪補缺 26g（Owner 2026-12-08「日誌儲存不完整」）：兩個分頁／裝置同時改「同一行」。
+   先前同一行兩邊都改就以本地為準，另一邊的字被整行蓋掉、沒有提示。改成以「上次從伺服器看到的那一行」為共同基準三方合併：
+     - 兩邊改的地方不重疊（一邊在前面加字、一邊在後面加字、改不同段）→ 字元級合併成一行，兩邊的字都在；
+     - 兩邊改成一樣 → 一行；
+     - 重疊（同一段兩邊都改、或在同一個位置各打了不同的字）→ 不丟任何一邊：伺服器版留在原位，本機版作為緊接的下一行（新 id），
+       提示一行「另一個分頁也改了這一行，兩個版本都留著」；
+     - 一邊刪掉、一邊改 → 保留改過的那行；本地刪掉、伺服器那一行沒動 → 照刪（不讓刪掉的行在合併重送後復活）。
+   只對文字行做（物件卡、分隔線維持本地為準）。409 journal_stale 重送與遠端合併（輪詢、回到分頁、BroadcastChannel）都走這裡；
+   注音組字中整個合併照 26a 延後。 */
+let JRN_FORKS = 0;
+/** 這一次合併併過某一天（JRN_REMOTE_HASH 已是伺服器現況）：合併尾端那一次送出之前就要重算 baseHash（見 opFlush）。 */
+let JRN_REBASE_DUE = false;
+function jrnForkNote(n) {
+  return n > 1 ? '另一個分頁也改了這 ' + n + ' 行，兩個版本都留著' : '另一個分頁也改了這一行，兩個版本都留著';
+}
+function jrnTexty(b) {
+  return !!b && typeof b === 'object' && b.t !== 'obj' && b.t !== 'divider' && (b.text == null || typeof b.text === 'string');
+}
+/** 兩串字元的最長共同子序列，回傳配對 [i, j]（遞增）。先去掉共同的頭尾；中段太大就放棄（回 null，交給呼叫端當成重疊）。 */
+function jrnLcsPairs(a, b) {
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let s = 0;
+  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+  const n = a.length - p - s,
+    m = b.length - p - s;
+  if (n * m > 1000000) return null;
+  const w = m + 1;
+  const dp = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) dp[i * w + j] = a[p + i] === b[p + j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+  }
+  const pairs = [];
+  for (let k = 0; k < p; k++) pairs.push([k, k]);
+  let i = 0,
+    j = 0;
+  while (i < n && j < m) {
+    if (a[p + i] === b[p + j]) {
+      pairs.push([p + i, p + j]);
+      i++;
+      j++;
+    } else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) i++;else j++;
+  }
+  for (let k = 0; k < s; k++) pairs.push([a.length - s + k, b.length - s + k]);
+  return pairs;
+}
+/** 由配對算出改動段：基準 [bS, bE) 換成這一邊的 [sS, sE)。 */
+function jrnHunks(pairs, n, m) {
+  const out = [];
+  let pi = -1,
+    pj = -1;
+  for (const [i, j] of pairs.concat([[n, m]])) {
+    if (i > pi + 1 || j > pj + 1) out.push({
+      bS: pi + 1,
+      bE: i,
+      sS: pj + 1,
+      sE: j
+    });
+    pi = i;
+    pj = j;
+  }
+  return out;
+}
+/** 一行字的三方合併（diff3）：改動段不重疊就合成一段字；重疊（含在同一個位置各插入不同的字）回 null。 */
+function jrnMerge3Text(base, mine, theirs) {
+  if (mine === theirs) return mine;
+  if (mine === base) return theirs;
+  if (theirs === base) return mine;
+  const O = Array.from(base),
+    A = Array.from(mine),
+    B = Array.from(theirs);
+  const pa = jrnLcsPairs(O, A),
+    pb = jrnLcsPairs(O, B);
+  if (!pa || !pb) return null;
+  const hunks = jrnHunks(pa, O.length, A.length).map(h => ({
+    ...h,
+    side: A
+  })).concat(jrnHunks(pb, O.length, B.length).map(h => ({
+    ...h,
+    side: B
+  }))).sort((x, y) => x.bS - y.bS || x.bE - y.bE);
+  const out = [];
+  let at = 0,
+    k = 0;
+  while (k < hunks.length) {
+    const group = [hunks[k]];
+    const rS = hunks[k].bS;
+    let rE = hunks[k].bE;
+    k++;
+    // 相接（含同一個插入點）也算重疊：兩邊誰先誰後說不準，寧可兩個版本都留
+    while (k < hunks.length && hunks[k].bS <= rE) {
+      rE = Math.max(rE, hunks[k].bE);
+      group.push(hunks[k]);
+      k++;
+    }
+    out.push(...O.slice(at, rS));
+    const part = side => {
+      const hs = group.filter(h => h.side === side);
+      if (!hs.length) return null;
+      return side.slice(hs[0].sS - (hs[0].bS - rS), hs[hs.length - 1].sE + (rE - hs[hs.length - 1].bE)).join('');
+    };
+    const a = part(A),
+      b = part(B);
+    if (a != null && b != null && a !== b) return null;
+    out.push(a != null ? a : b);
+    at = rE;
+  }
+  out.push(...O.slice(at));
+  return out.join('');
+}
+/** 一行（區塊）的三方合併：逐欄位，只有 text 兩邊都改時做字元級合併。合不起來回 null。 */
+function jrnMerge3Block(base, mine, theirs) {
+  const out = {
+    id: mine.id
+  };
+  const keys = new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)]);
+  keys.delete('id');
+  for (const key of keys) {
+    const b = jrnCanon(base[key]),
+      m = jrnCanon(mine[key]),
+      t = jrnCanon(theirs[key]);
+    let v;
+    if (m === t || t === b) v = mine[key];else if (m === b) v = theirs[key];else if (key === 'text' && typeof (mine.text ?? '') === 'string' && typeof (theirs.text ?? '') === 'string') {
+      v = jrnMerge3Text(String(base.text ?? ''), String(mine.text ?? ''), String(theirs.text ?? ''));
+      if (v == null) return null;
+    } else return null;
+    if (v !== undefined) out[key] = JSON.parse(JSON.stringify(v));
+  }
+  return out;
+}
+/** 正在打字的那一行被分成兩個版本：本機版換了新 id，游標跟著它（不要落進伺服器版那一行），之後從畫面抄回的字也寫進本機版。 */
+function jrnRetarget(oldId, newId, text) {
+  try {
+    const a = typeof shadow !== 'undefined' && shadow ? shadow.activeElement : null;
+    if (!a || !a.classList || !a.classList.contains('eb-tx') || !a.dataset || a.dataset.id !== oldId) return;
+    if (String(a.innerText ?? a.textContent ?? '').replace(/\n$/, '') !== String(text ?? '')) return;
+    a.dataset.id = newId;
+    const host = a.closest && a.closest('.eb');
+    if (host && host.dataset && host.dataset.id === oldId) host.dataset.id = newId;
+    if (typeof S !== 'undefined' && S && S.curBlock === oldId) S.curBlock = newId;
+  } catch {
+    /* 游標放不回去不影響資料 */
+  }
+}
 function jrnSeenKey(coll, day, id) {
   return coll + '\u0000' + day + '\u0000' + id;
 }
+/** 每一天看過哪些行（JRN_SEEN 的索引，給「那一天已經沒有的行」從 JRN_SEEN 拿掉用）。 */
+const JRN_SEEN_IDS = new Map();
+function jrnSeenPut(coll, day, id, canon) {
+  JRN_SEEN.set(jrnSeenKey(coll, day, id), canon);
+  const dk = coll + '\u0000' + day;
+  let ids = JRN_SEEN_IDS.get(dk);
+  if (!ids) JRN_SEEN_IDS.set(dk, ids = new Set());
+  ids.add(id);
+}
+/** 伺服器上那一天現在就是 row（送出成功、或合併時收下）：記下每一行；row 裡已經沒有的行從 JRN_SEEN 拿掉。
+    第 26 輪補缺 26g 修正 2（B1）：自己的刪除被伺服器收下後，JRN_SEEN 若還留著那幾行，之後「復原」把它們放回本地、
+    合併時伺服器沒有那幾行，就被當成「遠端刪掉、本地沒動」又刪掉（提示寫已復原、行卻沒回來）。
+    JRN_SEEN 只代表伺服器上現在有的行：復原放回的行就是本地新增，保留並送出。 */
 function jrnSeenDay(coll, day, row) {
-  for (const b of row && row.blocks || []) if (b && b.id) JRN_SEEN.set(jrnSeenKey(coll, day, b.id), jrnCanon(b));
+  const dk = coll + '\u0000' + day;
+  const now = new Set();
+  for (const b of row && row.blocks || []) if (b && b.id) {
+    now.add(b.id);
+    jrnSeenPut(coll, day, b.id, jrnCanon(b));
+  }
+  const ids = JRN_SEEN_IDS.get(dk);
+  if (ids) for (const id of [...ids]) if (!now.has(id)) {
+    ids.delete(id);
+    JRN_SEEN.delete(jrnSeenKey(coll, day, id));
+  }
 }
 function jrnSeenBook(coll, skip) {
   const book = typeof opRead === 'function' ? opRead(coll) : null;
@@ -86082,6 +86370,30 @@ function jrnSeenBook(coll, skip) {
 if (typeof OP_LIVE !== 'undefined' && OP_LIVE) {
   jrnSeenBook('journal');
   jrnSeenBook('privateJournal');
+}
+/* 第 26 輪補缺 26g 修正 2：合併改到了哪幾天（清掉編輯器的 ⌘Z 快照用），以及游標所在那一行合併後字變了多少（重畫後游標要跟著移）。 */
+const JRN_UNION_CHANGED = new Set();
+let JRN_CARET_MAP = null;
+/** 書寫區裡游標所在那一行的 id（沒有就 ''）。 */
+function jrnActiveLineId() {
+  try {
+    const a = typeof shadow !== 'undefined' && shadow ? shadow.activeElement : null;
+    return a && a.classList && a.classList.contains('eb-tx') && a.dataset ? String(a.dataset.id || '') : '';
+  } catch {
+    return '';
+  }
+}
+/** 一行字從 from 變成 to（合併在前面插了字、或別處改了別段）：原本在 from 第 c 個字的游標，在 to 裡應該在第幾個字。以 UTF-16 長度算（與 caretOff 相同）。 */
+function jrnMapCaret(from, to, c) {
+  if (from === to) return c;
+  const pairs = jrnLcsPairs(String(from).split(''), String(to).split(''));
+  if (!pairs) return Math.min(c, String(to).length);
+  let best = null;
+  for (const p of pairs) {
+    if (p[0] < c) best = p;else break;
+  }
+  const out = best ? best[1] + 1 + (c - best[0] - 1) : c;
+  return Math.max(0, Math.min(out, String(to).length));
 }
 const jrnBaseUnion = opUnionJournalDay;
 opUnionJournalDay = function (local, remote) {
@@ -86099,6 +86411,11 @@ opUnionJournalDay = function (local, remote) {
   }
   if (!coll) return jrnBaseUnion.apply(this, arguments);
   JRN_REMOTE_HASH.set(coll + '\u0000' + day, jrnBlocksHash(remote.blocks));
+  JRN_REBASE_DUE = true;
+  const blocksBefore = jrnCanon(local.blocks);
+  const activeId = jrnActiveLineId();
+  const activeBlock = activeId ? local.blocks.find(b => b && b.id === activeId) : null;
+  const activeText = activeBlock && typeof activeBlock.text === 'string' ? activeBlock.text : null;
   const byId = new Map(remote.blocks.filter(b => b && b.id).map(b => [b.id, b]));
   for (let i = local.blocks.length - 1; i >= 0; i--) {
     const lb = local.blocks[i];
@@ -86111,9 +86428,9 @@ opUnionJournalDay = function (local, remote) {
       continue;
     }
     const theirs = jrnCanon(rb);
-    if (mine === theirs) JRN_SEEN.set(jrnSeenKey(coll, day, lb.id), theirs);else if (seen !== undefined && mine === seen) {
+    if (mine === theirs) jrnSeenPut(coll, day, lb.id, theirs);else if (seen !== undefined && mine === seen) {
       local.blocks[i] = JSON.parse(JSON.stringify(rb));
-      JRN_SEEN.set(jrnSeenKey(coll, day, lb.id), theirs);
+      jrnSeenPut(coll, day, lb.id, theirs);
     } else if (seen === undefined && jrnIsOtherLine(lb, rb)) {
       // 第 26 輪補缺 26a 修正 1：這一行本地還沒被伺服器收下過（沒看過），伺服器上卻有同一個 id、內容不同的一行
       // ＝另一個分頁／裝置同時新增、拿到同一個 id 的另一行（舊版 newBid 在同一毫秒會撞）。以本地為準整份重送
@@ -86121,12 +86438,52 @@ opUnionJournalDay = function (local, remote) {
       const twin = JSON.parse(JSON.stringify(rb));
       twin.id = jrnFreshBid(local.blocks);
       local.blocks.splice(i + 1, 0, twin);
+    } else if (seen !== undefined && theirs !== seen) {
+      // 第 26 輪補缺 26g：同一行兩邊都從同一個基準改過（本地 ≠ 基準、伺服器 ≠ 基準、兩邊不同）
+      let base = null;
+      try {
+        base = JSON.parse(seen);
+      } catch {
+        base = null;
+      }
+      if (!jrnTexty(base) || !jrnTexty(lb) || !jrnTexty(rb)) continue;
+      const merged = jrnMerge3Block(base, lb, rb);
+      if (merged) local.blocks[i] = merged;else {
+        // 重疊：伺服器版留在原位（原 id），本機版接在下一行（新 id）
+        const own = JSON.parse(JSON.stringify(lb));
+        own.id = jrnFreshBid(local.blocks.concat(remote.blocks));
+        local.blocks[i] = JSON.parse(JSON.stringify(rb));
+        local.blocks.splice(i + 1, 0, own);
+        jrnRetarget(lb.id, own.id, lb.text);
+        JRN_FORKS += 1;
+      }
+      // 伺服器那一行已經併進來了：之後的比對以它為基準
+      jrnSeenPut(coll, day, lb.id, theirs);
     }
   }
-  const out = jrnBaseUnion.apply(this, arguments);
+  // 伺服器有、本地沒有的行（第 26 輪補缺 26g 修正 1）：
+  //   - 看過（JRN_SEEN 有）而且伺服器那一行還是上次看到的樣子 ＝ 本地刪掉的 → 不補回（否則刪掉的行在 409 重送後復活）；
+  //   - 看過但伺服器那一行變了 ＝ 一邊刪、一邊改 → 補回（保留修改，不讓修改被刪除吃掉）；
+  //   - 沒看過 ＝ 別處新增的行 → 補回。
+  // 本地改過、伺服器刪掉：上面 !rb 那一支保留本地這一行。
+  const localIds = new Set(local.blocks.map(b => b && b.id).filter(Boolean));
+  const deletedHere = remote.blocks.filter(rb => rb && rb.id && !localIds.has(rb.id) && JRN_SEEN.get(jrnSeenKey(coll, day, rb.id)) === jrnCanon(rb));
+  const out = deletedHere.length ? jrnBaseUnion.call(this, local, {
+    ...remote,
+    blocks: remote.blocks.filter(rb => !deletedHere.includes(rb))
+  }) : jrnBaseUnion.apply(this, arguments);
   const have = new Set(local.blocks.map(b => b && b.id));
-  for (const rb of remote.blocks) if (rb && rb.id && have.has(rb.id) && !JRN_SEEN.has(jrnSeenKey(coll, day, rb.id))) JRN_SEEN.set(jrnSeenKey(coll, day, rb.id), jrnCanon(rb));
+  for (const rb of remote.blocks) if (rb && rb.id && have.has(rb.id) && !JRN_SEEN.has(jrnSeenKey(coll, day, rb.id))) jrnSeenPut(coll, day, rb.id, jrnCanon(rb));
   JRN_MERGED_DAYS.add(coll + '\u0000' + day);
+  if (jrnCanon(local.blocks) !== blocksBefore) JRN_UNION_CHANGED.add(coll + '\u0000' + day);
+  if (activeText != null) {
+    const nb = local.blocks.find(b => b && b.id === activeId);
+    if (nb && typeof nb.text === 'string' && nb.text !== activeText) JRN_CARET_MAP = {
+      id: activeId,
+      from: activeText,
+      to: nb.text
+    };
+  }
   return out;
 };
 /* 送出成功：那一批日誌的行現在就是伺服器上的樣子，記下來（第 41 輪安全驗證順手項）。
@@ -86143,6 +86500,12 @@ function jrnSeenSent(batch) {
 }
 const jrnBaseFlush = opFlush;
 opFlush = async function () {
+  // 第 26 輪補缺 26g：合併的最後一步就是送出（opMergeRemoteOnce 尾端的 opFlush），請求本文在合併回傳之前就組好了——
+  // 等合併包裝裡的 jrnRebase 才重算，送出的仍是舊的 baseHash，必定再撞一次 journal_stale、多繞一圈才存進去。
+  if (JRN_REBASE_DUE) {
+    JRN_REBASE_DUE = false;
+    jrnRebase();
+  }
   // 與存檔管線這一次真的送出的那一批相同（opNextBatch 依筆數與請求大小切）：多算的那幾筆還在佇列裡，不能記成已送出。
   const batch = typeof opNextBatch === 'function' ? opNextBatch() : OP_QUEUE.slice(0, typeof OP_MAX_COMMANDS === 'number' ? OP_MAX_COMMANDS : OP_QUEUE.length);
   if (typeof OP_LAST_409 !== 'undefined') OP_LAST_409 = '';
@@ -86160,17 +86523,67 @@ opFlush = async function () {
 };
 /* 合併完：沒有待送內容的那幾天＝伺服器的樣子，整天記下來 */
 const jrnBaseMergeOnce = opMergeRemoteOnce;
+/** 目前畫面上那一天（自己的團隊本與個人本）此刻的內容，給「合併有沒有改到這一天」比對。 */
+function jrnCurDaySig() {
+  const day = typeof S !== 'undefined' && S ? S.jday : '';
+  if (!day) return null;
+  return ['journal', 'privateJournal'].map(c => {
+    const row = (opRead(c) || {})[day];
+    return [c + '\u0000' + day, jrnCanon(row && row.blocks)];
+  });
+}
 opMergeRemoteOnce = async function () {
   JRN_MERGED_DAYS.clear();
   JRN_REMOTE_HASH.clear();
+  JRN_UNION_CHANGED.clear();
+  JRN_CARET_MAP = null;
+  JRN_FORKS = 0;
+  const sig = jrnCurDaySig();
   const out = await jrnBaseMergeOnce.apply(this, arguments);
+  // 第 26 輪補缺 26g 修正 2（B2）：合併改到目前這一天（補進、換掉、刪掉行）→ 這一天的 ⌘Z／⌘⇧Z 快照作廢。
+  // 快照是合併之前的整天內容，退回去會把另一個分頁新增、已經併進來的行刪掉（存回伺服器就真的不見）。切空間、換人時也是這樣清。
+  if (sig && out !== false && typeof UNDO !== 'undefined') {
+    const changed = sig.some(([k, before]) => {
+      if (JRN_UNION_CHANGED.has(k)) return true;
+      if (JRN_MERGED_DAYS.has(k)) return false;
+      const [c, d] = k.split('\u0000');
+      const row = (opRead(c) || {})[d];
+      return jrnCanon(row && row.blocks) !== before;
+    });
+    if (changed && (UNDO.length || REDO.length)) {
+      UNDO = [];
+      REDO = [];
+    }
+  }
   if (out !== false) {
     jrnSeenBook('journal', JRN_MERGED_DAYS);
     jrnSeenBook('privateJournal', JRN_MERGED_DAYS);
+    JRN_REBASE_DUE = false;
     jrnRebase();
+  }
+  // 第 26 輪補缺 26g：同一行兩邊改的地方重疊、兩個版本都留著 → 一行提示（共用的提示元件，不另開卡片）
+  if (JRN_FORKS && typeof toast === 'function') {
+    const note = jrnForkNote(JRN_FORKS);
+    JRN_FORKS = 0;
+    try {
+      toast(esc(note));
+    } catch {/* 提示失敗不影響保存 */}
   }
   return out;
 };
+
+/* 第 26 輪補缺 26g 修正 2：合併在游標所在那一行的前面插了字（另一個分頁在行首補字），重畫後游標要往後移插入的字數；
+   否則游標落回原本的位移、接著打的字（含注音組好的字）插進錯的位置（「報告完成」變「報成告完」）。 */
+if (typeof opFocusMemo === 'function') {
+  const jrnBaseFocusMemo = opFocusMemo;
+  opFocusMemo = function () {
+    const memo = jrnBaseFocusMemo.apply(this, arguments);
+    const map = JRN_CARET_MAP;
+    JRN_CARET_MAP = null;
+    if (memo && map && memo.caret != null && memo.sel && memo.sel.indexOf(map.id) >= 0) memo.caret = jrnMapCaret(map.from, map.to, memo.caret);
+    return memo;
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /* 日誌 compare-and-set（第 41 輪畫面複驗 B2，伺服器端見 src/lib/services/journal-cas.ts）    */

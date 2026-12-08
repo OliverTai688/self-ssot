@@ -7,10 +7,16 @@ export function patchSource(source) {
  // 加一段每次載入各自不同的字段（時間＋亂數），兩個席位同時寫也不會撞。
  rep("function nid(pre){DB.seq[pre]=(DB.seq[pre]||0)+1;return pre+'-'+String(DB.seq[pre]).padStart(3,'0')}",
   "function nid(pre){DB.seq[pre]=(DB.seq[pre]||0)+1;DB.seq.run=DB.seq.run||Date.now().toString(36).slice(-5)+Math.random().toString(36).slice(2,5);return pre+'-'+DB.seq.run+'-'+String(DB.seq[pre]).padStart(3,'0')}");
+ // 第 26 輪補缺 26g：拖曳移行的 ondragover 寫在模板字串最前面（前面沒有空白），產生器的「行內 on* 轉成閉包」比對不到，
+ // 留成全域的 ondragover="dragOver(...)"——函式在 mountV5 裡面，瀏覽器在全域找不到 → pageerror「dragOver is not defined」、拖曳移行壞掉。
+ // 前面補一個空白，讓它跟其他處理器一樣被編成 bind('dragover', …)。
+ rep("const dnd=`ondragover=\"dragOver(event,'${b.id}')\"", "const dnd=` ondragover=\"dragOver(event,'${b.id}')\"");
  // 第 26 輪補缺 26a 修正 1：日誌行 id 是「每頁從 1 起算的序號＋時間末 3 碼」。同一人兩個分頁（或兩台裝置）剛載入、
  // 在同一毫秒各按 Enter，兩行會拿到同一個 id；合併以 id 認行，另一行就被當成同一行的舊內容整個蓋掉。加 3 碼亂數。
  rep("let BSEQ=0; const newBid=()=>'blk'+(++BSEQ)+'_'+Date.now().toString(36).slice(-3);",
-  "let BSEQ=0; const newBid=()=>'blk'+(++BSEQ)+'_'+Date.now().toString(36).slice(-3)+Math.random().toString(36).slice(2,5);");
+  // 第 26 輪補缺 26g：亂數段加寬到 8 碼（crypto.getRandomValues，36^8≈2.8e12）；舊的 3 碼在兩個剛載入的分頁同一毫秒有約 2.6%／50 次會撞。
+  // 格式照舊（blk<序號>_<時間 3 碼><亂數>），舊 id 不用轉換；沒有 crypto 的環境退回 Math.random。
+  "let BSEQ=0; const newBidRand=()=>{let s='';try{const a=new Uint32Array(2);globalThis.crypto.getRandomValues(a);s=a[0].toString(36).padStart(7,'0').slice(-4)+a[1].toString(36).padStart(7,'0').slice(-4);}catch{s=(Math.random().toString(36).slice(2)+'00000000').slice(0,4)+(Math.random().toString(36).slice(2)+'00000000').slice(0,4);}return s;}; const newBid=()=>'blk'+(++BSEQ)+'_'+Date.now().toString(36).slice(-3)+newBidRand();");
  rep('function bonus(pid){const p=P(pid);return','function bonus(pid){const p=P(pid);if(!p)return 0;return');
  rep('function throughputAvg(){const w=DB.weekly.map(x=>x[1]);return (w.reduce((a,b)=>a+b,0)/w.length)}','function throughputAvg(){const w=DB.weekly.map(x=>x[1]);return w.length?w.reduce((a,b)=>a+b,0)/w.length:0}');
  rep("function jdoc(){\n  if(!DB.journal[S.jday])DB.journal[S.jday]={title:S.jday,blocks:[{id:newBid(),t:'p',ind:0,text:''}]};\n  const d=DB.journal[S.jday]; if(!d.blocks.length)d.blocks.push({id:newBid(),t:'p',ind:0,text:''});\n  return d;\n}","function jdoc(){return currentJournal()}");

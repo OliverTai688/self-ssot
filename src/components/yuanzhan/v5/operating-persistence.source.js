@@ -350,6 +350,11 @@ function opEnqueue(op, ent, label, before, detail, options) {
   const suspects = bulk ? null : opMassSuspects(changes, from, label, now, pre);
   if (suspects) changes = changes.filter(c => !suspects.rows.has(c));
 
+  // 漂移欄位收斂（第 26 輪補缺 26g）：這次動作（apply）碰到的列，只送 apply 真正改到的欄位；
+  // 同一列裡在動作之外被改的欄位（漂移）換回基準線的值再送，不跟著這次動作一起寫上伺服器。
+  const narrowed = !bulk && pre && label !== '自動保存' ? opNarrowTouched(changes, from, pre, now) : null;
+  if (narrowed) changes = changes.filter(c => !narrowed.drop.has(c));
+
   // 超量（第 26 輪補缺 26a · V09）：先前超過位元組或筆數上限就整包不送、也不推進基準線 ——
   // 之後每一次比對都含著那一包，於是之後所有保存都卡在「變更過大」，重新整理後全部不見。
   // 現在切成多批（每批都在上限內、依伺服器的套用順序、各自有 clientRef 冪等鍵）照常送；
@@ -391,7 +396,59 @@ function opEnqueue(op, ent, label, before, detail, options) {
     if (OP_QUEUE.length > command0 || OP_SENDING) OP_ROLLBACK_AFTER_FLUSH = true;
     else opRollbackMerge();
   } else if (OP_QUEUE.length > command0 && label !== '自動保存' && !OP_ROLLBACK_AFTER_FLUSH && !OP_ROLLBACK_RETRY) OP_REFUSED_NOTE = '';
+  // 漂移的欄位不是這次動作的一部分：沒有被攔（基準線看起來正常）時，交給之後的自動保存單獨比對、照自動保存的規則送。
+  // 有被攔的話（notes），換回伺服器現況會連那幾列一起換掉、不再送：基準線維持現況，不讓合併前的收集（opCapture）把漂移欄位當成新的編輯送出。
+  if (narrowed && narrowed.withheld && !notes.length) {
+    // 收斂過的列：基準線記成「實際送出的那一份」，漂移的欄位仍是差異 —— 不跟著這次動作送，但也不會因此被當成已保存。
+    for (const [col, id, json] of narrowed.base) if (now[col] && typeof now[col] === 'object' && !Array.isArray(now[col])) now[col][id] = json;
+    opTouch();
+  }
   if (flush && OP_QUEUE.length > command0) opFlush();
+}
+
+/** 與 snapshotCollections 的 stableStringify 同一個寫法（鍵排序、略過 undefined）。 */
+function opStable(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(opStable).join(',') + ']';
+  return '{' + Object.keys(value).filter(k => value[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + opStable(value[k])).join(',') + '}';
+}
+
+/**
+ * 漂移欄位收斂（第 26 輪補缺 26g）：被這次動作碰到的列（apply 前後不同的 update），
+ * 送出的 after＝基準線那一列＋apply 改到的欄位（以最上層欄位為單位）；apply 沒改、但和基準線不同的欄位換回基準線的值。
+ * 只處理日誌以外的 update；新增整列照送、刪除照舊、apply 沒碰到的列（整列漂移）交給 opMassSuspects。
+ * 回 null＝沒有要收斂的列；否則 { drop：收斂後與基準線相同、不必送的變更，base：[集合, id, 送出那一份的快照字串]，withheld：有欄位被留下 }。
+ */
+function opNarrowTouched(changes, from, pre, now) {
+  const journal = c => c.collection === 'journal' || c.collection === 'privateJournal';
+  const drop = new Set();
+  const base = [];
+  let withheld = false;
+  for (const c of changes) {
+    if (c.op !== 'update' || journal(c) || !c.after || typeof c.after !== 'object') continue;
+    const b = opSnapRow(from, c.collection, c.id), p = opSnapRow(pre, c.collection, c.id), n = opSnapRow(now, c.collection, c.id);
+    if (typeof b !== 'string' || typeof p !== 'string' || typeof n !== 'string' || p === n || b === p) continue;
+    let B, P, N;
+    try { B = JSON.parse(b); P = JSON.parse(p); N = JSON.parse(n); } catch { continue; }
+    if (!B || !P || !N || typeof B !== 'object' || typeof P !== 'object' || typeof N !== 'object' || Array.isArray(N)) continue;
+    const after = {};
+    let held = false;
+    for (const key of new Set([...Object.keys(N), ...Object.keys(B), ...Object.keys(P)])) {
+      if (opStable(P[key]) === opStable(N[key])) {
+        // apply 沒改這一欄：用基準線的值（基準線沒有這一欄就不送）
+        if (opStable(B[key]) !== opStable(N[key])) held = true;
+        if (B[key] !== undefined) after[key] = B[key];
+      } else if (N[key] !== undefined) after[key] = N[key];
+    }
+    if (!held) continue;
+    withheld = true;
+    // 快照用哪一種序列化就記哪一種（真的快照是 stableStringify；測試替身可能是 JSON.stringify）
+    const json = n === opStable(N) ? opStable(after) : JSON.stringify(after);
+    c.after = after;
+    if (json === b || opStable(after) === opStable(B)) drop.add(c);
+    base.push([c.collection, c.id, json]);
+  }
+  return withheld ? { drop, base, withheld } : null;
 }
 
 /**
@@ -439,6 +496,17 @@ function opMassSuspects(changes, from, label, now, pre) {
     if (updates.length > OP_MAX_CHANGES) {
       updates.forEach(c => rows.add(c));
       why.push('自動保存一次改了 ' + updates.length + ' 列');
+    } else {
+      // 第 26 輪補缺 26g：與 commit 的漂移規則一致——某集合一次被自動保存改了一半以上、而且至少 20 列，也攔
+      const byCol = new Map();
+      for (const c of updates) byCol.set(c.collection, (byCol.get(c.collection) || []).concat(c));
+      for (const [col, list] of byCol) {
+        const size = from && from[col] && typeof from[col] === 'object' ? Object.keys(from[col]).length : 0;
+        if (list.length >= OP_MASS_MIN_ROWS && list.length * 2 >= size) {
+          list.forEach(c => rows.add(c));
+          why.push('自動保存一次改了「' + col + '」' + list.length + ' 列（共 ' + size + ' 列）');
+        }
+      }
     }
   } else if (pre && now) {
     const same = (c) => opSnapRow(pre, c.collection, c.id) === opSnapRow(now, c.collection, c.id);
@@ -507,6 +575,25 @@ if (typeof commit === 'function') {
       OP_PRE_APPLY = outer;
     }
   };
+}
+
+/**
+ * 不出提示、不進「剛剛做的事」的小動作（第 26 輪補缺 26g：打開通知匣＝讀過）。存檔上和 commit() 一樣：
+ * apply() 前取快照、apply() 改的列當成「這次動作」排進佇列（不是自動保存、不算漂移），所以一次標 250 則已讀
+ * 不會被「自動保存一次改了 200 列以上」或「動作以外的漂移」攔下換回。沒開 database 時只執行 apply()。
+ */
+function opQuietCommit(ent, label, apply) {
+  if (!OP_LIVE || !OP_BASELINE) return apply();
+  const outer = OP_PRE_APPLY;
+  try {
+    try { OP_PRE_APPLY = opSnap(); } catch { OP_PRE_APPLY = null; }
+    const out = apply();
+    opSettle();
+    opEnqueue('update', ent, label, OP_BASELINE);
+    return out;
+  } finally {
+    OP_PRE_APPLY = outer;
+  }
 }
 
 /** 一筆變更序列化後的長度（與伺服器收到的 JSON 同一個量法）。 */
