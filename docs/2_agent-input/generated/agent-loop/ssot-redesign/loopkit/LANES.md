@@ -86,8 +86,14 @@
 
 ## 共用拋棄式 Postgres（5546）——不可停（2026-12-06 曾被驗證 agent 誤停）
 - 所有線的 ssot_fix*／ssot_probe 都在同一個 5546 上。**任何 agent 都不得停止、kill 或 pg_ctl stop 5546**；需要自己的 DB 就在 5546 上 `createdb` 複製庫（`createdb -T ssot_fix_x 新名`），用完 `dropdb`。
-- 若發現 5546 沒在跑，回報主 agent；重啟指令：`LC_ALL=en_US.UTF-8 pg_ctl -D /private/tmp/claude-501/-Users-pzps0964713-Documents-github-self-stucture-v1/452391cb-e605-407b-a606-c8931fcf0fa2/scratchpad/pg -l /private/tmp/claude-501/pg-shared-5546.log -o "-p 5546 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp/pgs-ss" start`
+- 若發現 5546 沒在跑，回報主 agent；重啟指令（2026-12-09 起資料目錄搬到 ~/.cache，不再放 /private/tmp）：`LC_ALL=en_US.UTF-8 pg_ctl -D ~/.cache/ssot-pg5546 -l ~/.cache/pg-shared-5546.log -o "-p 5546 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp/pgs-ss" start`
 - 停自己起的 dev server 只用 `dbmode.sh ... stop` 或 kill 自己記下的 PID，不要用「殺掉占用某 port 的程序」去碰別人的。
 
 ## 複本不得 pnpm install（2026-12-07 第 42 輪發現）
 - 驗證 agent 把 worktree 複製或解快照到 scratchpad 時，node_modules 若是指回 worktree 的連結，**在複本跑 pnpm install 會改寫 worktree 本尊的 node_modules 連結**，複本刪掉後本尊全壞。任何 agent 都不得在複本或 worktree 跑 pnpm install；複本需要依賴時用 `ln -s <worktree>/node_modules` 唯讀使用。
+
+## 2026-12-09：5546 已重建（Owner 准許停掉重建）
+- 舊資料目錄在 /private/tmp，被 macOS 定期清理刪掉部分檔案而損壞；已停掉舊 postmaster。
+- 新資料目錄 ~/.cache/ssot-pg5546（不受 /private/tmp 清理影響），同樣 port 5546、socket /tmp/pgs-ss、trust auth。
+- 範本庫 ssot_fix 以 main 44c7441631 跑 prisma migrate deploy（55 個 migration）重建；ssot_fix_b～f、ssot_fix_h、ssot_probe 由 ssot_fix 複製。舊範本裡的累積測試資料不再存在（例如 ssot_fix_b 的 R15DB 殘留）。
+- 恢復原規則：可在 5546 上 createdb -T ssot_fix_x，用完 dropdb；不得停止 5546。
