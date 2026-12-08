@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26h 檢視成員看不到金額（#84）— 2026-12-08
+- 結果：canSeeProjectFinance 同源於 store、下載授權、收據可見；寫入比對不洩漏；畫面限參與者與死按鈕收尾。
+- 驗證：安全兩次（第 2 次 PASS）；畫面兩次（第 2 次 PASS）；CI PASS。
+
 ### LOOP-26f 專案硬碟守門補齊 — 2026-12-08
 - 結果：drive 路由與上傳 PATCH 全面守門、authorKey 記發起人、bootstrap 限負責人帶領人、非本人訊息 meta 守門、APPLY_PRIORITY 加 issues、前端無死按鈕。
 - 驗證：安全兩次 PASS；畫面 PASS；CI PASS。

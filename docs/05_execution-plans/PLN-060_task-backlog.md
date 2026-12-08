@@ -441,6 +441,7 @@ Path note: rows written before `DOC-002` may contain historical pre-migration do
 | LOOP-45 | 訊號截字、AI 遮蔽繞法、結案通知、議題結案重開守門、收工流程 | DONE | 安全驗證 FAIL 3 項→修正後 PASS；畫面 FAIL→修正兩次後剩 1 條，Owner 准許破例修正；合併第 41 輪後安全抓到負數 doneAt 退回，修正後 PASS；畫面最後複驗 PASS；CI PASS。 | docx 第 7 章 S-02, A-09 |
 | LOOP-49 | 刪除確認收斂、跨模組即時同步、佐證上傳與訪談膠囊、日誌動作接進共用選單 | DONE | 安全驗證 PASS；畫面第一次 FAIL（備註數字截、macOS 右鍵選字），修正後 PASS；CI PASS。 | docx 第 7 章 G-01～G-23, J, P, F, S, O, A |
 | LOOP-51 | 安全補強 H2：議題串與討論只能新增、會議／任務／文件庫守門、並行還原、舊列對應 | DONE | 安全驗證多次 FAIL（印記清空、未指派任務、兩步繞法、冒名提案）各修正後，Owner 准許破例一次，最後複驗 PASS；畫面修正一次後 PASS；CI PASS。 | docx 第 7 章 H2 |
+| LOOP-26h | 第 26 輪補缺 26h：檢視成員看不到金額（#84） | DONE | 安全驗證 FAIL（期預算可猜）修正後 PASS；畫面 FAIL 4 項修正後 PASS；CI PASS。 | docx 第 7 章 V01～V36 |
 | LOOP-26f | 第 26 輪補缺 26f：專案硬碟守門補齊 | DONE | 安全驗證 PASS（74 條 HTTP 實打）、補四項伺服器小項後短複驗 PASS；畫面 PASS；CI PASS。 | docx 第 7 章 V01～V36 |
 | LOOP-26a | 第 26 輪補缺 26a：保存完整性 | DONE | 安全驗證兩次 FAIL（拿掉 >200 保護後大量刪除、commit 外漂移覆寫）各修正後第 3 次 PASS；畫面三次 PASS；CI PASS。 | docx 第 7 章 V01～V36 |
 | LOOP-26e | 第 26 輪補缺 26e：收據照片權限與 OCR 收尾 | DONE | 安全驗證兩次 FAIL（收件洗白、無編號任務判參與）各修正後第 3 次 PASS；畫面 PASS；CI PASS。 | docx 第 7 章 V01～V36 |
