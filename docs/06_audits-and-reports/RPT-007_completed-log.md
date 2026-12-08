@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26e 收據照片權限與 OCR 收尾 — 2026-12-08
+- 結果：收據只限上傳者與負責人、收件只放自己的照片、participatingTaskWhere 同源、權重自家提供＋SHA-256、進度就地更新、辨識列位置。
+- 驗證：安全第 3 次 PASS；畫面 PASS；CI PASS。
+
 ### LOOP-26c 補缺：權限死按鈕與版面視覺 — 2026-12-08
 - 結果：上傳路由專案守門、權限入口只對有權者畫、訊息右鍵、記憶浮層、rqDur、ifPlain、ifConfirm、375 頻道抽屜、版面修正；check-permission-deadends 48/48。
 - 驗證：安全 PASS；畫面 PASS_WITH_NOTES；CI PASS。
