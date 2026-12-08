@@ -28,6 +28,8 @@ export function patchSource(source) {
  rep('const amt=Number(v.amt)||0;','const formula=String(v.amt), result=evaluateRowFormula(formula); if(result.error)throw Error(result.error); const amt=result.value??0;');
  rep('Object.assign(e,{d:v.d,cat:v.cat,t:v.t,amt,p:v.p','Object.assign(e,{d:v.d,cat:v.cat,t:v.t,amt,formula,p:v.p');
  rep("const t={id:nid('TXN'),d:v.d,t:v.t,p:v.p,cat:v.cat,amt,pass:","const t={id:nid('TXN'),d:v.d,t:v.t,p:v.p,cat:v.cat,amt,formula,pass:");
+ // 第 26c 輪：專案檢查器與獎金單的「類型」副行改由 pmTypeSub（extensions）畫：沒參與的人寫「限參與者」，沒填比例不畫（原本 NaN% · 上限 undefined%）
+ { const a="${fld('類型',`${p.type}<span class=\"sub\">${Math.min(p.rate,p.cap)}% · 上限 ${p.cap}%</span>`)}"; if(source.split(a).length!==3)throw Error('v5 patch no longer matches: 類型副行'); source=source.replaceAll(a,"${fld('類型',`${esc(p.type||'—')}${pmTypeSub(p)}`)}"); }
  // Correct stale v4 tab indexes in v5 links.
  source=source.replaceAll('onclick="setTab(2)\">尚未建立','onclick="setTab(3)\">尚未建立').replaceAll('onclick="setTab(2)\">${p.repo}','onclick="setTab(3)\">${p.repo}').replaceAll('onclick="setTab(3)\">明細','onclick="setTab(4)\">明細').replaceAll("nav('project',3)","nav('project',4)");
  rep("const who=isOwner()?S.tsWho:DB.me;","const who=isOwner()?S.tsWho:DB.me;");

@@ -261,15 +261,21 @@ check('F Enter 建立選取的那一列（記回對話 accepted）', entered.len
 if (!prow()[0]?.classList.contains('picked')) await click(prow()[0]?.querySelector('.ssot-pick'), 60)
 const G = globalThis as Record<string, unknown>
 const asked: string[] = []
-G.confirm = (m: string) => { asked.push(m); return false }
+// assert-change: 第 26c 輪 批次建立的確認從瀏覽器原生 confirm() 改成貼著按鈕的 ifConfirm；斷言照舊要求「先確認、取消不建、確認才建」，另加「不呼叫原生 confirm」（更嚴）
+G.confirm = (m: string) => { asked.push(m); return true }
 const proposalsBefore0 = aiCalls(/\/proposals$/, 'POST').length
 await click(one('[data-aw-batch]'), 200)
-check('F 批次建立先確認：按取消就不建', asked.length === 1 && /建立選取的 2 項/.test(asked[0]) && aiCalls(/\/proposals$/, 'POST').length === proposalsBefore0, asked)
-G.confirm = (m: string) => { asked.push(m); return true }
+const batchAsk = one('.gs-pop.if-confirm')
+check('F 批次建立先確認：貼著按鈕的確認寫「建立選取的 2 項」，還沒建', !!batchAsk && /建立選取的 2 項/.test(text(batchAsk)) && aiCalls(/\/proposals$/, 'POST').length === proposalsBefore0, text(batchAsk))
+await click(batchAsk?.querySelector('[data-if-cancel]'), 120)
+// assert-change: 第 26c 輪 取消改在貼著按鈕的確認上按（不再攔原生 confirm 的回傳值）；條件照舊是「取消後一筆都沒建」，另要求確認浮層已關
+check('F 批次建立先確認：按取消就不建', !one('.gs-pop.if-confirm') && aiCalls(/\/proposals$/, 'POST').length === proposalsBefore0)
 const proposalsBefore = aiCalls(/\/proposals$/, 'POST').length
 r.workbench.navigate('ai', 0)
 await tick(60)
-await click(one('[data-aw-batch]'), 300)
+await click(one('[data-aw-batch]'), 200)
+await click(one('.gs-pop.if-confirm [data-if-ok]'), 300)
+check('F 批次建立不用瀏覽器原生 confirm()（置中）', asked.length === 0, asked)
 const batch = aiCalls(/\/proposals$/, 'POST').slice(proposalsBefore)
 check('F 批次建立：兩筆都建、記回對話（accepted＋建出的物件）', batch.length === 2 && batch.every((c) => c.body?.status === 'accepted' && typeof c.body?.rid === 'string' && (c.body.rid as string).length > 0), batch.map((c) => c.body))
 const snap = r.workbench.snapshot() as { issues?: Row[]; docObjects?: Row[] }

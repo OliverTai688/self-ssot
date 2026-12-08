@@ -622,7 +622,7 @@ function awPendingView() {
   return `${awTop(['AI', '待確認', AW.ptab === 'document' ? '文件草稿' : '提案'], awSeg([['table', '表格'], ['session', '依對話']], AW.pview, v => { AW.pview = v; render(); }, '檢視'))}
     <div class="aw-pad">
       <div class="aw-ph"><div><div class="aw-dim">待確認 · ${p.counts.proposals} 個提案、${p.counts.drafts} 份文件草稿</div><h2>AI 草擬的，等你決定</h2></div><span class="sp"></span>
-        <button type="button" class="btn pri" data-aw-batch ${n ? '' : 'disabled'} ${bind('click', () => awBatchCreate())}>${svg('check', 13)} 建立選取的 ${n} 項</button></div>
+        <button type="button" class="btn pri" data-aw-batch ${n ? '' : 'disabled'} ${bind('click', (event, el) => awBatchCreate(el))}>${svg('check', 13)} 建立選取的 ${n} 項</button></div>
       ${filters}${table}
       <div class="aw-done-h">已處理（最近 ${p.processedDays} 天）</div>
       <table class="aw-done"><thead><tr><th>結果</th><th>誰</th><th>何時</th></tr></thead><tbody>${done || '<tr><td colspan="3" class="aw-dim">最近 7 天沒有處理過的</td></tr>'}</tbody></table>
@@ -692,11 +692,17 @@ async function awPendSettle(r, accept) {
   await awLoadPending();
   if (next) ssotRefocus('awPending', next.key);
 }
-async function awBatchCreate() {
+function awBatchCreate(anchor) {
   const rows = awPendRows().filter(r => AW.picked.has(r.key) && awBatchable(r));
   if (!rows.length) return;
-  // 批次寫入先問一次（第 18 輪 B2）：會寫進今天的日誌與專案
-  if (typeof confirm === 'function' && !confirm(`建立選取的 ${rows.length} 項？任務與議題會寫進你今天的日誌，專案工作會建在專案裡。`)) return;
+  // 批次寫入先問一次（第 18 輪 B2）：會寫進今天的日誌與專案。
+  // 第 26c 輪：不用瀏覽器原生 confirm（置中），改成貼著這顆按鈕的確認（全站同一個 ifConfirm）。
+  const at = anchor && anchor.isConnected ? anchor : root.querySelector('[data-aw-batch]');
+  const ask = { title: `建立選取的 ${rows.length} 項？`, body: '任務與議題會寫進你今天的日誌，專案工作會建在專案裡。', verb: '建立', danger: false, onConfirm: () => awBatchRun(rows) };
+  if (typeof ifConfirm === 'function' && at) return ifConfirm(at, ask);
+  return awBatchRun(rows);
+}
+async function awBatchRun(rows) {
   let ok = 0;
   for (const r of rows) {
     const rid = awCreateOne(r, '');

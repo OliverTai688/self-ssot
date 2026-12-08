@@ -581,8 +581,10 @@ function pmmCols() {
     // 第 42 輪（Owner 2026-12-07）：欄位照 after 不增加；健康收在狀態下一行、下一個里程碑與進度收在期 · 階段下一行（pm-after.source.js）
     pmaStatusCol(),
     pmaStageCol(),
-    { k: 'who', label: '負責', type: 'person', w: '88px', sort: true, get: r => (r.p.owner ? [r.p.owner] : []) },
-    { k: 'tier', label: '重要度', type: 'html', w: '76px', sort: true, get: r => pmmTier(r.p) },
+    // 第 26c 輪：1440 開檢查器時表格放不下，整張表改成框內橫捲、列尾動作疊到固定的專案名上、「下一步」被切。
+    // 重要度、負責也列為可收的欄（在最新備註、期與階段之後收），表格先收欄、放得下就不橫捲。
+    { k: 'who', label: '負責', type: 'person', w: '88px', sort: true, priority: 6, get: r => (r.p.owner ? [r.p.owner] : []) },
+    { k: 'tier', label: '重要度', type: 'html', w: '76px', sort: true, priority: 5, get: r => pmmTier(r.p) },
     { k: 'todo', label: '待處理', type: 'html', w: '76px', sort: true, get: r => pmmTodoCell(r) },
     { k: 'next', label: '下一步', type: 'html', sort: true, get: r => pmmNext(r.p) },
     {

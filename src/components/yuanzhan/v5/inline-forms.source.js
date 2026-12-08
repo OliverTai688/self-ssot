@@ -167,13 +167,16 @@ function ifRowMenu(act, r, anchor) {
 /* ------------------------------------------------------------------ */
 /* ② 確認浮層                                                            */
 /* ------------------------------------------------------------------ */
+/** 第 26c 輪：呼叫端沿用舊彈窗寫法，說明字可能帶 HTML（凍結確認的 <b>、「客戶看得到這裡」裡先 esc 過的資料夾名）。
+ *  沒標 bodyHtml 的一律先轉成純文字再 esc：不會把標籤或 &amp; 照字面印出來，也不會把資料內容當 HTML 畫。 */
+const ifPlain = v => String(v == null ? '' : v).replace(/<br\s*\/?>/gi, ' ').replace(/<\/?[a-z][^>]*>/gi, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').trim();
 function ifConfirmBody(o) {
   const body = o.restoreDays ? `${o.restoreDays} 天內可以從「紀錄」還原。` : o.body || '';
   // 舊的打字確認用 #ttc／#ttcBtn；保留同樣的 id，既有的操作腳本照樣找得到。
   const word = o.word
     ? `<label class="if-word"><span>輸入 <b>${esc(o.word)}</b> 以確認</span><input type="text" id="ttc" autocomplete="off" spellcheck="false" data-if-word placeholder="${esc(o.word)}"></label>`
     : '';
-  return `<div class="if-ct">${o.titleHtml || esc(o.title || '')}</div>${body ? `<div class="if-cb">${o.bodyHtml ? body : esc(body)}</div>` : ''}${word}
+  return `<div class="if-ct">${o.titleHtml || esc(ifPlain(o.title))}</div>${body ? `<div class="if-cb">${o.bodyHtml ? body : esc(ifPlain(body))}</div>` : ''}${word}
     <div class="if-ca"><button type="button" class="btn sm ${o.danger === false ? 'pri' : 'dgr'}" data-if-ok ${o.word ? 'id="ttcBtn" disabled' : ''}>${esc(o.verb || '刪除')}</button><button type="button" class="btn sm if-cancel" data-if-cancel>取消</button></div>`;
 }
 function ifWireConfirm(el, o) {

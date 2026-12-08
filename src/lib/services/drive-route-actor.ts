@@ -7,7 +7,7 @@ import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
 import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
-import { normalizeMemberAccess, projectAccessLevel, type ProjectAccessLevel } from "@/lib/services/project-member-access"
+import { canEditProjectFiles, normalizeMemberAccess, projectAccessLevel, type ProjectAccessLevel } from "@/lib/services/project-member-access"
 import { db } from "@/lib/db"
 
 export const noStoreHeaders = { "Cache-Control": "private, no-store, max-age=0" }
@@ -83,4 +83,20 @@ export async function projectDriveAccess(actor: DriveMemberActor, projectId: str
   const hasTask =
     !lead && !explicit && !!(await db.projectTask.findFirst({ where: { projectId, ownerKey: actor.seat }, select: { id: true } }))
   return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
+}
+
+/**
+ * 上傳到專案硬碟（drive/uploads 的 POST，第 26c 輪）：capability 的 drive:write 之外，席位在這個專案也要
+ * 「可以整理」——負責人、帶領人、負責人設成「編輯」的人、沒設定但有自己負責的工作（PROJ-03）。
+ * 與畫面上決定要不要畫上傳位（會議四件套、檔案分頁）的 pmCanLinkTo 同一條；只能檢視的人不能上傳。
+ */
+export async function canUploadToProjectDrive(actor: DriveMemberActor, projectId: string): Promise<boolean> {
+  return (await projectUploadDenial(actor, projectId)) === null
+}
+
+/** 同上，被拒時回一般說法（不帶專案名稱）：沒參與／只能檢視分開講；可以上傳回 null。 */
+export async function projectUploadDenial(actor: DriveMemberActor, projectId: string): Promise<string | null> {
+  const level = await projectDriveAccess(actor, projectId)
+  if (canEditProjectFiles(level)) return null
+  return level === "view" ? "你在這個專案只能檢視，不能上傳檔案。" : "你沒有參與這個專案，不能上傳檔案。"
 }

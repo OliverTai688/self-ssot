@@ -362,6 +362,7 @@ async function meetingKit(me: 'yz' | 'lily', prep?: (d: Record<string, unknown>)
   const nativeConfirm = files.filter((f) => /(^|[^.\w])confirm\(/.test(fs.readFileSync(path.join('src/components/yuanzhan/v5', f), 'utf8').replace(/\/\/.*$/gm, '')))
   // assert-change: 第 49b 輪畫面第一次修正 日誌 AI 對話刪除也改走 confirmDelete，允許清單拿掉 journal-ai（更嚴）
   check('E 瀏覽器原生 confirm() 只剩 AI 工作台「建立選取的 N 項」（不是刪除）；文件物件那一處已包成貼著按鈕的浮層', nativeConfirm.every((f) => ['ai-work.source.js', 'template-objects.source.js', 'undo-coverage.source.js'].includes(f)) && !nativeConfirm.includes('journal-ai.source.js'), nativeConfirm)
+  check('E 第 26c 輪：AI 工作台「建立選取的 N 項」也改成貼著按鈕的確認，不再用瀏覽器原生 confirm()', !nativeConfirm.includes('ai-work.source.js'), nativeConfirm)
   const jai = fs.readFileSync('src/components/yuanzhan/v5/journal-ai.source.js', 'utf8')
   check('E AI 對話刪除走 confirmDelete（貼著按鈕），只寫「內容保存在系統裡」、不寫做不到的還原期限', /confirmDelete\('對話'/.test(jai) && /UC_NOLINE_WHAT = new Set\(\['對話'\]\)/.test(uc))
   const ja = fs.readFileSync('src/components/yuanzhan/v5/journal-actions.source.js', 'utf8')

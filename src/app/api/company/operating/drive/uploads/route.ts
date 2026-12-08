@@ -13,6 +13,7 @@ import {
   finalizeProjectDriveAsset,
   resolveProjectDriveDownloadUrl,
 } from "@/lib/services/project-drive.service"
+import { projectUploadDenial, resolveDriveMember } from "@/lib/services/drive-route-actor"
 import { gateJson, withViewerGate } from "@/lib/services/viewer-gate-route"
 
 export const dynamic = "force-dynamic"
@@ -113,6 +114,11 @@ export async function POST(request: NextRequest) {
 
     const projectId = projectKey(typeof body?.projectId === "string" ? body.projectId.trim() : "")
     if (!projectId) return errorResponse(400, "missing_project_id", "缺少專案代號。")
+    // 第 26c 輪：席位在這個專案要「可以整理」（與畫面上畫不畫上傳位同一條，pmCanLinkTo）；只能檢視、沒參與的一律拒。
+    const member = await resolveDriveMember()
+    if (member instanceof NextResponse) return member
+    const denied = await projectUploadDenial(member, projectId)
+    if (denied) return errorResponse(403, "forbidden", denied)
 
     const result = await createProjectDriveUpload(actor.profileId, {
       projectId,

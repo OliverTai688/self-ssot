@@ -358,6 +358,9 @@ function pmtMeetingInsp(p, o) {
   }</section>`;
   const cautions = pmdKv('注意事項', `<input class="om-in pmt-inl" type="text" maxlength="400" value="${esc(o.cautions || '')}" placeholder="沒有特別要注意的事" aria-label="注意事項" ${can ? '' : 'disabled'} ${set('cautions', '注意事項')}>`);
   const kit = pmKitState(o);
+  // 第 26c 輪：上傳位是寫進專案硬碟——與伺服器 drive/uploads 同一條（能改會議之外，還要在這個專案「可以整理」＝pmCanLinkTo）；
+  // 只是與會、但在專案只能檢視的人看到「還沒有」，不畫按了才被拒的拖放格。
+  const canUp = can && !!p && pmCanLinkTo(p);
   const kitHtml = `<section class="pmt-kit" data-pmt-kit><div class="pmd-sec-h"><b>四件套 ${folder ? kit.have + ' / 4' : ''}</b></div>${
     folder
       ? // 第 42 輪（第 49 輪盤點 P-e）：四件套每格是一個佐證上傳位（evidenceSlot）：上傳 → 讀回第一段 → 附出處
@@ -366,7 +369,7 @@ function pmtMeetingInsp(p, o) {
             key: 'kit:' + oid + ':' + k[0],
             label: k[1],
             files: kit.files.filter(a => pmKitOf(a) === k[0]),
-            can,
+            can: canUp,
             project: p,
             folderId: folder.id,
             match: name => k[2]({ name, kind: '' }),
@@ -415,7 +418,8 @@ function pmtMsg(p, m) {
   const mine = m.w === DB.me;
   const mid = m.id;
   const tools = `<span class="pmt-tools" role="toolbar" aria-label="訊息動作">${meta.taskId || !pmCanLinkTo(p) ? '' : pmtBtn(`${svg('check', 12)} 轉任務`, () => pmChatPromote(mid), 'pmt-tool', 'data-pmt-promote-msg')}${pmtBtn(`${svg('stickyNote', 12)} 加備註`, () => pmtMsgNote(p, mid), 'pmt-tool', 'data-pmt-note-msg')}${pmCanLinkTo(p) ? pmtBtn(`${svg('flag', 12)} 開議題`, () => pmtMsgThread(p, mid), 'pmt-tool', 'data-pmt-thread-msg') : ''}${mine ? pmtBtn(svg('trash', 12), () => pmChatDrop(mid), 'pmt-tool dgr', 'aria-label="刪除訊息"') : ''}</span>`;
-  return `<div class="pmt-msg ${mine ? 'mine' : ''}" data-pmt-msg="${esc(mid)}">${mine ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + pmClock(m.at))}">${esc(m.text || '')}</div>${
+  // 第 26c 輪：訊息是動作宿主（data-obj-ty="message"）：右鍵、Shift+F10、手機長按開的清單與 hover 工具列同一份權限（ui-actions 登記）
+  return `<div class="pmt-msg ${mine ? 'mine' : ''}" data-pmt-msg="${esc(mid)}" data-obj-ty="message" data-obj-id="${esc(mid)}">${mine ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + pmClock(m.at))}">${esc(m.text || '')}</div>${
     files.length ? `<div class="pmt-att">${files.map(a => pmtBtn(`${svg(a.kind === 'image' ? 'camera' : 'paperclip', 12)} ${esc(a.name)}${a.filedAt ? ' · 已歸檔' : ''}`, () => pmAssetDrawer(a.id), 'pmt-att-c')).join('')}</div>` : ''
   }${meta.taskId ? `<div class="pmt-att">${pmtBtn(`${svg('goto', 10)} 已轉任務`, () => openDrawer('issue', meta.taskId), 'ssot-chip pri')}</div>` : ''}</div>${tools}</div>`;
 }
@@ -523,7 +527,13 @@ PMV.chat = function (p) {
       <div class="pmt-och off"><b>LINE 群導入</b><em>唯讀鏡射 · 本階段未開放</em></div>
       ${pmCanNewChannel(p) ? pmtBtn(`${svg('plus', 12)} 新增主題頻道`, () => formPmChannel(), 'pmd-link pmt-newch', 'data-pmt-newch') : ''}`;
   }
-  return pmdSplit(main, `<aside class="ssot-insp pmr-insp" aria-label="頻道" data-pmt-ch-side="${tab}">${seg}${side}</aside>`, 'pmt-chat');
+  // 第 26c 輪：手機上這個檢查器是底部抽屜，預設展開會蓋住訊息與輸入框——預設收成一條，點了才展開
+  const phone = typeof gsMedia === 'function' ? gsMedia('(max-width: 760px)') === true : false;
+  const sheetOpen = !!ch.sheet;
+  const sheetBar = phone
+    ? pmtBtn(`${svg(sheetOpen ? 'chevronDown' : 'chevronUp', 13)}<span>${sheetOpen ? '收起' : '# ' + esc(c.name) + ' · 頻道資訊'}</span>`, () => ((ch.sheet = !sheetOpen), render()), 'pmt-sheet-bar', `data-pmt-sheet aria-expanded="${sheetOpen}"`)
+    : '';
+  return pmdSplit(main, `<aside class="ssot-insp pmr-insp${phone && !sheetOpen ? ' pmt-sheet-min' : ''}" aria-label="頻道" data-pmt-ch-side="${tab}">${sheetBar}${phone && !sheetOpen ? '' : seg + side}</aside>`, 'pmt-chat');
 };
 
 /* ================================================================== */

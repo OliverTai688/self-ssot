@@ -53,7 +53,8 @@ function rqState(r,now=Date.now()){
  const h=rqAge(r,now);
  return h>=REPLY_HOURS?'late':h>=WARN_HOURS?'warn':'open';
 }
-function rqDur(h){h=Math.max(0,h);return h<1?Math.max(1,Math.round(h*60))+'m':Math.floor(h)+'h'}
+// 第 26c 輪：全站時長只有這一個格式——不到 1 小時寫分鐘、48 小時以內寫小時、再長寫天（不再出現「8800h」）
+function rqDur(h){h=Math.max(0,h);return h<1?Math.max(1,Math.round(h*60))+'m':h<48?Math.floor(h)+'h':Math.floor(h/24)+' 天'}
 function rqLeft(r){return rqDur(REPLY_HOURS-rqAge(r))}
 function rqOver(r){return rqDur(rqAge(r)-REPLY_HOURS)}
 const RQ_DAY=/^\d{4}-\d{2}-\d{2}$/;

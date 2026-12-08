@@ -5824,7 +5824,7 @@ DRAWERS.project = id => {
     sub: `${p.id} · ${p.client}`,
     body: `<div class="fields">
       ${fld('狀態', `<span class="chip c-p">${p.status}</span>`)}${fld('Owner', person(p.owner))}
-      ${fld('類型', `${p.type}<span class="sub">${Math.min(p.rate, p.cap)}% · 上限 ${p.cap}%</span>`)}
+      ${fld('類型', `${esc(p.type || '—')}${pmTypeSub(p)}`)}
       ${fld('未稅收入', `<span style="font-family:var(--mono)">${nt(revenue(id))}</span>`)}
       ${fld('可分配毛利', `<span style="font-family:var(--mono);color:var(--ok)">${nt(gross(id))}</span>`)}
       ${fld('Issue', `${iss.filter(i => i.st === 'Done').length} / ${iss.length} 完成`)}
@@ -5960,7 +5960,7 @@ DRAWERS.bonus = id => {
       ${fld('專案', `<span class="lnk" ${bind("click", (event, element) => {
       peek('project', id);
     })}>${esc(p.t)}</span>`)}
-      ${fld('類型', `${p.type}<span class="sub">${Math.min(p.rate, p.cap)}% · 上限 ${p.cap}%</span>`)}
+      ${fld('類型', `${esc(p.type || '—')}${pmTypeSub(p)}`)}
       ${fld('主要執行者', `${person(p.owner)} <span class="chip c-o">啟動前已指定</span>`)}
       ${fld('可分配毛利', `<span style="font-family:var(--mono)">${nt(gross(id))}</span>`)}
       ${fld('應付獎金', `<span style="font-family:var(--mono);color:var(--ok)">${nt(bonus(id))}</span>`)}</div>
@@ -8061,6 +8061,27 @@ enhanceDrawer = function () {
     if (['未稅收入', '可分配毛利'].includes(field.querySelector('.k')?.textContent)) field.querySelector('.v').innerHTML = MASK('專案財務限參與者查看');
   });
 };
+// 第 26c 輪：專案檢查器的「類型」副行（獎金比例 · 上限）。沒參與的人寫「限參與者」；沒填比例時不畫，不出現 NaN／undefined。
+function pmTypeSub(p) {
+  if (!p) return '';
+  if (!isOwner() && !can('projectFinance', p.id)) return '<span class="sub">獎金比例限參與者</span>';
+  const r = Number(p.rate),
+    c = Number(p.cap);
+  if (p.rate === '' || p.rate == null || p.cap === '' || p.cap == null || !Number.isFinite(r) || !Number.isFinite(c)) return '';
+  return `<span class="sub">${Math.min(r, c)}% · 上限 ${c}%</span>`;
+}
+// 第 26c 輪：專案檢查器底部的「編輯」只給能改專案的人（負責人、帶領人；伺服器 applyProject 同一條）
+const r26cDrawer = enhanceDrawer;
+enhanceDrawer = function () {
+  r26cDrawer();
+  const cur = S.stack.at(-1);
+  if (cur?.type !== 'project') return;
+  const p = P(cur.id);
+  if (!p || (typeof pmCanEditProject === 'function' ? pmCanEditProject(p) : isOwner())) return;
+  $('#drFoot')?.querySelectorAll('button').forEach(b => {
+    if (/編輯/.test(b.textContent || '')) b.remove();
+  });
+};
 // Team backlinks include both authors while private backlinks stay inside the private journal.
 const authorBacklinks = backlinks;
 backlinks = function (type, id) {
@@ -8916,9 +8937,10 @@ function rqState(r, now = Date.now()) {
   const h = rqAge(r, now);
   return h >= REPLY_HOURS ? 'late' : h >= WARN_HOURS ? 'warn' : 'open';
 }
+// 第 26c 輪：全站時長只有這一個格式——不到 1 小時寫分鐘、48 小時以內寫小時、再長寫天（不再出現「8800h」）
 function rqDur(h) {
   h = Math.max(0, h);
-  return h < 1 ? Math.max(1, Math.round(h * 60)) + 'm' : Math.floor(h) + 'h';
+  return h < 1 ? Math.max(1, Math.round(h * 60)) + 'm' : h < 48 ? Math.floor(h) + 'h' : Math.floor(h / 24) + ' 天';
 }
 function rqLeft(r) {
   return rqDur(REPLY_HOURS - rqAge(r));
@@ -23113,7 +23135,7 @@ PMV.overview = function (p) {
   const goal = (DB.goals || []).find(g => g.id === p.goal);
 
   // 剛建好的專案什麼都還沒有：一張設定清單，不排五個各自說「還沒有」的區塊。
-  if (pmIsFresh(p)) return pmBrief(p) + pmSetup(p);
+  if (pmIsFresh(p) && (typeof pmCanEditProject !== 'function' || pmCanEditProject(p))) return pmBrief(p) + pmSetup(p);
   const rail = pmRail([{
     label: '目前階段',
     value: cur ? pmCycleName(cur.cycle) + ' · ' + cur.stage.label : '未分期',
@@ -23404,9 +23426,9 @@ function pmProjectHead(p) {
         ${isOwner() ? `<button type="button" class="btn sm" ${bind("click", (event, element) => {
     pmMembersForm(S.proj);
   })}>${svg('users')} 成員</button>` : ''}
-        <button type="button" class="btn sm" ${bind("click", (event, element) => {
+        ${ /* 第 26c 輪：改專案＝負責人、帶領人（伺服器 applyProject 同一條）；其他人不畫這顆按了只會被擋的鈕 */typeof pmCanEditProject !== 'function' || pmCanEditProject(p) ? `<button type="button" class="btn sm" ${bind("click", (event, element) => {
     formProject(S.proj);
-  })}>${svg('pen')} 編輯</button>
+  })}>${svg('pen')} 編輯</button>` : ''}
       </div>
     </div>
   </header>`;
@@ -38343,12 +38365,16 @@ function pmmCols() {
     })}><b>${r.p.no ? `<span class="pm-ix-no">${esc(r.p.no)}</span>` : ''}${esc(r.p.t)}</b><em>${esc(r.p.client || '未填客戶')}</em></button>`
   },
   // 第 42 輪（Owner 2026-12-07）：欄位照 after 不增加；健康收在狀態下一行、下一個里程碑與進度收在期 · 階段下一行（pm-after.source.js）
-  pmaStatusCol(), pmaStageCol(), {
+  pmaStatusCol(), pmaStageCol(),
+  // 第 26c 輪：1440 開檢查器時表格放不下，整張表改成框內橫捲、列尾動作疊到固定的專案名上、「下一步」被切。
+  // 重要度、負責也列為可收的欄（在最新備註、期與階段之後收），表格先收欄、放得下就不橫捲。
+  {
     k: 'who',
     label: '負責',
     type: 'person',
     w: '88px',
     sort: true,
+    priority: 6,
     get: r => r.p.owner ? [r.p.owner] : []
   }, {
     k: 'tier',
@@ -38356,6 +38382,7 @@ function pmmCols() {
     type: 'html',
     w: '76px',
     sort: true,
+    priority: 5,
     get: r => pmmTier(r.p)
   }, {
     k: 'todo',
@@ -40418,14 +40445,11 @@ function srDue(r) {
     tone: ''
   };
   const st = rqState(r);
-  // 逾期很久（48 小時以上）改寫天數，期限欄不被極端值撐出右緣（第 45 輪畫面修正）
-  if (st === 'late') {
-    const h = rqAge(r) - REPLY_HOURS;
-    return {
-      text: h >= 48 ? '超過 ' + Math.floor(h / 24) + ' 天' : '超過 ' + rqOver(r),
-      tone: 'danger'
-    };
-  }
+  // 逾期很久（48 小時以上）寫天數（第 45 輪畫面修正）；第 26c 輪起由全站同一個 rqDur 換算
+  if (st === 'late') return {
+    text: '超過 ' + rqOver(r),
+    tone: 'danger'
+  };
   return {
     text: '剩 ' + rqLeft(r),
     tone: st === 'warn' ? 'warn' : ''
@@ -48048,7 +48072,8 @@ PMV.overview = function (p) {
   if (!p) return '';
   const sub = pmSub('overview');
   // 剛建立的專案：「開始設定」清單（P-21）照舊，右側仍有檢查器。
-  const main = sub === 'flow' ? pmdFlowView(p) : pmIsFresh(p) ? pmBrief(p) + pmSetup(p) : pmdOverviewMain(p);
+  // 第 26c 輪：設定清單（用範本初始化、啟用專案硬碟…）只給帶領人與負責人；其他人看一般總覽，不畫按了只會被擋的引導卡。
+  const main = sub === 'flow' ? pmdFlowView(p) : pmIsFresh(p) && pmCanEditProject(p) ? pmBrief(p) + pmSetup(p) : pmdOverviewMain(p);
   return pmdSplit(main, pmdOvSide(p), 'pmd-ov');
 };
 
@@ -57954,7 +57979,7 @@ function awPendingView() {
   }, '檢視'))}
     <div class="aw-pad">
       <div class="aw-ph"><div><div class="aw-dim">待確認 · ${p.counts.proposals} 個提案、${p.counts.drafts} 份文件草稿</div><h2>AI 草擬的，等你決定</h2></div><span class="sp"></span>
-        <button type="button" class="btn pri" data-aw-batch ${n ? '' : 'disabled'} ${bind('click', () => awBatchCreate())}>${svg('check', 13)} 建立選取的 ${n} 項</button></div>
+        <button type="button" class="btn pri" data-aw-batch ${n ? '' : 'disabled'} ${bind('click', (event, el) => awBatchCreate(el))}>${svg('check', 13)} 建立選取的 ${n} 項</button></div>
       ${filters}${table}
       <div class="aw-done-h">已處理（最近 ${p.processedDays} 天）</div>
       <table class="aw-done"><thead><tr><th>結果</th><th>誰</th><th>何時</th></tr></thead><tbody>${done || '<tr><td colspan="3" class="aw-dim">最近 7 天沒有處理過的</td></tr>'}</tbody></table>
@@ -58074,11 +58099,23 @@ async function awPendSettle(r, accept) {
   await awLoadPending();
   if (next) ssotRefocus('awPending', next.key);
 }
-async function awBatchCreate() {
+function awBatchCreate(anchor) {
   const rows = awPendRows().filter(r => AW.picked.has(r.key) && awBatchable(r));
   if (!rows.length) return;
-  // 批次寫入先問一次（第 18 輪 B2）：會寫進今天的日誌與專案
-  if (typeof confirm === 'function' && !confirm(`建立選取的 ${rows.length} 項？任務與議題會寫進你今天的日誌，專案工作會建在專案裡。`)) return;
+  // 批次寫入先問一次（第 18 輪 B2）：會寫進今天的日誌與專案。
+  // 第 26c 輪：不用瀏覽器原生 confirm（置中），改成貼著這顆按鈕的確認（全站同一個 ifConfirm）。
+  const at = anchor && anchor.isConnected ? anchor : root.querySelector('[data-aw-batch]');
+  const ask = {
+    title: `建立選取的 ${rows.length} 項？`,
+    body: '任務與議題會寫進你今天的日誌，專案工作會建在專案裡。',
+    verb: '建立',
+    danger: false,
+    onConfirm: () => awBatchRun(rows)
+  };
+  if (typeof ifConfirm === 'function' && at) return ifConfirm(at, ask);
+  return awBatchRun(rows);
+}
+async function awBatchRun(rows) {
   let ok = 0;
   for (const r of rows) {
     const rid = awCreateOne(r, '');
@@ -65997,13 +66034,16 @@ function pmtMeetingInsp(p, o) {
   }, 'btn sm pri', 'data-pmt-adopt')}${pmtBtn('不要', () => (delete mt.draft[oid], render()), 'btn sm', 'data-pmt-reject')}</div></div>` : ''}</section>`;
   const cautions = pmdKv('注意事項', `<input class="om-in pmt-inl" type="text" maxlength="400" value="${esc(o.cautions || '')}" placeholder="沒有特別要注意的事" aria-label="注意事項" ${can ? '' : 'disabled'} ${set('cautions', '注意事項')}>`);
   const kit = pmKitState(o);
+  // 第 26c 輪：上傳位是寫進專案硬碟——與伺服器 drive/uploads 同一條（能改會議之外，還要在這個專案「可以整理」＝pmCanLinkTo）；
+  // 只是與會、但在專案只能檢視的人看到「還沒有」，不畫按了才被拒的拖放格。
+  const canUp = can && !!p && pmCanLinkTo(p);
   const kitHtml = `<section class="pmt-kit" data-pmt-kit><div class="pmd-sec-h"><b>四件套 ${folder ? kit.have + ' / 4' : ''}</b></div>${folder ?
   // 第 42 輪（第 49 輪盤點 P-e）：四件套每格是一個佐證上傳位（evidenceSlot）：上傳 → 讀回第一段 → 附出處
   PM_KIT.map(k => evidenceSlot({
     key: 'kit:' + oid + ':' + k[0],
     label: k[1],
     files: kit.files.filter(a => pmKitOf(a) === k[0]),
-    can,
+    can: canUp,
     project: p,
     folderId: folder.id,
     match: name => k[2]({
@@ -66044,7 +66084,8 @@ function pmtMsg(p, m) {
   const mine = m.w === DB.me;
   const mid = m.id;
   const tools = `<span class="pmt-tools" role="toolbar" aria-label="訊息動作">${meta.taskId || !pmCanLinkTo(p) ? '' : pmtBtn(`${svg('check', 12)} 轉任務`, () => pmChatPromote(mid), 'pmt-tool', 'data-pmt-promote-msg')}${pmtBtn(`${svg('stickyNote', 12)} 加備註`, () => pmtMsgNote(p, mid), 'pmt-tool', 'data-pmt-note-msg')}${pmCanLinkTo(p) ? pmtBtn(`${svg('flag', 12)} 開議題`, () => pmtMsgThread(p, mid), 'pmt-tool', 'data-pmt-thread-msg') : ''}${mine ? pmtBtn(svg('trash', 12), () => pmChatDrop(mid), 'pmt-tool dgr', 'aria-label="刪除訊息"') : ''}</span>`;
-  return `<div class="pmt-msg ${mine ? 'mine' : ''}" data-pmt-msg="${esc(mid)}">${mine ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + pmClock(m.at))}">${esc(m.text || '')}</div>${files.length ? `<div class="pmt-att">${files.map(a => pmtBtn(`${svg(a.kind === 'image' ? 'camera' : 'paperclip', 12)} ${esc(a.name)}${a.filedAt ? ' · 已歸檔' : ''}`, () => pmAssetDrawer(a.id), 'pmt-att-c')).join('')}</div>` : ''}${meta.taskId ? `<div class="pmt-att">${pmtBtn(`${svg('goto', 10)} 已轉任務`, () => openDrawer('issue', meta.taskId), 'ssot-chip pri')}</div>` : ''}</div>${tools}</div>`;
+  // 第 26c 輪：訊息是動作宿主（data-obj-ty="message"）：右鍵、Shift+F10、手機長按開的清單與 hover 工具列同一份權限（ui-actions 登記）
+  return `<div class="pmt-msg ${mine ? 'mine' : ''}" data-pmt-msg="${esc(mid)}" data-obj-ty="message" data-obj-id="${esc(mid)}">${mine ? '' : `<span class="pm-msg-av">${pmAv(m.w) || ''}</span>`}<div class="pmt-bub-w"><div class="pmt-bub" title="${esc(pmWho(m.w) + ' ' + pmClock(m.at))}">${esc(m.text || '')}</div>${files.length ? `<div class="pmt-att">${files.map(a => pmtBtn(`${svg(a.kind === 'image' ? 'camera' : 'paperclip', 12)} ${esc(a.name)}${a.filedAt ? ' · 已歸檔' : ''}`, () => pmAssetDrawer(a.id), 'pmt-att-c')).join('')}</div>` : ''}${meta.taskId ? `<div class="pmt-att">${pmtBtn(`${svg('goto', 10)} 已轉任務`, () => openDrawer('issue', meta.taskId), 'ssot-chip pri')}</div>` : ''}</div>${tools}</div>`;
 }
 function pmtMsgNote(p, mid) {
   const m = DB.chatMessages.find(x => x.id === mid);
@@ -66157,7 +66198,11 @@ PMV.chat = function (p) {
       <div class="pmt-och off"><b>LINE 群導入</b><em>唯讀鏡射 · 本階段未開放</em></div>
       ${pmCanNewChannel(p) ? pmtBtn(`${svg('plus', 12)} 新增主題頻道`, () => formPmChannel(), 'pmd-link pmt-newch', 'data-pmt-newch') : ''}`;
   }
-  return pmdSplit(main, `<aside class="ssot-insp pmr-insp" aria-label="頻道" data-pmt-ch-side="${tab}">${seg}${side}</aside>`, 'pmt-chat');
+  // 第 26c 輪：手機上這個檢查器是底部抽屜，預設展開會蓋住訊息與輸入框——預設收成一條，點了才展開
+  const phone = typeof gsMedia === 'function' ? gsMedia('(max-width: 760px)') === true : false;
+  const sheetOpen = !!ch.sheet;
+  const sheetBar = phone ? pmtBtn(`${svg(sheetOpen ? 'chevronDown' : 'chevronUp', 13)}<span>${sheetOpen ? '收起' : '# ' + esc(c.name) + ' · 頻道資訊'}</span>`, () => (ch.sheet = !sheetOpen, render()), 'pmt-sheet-bar', `data-pmt-sheet aria-expanded="${sheetOpen}"`) : '';
+  return pmdSplit(main, `<aside class="ssot-insp pmr-insp${phone && !sheetOpen ? ' pmt-sheet-min' : ''}" aria-label="頻道" data-pmt-ch-side="${tab}">${sheetBar}${phone && !sheetOpen ? '' : seg + side}</aside>`, 'pmt-chat');
 };
 
 /* ================================================================== */
@@ -68857,26 +68902,64 @@ function amEditSave(m) {
   }
   amPatch(m.id, patch, '已存檔');
 }
-/** 浮層放在那一則的左邊（窄的時候放在下面），跟著畫面捲動。 */
+/** 浮層看得到的範圍：視窗，再扣掉會裁切它的祖先。position:fixed 的浮層只有在某個祖先變成它的定位基準
+ *  （transform／filter／backdrop-filter，例如工作台主面板的毛玻璃）時，才會被那個祖先與更外層的 overflow 裁切。 */
+function amPopBounds(pop) {
+  const b = {
+    left: 8,
+    top: 8,
+    right: awVw() - 8,
+    bottom: awVh() - 8
+  };
+  const css = el => doc.defaultView && doc.defaultView.getComputedStyle ? doc.defaultView.getComputedStyle(el) : null;
+  const isCb = cs => !!cs && (cs.transform && cs.transform !== 'none' || cs.filter && cs.filter !== 'none' || cs.backdropFilter && cs.backdropFilter !== 'none' || cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none' || /paint|layout|strict|content/.test(cs.contain || ''));
+  let el = pop.parentElement;
+  while (el && el.nodeType === 1 && !isCb(css(el))) el = el.parentElement;
+  for (; el && el.nodeType === 1; el = el.parentElement) {
+    const cs = css(el);
+    if (!cs || cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    b.left = Math.max(b.left, r.left + 8);
+    b.top = Math.max(b.top, r.top + 8);
+    b.right = Math.min(b.right, r.right - 8);
+    b.bottom = Math.min(b.bottom, r.bottom - 8);
+  }
+  return b.right - b.left < 200 ? {
+    left: 8,
+    top: 8,
+    right: awVw() - 8,
+    bottom: awVh() - 8
+  } : b;
+}
+/** 浮層貼著觸發點：右側清單的那一則放在它左邊（窄的時候放在下面）；「全部記憶」表格那一列貼著列尾的鉛筆。
+ *  一律夾在看得到的範圍裡（第 26c 輪：1440 表格列寬到左緣時曾畫到左軌外面被切掉），跟著畫面捲動。 */
 function amPlacePop() {
   const pop = root.querySelector('.am-pop');
   if (!pop || !AM.edit) return;
   const item = root.querySelector('[data-am-mem="' + CSS.escape(AM.edit.id) + '"]') || root.querySelector('[data-ssot-key="' + CSS.escape(AM.edit.id) + '"]');
   if (!item) return;
-  const r = item.getBoundingClientRect();
-  const vw = awVw(),
-    vh = awVh(),
-    w = Math.min(340, vw - 16);
+  const pen = item.matches('[data-am-mem]') ? null : item.querySelector('[data-am-act][aria-label="改"]');
+  const r = (pen || item).getBoundingClientRect();
+  const box = amPopBounds(pop);
+  const w = Math.min(340, box.right - box.left);
   pop.style.width = w + 'px';
-  const left = r.left - w - 10;
   const h = pop.offsetHeight || 260;
-  const pos = left >= 8 ? {
+  const clampX = x => Math.max(box.left, Math.min(box.right - w, x));
+  const clampY = y => Math.max(box.top, Math.min(box.bottom - h, y));
+  const left = r.left - w - 10;
+  const below = r.bottom + 6 + h <= box.bottom ? r.bottom + 6 : r.top - h - 6;
+  const pos = pen ? {
+    left: clampX(r.right - w),
+    top: clampY(below),
+    w
+  } : left >= box.left ? {
     left,
-    top: Math.max(8, Math.min(vh - h - 8, r.top)),
+    top: clampY(r.top),
     w
   } : {
-    left: Math.max(8, Math.min(vw - w - 8, r.left)),
-    top: Math.max(8, Math.min(vh - h - 8, r.bottom + 6)),
+    left: clampX(r.left),
+    top: clampY(below),
     w
   };
   // 記下位置：之後整頁重畫時浮層照樣在原處（amEditPop 用 AM.edit.pos 畫 style）
@@ -78249,11 +78332,14 @@ function ifRowMenu(act, r, anchor) {
 /* ------------------------------------------------------------------ */
 /* ② 確認浮層                                                            */
 /* ------------------------------------------------------------------ */
+/** 第 26c 輪：呼叫端沿用舊彈窗寫法，說明字可能帶 HTML（凍結確認的 <b>、「客戶看得到這裡」裡先 esc 過的資料夾名）。
+ *  沒標 bodyHtml 的一律先轉成純文字再 esc：不會把標籤或 &amp; 照字面印出來，也不會把資料內容當 HTML 畫。 */
+const ifPlain = v => String(v == null ? '' : v).replace(/<br\s*\/?>/gi, ' ').replace(/<\/?[a-z][^>]*>/gi, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').trim();
 function ifConfirmBody(o) {
   const body = o.restoreDays ? `${o.restoreDays} 天內可以從「紀錄」還原。` : o.body || '';
   // 舊的打字確認用 #ttc／#ttcBtn；保留同樣的 id，既有的操作腳本照樣找得到。
   const word = o.word ? `<label class="if-word"><span>輸入 <b>${esc(o.word)}</b> 以確認</span><input type="text" id="ttc" autocomplete="off" spellcheck="false" data-if-word placeholder="${esc(o.word)}"></label>` : '';
-  return `<div class="if-ct">${o.titleHtml || esc(o.title || '')}</div>${body ? `<div class="if-cb">${o.bodyHtml ? body : esc(body)}</div>` : ''}${word}
+  return `<div class="if-ct">${o.titleHtml || esc(ifPlain(o.title))}</div>${body ? `<div class="if-cb">${o.bodyHtml ? body : esc(ifPlain(body))}</div>` : ''}${word}
     <div class="if-ca"><button type="button" class="btn sm ${o.danger === false ? 'pri' : 'dgr'}" data-if-ok ${o.word ? 'id="ttcBtn" disabled' : ''}>${esc(o.verb || '刪除')}</button><button type="button" class="btn sm if-cancel" data-if-cancel>取消</button></div>`;
 }
 function ifWireConfirm(el, o) {
@@ -83236,7 +83322,7 @@ DRAWERS.g21proj = pid => {
     ${kv('待處理', esc(pending.length ? `${pending.length} 件${late ? ` · ${late} 件逾期` : ''}` : '沒有'))}
     ${role ? kv('你的角色', `<span class="ssot-dim">${esc(role)}${finance ? '' : ' · 可看進度'}</span>`) : ''}
     <div class="g21-h">錢</div>${money}
-    <div class="g21-acts"><button type="button" class="os-link" data-g21-stage>${svg('pen', 12)} 編輯階段</button></div>`;
+    ${ /* 第 26c 輪：沒權限的人不畫（原本按了才出拒絕卡） */lead ? `<div class="g21-acts"><button type="button" class="os-link" data-g21-stage>${svg('pen', 12)} 編輯階段</button></div>` : ''}`;
   return {
     crumb: '專案',
     title: esc(p.t),
@@ -83246,7 +83332,7 @@ DRAWERS.g21proj = pid => {
     after: () => {
       root.querySelector('[data-g21-go]')?.addEventListener('click', () => gsGoRef('projects', p.id));
       const stage = root.querySelector('[data-g21-stage]');
-      stage?.setAttribute('title', lead ? '到計劃調整期與階段' : '只有專案負責人可以調整（成員看得到、按不了）');
+      stage?.setAttribute('title', '到計劃調整期與階段');
       stage?.addEventListener('click', () => lead ? (closeDrawer(), typeof pmmGo === 'function' ? pmmGo(p.id, 'plan') : pmOpen(p.id)) : g20Refuse('只有專案負責人可以調整階段與期的範圍。'));
     }
   };
@@ -88519,6 +88605,107 @@ if (typeof jrnBlockUiDef === 'function' && typeof jrnOpenFor === 'function') {
   uaJrnReg('block', '日誌行', jrnBlockUiDef);
   uaJrnReg('chip', '物件', jrnChipUiDef);
   uaJrnReg('doing', '正在做的事', jrnDoingUiDef);
+}
+
+/* ==================================================================
+   第 26c 輪：專案對話的訊息（P-16）登記成 message 型別
+   右鍵、Shift+F10／選單鍵、手機長按都開這一份；權限照訊息 hover 工具列（pmtMsg）原本的判斷，不新增規則：
+   回覆＝頻道不是唯讀（伺服器 chat.post 同一條）；轉任務、開議題＝pmCanLinkTo（可以整理這個專案）；
+   加備註＝pmIsMember；刪除＝自己發的（伺服器只收本人刪自己的）。執行一律呼叫原本的函式（commit 管線）。
+   ================================================================== */
+if (typeof pmtMsg === 'function') {
+  const uaMsgOf = id => (DB.chatMessages || []).find(m => m.id === id) || null;
+  UI_ACTIONS.register('message', {
+    name: '訊息',
+    title: o => pmWho(o.m.w) + ' 的訊息',
+    resolve: id => {
+      const m = uaMsgOf(id);
+      if (!m || typeof pmIsStatusMsg === 'function' && pmIsStatusMsg(m)) return null;
+      const c = (DB.chatChannels || []).find(x => x.id === m.channelId) || null;
+      const p = c ? P(c.projectId) : null;
+      return p ? {
+        ty: 'message',
+        id,
+        m,
+        c,
+        p
+      } : null;
+    },
+    actions(o) {
+      const m = o.m;
+      const meta = m.meta || {};
+      return [{
+        id: 'reply',
+        label: '回覆',
+        icon: 'reply',
+        key: 'R',
+        g: 1,
+        star: true,
+        can: () => !!o.c && !o.c.readOnly && !!root.querySelector('#pmChatInput'),
+        run: () => {
+          const ta = root.querySelector('#pmChatInput');
+          if (!ta) return;
+          const quote = (m.w === DB.me ? '' : '@' + pmWho(m.w) + ' ') + '「' + pmCut(m.text || '附件', 60) + '」 ';
+          ta.value = quote + ta.value;
+          ta.dispatchEvent(new doc.defaultView.Event('input', {
+            bubbles: true
+          }));
+          ta.focus();
+          try {
+            ta.setSelectionRange(ta.value.length, ta.value.length);
+          } catch {}
+        }
+      }, {
+        id: 'promote',
+        label: '轉任務',
+        icon: 'check',
+        key: 'T',
+        g: 2,
+        can: () => !meta.taskId && pmCanLinkTo(o.p),
+        run: () => pmChatPromote(m.id)
+      }, {
+        id: 'thread',
+        label: '開議題',
+        icon: 'flag',
+        key: 'I',
+        g: 2,
+        can: () => pmCanLinkTo(o.p),
+        run: () => pmtMsgThread(o.p, m.id)
+      }, {
+        id: 'note',
+        label: '加備註',
+        icon: 'stickyNote',
+        key: 'N',
+        g: 2,
+        can: () => pmIsMember(o.p),
+        run: () => pmtMsgNote(o.p, m.id)
+      }, {
+        id: 'task',
+        label: '開已轉的任務',
+        icon: 'goto',
+        g: 3,
+        can: () => !!meta.taskId,
+        run: () => openDrawer('issue', meta.taskId)
+      }, {
+        id: 'copytext',
+        label: '複製文字',
+        icon: 'copy',
+        g: 3,
+        can: () => !!String(m.text || '').trim(),
+        run: () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(String(m.text || '')).then(() => toast('已複製'), () => toast('複製失敗'));
+        }
+      }, {
+        id: 'delete',
+        label: '刪除',
+        icon: 'trash',
+        g: 4,
+        danger: true,
+        can: () => m.w === DB.me,
+        run: () => pmChatDrop(m.id)
+      }];
+    }
+  });
 }
 paintUser();
 renderRail();

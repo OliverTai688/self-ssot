@@ -167,8 +167,8 @@ function srDue(r) {
   if (r.kind === 'discuss') return { text: r.due ? srMd(r.due) : '—', tone: '' };
   if (r.firstReplyAt) return { text: '花 ' + rqDur((r.firstReplyAt - r.sentAt) / HOUR), tone: '' };
   const st = rqState(r);
-  // 逾期很久（48 小時以上）改寫天數，期限欄不被極端值撐出右緣（第 45 輪畫面修正）
-  if (st === 'late') { const h = rqAge(r) - REPLY_HOURS; return { text: h >= 48 ? '超過 ' + Math.floor(h / 24) + ' 天' : '超過 ' + rqOver(r), tone: 'danger' }; }
+  // 逾期很久（48 小時以上）寫天數（第 45 輪畫面修正）；第 26c 輪起由全站同一個 rqDur 換算
+  if (st === 'late') return { text: '超過 ' + rqOver(r), tone: 'danger' };
   return { text: '剩 ' + rqLeft(r), tone: st === 'warn' ? 'warn' : '' };
 }
 

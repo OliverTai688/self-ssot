@@ -371,8 +371,8 @@ for (const w of [1440, 1180, 1024, 820, 375]) {
   const locked = all('[data-ssot-tbl="pmMtMine"] tbody tr.ssot-r').find((tr) => tr.querySelector('td[data-col="g20rev"] .masked'))
   await click(locked?.querySelector('.pm-mt-name'), 120)
   check('G-20 ③ 成員快覽（沒參與）：「錢」整段是鎖卡「金額限參與者查看」、沒有數字', /金額限參與者查看/.test(text(one('#drawer.on [data-g20-moneylock]'))) && !/\d{3}/.test(text(one('#drawer.on [data-g20-moneylock]'))), text(one('#drawer.on')).slice(0, 200))
-  await click(one('#drawer.on [data-g21-stage]'), 60)
-  check('G-20 ④ 成員按「編輯階段」：拒絕卡貼著按鈕（不是 toast）', /只有專案負責人可以調整/.test(text(one('[data-g20-refuse]'))) && !/只有專案負責人/.test(toasts()), text(one('[data-g20-refuse]')))
+  // assert-change: 第 26c 輪（Owner：權限死按鈕一律不畫）沒權限的成員看不到「編輯階段」，也就不會按到才出拒絕卡；仍要求不跳 toast
+  check('G-20 ④ 成員：沒權限就不畫「編輯階段」（不是按了才擋，也不跳 toast）', !one('#drawer.on [data-g21-stage]') && !/只有專案負責人/.test(toasts()), text(one('#drawer.on')).slice(0, 200))
   check('G-20 ③④ 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
   r.workbench.destroy()
 }

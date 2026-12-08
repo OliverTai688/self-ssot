@@ -177,7 +177,7 @@ PMV.overview = function (p) {
   const goal = (DB.goals || []).find(g => g.id === p.goal);
 
   // 剛建好的專案什麼都還沒有：一張設定清單，不排五個各自說「還沒有」的區塊。
-  if (pmIsFresh(p)) return pmBrief(p) + pmSetup(p);
+  if (pmIsFresh(p) && (typeof pmCanEditProject !== 'function' || pmCanEditProject(p))) return pmBrief(p) + pmSetup(p);
 
   const rail = pmRail([
     { label: '目前階段', value: cur ? pmCycleName(cur.cycle) + ' · ' + cur.stage.label : '未分期', tone: cur && cur.state === 'late' ? 'crit' : '', note: cur && cur.state === 'late' ? '階段已過期，仍有里程碑未達成' : '' },

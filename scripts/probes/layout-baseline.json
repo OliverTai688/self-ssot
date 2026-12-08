@@ -9,36 +9,5 @@
     820,
     375
   ],
-  "entries": [
-    {
-      "key": "日誌/今天|820|closed|narrow|div.gs-head.jc-head.wbhead>nav.gs-crumb.gs-x>span.gs-cmod.gs-cs \"日誌\"",
-      "severe": true,
-      "detail": "寬 18.5px、1 行：「日誌」",
-      "count": 1
-    },
-    {
-      "key": "金流/財務節奏|1024|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
-      "severe": true,
-      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
-      "count": 1
-    },
-    {
-      "key": "金流/財務節奏|1180|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
-      "severe": true,
-      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
-      "count": 1
-    },
-    {
-      "key": "金流/財務節奏|1440|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
-      "severe": true,
-      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
-      "count": 1
-    },
-    {
-      "key": "金流/財務節奏|820|closed|clipped|td.ssot-d-html>span.fr-ev>span \"月結助理的必要檔；在「對帳」匯入\"",
-      "severe": true,
-      "detail": "需要 282px、只有 260px：「月結助理的必要檔；在「對帳」匯入銀行明細也算完成」",
-      "count": 1
-    }
-  ]
+  "entries": []
 }

@@ -183,20 +183,46 @@ function amEditSave(m) {
   if (!Object.keys(patch).length) { AM.edit = null; return render(); }
   amPatch(m.id, patch, '已存檔');
 }
-/** 浮層放在那一則的左邊（窄的時候放在下面），跟著畫面捲動。 */
+/** 浮層看得到的範圍：視窗，再扣掉會裁切它的祖先。position:fixed 的浮層只有在某個祖先變成它的定位基準
+ *  （transform／filter／backdrop-filter，例如工作台主面板的毛玻璃）時，才會被那個祖先與更外層的 overflow 裁切。 */
+function amPopBounds(pop) {
+  const b = { left: 8, top: 8, right: awVw() - 8, bottom: awVh() - 8 };
+  const css = el => (doc.defaultView && doc.defaultView.getComputedStyle ? doc.defaultView.getComputedStyle(el) : null);
+  const isCb = cs => !!cs && ((cs.transform && cs.transform !== 'none') || (cs.filter && cs.filter !== 'none') || (cs.backdropFilter && cs.backdropFilter !== 'none') || (cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none') || /paint|layout|strict|content/.test(cs.contain || ''));
+  let el = pop.parentElement;
+  while (el && el.nodeType === 1 && !isCb(css(el))) el = el.parentElement;
+  for (; el && el.nodeType === 1; el = el.parentElement) {
+    const cs = css(el);
+    if (!cs || (cs.overflowX === 'visible' && cs.overflowY === 'visible')) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    b.left = Math.max(b.left, r.left + 8); b.top = Math.max(b.top, r.top + 8);
+    b.right = Math.min(b.right, r.right - 8); b.bottom = Math.min(b.bottom, r.bottom - 8);
+  }
+  return b.right - b.left < 200 ? { left: 8, top: 8, right: awVw() - 8, bottom: awVh() - 8 } : b;
+}
+/** 浮層貼著觸發點：右側清單的那一則放在它左邊（窄的時候放在下面）；「全部記憶」表格那一列貼著列尾的鉛筆。
+ *  一律夾在看得到的範圍裡（第 26c 輪：1440 表格列寬到左緣時曾畫到左軌外面被切掉），跟著畫面捲動。 */
 function amPlacePop() {
   const pop = root.querySelector('.am-pop');
   if (!pop || !AM.edit) return;
   const item = root.querySelector('[data-am-mem="' + CSS.escape(AM.edit.id) + '"]') || root.querySelector('[data-ssot-key="' + CSS.escape(AM.edit.id) + '"]');
   if (!item) return;
-  const r = item.getBoundingClientRect();
-  const vw = awVw(), vh = awVh(), w = Math.min(340, vw - 16);
+  const pen = item.matches('[data-am-mem]') ? null : item.querySelector('[data-am-act][aria-label="改"]');
+  const r = (pen || item).getBoundingClientRect();
+  const box = amPopBounds(pop);
+  const w = Math.min(340, box.right - box.left);
   pop.style.width = w + 'px';
-  const left = r.left - w - 10;
   const h = pop.offsetHeight || 260;
-  const pos = left >= 8
-    ? { left, top: Math.max(8, Math.min(vh - h - 8, r.top)), w }
-    : { left: Math.max(8, Math.min(vw - w - 8, r.left)), top: Math.max(8, Math.min(vh - h - 8, r.bottom + 6)), w };
+  const clampX = x => Math.max(box.left, Math.min(box.right - w, x));
+  const clampY = y => Math.max(box.top, Math.min(box.bottom - h, y));
+  const left = r.left - w - 10;
+  const below = r.bottom + 6 + h <= box.bottom ? r.bottom + 6 : r.top - h - 6;
+  const pos = pen
+    ? { left: clampX(r.right - w), top: clampY(below), w }
+    : left >= box.left
+      ? { left, top: clampY(r.top), w }
+      : { left: clampX(r.left), top: clampY(below), w };
   // 記下位置：之後整頁重畫時浮層照樣在原處（amEditPop 用 AM.edit.pos 畫 style）
   pop.style.left = pos.left + 'px'; pop.style.top = pos.top + 'px';
   // 外殼有 backdrop-filter 的祖先會變成 fixed 的定位基準：量一次實際位置，差多少補多少

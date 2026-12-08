@@ -332,6 +332,11 @@ enhanceView=function(){scopeEnhance();if(isOwner())return;
 };
 const scopeDrawer=enhanceDrawer;
 enhanceDrawer=function(){scopeDrawer();const cur=S.stack.at(-1);if(cur?.type==='project'&&!can('projectFinance',cur.id))$('#drBody').querySelectorAll('.fld').forEach(field=>{if(['未稅收入','可分配毛利'].includes(field.querySelector('.k')?.textContent))field.querySelector('.v').innerHTML=MASK('專案財務限參與者查看')});};
+// 第 26c 輪：專案檢查器的「類型」副行（獎金比例 · 上限）。沒參與的人寫「限參與者」；沒填比例時不畫，不出現 NaN／undefined。
+function pmTypeSub(p){if(!p)return '';if(!isOwner()&&!can('projectFinance',p.id))return '<span class="sub">獎金比例限參與者</span>';const r=Number(p.rate),c=Number(p.cap);if(p.rate===''||p.rate==null||p.cap===''||p.cap==null||!Number.isFinite(r)||!Number.isFinite(c))return '';return `<span class="sub">${Math.min(r,c)}% · 上限 ${c}%</span>`}
+// 第 26c 輪：專案檢查器底部的「編輯」只給能改專案的人（負責人、帶領人；伺服器 applyProject 同一條）
+const r26cDrawer=enhanceDrawer;
+enhanceDrawer=function(){r26cDrawer();const cur=S.stack.at(-1);if(cur?.type!=='project')return;const p=P(cur.id);if(!p||(typeof pmCanEditProject==='function'?pmCanEditProject(p):isOwner()))return;$('#drFoot')?.querySelectorAll('button').forEach(b=>{if(/編輯/.test(b.textContent||''))b.remove()});};
 // Team backlinks include both authors while private backlinks stay inside the private journal.
 const authorBacklinks=backlinks;
 backlinks=function(type,id){const originalAuthor=journalAuthor;if(space==='personal')return authorBacklinks(type,id).filter(b=>b.kind==='journal');const out=[];try{for(const who of Object.keys(DB.people)){journalAuthor=who;const links=authorBacklinks(type,id);out.push(...links.filter(b=>b.kind==='journal').map(b=>({...b,jump:()=>{switchJournalAuthor(who);b.jump()}})));if(who==='yz')out.push(...links.filter(b=>b.kind==='thread'));}}finally{journalAuthor=originalAuthor}return out};

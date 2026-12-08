@@ -434,7 +434,8 @@ PMV.overview = function (p) {
   if (!p) return '';
   const sub = pmSub('overview');
   // 剛建立的專案：「開始設定」清單（P-21）照舊，右側仍有檢查器。
-  const main = sub === 'flow' ? pmdFlowView(p) : pmIsFresh(p) ? pmBrief(p) + pmSetup(p) : pmdOverviewMain(p);
+  // 第 26c 輪：設定清單（用範本初始化、啟用專案硬碟…）只給帶領人與負責人；其他人看一般總覽，不畫按了只會被擋的引導卡。
+  const main = sub === 'flow' ? pmdFlowView(p) : pmIsFresh(p) && pmCanEditProject(p) ? pmBrief(p) + pmSetup(p) : pmdOverviewMain(p);
   return pmdSplit(main, pmdOvSide(p), 'pmd-ov');
 };
 

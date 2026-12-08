@@ -106,3 +106,9 @@
 #tabs.tabs.cf-tabs:has(.cf-face){display:flex}
 .fr-vat th{white-space:nowrap}
 .fr-vat .fr-num{width:96px}
+/* 第 26c 輪：觸控／820 以下列尾的 ⋯ 常駐在最後一格（狀態）右緣，「逾期 23 天」膠囊被它壓住。
+   狀態欄在這個寬度加寬，右邊留出 ⋯ 的位置（欄寬固定，不會讓表格重排、⋯ 換格） */
+@media (hover:none),(pointer:coarse),(max-width:820px){
+  [data-ssot-tbl="frMaster"] th[data-col="st"]{width:128px!important;min-width:128px!important}
+  [data-ssot-tbl="frMaster"] td[data-col="st"]{padding-right:38px}
+}

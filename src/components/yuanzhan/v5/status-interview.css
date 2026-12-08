@@ -74,7 +74,9 @@
 .sitv-open .ssot-tbl th[data-col="st"]{width:112px!important}
 .sitv-open .ssot-tbl th[data-col="date"]{width:52px!important}
 .sitv-open .ssot-tbl th[data-col="live"]{width:170px!important}
-.sitv-open .ssot-c-t .ssot-t1,.sitv-open .ssot-c-t .ssot-t2{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sitv-open .ssot-c-t .ssot-t1{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 第 26c 輪：副行（節奏的「公司 · 行政週期 · 每月 1 日 · 提醒」）在 820／375 被截成「…」又沒有 title：改成可以換行，整句看得到 */
+.sitv-open .ssot-c-t .ssot-t2{display:block;white-space:normal;overflow-wrap:anywhere}
 /* 右側容器沒停靠（較窄）時：實況放到表格下方，表格維持全寬 */
 @media (max-width:1300px){.ssot-split.open.sitv-open{grid-template-columns:minmax(0,1fr)}.sitv-open > aside.sitv-side{position:static;max-height:none}}
 /* 第 44 輪（F 線）：1181～1300 寬時右側由容器停靠（上面的 1300 規則碰不到），表格只剩約 470px。

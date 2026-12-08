@@ -111,6 +111,9 @@
 [data-ssot-tbl="srMaster"] td[data-col="reply"] .sr-rp{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-ssot-tbl="srMaster"] td[data-col="who"] .sr-who>span:not(.av):not(.sr-av){overflow:hidden;text-overflow:ellipsis}
 [data-ssot-tbl="srMaster"] td[data-col="who"] .sr-who>.sr-to,[data-ssot-tbl="srMaster"] td[data-col="who"] .sr-who>.sr-arr{flex-shrink:0;overflow:visible}
+/* 第 26c 輪：「向誰」很長時發問人被擠到 30px（「戴宇星」只剩一個字）：兩個名字一起讓、各自至少留三個字寬，超出的部分省略，整句在 .sr-who 的 title */
+[data-ssot-tbl="srMaster"] td[data-col="who"] .sr-who>span:not(.av):not(.sr-av):not(.sr-arr){flex-shrink:1;min-width:3.3em}
+[data-ssot-tbl="srMaster"] td[data-col="who"] .sr-who>.sr-to{overflow:hidden;text-overflow:ellipsis}
 @media(max-width:1180px){[data-ssot-tbl="srMaster"] [data-col="reply"],[data-ssot-tbl="srMaster"] [data-col="src"]{display:none}}
 @media(max-width:820px){[data-ssot-tbl="srMaster"] [data-col="type"]{display:none}[data-ssot-tbl="srMaster"] [data-col="who"]{width:110px!important}}
 [data-ssot-tbl="srMaster"] td[data-col="text"] .sr-q{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}

@@ -2018,3 +2018,63 @@ if (typeof jrnBlockUiDef === 'function' && typeof jrnOpenFor === 'function') {
   uaJrnReg('chip', '物件', jrnChipUiDef);
   uaJrnReg('doing', '正在做的事', jrnDoingUiDef);
 }
+
+/* ==================================================================
+   第 26c 輪：專案對話的訊息（P-16）登記成 message 型別
+   右鍵、Shift+F10／選單鍵、手機長按都開這一份；權限照訊息 hover 工具列（pmtMsg）原本的判斷，不新增規則：
+   回覆＝頻道不是唯讀（伺服器 chat.post 同一條）；轉任務、開議題＝pmCanLinkTo（可以整理這個專案）；
+   加備註＝pmIsMember；刪除＝自己發的（伺服器只收本人刪自己的）。執行一律呼叫原本的函式（commit 管線）。
+   ================================================================== */
+if (typeof pmtMsg === 'function') {
+  const uaMsgOf = id => (DB.chatMessages || []).find(m => m.id === id) || null;
+  UI_ACTIONS.register('message', {
+    name: '訊息',
+    title: o => pmWho(o.m.w) + ' 的訊息',
+    resolve: id => {
+      const m = uaMsgOf(id);
+      if (!m || (typeof pmIsStatusMsg === 'function' && pmIsStatusMsg(m))) return null;
+      const c = (DB.chatChannels || []).find(x => x.id === m.channelId) || null;
+      const p = c ? P(c.projectId) : null;
+      return p ? { ty: 'message', id, m, c, p } : null;
+    },
+    actions(o) {
+      const m = o.m;
+      const meta = m.meta || {};
+      return [
+        {
+          id: 'reply',
+          label: '回覆',
+          icon: 'reply',
+          key: 'R',
+          g: 1,
+          star: true,
+          can: () => !!o.c && !o.c.readOnly && !!root.querySelector('#pmChatInput'),
+          run: () => {
+            const ta = root.querySelector('#pmChatInput');
+            if (!ta) return;
+            const quote = (m.w === DB.me ? '' : '@' + pmWho(m.w) + ' ') + '「' + pmCut(m.text || '附件', 60) + '」 ';
+            ta.value = quote + ta.value;
+            ta.dispatchEvent(new (doc.defaultView.Event)('input', { bubbles: true }));
+            ta.focus();
+            try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch {}
+          }
+        },
+        { id: 'promote', label: '轉任務', icon: 'check', key: 'T', g: 2, can: () => !meta.taskId && pmCanLinkTo(o.p), run: () => pmChatPromote(m.id) },
+        { id: 'thread', label: '開議題', icon: 'flag', key: 'I', g: 2, can: () => pmCanLinkTo(o.p), run: () => pmtMsgThread(o.p, m.id) },
+        { id: 'note', label: '加備註', icon: 'stickyNote', key: 'N', g: 2, can: () => pmIsMember(o.p), run: () => pmtMsgNote(o.p, m.id) },
+        { id: 'task', label: '開已轉的任務', icon: 'goto', g: 3, can: () => !!meta.taskId, run: () => openDrawer('issue', meta.taskId) },
+        {
+          id: 'copytext',
+          label: '複製文字',
+          icon: 'copy',
+          g: 3,
+          can: () => !!String(m.text || '').trim(),
+          run: () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(String(m.text || '')).then(() => toast('已複製'), () => toast('複製失敗'));
+          }
+        },
+        { id: 'delete', label: '刪除', icon: 'trash', g: 4, danger: true, can: () => m.w === DB.me, run: () => pmChatDrop(m.id) }
+      ];
+    }
+  });
+}

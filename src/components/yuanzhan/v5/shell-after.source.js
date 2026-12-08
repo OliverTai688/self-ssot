@@ -784,13 +784,13 @@ DRAWERS.g21proj = pid => {
     ${kv('待處理', esc(pending.length ? `${pending.length} 件${late ? ` · ${late} 件逾期` : ''}` : '沒有'))}
     ${role ? kv('你的角色', `<span class="ssot-dim">${esc(role)}${finance ? '' : ' · 可看進度'}</span>`) : ''}
     <div class="g21-h">錢</div>${money}
-    <div class="g21-acts"><button type="button" class="os-link" data-g21-stage>${svg('pen', 12)} 編輯階段</button></div>`;
+    ${/* 第 26c 輪：沒權限的人不畫（原本按了才出拒絕卡） */ lead ? `<div class="g21-acts"><button type="button" class="os-link" data-g21-stage>${svg('pen', 12)} 編輯階段</button></div>` : ''}`;
   return {
     crumb: '專案', title: esc(p.t), sub: '', body, foot: '',
     after: () => {
       root.querySelector('[data-g21-go]')?.addEventListener('click', () => gsGoRef('projects', p.id));
       const stage = root.querySelector('[data-g21-stage]');
-      stage?.setAttribute('title', lead ? '到計劃調整期與階段' : '只有專案負責人可以調整（成員看得到、按不了）');
+      stage?.setAttribute('title', '到計劃調整期與階段');
       stage?.addEventListener('click', () => (lead ? (closeDrawer(), typeof pmmGo === 'function' ? pmmGo(p.id, 'plan') : pmOpen(p.id)) : g20Refuse('只有專案負責人可以調整階段與期的範圍。')));
     }
   };

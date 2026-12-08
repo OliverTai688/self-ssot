@@ -239,3 +239,10 @@
 .pmt-tl-t{display:flex;flex-direction:column;flex:1;min-width:0}
 .pmt-tl-t em{font-style:normal;font-size:12px;color:var(--text-3,#626b77);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pmt-tl-d{width:44px;flex:none;font-size:12.5px;color:var(--text-2,#a9b1bc)}
+/* 第 26c 輪：手機對話頁的頻道檢查器（底部抽屜）預設收成一條；點「頻道資訊」才展開 */
+.pmt-sheet-bar{display:none}
+@media (max-width:760px){
+  .pmt-sheet-bar{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;padding:0 4px;border:0;background:transparent;color:var(--text-2,#99a2af);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+  .pmt-sheet-bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .v5-root.gs-on:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp.pmt-sheet-min{max-height:none;overflow:hidden;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+}

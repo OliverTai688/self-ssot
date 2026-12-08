@@ -68,7 +68,14 @@ type Scenario = {
    * 讀回資料庫判斷這一筆寫入有沒有真的生效；沒生效算「伺」拒（代碼 kept）。
    */
   effect?: (ids: Ids, agenda: (id: string) => Promise<Record<string, unknown>>) => Promise<boolean>
+  /**
+   * 不走 operating 命令的寫入（第 26c 輪：專案硬碟上傳走 /api/company/operating/drive/uploads）：
+   * 用路由真正呼叫的那一個伺服器函式判斷收或拒；有這個就不送 change。
+   */
+  server?: (ids: Ids, actor: Actor) => Promise<{ applied: boolean; code: string; message: string }>
 }
+/** 第 26c 輪：上傳路由的守門（drive-route-actor.canUploadToProjectDrive），main() 裡載入後填進來。 */
+let uploadGate: ((ids: Ids, actor: Actor) => Promise<{ applied: boolean; code: string; message: string }>) | null = null
 
 const project = (id: string, owner: string, t: string) => ({ id, t, client: "探針客戶", owner, status: "進行中", type: "顧問", repo: "—", start: "2026-11-01" })
 const issue = (id: string, p: string, owner: string, st = "Todo") => ({ id, t: `探針工作 ${id}`, p, owner, st, pri: 2, size: "M", rel: [], cf: {}, sub: [] })
@@ -134,10 +141,15 @@ const SCENARIOS: Scenario[] = [
   { id: "issue.update-unassigned", label: "改還沒指派的任務（標題、狀態）", needs: (i) => `!!ISS(${q(i.iss + "-U")})`, fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss + "-U")}))`, change: (i) => [{ collection: "issues", id: `${i.iss}-U`, op: "update", after: { ...issue(`${i.iss}-U`, i.pid, "", "Done"), t: `改標題 ${i.n}` } }] },
   { id: "issue.claim", label: "認領還沒指派的任務", needs: (i) => `!!ISS(${q(i.iss + "-U")})`, fe: (i) => `pmCanWriteIssue(ISS(${q(i.iss + "-U")}))`, change: (i) => [{ collection: "issues", id: `${i.iss}-U`, op: "update", after: issue(`${i.iss}-U`, i.pid, i.me) }] },
   { id: "meeting.recap", label: "改專案會議的紀要（不是與會者）", needs: (i) => `!!OCC(${q(i.oc)})`, fe: (i) => `pmtCanMeeting(OCC(${q(i.oc)}))`, change: (i) => [{ collection: "occasions", id: i.oc, op: "update", after: meeting(i.oc, i.pid, { recap: `改掉的紀要 ${i.n}` }) }] },
+  // 第 26c 輪：權限死按鈕補缺
+  { id: "channel.create", label: "在專案新建主題頻道", fe: (i) => `pmCanNewChannel(P(${q(i.pid)}))`, change: (i) => [{ collection: "chatChannels", id: `${i.ch}-NEW`, op: "create", after: channel(`${i.ch}-NEW`, i.pid, i.me) }] },
+  { id: "intake.link", label: "收件匣把單據歸到這個專案（專案選單）", fe: (i) => `cfProjOptions().includes(${q(i.pid)})`, change: (i) => [{ collection: "intake", id: `IN-${i.n}-NEW`, op: "create", after: { id: `IN-${i.n}-NEW`, who: i.me, t: `探針單據 ${i.n}`, amt: 120, d: "2026-11-20", p: i.pid, st: "draft" } }] },
+  // 這一場會議的與會者有成員（只是與會、在專案只能檢視時，會議欄位改得動，但上傳位不畫）
+  { id: "meeting.upload", label: "會議四件套上傳位（上傳到專案硬碟）", needs: (i) => `!!OCC(${q(i.oc)})`, fe: (i) => `pmtCanMeeting(OCC(${q(i.oc)})) && pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: (i, a) => uploadGate!(i, a) },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects", "threads", "occasions"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects", "threads", "occasions", "intake"])
 
 function q(s: string) {
   return JSON.stringify(s)
@@ -216,7 +228,7 @@ async function main() {
         { collection: "repos", id: pid, op: "create", after: repo(s.id === "repo.unfreeze") },
         { collection: "threads", id: ids.th, op: "create", after: thread(ids.th, pid, [THREAD_FIRST]) },
         { collection: "issues", id: `${ids.iss}-U`, op: "create", after: issue(`${ids.iss}-U`, pid, "") },
-        { collection: "occasions", id: ids.oc, op: "create", after: meeting(ids.oc, pid) },
+        { collection: "occasions", id: ids.oc, op: "create", after: meeting(ids.oc, pid, s.id === "meeting.upload" ? { actorIds: ["yz", "lily"] } : {}) },
       ])
     }
   }
@@ -229,6 +241,14 @@ async function main() {
   // ---- 前端：以各身分掛載 runtime，求權限函式 ----
   const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
   if (!workspaceId) throw new Error("工作區不存在")
+  {
+    const { canUploadToProjectDrive } = await import("../../src/lib/services/drive-route-actor")
+    const { resolveWorkbenchRowId } = await import("../../src/lib/services/operating-commands.service")
+    uploadGate = async (i, a) => {
+      const ok = await canUploadToProjectDrive({ profileId: profiles[a].id, workspaceId, seat: a }, resolveWorkbenchRowId("projects", i.pid))
+      return { applied: ok, code: ok ? "" : "forbidden", message: ok ? "" : "drive/uploads 403（只能檢視、沒參與）" }
+    }
+  }
   const runtimeCopy = instrumentedRuntime()
   const realFetch = globalThis.fetch
   ;(globalThis as { fetch: unknown }).fetch = async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })
@@ -271,7 +291,7 @@ async function main() {
     for (const c of CTXS) {
       const ids = idsFor.get(`${s.id}|${c.key}`)!
       const fe = feVerdicts.get(`${s.id}|${c.key}`)!
-      const r = await send(c.actor, `${s.id}-${c.key}`, s.change(ids)).catch((e) => ({ applied: false, code: "throw", message: String(e) }))
+      const r = await (s.server ? s.server(ids, c.actor) : send(c.actor, `${s.id}-${c.key}`, s.change(ids))).catch((e) => ({ applied: false, code: "throw", message: String(e) }))
       if (r.applied && s.effect && !(await s.effect(ids, readAgenda))) Object.assign(r, { applied: false, code: "kept", message: "照收但沿用資料庫值（沒有生效）" })
       rows.push({ scenario: s.id, label: s.label, ctx: c.key, ctxLabel: c.label, fe: fe.ok, server: r.applied, serverCode: r.code, serverMessage: r.message, feError: fe.error })
     }

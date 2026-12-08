@@ -181,3 +181,6 @@ dd .om-in+.ui-itv{display:flex;width:max-content}
   .eb>.eb-h::after{content:"";position:absolute;left:0;right:0;top:50%;height:var(--tap-min,40px);transform:translateY(-50%)}
   .jd-cap::after,.rq-pill::after,.rq-src::after,.eb-doc-toggle-btn::after,.eb-doc-icon-btn::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,var(--tap-min,40px));height:max(100%,var(--tap-min,40px));transform:translate(-50%,-50%)}
 }
+/* 第 26c 輪：表格在框內橫捲、⋯ 改放在固定的主要欄（例如 1180 開檢查器的專案總表）時，只留 ⋯：
+   露出的 1～2 項加上 ⋯ 有近 100px，會蓋到專案名；其餘動作在 ⋯ 與右鍵裡都還在 */
+.ssot-scroll:not(.ssot-stk-off) tr[data-obj-ty]>td[data-primary]>.ui-rowacts .ui-ra:not([data-ui-more]){display:none}

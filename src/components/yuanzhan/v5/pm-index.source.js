@@ -193,7 +193,7 @@ function pmProjectHead(p) {
       <div class="pm-ph-act">
         ${pmSwitcher(p)}
         ${isOwner() ? `<button type="button" class="btn sm" onclick="pmMembersForm(S.proj)">${svg('users')} 成員</button>` : ''}
-        <button type="button" class="btn sm" onclick="formProject(S.proj)">${svg('pen')} 編輯</button>
+        ${/* 第 26c 輪：改專案＝負責人、帶領人（伺服器 applyProject 同一條）；其他人不畫這顆按了只會被擋的鈕 */ typeof pmCanEditProject !== 'function' || pmCanEditProject(p) ? `<button type="button" class="btn sm" onclick="formProject(S.proj)">${svg('pen')} 編輯</button>` : ''}
       </div>
     </div>
   </header>`;
