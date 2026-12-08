@@ -116,6 +116,9 @@ function fill(input: HTMLInputElement, value: string) {
   check('輸入框清空', pageInput()?.value === '', pageInput()?.value)
   check('游標留在議題頁的輸入框（不是背後那張卡片的）', root.ownerDocument.activeElement === pageInput())
   check('狀態跟著變成進行中', field(5) === '進行中', field(5))
+  // 第 26 輪補缺 26a：討論只能新增（伺服器 mergeAgendaForNonCreator），復原送出去訊息仍在——提示不提供「復原」、寫原因
+  const sayToast = one('#toasts .toast')
+  check('R26a 議題討論留言的提示沒有「復原」、寫「送出後不能收回」', !!sayToast && !sayToast.querySelector('button.undo') && /送出後不能收回/.test(text(sayToast)), sayToast?.outerHTML.slice(0, 200))
   check('背後的日誌卡片是同一份資料', text(one('#inner .ag-thread .ag-sec-t')) === '討論 · 1')
 
   // 1b. Enter

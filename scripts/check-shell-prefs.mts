@@ -527,5 +527,85 @@ async function addTask(k: Kit, title: string, extra: Record<string, unknown> = {
   k.r.workbench.destroy()
 }
 
+/* ------------------------------------------------------------------ */
+/* G 第 26 輪補缺 26a：被拒的樂觀提示原地改成原因；只能新增的留言不提供復原           */
+/* ------------------------------------------------------------------ */
+{
+  const server = { version: 9, posts: [] as Array<Array<Record<string, unknown>>> }
+  const REASON = '你在這個專案只能檢視，不能新增任務。'
+  const k = await mount({
+    viewer: ownerViewer, settings: baseSettings(true), database: true,
+    route: (u, method, body) => {
+      if (u.endsWith('/api/company/operating/commands') && method === 'POST') {
+        const cmds = (body?.commands || []) as Array<Record<string, unknown>>
+        server.posts.push(cmds)
+        const applied: unknown[] = [], rejected: unknown[] = []
+        for (const c of cmds) {
+          const bad = ((c.changes || []) as Array<{ after?: { t?: string } }>).some((x) => x.after?.t === '會被拒的任務')
+          if (bad) rejected.push({ clientRef: c.clientRef, code: 'forbidden', message: REASON })
+          else applied.push(c.clientRef)
+        }
+        if (applied.length) server.version++
+        return { body: { version: server.version, applied, rejected } }
+      }
+      if (u.endsWith('/api/company/operating/commands')) return { body: { version: server.version } }
+      if (u.includes('/api/company/operating/undo')) {
+        const refs = decodeURIComponent(u.split('refs=')[1] || '').split(',')
+        return { body: { items: refs.map((ref) => ({ ref, status: 'ok', message: null })) } }
+      }
+      if (u.endsWith('/api/company/operating/store')) return { body: { version: server.version, store: {}, editors: {} } }
+      return undefined
+    },
+  })
+  const { one, all, click, r } = k
+  const blur = () => (r.root.ownerDocument.activeElement as HTMLElement | null)?.blur?.()
+  await toTasks(k)
+  // 記下提示位置出現過的每一則（樂觀的成功提示 → 被拒後換成原因）
+  const seen: string[] = []
+  const box0 = one('#toasts')
+  const mo = box0 ? new k.win.MutationObserver(() => { for (const t of Array.from(box0.querySelectorAll('.toast'))) { const v = (t.classList.contains('gu-bad') ? 'BAD:' : 'OK:') + text(t); if (seen[seen.length - 1] !== v) seen.push(v) } }) : null
+  if (mo && box0) mo.observe(box0, { childList: true, subtree: true })
+  await addTask(k, '會被拒的任務')
+  await tick(1200)
+  mo?.disconnect()
+  const optimistic = seen.find((v) => v.startsWith('OK:')) || ''
+  const toasts = all('#toasts .toast')
+  check('G 樂觀提示先出現（新增…會被拒的任務），被拒後才換成原因', /會被拒的任務/.test(optimistic) && seen.indexOf(optimistic) < seen.findIndex((v) => v.startsWith('BAD:')), seen)
+  check('G 被伺服器拒絕：同一個提示位置換成拒絕原因（只有一則、沒有「復原」）', toasts.length === 1 && toasts[0].classList.contains('gu-bad') && /沒存進去/.test(text(toasts[0])) && text(toasts[0]).includes(REASON) && !one('#toasts button.undo'), toasts.map((t) => t.className + ':' + text(t)))
+  check('G 不會同時留著「新增…」的成功提示', !all('#toasts .toast').some((t) => /新增/.test(text(t)) && !t.classList.contains('gu-bad')))
+  blur()
+  k.key(one('.main') || r.root, 'z', { metaKey: true })
+  await tick(400)
+  const rejRow = all('.gu-pop [data-gu-row]').find((x) => /會被拒的任務/.test(text(x)))
+  check('G 被拒的那一筆在「剛剛做的事」標成不能復原（伺服器上本來就沒有它）', rejRow?.dataset.guState === 'blocked' && !server.posts.flat().some((c) => c.undoOf), [rejRow?.dataset.guState, text(one('.gu-pop'))])
+  one('.main')?.dispatchEvent(new k.win.MouseEvent('mousedown', { bubbles: true }))
+  await tick(20)
+
+  // 只能新增的留言（議題串）：提示沒有「復原」、寫原因；⌘Z 不送復原、清單寫「不能復原」與原因
+  k.r.workbench.navigate('project', 0)
+  await tick(60)
+  await click(all('nav button').find((b) => text(b).startsWith('柏翰')), 60)
+  await click(one('.pm-tree [data-pm-tree-tab="chat"]'), 60)
+  await click(all('.gs-hr .pm-subnav button, .pmd-top .pm-subnav button').find((b) => text(b) === '議題'), 60)
+  await click(all('[data-ssot-tbl="pmtTh"] tr.ssot-r').find((tr) => /導入設定討論/.test(text(tr)))?.querySelector('td'), 60)
+  const box = one('#msgBox') as HTMLTextAreaElement | null
+  check('（找得到議題串的留言框）', !!box, text(one('[data-pmt-conv]')).slice(0, 80))
+  const thMsgs = () => (((r.workbench.snapshot().threads || []) as Array<{ id: string; msgs: Array<{ x: string }> }>).find((t) => t.id === 'TH3')?.msgs || [])
+  const n0 = thMsgs().length
+  if (box) box.value = 'R26a 議題串留言'
+  await click(one('[data-pmt-th-send]'), 600)
+  const tt = one('#toasts .toast')
+  check('G 議題串留言送出：議題串多一則', thMsgs().length === n0 + 1 && thMsgs().some((m) => m.x === 'R26a 議題串留言'), thMsgs().length)
+  check('G 留言的提示沒有「復原」、寫「送出後不能收回」', !!tt && !tt.querySelector('button.undo') && /送出後不能收回/.test(text(tt)), tt?.outerHTML.slice(0, 300))
+  const posts0 = server.posts.length
+  blur()
+  k.key(one('.main') || r.root, 'z', { metaKey: true })
+  await tick(600)
+  const msgRow = all('.gu-pop [data-gu-row]')[0]
+  check('G ⌘Z 對留言：不送復原、留言還在、清單寫不能復原與原因', !server.posts.slice(posts0).flat().some((c) => c.undoOf) && thMsgs().some((m) => m.x === 'R26a 議題串留言') && msgRow?.dataset.guState === 'blocked' && /留言送出後不能收回/.test(text(one('.gu-pop'))), [msgRow?.dataset.guState, text(one('.gu-pop'))])
+  check('G 沒有執行期錯誤', r.errors.length === 0, r.errors.slice(0, 3))
+  r.workbench.destroy()
+}
+
 console.log(`\n${fail ? 'FAIL' : 'PASS'}  check-shell-prefs: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

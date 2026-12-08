@@ -375,6 +375,11 @@ export type OperatingCommand = {
    * 伺服器依它找到原本那一筆（存的是雜湊），守門通過才套用（operating-undo.service）。
    */
   undoOf?: string
+  /**
+   * 第 26 輪補缺 26a：明確的批次操作（目前只有復原）。前端用它跳過「比對出大量刪除／漂移」的攔截；
+   * 伺服器不採信它（修正 2）——一個請求的數量上限只豁免帶 undoOf、過了復原守門的命令。
+   */
+  bulk?: boolean
   changes: RowChange[]
 }
 
@@ -408,6 +413,36 @@ export type CommandBatchResponse = {
 
 /** 單次 commit 通常只動 1–3 列；超過這個數量代表比對出了問題，寧可擋下來。 */
 export const MAX_CHANGES_PER_COMMAND = 200
+
+/**
+ * 一個請求裡、沒有批次旗標（bulk）也不是復原（undoOf）的刪除，最多幾列（第 26 輪補缺 26a 修正 1，伺服器第二道）。
+ * 前端在比對時先攔（opEnqueue），這裡防的是前端的基準線出錯（載入不完整、集合換成過濾後的副本）時一次刪掉一大片。
+ */
+export const MAX_UNFLAGGED_DELETES_PER_REQUEST = 200
+
+/**
+ * 一個請求裡「不是復原」的修改最多幾列（第 26 輪補缺 26a 修正 2，最後防線）。前端每個請求本來就切在這以內
+ * （opNextBatch），所以合法的大量修改（全部標已讀、批次改類別）只會分成幾個請求送，不會被擋。
+ */
+export const MAX_UNFLAGGED_UPDATES_PER_REQUEST = 2000
+
+/**
+ * 同一筆命令裡的套用順序（伺服器 orderByDependency 用；前端切批前也照這個順序排，
+ * 不會把「新專案」與「它的階段」、「解除勾稽」與「刪交易」切到不同批而變成半套）。沒列的集合排 20。
+ */
+export const APPLY_PRIORITY: Partial<Record<PersistedCollection, number>> = {
+  projects: 0,
+  contracts: 5,
+  folders: 10,
+  phaseCycles: 11,
+  phases: 12,
+  milestones: 13,
+  objectives: 14,
+  // 狀態變更會在同一筆命令裡建立專案主頻道並寫一則系統訊息；頻道要先落地。
+  chatChannels: 15,
+  // 解除勾稽要先於交易的刪除與改金額落地（已勾稽的交易不能刪、金額鎖定；見 applyTransaction）。
+  bank: 18,
+}
 export const MAX_COMMANDS_PER_BATCH = 50
 
 /**

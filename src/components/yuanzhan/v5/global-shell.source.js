@@ -706,7 +706,8 @@ if (typeof opMergeRemoteOnce === 'function') {
     let snap = null;
     try { snap = await (runtime._storeSnapP || null); } catch { snap = null; }
     if (snap && snap.at >= t0) {
-      try { if (gsAfterMerge(snap)) render(); } catch (err) { console.warn('[shell] field merge failed', err); }
+      // 重畫時保留焦點與游標（第 26 輪補缺 26a · V05）；組字中不會走到這裡（合併整個延到組字結束後）
+      try { if (gsAfterMerge(snap)) { if (typeof opRenderKeepingFocus === 'function') opRenderKeepingFocus(); else render(); } } catch (err) { console.warn('[shell] field merge failed', err); }
     }
     if (GS.conflicts.length) opSetStatus('conflict', GS.conflicts.length + ' 筆衝突');
     if ((GS.flushWanted || OP_QUEUE.length) && OP_QUEUE.length) opFlush();

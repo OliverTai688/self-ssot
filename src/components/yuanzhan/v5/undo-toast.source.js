@@ -27,6 +27,8 @@ const guBaseCommit = commit;
 commit = function (op, ent, label, apply, undoFn) {
   const outer = GU.pending;
   GU.pending = { op, ent, label, q0: typeof OP_QUEUE !== 'undefined' ? OP_QUEUE.slice() : [] };
+  // 議題串留言（原型的 sendMsg：commit('create', '訊息', …) 往 DB.threads[].msgs 推一則）：記下之前的則數，見 guAppendOnly
+  if (ent === '訊息' && op === 'create') GU.pending.msgs0 = guThreadMsgCount();
   try {
     return guBaseCommit(op, ent, label, apply, undoFn);
   } finally {
@@ -54,11 +56,82 @@ toast = function (msg, undo) {
   // 一次一則：新的出現，舊的收掉。
   [...box.children].forEach(c => { if (c !== el) c.remove(); });
   guDecorate(el, entry, !!undo);
+  if (entry && entry.blocked) guNoUndo(el, entry);
   return out;
 };
+const GU_APPEND_ONLY = '留言送出後不能收回；要更正請再補一則。';
+/** 議題串的留言總則數（只在「訊息」新增時算一次前後）。 */
+function guThreadMsgCount() {
+  let n = 0;
+  for (const t of (typeof DB !== 'undefined' && DB.threads) || []) n += Array.isArray(t && t.msgs) ? t.msgs.length : 0;
+  return n;
+}
+/** 在 commit 的 apply() 裡呼叫：這一筆是只能新增的留言（議題討論），不提供復原。 */
+function guAppendOnly(reason) {
+  if (GU.pending) GU.pending.appendOnly = reason || GU_APPEND_ONLY;
+}
+/** 這一筆不能復原：提示上不放「復原」，寫一句原因（倒數圈照留，點開看得到「剛剛做的事」）。 */
+function guNoUndo(el, entry) {
+  const b = el.querySelector('button.undo');
+  if (b) b.remove();
+  if (!el.querySelector('.gu-note')) {
+    const note = doc.createElement('span');
+    note.className = 'gu-note';
+    note.textContent = entry.appendOnly ? '送出後不能收回' : '不能一鍵復原';
+    const ring = el.querySelector('.gu-ring');
+    el.insertBefore(note, ring || null);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 被伺服器拒絕：剛才那則成功提示原地改成拒絕原因（第 26 輪補缺 26a）       */
+/* ------------------------------------------------------------------ */
+/* 提示是在送出前就出現的（樂觀）。伺服器擋下那一筆時（權限、月結…），不能留著「已新增…復原」、
+   另外在存檔膠囊寫「沒存進去」——兩則互相矛盾。同一個提示位置換成拒絕原因；那則提示已經收掉的話，
+   在同一個位置出一則。那一筆標成不能復原（伺服器上本來就沒有它）。 */
+function guShowRejected() {
+  if (typeof GS === 'undefined' || !GS.rejected || !GS.rejected.length) return;
+  for (const e of GU.list) {
+    if (!e.cmd || e.rejShown || e.undoCmd) continue;
+    const r = GS.rejected.find(x => x.ref === e.cmd.clientRef);
+    if (!r) continue;
+    e.rejShown = true;
+    e.blocked = '伺服器沒有接受：' + (r.reason || '沒有權限');
+    const text = (r.rolledBack ? '沒存進去：' : '暫時沒存進去：') + esc(r.reason || '伺服器沒有接受') + (r.rolledBack ? '　已換回伺服器上的值。' : '　稍後自動重送。');
+    const box = $('#toasts');
+    if (!box) continue;
+    const old = box.querySelector('[data-gu-entry="' + e.id + '"]');
+    const el = doc.createElement('div');
+    el.className = 'toast gu-toast gu-bad';
+    el.setAttribute('role', 'alert');
+    el.dataset.guRejected = e.cmd.clientRef;
+    el.innerHTML = `<span class="gu-ok" aria-hidden="true">${svg('warn', 14)}</span><span>${text}</span>`;
+    // 成功提示還在：原地換掉（同一個位置）；已經收掉：同一個提示位置出一則（一次一則）。
+    if (old) old.replaceWith(el);
+    else box.appendChild(el);
+    [...box.children].forEach(c => { if (c !== el) c.remove(); });
+    guPlaceBox();
+    setTimeout(() => {
+      el.style.transition = 'opacity .3s';
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 320);
+    }, 6000);
+  }
+}
 function guRegister(msg, undoFn, p) {
   const cmd = guLive() ? guNewCommand(p) : null;
   const entry = { id: ++GU.seq, at: Date.now(), text: guText(msg), op: p.op, ent: p.ent, label: p.label, undoFn, cmd, undone: false, blocked: '' };
+  // 只能新增的留言（第 26 輪補缺 26a）：伺服器的議題串與議題討論只能新增（安全線 H2 · Owner #80），
+  // 復原送出去之後訊息仍留在伺服器、畫面卻以為已撤回。這類不提供復原，原因寫在提示與「剛剛做的事」裡。
+  if (p.appendOnly || (typeof p.msgs0 === 'number' && guThreadMsgCount() > p.msgs0)) {
+    entry.appendOnly = true;
+    entry.blocked = typeof p.appendOnly === 'string' ? p.appendOnly : GU_APPEND_ONLY;
+  }
+  // 超量時一次變更會被存檔管線切成好幾批（第 26 輪補缺 26a · V09）：伺服器的復原一次只認一筆，不提供一鍵復原。
+  if (guLive() && typeof OP_QUEUE !== 'undefined') {
+    const parts = OP_QUEUE.filter(c => !p.q0.includes(c) && !guAutosave(c)).length;
+    if (parts > 1 && !entry.blocked) entry.blocked = '這次變更較大、分成 ' + parts + ' 批保存，不能一鍵復原。';
+  }
   GU.list.unshift(entry);
   if (GU.list.length > GU_MAX) GU.list.length = GU_MAX;
   return entry;
@@ -283,7 +356,9 @@ async function guUndoOne(e) {
   if (typeof opCapture === 'function') opCapture();
   e.undoFn();
   const n0 = OP_QUEUE.length;
-  opEnqueue(GU_INVERSE[e.op] || 'update', e.ent, '復原：' + e.label, OP_BASELINE, undefined, { flush: false });
+  // 復原是明確的批次操作（例如復原一次貼上的多列）：不套用「比對出大量刪除」的攔截（第 26 輪補缺 26a 修正 1）；
+  // 伺服器另以 undoOf 守門（只碰原本那一筆的列、本人、10 分鐘內）。
+  opEnqueue(GU_INVERSE[e.op] || 'update', e.ent, '復原：' + e.label, OP_BASELINE, undefined, { flush: false, bulk: true });
   const cmd = OP_QUEUE.slice(n0).filter(c => !guAutosave(c)).pop();
   if (!cmd) { e.undone = true; return true; } // 沒有要送的列（原本那一筆沒有落到伺服器的內容）
   cmd.undoOf = e.cmd.clientRef;
@@ -319,7 +394,7 @@ if (typeof opSetStatus === 'function') {
 }
 if (typeof gsPaintSave === 'function') {
   const guBasePaintSave = gsPaintSave;
-  gsPaintSave = function () { guSyncRejected(); return guBasePaintSave(); };
+  gsPaintSave = function () { guSyncRejected(); guShowRejected(); return guBasePaintSave(); };
 }
 
 function guUndoLatest() {

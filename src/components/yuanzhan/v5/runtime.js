@@ -2,7 +2,7 @@
 // Reference SHA256: 0ddd489b73ebc1fa38dd718ef1728a1267509b97a11e5c843ffb995dc091a212
 import { evaluateRowFormula, formulaHasCellReference } from '@/lib/ui-data/yuanzhan/formulas';
 import { buildSpine, TRACK_REF_TYPES, detectConflicts, expandRule, parseRule, rhythmAdherence, weekStarts, addDays as spineAddDays, isoWeek as spineIsoWeek } from '@/lib/ui-data/yuanzhan/operating-spine';
-import { snapshotCollections, diffCollections, identifyRow, WRITE_ENABLED_COLLECTIONS as OP_WRITE_ENABLED, MAX_CHANGES_PER_COMMAND as OP_MAX_CHANGES, MAX_COMMANDS_PER_BATCH as OP_MAX_COMMANDS, MAX_COMMAND_BYTES as OP_MAX_BYTES, OPERATING_COMMANDS_ENDPOINT } from '@/lib/ui-data/yuanzhan/operating-commands';
+import { snapshotCollections, diffCollections, identifyRow, WRITE_ENABLED_COLLECTIONS as OP_WRITE_ENABLED, MAX_CHANGES_PER_COMMAND as OP_MAX_CHANGES, MAX_COMMANDS_PER_BATCH as OP_MAX_COMMANDS, MAX_COMMAND_BYTES as OP_MAX_BYTES, OPERATING_COMMANDS_ENDPOINT, APPLY_PRIORITY as OP_APPLY_PRIORITY, MAX_UNFLAGGED_DELETES_PER_REQUEST as OP_MAX_REQ_DELETES, MAX_UNFLAGGED_UPDATES_PER_REQUEST as OP_MAX_REQ_UPDATES } from '@/lib/ui-data/yuanzhan/operating-commands';
 import { classifyAsset as astClassify, ASSET_KIND_LABELS as AST_LABELS, formatBytes as astFmtBytes, isAssetReferenceable as astReferenceable } from '@/lib/ui-data/yuanzhan/operating-assets';
 import { deidentify as cvDeidentify, findLeaks as cvFindLeaks, parseLineExport as cvParseExport, sliceByDate as cvSliceByDate, MASK_KIND_LABELS as cvMaskLabels, MAX_ANALYSIS_MESSAGES as CV_MAX_MSGS, MAX_ANALYSIS_DAYS as CV_MAX_DAYS } from '@/lib/ui-data/yuanzhan/conversation-deid';
 import { detectCandidates as cvDetect } from '@/lib/ui-data/yuanzhan/conversation-signals';
@@ -3120,7 +3120,7 @@ const priFlag = p => `<span class="flag ${PRI[p || 4][1]}" title="優先級 ${PR
    —— Enter 換行、Tab 縮排、Shift+Tab 退階、# 召喚 component
    ================================================================== */
 let BSEQ = 0;
-const newBid = () => 'blk' + ++BSEQ + '_' + Date.now().toString(36).slice(-3);
+const newBid = () => 'blk' + ++BSEQ + '_' + Date.now().toString(36).slice(-3) + Math.random().toString(36).slice(2, 5);
 function jdoc() {
   return currentJournal();
 }
@@ -12429,6 +12429,8 @@ function agContinue(id) {
       ts,
       at: now
     });
+    // 討論只能新增（伺服器 mergeAgendaForNonCreator）：移進討論的提案收不回，不提供復原（第 26 輪補缺 26a）
+    if (typeof guAppendOnly === 'function') guAppendOnly('提案已移進討論串，不能收回；要更正請再補一則。');
     st.concLog.push({
       act: 'continue',
       by: DB.me,
@@ -12601,6 +12603,8 @@ function agSay(id) {
         refs
       } : {})
     });
+    // 討論只能新增（伺服器 mergeAgendaForNonCreator）：復原送出去訊息仍在，不提供復原（第 26 輪補缺 26a）
+    if (typeof guAppendOnly === 'function') guAppendOnly();
     agDrafts.delete(id);
     if (agHasRefs) orClear(agRefKey(id));
     d.updatedAt = Date.now();
@@ -15103,6 +15107,8 @@ let OP_READY = null;
 let OP_CONFLICT_RETRY = 0;
 /** 最近一次 409 的原因（version_conflict／journal_stale，第 41 輪）：日誌那邊只對 journal_stale 計數。 */
 let OP_LAST_409 = '';
+/** 最近一次 409（journal_stale）時，同一請求裡已經套用的 clientRef（修正 2）。每次送出前清空。 */
+let OP_LAST_409_APPLIED = [];
 let OP_RESYNC_PENDING = false;
 /** 伺服器以權限或月結拒絕了這一批：送完之後把那幾列換回伺服器上的內容。 */
 let OP_ROLLBACK_PENDING = false;
@@ -15203,6 +15209,10 @@ function opJournalDayHasContent(json) {
 
 /** 被攔下的整天刪除。留到重新整理為止，否則下一次成功保存就會把警告蓋成「已保存」。 */
 let OP_HELD_NOTE = '';
+/** 單筆就超過上限、沒送出的那幾列（第 26 輪補缺 26a）。留到下一次一般編輯排進佇列為止，不讓「已保存」蓋掉它。 */
+let OP_REFUSED_NOTE = '';
+/** 有列因為超過上限被拒：這一輪送完之後併回伺服器現況，把那幾列換回去。 */
+let OP_ROLLBACK_AFTER_FLUSH = false;
 
 /**
  * 取基準線之前，先把 runtime 自己會補的欄位補齊。
@@ -15397,32 +15407,283 @@ function opEnqueue(op, ent, label, before, detail, options) {
     if (OP_STATUS === 'idle') opSetStatus('idle');
   }
   if (!changes.length) return;
-  const payloadBytes = JSON.stringify(changes).length;
-  if (payloadBytes > OP_MAX_BYTES) {
-    // 幾乎一定是有 bytes 混進了某個欄位。檔案要走 R2，不是走這條。
-    opSetStatus('error', '這次變更過大（' + Math.round(payloadBytes / 1024) + ' KB），未送出');
-    return;
-  }
-  if (changes.length > OP_MAX_CHANGES) {
-    // 單次 commit 動了這麼多列，比較可能是比對出錯而不是真的批次操作。
-    // 寧可擋下來，也不要把一堆可疑的列送上伺服器。
-    opSetStatus('error', '變更筆數異常（' + changes.length + '），未送出');
-    return;
-  }
-  const command = {
-    clientRef: opRef(),
-    op,
-    ent,
-    label,
-    changes
-  };
-  // 沒有這句話就不帶欄位（自動保存就是這樣），伺服器存成 NULL 而不是空字串。
-  if (detail) command.detail = detail;
-  OP_QUEUE.push(command);
+
+  // 比對出錯的大量刪除／覆寫（第 26 輪補缺 26a 修正 1）：基準線錯了（載入不完整、集合換成過濾後的副本、
+  // 舊分頁、合併後衍生欄位被重蓋）時，一次比對會出現一大片 delete 或 update。切批之後它們會全部送出去，
+  // 所以比照上面「日誌整天刪除」只攔那幾列：不送、換回伺服器上的內容、一行寫原因；其他新增／修改照常切批送。
+  // 明確的批次操作（復原一次貼上的多列這類，options.bulk）不攔；伺服器另有同一道數量上限。
+  const bulk = !!(options && options.bulk);
+  // apply() 前的快照：commit 包裝取的那一份；沒有時，before 若不是基準線本身（基準線還沒建立、或呼叫端自己在 apply 前取的）也是
+  const pre = OP_PRE_APPLY || (before && before !== OP_BASELINE && before !== from ? before : null);
+  const suspects = bulk ? null : opMassSuspects(changes, from, label, now, pre);
+  if (suspects) changes = changes.filter(c => !suspects.rows.has(c));
+
+  // 超量（第 26 輪補缺 26a · V09）：先前超過位元組或筆數上限就整包不送、也不推進基準線 ——
+  // 之後每一次比對都含著那一包，於是之後所有保存都卡在「變更過大」，重新整理後全部不見。
+  // 現在切成多批（每批都在上限內、依伺服器的套用順序、各自有 clientRef 冪等鍵）照常送；
+  // 只有「單獨一列就超過上限」的那幾列拒絕：不送、換回伺服器上的內容，並說清楚是哪一筆。
+  const {
+    chunks,
+    refused
+  } = opChunkChanges(changes);
+  const command0 = OP_QUEUE.length;
+  chunks.forEach((part, i) => {
+    const command = {
+      clientRef: opRef(),
+      op,
+      ent,
+      label,
+      changes: part
+    };
+    // 沒有這句話就不帶欄位（自動保存就是這樣），伺服器存成 NULL 而不是空字串。
+    const note = chunks.length > 1 ? '分 ' + chunks.length + ' 批保存之 ' + (i + 1) : '';
+    if (detail || note) command.detail = [detail, note].filter(Boolean).join(' · ');
+    if (bulk) command.bulk = true;
+    OP_QUEUE.push(command);
+  });
   // 已經排進佇列的內容就是新的基準線，否則下一次比對會把同樣的變更再送一次。
-  // 從比對到這裡沒有改過 DB，所以 now 就是現況。
+  // 從比對到這裡沒有改過 DB，所以 now 就是現況。被拒或被攔的那幾列也一起算進基準線：
+  // 它們接著會被換回伺服器上的內容（opMergeRemote），不會一直卡在每一次比對裡。
   OP_BASELINE = now;
-  if (flush) opFlush();
+  const notes = [];
+  if (suspects) {
+    notes.push(suspects.note);
+    console.warn('[operating] held suspicious mass changes', suspects.rows.size);
+  }
+  if (refused.length) {
+    const kb = Math.round(Math.max(...refused.map(c => opChangeBytes(c))) / 1024);
+    const what = refused.length === 1 ? '有 1 筆' : '有 ' + refused.length + ' 筆';
+    notes.push(what + '單筆就超過上限（' + kb + ' KB，上限 ' + Math.round(OP_MAX_BYTES / 1024) + ' KB），沒有存進去、換回伺服器上的內容；檔案請用上傳，不要貼進欄位。其他變更照常保存');
+    console.warn('[operating] refused oversized rows', refused.map(c => c.collection + ':' + c.id));
+  }
+  if (notes.length) {
+    OP_REFUSED_NOTE = notes.join('；');
+    // 排在這一次 commit 的成功提示之後：提示一次只留一則，「沒存進去」要蓋過「已新增」，不能反過來。
+    if (typeof toast === 'function') {
+      const msg = '沒存進去：' + esc(OP_REFUSED_NOTE);
+      setTimeout(() => {
+        try {
+          toast(msg);
+        } catch {/* 提示失敗不影響保存 */}
+      }, 0);
+    }
+    opSetStatus('error', OP_REFUSED_NOTE);
+    // 換回伺服器上的內容：佇列裡還沒送的列保留本地（opMergeRemote 逐列合併）。
+    if (OP_QUEUE.length > command0 || OP_SENDING) OP_ROLLBACK_AFTER_FLUSH = true;else opRollbackMerge();
+  } else if (OP_QUEUE.length > command0 && label !== '自動保存' && !OP_ROLLBACK_AFTER_FLUSH && !OP_ROLLBACK_RETRY) OP_REFUSED_NOTE = '';
+  if (flush && OP_QUEUE.length > command0) opFlush();
+}
+
+/**
+ * 一次比對裡看起來是「比對出錯」的那幾列（第 26 輪補缺 26a 修正 1），沒有就回 null。
+ *   - 刪除（日誌以外）超過 OP_MAX_CHANGES 列：全部；
+ *   - 某個集合一次刪掉一半以上、而且至少 20 列：那個集合的刪除；
+ *   - 自動保存（不是使用者的一個動作）一次改了日誌以外超過 OP_MAX_CHANGES 列：那些修改；
+ *   - 使用者的一個動作（commit）帶出的「漂移」（修正 2）：和基準線比有變更、但 apply() 前後一樣（apply 沒碰到）的
+ *     修改／刪除超過 OP_MAX_CHANGES 列，或某集合漂移一半以上且至少 20 列：那些漂移列。apply() 裡做的大量修改
+ *     （全部標已讀、批次改類別、帳本貼上）不算漂移，照常送。2026-10-07 前「合併後第一筆 commit 把所有專案比成變更」
+ *     就是這一型。pre＝apply() 之前的快照（opPreApply 在 commit 裡取），沒有時（不是從 commit 來）不判斷漂移。
+ */
+const OP_MASS_MIN_ROWS = 20;
+/** 快照裡一列的序列化值（快照是「集合 → { id: 字串 }」；容許陣列形狀的替身）。 */
+function opSnapRow(snap, col, id) {
+  const v = snap && snap[col];
+  if (!v) return undefined;
+  if (Array.isArray(v)) {
+    const row = v.find(r => r && r.id === id);
+    return row === undefined ? undefined : JSON.stringify(row);
+  }
+  return v[id];
+}
+function opMassSuspects(changes, from, label, now, pre) {
+  const journal = c => c.collection === 'journal' || c.collection === 'privateJournal';
+  const rows = new Set();
+  const why = [];
+  const deletes = changes.filter(c => c.op === 'delete' && !journal(c));
+  if (deletes.length > OP_MAX_CHANGES) {
+    deletes.forEach(c => rows.add(c));
+    why.push('一次刪除 ' + deletes.length + ' 列');
+  } else {
+    const byCol = new Map();
+    for (const c of deletes) byCol.set(c.collection, (byCol.get(c.collection) || []).concat(c));
+    for (const [col, list] of byCol) {
+      const size = from && from[col] && typeof from[col] === 'object' ? Object.keys(from[col]).length : 0;
+      if (list.length >= OP_MASS_MIN_ROWS && list.length * 2 >= size) {
+        list.forEach(c => rows.add(c));
+        why.push('一次刪掉「' + col + '」' + list.length + ' 列（共 ' + size + ' 列）');
+      }
+    }
+  }
+  if (label === '自動保存') {
+    const updates = changes.filter(c => c.op === 'update' && !journal(c));
+    if (updates.length > OP_MAX_CHANGES) {
+      updates.forEach(c => rows.add(c));
+      why.push('自動保存一次改了 ' + updates.length + ' 列');
+    }
+  } else if (pre && now) {
+    const same = c => opSnapRow(pre, c.collection, c.id) === opSnapRow(now, c.collection, c.id);
+    const drift = changes.filter(c => (c.op === 'update' || c.op === 'delete') && !journal(c) && !rows.has(c) && same(c));
+    if (drift.length > OP_MAX_CHANGES) {
+      drift.forEach(c => rows.add(c));
+      why.push('這次動作以外有 ' + drift.length + ' 列跟著變了');
+    } else {
+      const byCol = new Map();
+      for (const c of drift) byCol.set(c.collection, (byCol.get(c.collection) || []).concat(c));
+      for (const [col, list] of byCol) {
+        const size = from && from[col] && typeof from[col] === 'object' ? Object.keys(from[col]).length : 0;
+        if (list.length >= OP_MASS_MIN_ROWS && list.length * 2 >= size) {
+          list.forEach(c => rows.add(c));
+          why.push('這次動作以外「' + col + '」有 ' + list.length + ' 列跟著變了（共 ' + size + ' 列）');
+        }
+      }
+    }
+  }
+  if (!rows.size) return null;
+  return {
+    rows,
+    note: why.join('、') + '，看起來像資料沒有載入完整，已攔下沒有送出、換回伺服器上的內容；請重新整理後再確認'
+  };
+}
+
+/**
+ * 被拒或被攔的列換回伺服器上的內容。取不到伺服器現況（離線、伺服器錯誤）時那幾列還停在畫面上、
+ * 而且已經算進基準線（不會再被比出來）——標成「未存」、稍後與恢復連線時再試，不能靜默留在畫面上。
+ */
+let OP_ROLLBACK_RETRY = 0;
+let OP_ROLLBACK_TIMER = null;
+function opRollbackMerge() {
+  OP_ROLLBACK_AFTER_FLUSH = false;
+  if (OP_ROLLBACK_TIMER) {
+    clearTimeout(OP_ROLLBACK_TIMER);
+    OP_ROLLBACK_TIMER = null;
+  }
+  return opMergeRemote({
+    quiet: true
+  }).then(ok => {
+    if (ok !== false) {
+      OP_ROLLBACK_RETRY = 0;
+      return ok;
+    }
+    OP_ROLLBACK_RETRY += 1;
+    if (!/還沒換回/.test(OP_REFUSED_NOTE)) OP_REFUSED_NOTE = (OP_REFUSED_NOTE ? OP_REFUSED_NOTE + '；' : '') + '暫時連不上，畫面上那幾筆還沒換回（沒有存進去），連線後自動換回';
+    opSetStatus(OP_QUEUE.length ? OP_STATUS : 'error', OP_REFUSED_NOTE);
+    if (!(controller.signal && controller.signal.aborted)) {
+      OP_ROLLBACK_TIMER = setTimeout(() => {
+        OP_ROLLBACK_TIMER = null;
+        opRollbackMerge();
+      }, Math.min(30000, 1000 * 2 ** Math.min(OP_ROLLBACK_RETRY, 5)));
+    }
+    return ok;
+  });
+}
+
+/**
+ * apply() 之前的快照（修正 2）：只在 commit() 執行期間有值，給 opMassSuspects 分辨「這次動作改的」與「漂移」。
+ * commit() 傳進 opEnqueue 的 before 在有基準線時就是基準線本身，分不出來，所以在 apply 開始前另取一份。
+ */
+let OP_PRE_APPLY = null;
+function opPreApply(apply) {
+  return function () {
+    if (OP_LIVE && OP_BASELINE) {
+      try {
+        OP_PRE_APPLY = opSnap();
+      } catch {
+        OP_PRE_APPLY = null;
+      }
+    }
+    return apply.apply(this, arguments);
+  };
+}
+if (typeof commit === 'function') {
+  const opBaseCommit = commit;
+  commit = function (op, ent, label, apply, undo) {
+    if (!OP_LIVE || typeof apply !== 'function') return opBaseCommit.apply(this, arguments);
+    const outer = OP_PRE_APPLY;
+    try {
+      return opBaseCommit.call(this, op, ent, label, opPreApply(apply), undo);
+    } finally {
+      OP_PRE_APPLY = outer;
+    }
+  };
+}
+
+/** 一筆變更序列化後的長度（與伺服器收到的 JSON 同一個量法）。 */
+function opChangeBytes(change) {
+  try {
+    return JSON.stringify(change).length;
+  } catch {
+    return Infinity;
+  }
+}
+
+/**
+ * 把一次比對出的變更切成多批：每批的 JSON 不超過 OP_MAX_BYTES、筆數不超過 OP_MAX_CHANGES，
+ * 順序不變（伺服器依序套用；同一列不會被拆到兩批）。單獨一列就超過位元組上限的放進 refused。
+ */
+function opChunkChanges(changes) {
+  // 要切成多批時先照伺服器的套用順序（APPLY_PRIORITY，穩定排序）：「新專案」在「它的階段」之前、
+  // 「解除勾稽」在「刪交易」之前，不會被切到不同批而變成半套。一批就放得下時照原順序（伺服器在命令內會再排）。
+  const prio = c => typeof OP_APPLY_PRIORITY === 'object' && OP_APPLY_PRIORITY && OP_APPLY_PRIORITY[c.collection] != null ? OP_APPLY_PRIORITY[c.collection] : 20;
+  const fits = changes.length <= OP_MAX_CHANGES && opChangeBytes(changes) <= OP_MAX_BYTES;
+  if (!fits) changes = changes.map((c, i) => [c, i]).sort((a, b) => prio(a[0]) - prio(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const chunks = [];
+  const refused = [];
+  let cur = [];
+  // JSON 陣列：外框 2 個字元，每兩筆之間一個逗號
+  let bytes = 2;
+  for (const change of changes) {
+    const size = opChangeBytes(change);
+    if (size + 2 > OP_MAX_BYTES) {
+      refused.push(change);
+      continue;
+    }
+    const extra = size + (cur.length ? 1 : 0);
+    if (cur.length && (bytes + extra > OP_MAX_BYTES || cur.length >= OP_MAX_CHANGES)) {
+      chunks.push(cur);
+      cur = [];
+      bytes = 2;
+    }
+    bytes += size + (cur.length ? 1 : 0);
+    cur.push(change);
+  }
+  if (cur.length) chunks.push(cur);
+  return {
+    chunks,
+    refused
+  };
+}
+
+/**
+ * 這一次要送的那幾筆命令：最多 OP_MAX_COMMANDS 筆，而且整個請求的大小在一筆命令的上限之內
+ * （至少送一筆）。超量切成多批之後，佇列裡可能有好幾筆接近上限的命令；一次全送，請求本身
+ * 會大到被伺服器或平台擋下（4xx 不會自動重送），佇列又卡住了。
+ */
+function opNextBatch() {
+  const batch = [];
+  let bytes = 0;
+  // 修正 2：一個請求裡「不是復原」的刪除／修改也切在伺服器的上限內（MAX_UNFLAGGED_*_PER_REQUEST），
+  // 多的留到下一個請求——離線累積 50 筆各刪 5 列這類正常的小動作不會被伺服器當成大量刪除整批拒絕。
+  const maxDel = typeof OP_MAX_REQ_DELETES === 'number' ? OP_MAX_REQ_DELETES : 200;
+  const maxUpd = typeof OP_MAX_REQ_UPDATES === 'number' ? OP_MAX_REQ_UPDATES : 2000;
+  let dels = 0,
+    upds = 0;
+  for (const command of OP_QUEUE) {
+    if (batch.length >= OP_MAX_COMMANDS) break;
+    let size;
+    try {
+      size = JSON.stringify(command).length;
+    } catch {
+      size = OP_MAX_BYTES;
+    }
+    const d = command.undoOf ? 0 : command.changes.filter(c => c.op === 'delete').length;
+    const u = command.undoOf ? 0 : command.changes.filter(c => c.op === 'update').length;
+    if (batch.length && (bytes + size > OP_MAX_BYTES || dels + d > maxDel || upds + u > maxUpd)) break;
+    batch.push(command);
+    bytes += size;
+    dels += d;
+    upds += u;
+  }
+  return batch;
 }
 
 /**
@@ -15449,7 +15710,8 @@ async function opFlush() {
     OP_RETRY_TIMER = null;
   }
   opSetStatus('sending');
-  const batch = OP_QUEUE.slice(0, OP_MAX_COMMANDS);
+  const batch = opNextBatch();
+  OP_LAST_409_APPLIED = [];
   try {
     // 版本沒對齊就送出必定撞 409。等啟動那次，失敗就在這裡再取一次。
     if (OP_READY && (await OP_READY) === false) await opSyncVersion();
@@ -15467,6 +15729,16 @@ async function opFlush() {
     if (res.status === 409) {
       const conflict = await res.json().catch(() => ({}));
       OP_LAST_409 = conflict && conflict.code || 'version_conflict';
+      // 修正 2：journal_stale 時同一請求裡在它之前的命令已經套用了（伺服器附上 applied）。移出佇列、記下來，
+      // 日誌那邊把它們的行記成已確認——否則之後在那一行中間改字，合併時會被當成另一行、多出一行舊內容。
+      const appliedRefs = conflict && Array.isArray(conflict.applied) ? conflict.applied.filter(r => typeof r === 'string') : [];
+      if (appliedRefs.length) {
+        OP_LAST_409_APPLIED = appliedRefs;
+        if (OP_SENT_DURING_MERGE) {
+          for (const command of batch) if (appliedRefs.includes(command.clientRef)) for (const change of command.changes) OP_SENT_DURING_MERGE.add(change.collection + '\u0000' + change.id);
+        }
+        OP_QUEUE = OP_QUEUE.filter(c => !appliedRefs.includes(c.clientRef));
+      }
       // 佇列刻意不清空：裡面是還沒被接受的編輯，丟掉等於替使用者放棄他剛打的字。
       //
       // 409 只代表「整個公司的版本號」前進了 —— 版本號是全公司共用一個，對方每一次
@@ -15538,6 +15810,9 @@ async function opFlush() {
       // 第一次立刻重來；之後逐步拉長（最多 15 秒），對方停筆的空檔就送得進去。
       const wait = OP_CONFLICT_RETRY <= 1 ? 0 : Math.min(15000, 500 * 2 ** (OP_CONFLICT_RETRY - 2));
       if (wait) setTimeout(opResyncAndFlush, wait);else opResyncAndFlush();
+    } else if (OP_ROLLBACK_AFTER_FLUSH && !OP_QUEUE.length) {
+      OP_ROLLBACK_PENDING = false;
+      opRollbackMerge();
     } else if (OP_ROLLBACK_PENDING) {
       OP_ROLLBACK_PENDING = false;
       opMergeRemote({
@@ -15562,9 +15837,9 @@ async function opResyncAndFlush() {
   if (OP_QUEUE.length) opFlush();
 }
 function opSetStatus(status, note) {
-  if (status === 'idle' && OP_HELD_NOTE) {
+  if (status === 'idle' && (OP_HELD_NOTE || OP_REFUSED_NOTE)) {
     status = 'error';
-    note = OP_HELD_NOTE;
+    note = OP_HELD_NOTE || OP_REFUSED_NOTE;
   }
   OP_STATUS = status;
   OP_STATUS_NOTE = note || '';
@@ -15683,9 +15958,65 @@ function opPendingKeys() {
  */
 let OP_MERGE_PROMISE = null;
 
+/* ------------------------------------------------------------------
+   輸入法組字中不併回遠端（第 26 輪補缺 26a · V05）
+
+   合併會改寫記憶體裡的列、接著各模組會重畫（工作台、抽屜、日誌卡片）。組字（compositionstart～
+   compositionend）中途被重畫，焦點會掉出輸入格，注音／拼音組好的字就沒有寫進去 —— 間歇性的資料遺失。
+   所以組字中任何來源的合併（輪詢、回到分頁、撞版本後的重送、被拒後的換回）一律延到組字結束之後再做，
+   呼叫的人拿到的 promise 也等到那時才完成；佇列照常保留、不會被丟掉。
+   安全網：焦點已經不在輸入格、或延後超過 OP_IME_MAX_MS（輸入法卡住沒有送出 compositionend），就照常合併，
+   不讓保存永遠卡住。
+   ------------------------------------------------------------------ */
+let OP_IME = false;
+const OP_IME_MAX_MS = 60000;
+/** 正在等組字結束的那一次合併：{ promise, resolve, quiet, since } */
+let OP_MERGE_WAIT = null;
+function opImeHold(since) {
+  if (!OP_IME && !opComposing()) return false;
+  if (since && Date.now() - since > OP_IME_MAX_MS) return false;
+  const a = typeof shadow !== 'undefined' && shadow ? shadow.activeElement : null;
+  if (a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName || ''))) return true;
+  // 焦點已經離開輸入格：組字一定結束了（有些情況瀏覽器不送 compositionend）
+  OP_IME = false;
+  return false;
+}
+function opMergeAfterIme(options) {
+  if (!OP_MERGE_WAIT) {
+    let resolve;
+    const promise = new Promise(r => resolve = r);
+    OP_MERGE_WAIT = {
+      promise,
+      resolve,
+      quiet: true,
+      since: Date.now()
+    };
+    const tick = () => {
+      if (!OP_MERGE_WAIT) return;
+      if (controller.signal && controller.signal.aborted) return;
+      if (opImeHold(OP_MERGE_WAIT.since)) setTimeout(tick, 500);else opImeRelease();
+    };
+    setTimeout(tick, 500);
+  }
+  // 等的期間有任何一個呼叫要顯示狀態，補做的那一次就顯示
+  if (!(options && options.quiet)) OP_MERGE_WAIT.quiet = false;
+  return OP_MERGE_WAIT.promise;
+}
+
+/** 組字結束（或安全網到期）：補做那一次合併。排在 compositionend 的其他處理之後（字先寫回資料）。 */
+function opImeRelease() {
+  const wait = OP_MERGE_WAIT;
+  if (!wait || opImeHold(wait.since)) return;
+  OP_MERGE_WAIT = null;
+  opMergeRemote({
+    quiet: wait.quiet
+  }).then(wait.resolve, () => wait.resolve(false));
+}
+
 /** 同一時間只跑一次合併；輪詢、回到分頁、撞版本可能同時想要合併。 */
 function opMergeRemote(options) {
   if (OP_MERGE_PROMISE) return OP_MERGE_PROMISE;
+  if (OP_MERGE_WAIT || opImeHold()) return opMergeAfterIme(options);
   OP_MERGING = true;
   OP_SENT_DURING_MERGE = new Set();
   OP_MERGE_PROMISE = opMergeRemoteOnce(options).finally(() => {
@@ -15850,6 +16181,24 @@ if (OP_LIVE) {
     }, 2500);
     controller.signal.addEventListener('abort', () => clearTimeout(opLateCheck));
   }
+
+  // 組字開始／結束（任何輸入格：日誌書寫區、回覆框、議題討論、搜尋…）。捕獲階段先記，
+  // 結束時延到這一輪事件處理完（docComposeEnd 先把組好的字寫回資料）才補做延後的合併。
+  if (typeof root.addEventListener === 'function') {
+    root.addEventListener('compositionstart', () => {
+      OP_IME = true;
+    }, {
+      capture: true,
+      signal: controller.signal
+    });
+    root.addEventListener('compositionend', () => {
+      OP_IME = false;
+      if (OP_MERGE_WAIT) setTimeout(opImeRelease, 0);
+    }, {
+      capture: true,
+      signal: controller.signal
+    });
+  }
   const opWin = doc.defaultView && typeof doc.defaultView.addEventListener === 'function' ? doc.defaultView : null;
   if (opWin) {
     // 關分頁、重新整理、手機把背景分頁收掉：一般的 fetch 會被取消，最後那一段字就沒了。
@@ -15896,6 +16245,8 @@ if (OP_LIVE) {
     });
     opWin.addEventListener('online', () => {
       if (OP_QUEUE.length) opFlush();
+      // 被拒／被攔的列還沒換回（上一次取不到伺服器現況）：連線一回來就換回
+      else if (OP_ROLLBACK_RETRY || OP_ROLLBACK_AFTER_FLUSH) opRollbackMerge();
     }, {
       signal: controller.signal
     });
@@ -62493,8 +62844,11 @@ if (typeof opMergeRemoteOnce === 'function') {
       snap = null;
     }
     if (snap && snap.at >= t0) {
+      // 重畫時保留焦點與游標（第 26 輪補缺 26a · V05）；組字中不會走到這裡（合併整個延到組字結束後）
       try {
-        if (gsAfterMerge(snap)) render();
+        if (gsAfterMerge(snap)) {
+          if (typeof opRenderKeepingFocus === 'function') opRenderKeepingFocus();else render();
+        }
       } catch (err) {
         console.warn('[shell] field merge failed', err);
       }
@@ -77696,6 +78050,8 @@ commit = function (op, ent, label, apply, undoFn) {
     label,
     q0: typeof OP_QUEUE !== 'undefined' ? OP_QUEUE.slice() : []
   };
+  // 議題串留言（原型的 sendMsg：commit('create', '訊息', …) 往 DB.threads[].msgs 推一則）：記下之前的則數，見 guAppendOnly
+  if (ent === '訊息' && op === 'create') GU.pending.msgs0 = guThreadMsgCount();
   try {
     return guBaseCommit(op, ent, label, apply, undoFn);
   } finally {
@@ -77725,8 +78081,69 @@ toast = function (msg, undo) {
     if (c !== el) c.remove();
   });
   guDecorate(el, entry, !!undo);
+  if (entry && entry.blocked) guNoUndo(el, entry);
   return out;
 };
+const GU_APPEND_ONLY = '留言送出後不能收回；要更正請再補一則。';
+/** 議題串的留言總則數（只在「訊息」新增時算一次前後）。 */
+function guThreadMsgCount() {
+  let n = 0;
+  for (const t of typeof DB !== 'undefined' && DB.threads || []) n += Array.isArray(t && t.msgs) ? t.msgs.length : 0;
+  return n;
+}
+/** 在 commit 的 apply() 裡呼叫：這一筆是只能新增的留言（議題討論），不提供復原。 */
+function guAppendOnly(reason) {
+  if (GU.pending) GU.pending.appendOnly = reason || GU_APPEND_ONLY;
+}
+/** 這一筆不能復原：提示上不放「復原」，寫一句原因（倒數圈照留，點開看得到「剛剛做的事」）。 */
+function guNoUndo(el, entry) {
+  const b = el.querySelector('button.undo');
+  if (b) b.remove();
+  if (!el.querySelector('.gu-note')) {
+    const note = doc.createElement('span');
+    note.className = 'gu-note';
+    note.textContent = entry.appendOnly ? '送出後不能收回' : '不能一鍵復原';
+    const ring = el.querySelector('.gu-ring');
+    el.insertBefore(note, ring || null);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 被伺服器拒絕：剛才那則成功提示原地改成拒絕原因（第 26 輪補缺 26a）       */
+/* ------------------------------------------------------------------ */
+/* 提示是在送出前就出現的（樂觀）。伺服器擋下那一筆時（權限、月結…），不能留著「已新增…復原」、
+   另外在存檔膠囊寫「沒存進去」——兩則互相矛盾。同一個提示位置換成拒絕原因；那則提示已經收掉的話，
+   在同一個位置出一則。那一筆標成不能復原（伺服器上本來就沒有它）。 */
+function guShowRejected() {
+  if (typeof GS === 'undefined' || !GS.rejected || !GS.rejected.length) return;
+  for (const e of GU.list) {
+    if (!e.cmd || e.rejShown || e.undoCmd) continue;
+    const r = GS.rejected.find(x => x.ref === e.cmd.clientRef);
+    if (!r) continue;
+    e.rejShown = true;
+    e.blocked = '伺服器沒有接受：' + (r.reason || '沒有權限');
+    const text = (r.rolledBack ? '沒存進去：' : '暫時沒存進去：') + esc(r.reason || '伺服器沒有接受') + (r.rolledBack ? '　已換回伺服器上的值。' : '　稍後自動重送。');
+    const box = $('#toasts');
+    if (!box) continue;
+    const old = box.querySelector('[data-gu-entry="' + e.id + '"]');
+    const el = doc.createElement('div');
+    el.className = 'toast gu-toast gu-bad';
+    el.setAttribute('role', 'alert');
+    el.dataset.guRejected = e.cmd.clientRef;
+    el.innerHTML = `<span class="gu-ok" aria-hidden="true">${svg('warn', 14)}</span><span>${text}</span>`;
+    // 成功提示還在：原地換掉（同一個位置）；已經收掉：同一個提示位置出一則（一次一則）。
+    if (old) old.replaceWith(el);else box.appendChild(el);
+    [...box.children].forEach(c => {
+      if (c !== el) c.remove();
+    });
+    guPlaceBox();
+    setTimeout(() => {
+      el.style.transition = 'opacity .3s';
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 320);
+    }, 6000);
+  }
+}
 function guRegister(msg, undoFn, p) {
   const cmd = guLive() ? guNewCommand(p) : null;
   const entry = {
@@ -77741,6 +78158,17 @@ function guRegister(msg, undoFn, p) {
     undone: false,
     blocked: ''
   };
+  // 只能新增的留言（第 26 輪補缺 26a）：伺服器的議題串與議題討論只能新增（安全線 H2 · Owner #80），
+  // 復原送出去之後訊息仍留在伺服器、畫面卻以為已撤回。這類不提供復原，原因寫在提示與「剛剛做的事」裡。
+  if (p.appendOnly || typeof p.msgs0 === 'number' && guThreadMsgCount() > p.msgs0) {
+    entry.appendOnly = true;
+    entry.blocked = typeof p.appendOnly === 'string' ? p.appendOnly : GU_APPEND_ONLY;
+  }
+  // 超量時一次變更會被存檔管線切成好幾批（第 26 輪補缺 26a · V09）：伺服器的復原一次只認一筆，不提供一鍵復原。
+  if (guLive() && typeof OP_QUEUE !== 'undefined') {
+    const parts = OP_QUEUE.filter(c => !p.q0.includes(c) && !guAutosave(c)).length;
+    if (parts > 1 && !entry.blocked) entry.blocked = '這次變更較大、分成 ' + parts + ' 批保存，不能一鍵復原。';
+  }
   GU.list.unshift(entry);
   if (GU.list.length > GU_MAX) GU.list.length = GU_MAX;
   return entry;
@@ -78015,8 +78443,11 @@ async function guUndoOne(e) {
   if (typeof opCapture === 'function') opCapture();
   e.undoFn();
   const n0 = OP_QUEUE.length;
+  // 復原是明確的批次操作（例如復原一次貼上的多列）：不套用「比對出大量刪除」的攔截（第 26 輪補缺 26a 修正 1）；
+  // 伺服器另以 undoOf 守門（只碰原本那一筆的列、本人、10 分鐘內）。
   opEnqueue(GU_INVERSE[e.op] || 'update', e.ent, '復原：' + e.label, OP_BASELINE, undefined, {
-    flush: false
+    flush: false,
+    bulk: true
   });
   const cmd = OP_QUEUE.slice(n0).filter(c => !guAutosave(c)).pop();
   if (!cmd) {
@@ -78068,6 +78499,7 @@ if (typeof gsPaintSave === 'function') {
   const guBasePaintSave = gsPaintSave;
   gsPaintSave = function () {
     guSyncRejected();
+    guShowRejected();
     return guBasePaintSave();
   };
 }
@@ -85543,6 +85975,20 @@ function jrnCanon(v) {
   if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + jrnCanon(v[k])).join(',') + '}';
   return JSON.stringify(v === undefined ? null : v);
 }
+/** 伺服器上同 id 的那一行是不是「另一行」（而不是本地這一行較早送出的版本）：有字、而且不是本地內容的開頭（打字中途送出過的舊版）。 */
+function jrnIsOtherLine(lb, rb) {
+  const theirs = String(rb && rb.text || '');
+  const mine = String(lb && lb.text || '');
+  if (rb && rb.t === 'obj') return !(lb && lb.t === 'obj' && jrnCanon(lb.obj) === jrnCanon(rb.obj));
+  if (!theirs.trim()) return false;
+  return !mine.startsWith(theirs);
+}
+function jrnFreshBid(blocks) {
+  const have = new Set((blocks || []).map(b => b && b.id));
+  let id;
+  do id = (typeof newBid === 'function' ? newBid() : 'blk' + Date.now().toString(36)) + Math.random().toString(36).slice(2, 5); while (have.has(id));
+  return id;
+}
 function jrnSeenKey(coll, day, id) {
   return coll + '\u0000' + day + '\u0000' + id;
 }
@@ -85589,6 +86035,13 @@ opUnionJournalDay = function (local, remote) {
     if (mine === theirs) JRN_SEEN.set(jrnSeenKey(coll, day, lb.id), theirs);else if (seen !== undefined && mine === seen) {
       local.blocks[i] = JSON.parse(JSON.stringify(rb));
       JRN_SEEN.set(jrnSeenKey(coll, day, lb.id), theirs);
+    } else if (seen === undefined && jrnIsOtherLine(lb, rb)) {
+      // 第 26 輪補缺 26a 修正 1：這一行本地還沒被伺服器收下過（沒看過），伺服器上卻有同一個 id、內容不同的一行
+      // ＝另一個分頁／裝置同時新增、拿到同一個 id 的另一行（舊版 newBid 在同一毫秒會撞）。以本地為準整份重送
+      // 會把那一行蓋掉、永久遺失。兩行都留：伺服器那一行換一個新 id 接在本地這一行後面。
+      const twin = JSON.parse(JSON.stringify(rb));
+      twin.id = jrnFreshBid(local.blocks);
+      local.blocks.splice(i + 1, 0, twin);
     }
   }
   const out = jrnBaseUnion.apply(this, arguments);
@@ -85611,11 +86064,15 @@ function jrnSeenSent(batch) {
 }
 const jrnBaseFlush = opFlush;
 opFlush = async function () {
-  const batch = OP_QUEUE.slice(0, typeof OP_MAX_COMMANDS === 'number' ? OP_MAX_COMMANDS : OP_QUEUE.length);
+  // 與存檔管線這一次真的送出的那一批相同（opNextBatch 依筆數與請求大小切）：多算的那幾筆還在佇列裡，不能記成已送出。
+  const batch = typeof opNextBatch === 'function' ? opNextBatch() : OP_QUEUE.slice(0, typeof OP_MAX_COMMANDS === 'number' ? OP_MAX_COMMANDS : OP_QUEUE.length);
   if (typeof OP_LAST_409 !== 'undefined') OP_LAST_409 = '';
   const out = await jrnBaseFlush.apply(this, arguments);
-  const ok = batch.length > 0 && !OP_QUEUE.includes(batch[0]) && OP_STATUS !== 'error';
+  // 409 時佇列前面可能已被移出（修正 2：已套用的那幾筆），不能拿「batch[0] 不在佇列」當成整批收下
+  const ok = batch.length > 0 && !(typeof OP_LAST_409 !== 'undefined' && OP_LAST_409) && !OP_QUEUE.includes(batch[0]) && OP_STATUS !== 'error';
   if (ok) jrnSeenSent(batch);
+  // 修正 2：整批回 journal_stale，但前面幾筆已經套用（伺服器附上 applied）：那幾筆的日誌行也記成已確認
+  else if (typeof OP_LAST_409_APPLIED !== 'undefined' && OP_LAST_409_APPLIED.length) jrnSeenSent(batch.filter(c => OP_LAST_409_APPLIED.includes(c.clientRef)));
   if (batch.length) {
     jrnCasAfterFlush(typeof OP_LAST_409 !== 'undefined' ? OP_LAST_409 : '', ok);
     jrnCasPaintNote();
@@ -85742,8 +86199,8 @@ opEnqueue = function (op, ent, label, before, detail, options) {
     ...(options || {}),
     flush: false
   });
-  if (OP_QUEUE.length > n) {
-    const command = OP_QUEUE[OP_QUEUE.length - 1];
+  // 超量時一次比對會切成好幾筆命令（第 26 輪補缺 26a）：每一筆裡的日誌列都要帶 baseHash，不只最後一筆。
+  for (const command of OP_QUEUE.slice(n)) {
     for (const change of command.changes || []) {
       if (!JRN_JOURNAL_COLLS[change.collection] || !jrnCasOn()) continue;
       change.baseHash = jrnRowHash(from && from[change.collection] ? from[change.collection][change.id] : null);

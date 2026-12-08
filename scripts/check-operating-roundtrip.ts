@@ -512,6 +512,13 @@ async function main() {
       version = res.version
       return { applied: res.applied.includes(ref), rejected: res.rejected.find((r) => r.clientRef === ref) }
     }
+    // 第 26 輪補缺 26a 修正 1：一個請求裡送多筆命令（可帶 bulk）
+    const runMany = async (who: "yz" | "lily", commands: Array<{ clientRef: string; op: "create" | "update" | "delete"; ent: string; label: string; bulk?: boolean; undoOf?: string; changes: Change[] }>) => {
+      for (const c of commands) extraRefs.push(c.clientRef)
+      const res = await applyOperatingCommands(who === "yz" ? user : lilyUser, who === "yz" ? seat : lilySeat, version, commands as never)
+      version = res.version
+      return res
+    }
     const D = `D19-${ts}`
     const PA = `PRJ-${D}-A` // yz 帶的專案，lily 在裡面有一筆工作（參與者）
     const PL = `PRJ-${D}-L` // lily 帶的專案
@@ -6175,6 +6182,65 @@ async function main() {
       check("H2 · the person notified can mark the verdict as seen (nothing else)", vSeen.applied && (await agRaw(AQ))?.verdict?.seenAt === 1000 && (await agRaw(AQ))?.verdict?.by === "yz", JSON.stringify([vSeen.rejected, (await agRaw(AQ))?.verdict]))
       const junk = await run("lily", `rt-h2-p-junk-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...(await agRaw(AQ)), closedNotice: { to: "lily", by: "yz" }, evil: 1 }) }])
       check("H2 · keys the screen never writes (closedNotice, evil) sent by a non-creator are dropped", junk.applied && !("evil" in ((await agRaw(AQ)) ?? {})) && !((await agRaw(AQ)) ?? {}).closedNotice, JSON.stringify(await agRaw(AQ)))
+      // 第 26 輪補缺 26a：建立者送的 agenda 沒有 concLog 鍵（舊分頁／只改別的欄位）時沿用資料庫值——不能把別人的提案紀錄一起清掉
+      const aqLog = sj((await agRaw(AQ))?.concLog ?? null)
+      const { concLog: _dropLog, ...aqNoLog } = (await agRaw(AQ)) ?? {}
+      const cOmit = await run("yz", `rt-r26a-conc-omit-${ts}`, [{ collection: "docObjects", id: AQ, op: "update", after: ag(AQ, "yz", { ...aqNoLog, watcher: "lily" }) }])
+      check("R26a · the creator's agenda without a concLog key keeps the stored log (incl. the member's 'propose' entry)", cOmit.applied && sj((await agRaw(AQ))?.concLog ?? null) === aqLog && ((await agRaw(AQ))?.concLog ?? []).some((e: any) => e.act === "propose" && e.by === "lily") && (await agRaw(AQ))?.watcher === "lily", JSON.stringify([cOmit.rejected, (await agRaw(AQ))?.concLog]))
+      // concLog 上限 500 則：到上限那一則收下，再多一則整筆拒絕、資料不動
+      const AK = `DOC-${H}-K`
+      const log499 = Array.from({ length: 499 }, (_, i) => ({ act: "propose", by: "yz", at: 1000 + i, text: `第${i}則` }))
+      await run("yz", `rt-r26a-ak-${ts}`, [{ collection: "docObjects", id: AK, op: "create", after: ag(AK, "yz", { concLog: log499 }) }])
+      const k500 = await run("yz", `rt-r26a-k500-${ts}`, [{ collection: "docObjects", id: AK, op: "update", after: ag(AK, "yz", { ...(await agRaw(AK)), concLog: [...log499, { act: "close", by: "yz", at: 2000 }] }) }])
+      const k501 = await run("yz", `rt-r26a-k501-${ts}`, [{ collection: "docObjects", id: AK, op: "update", after: ag(AK, "yz", { ...(await agRaw(AK)), concLog: [...((await agRaw(AK))?.concLog ?? []), { act: "propose", by: "yz", at: 3000, text: "第 501 則提案" }] }) }])
+      check("R26a · concLog is capped at 500 entries: the 500th is kept, the 501st (a proposal) is refused and nothing changes", k500.applied && !k501.applied && k501.rejected?.code === "forbidden" && ((await agRaw(AK))?.concLog ?? []).length === 500, JSON.stringify([k500.rejected, k501.rejected, ((await agRaw(AK))?.concLog ?? []).length]))
+      // 修正 1：到上限後結案／重開仍然可以（不能因為紀錄多就結不了案）
+      const kReopen = await run("yz", `rt-r26a-kreopen-${ts}`, [{ collection: "docObjects", id: AK, op: "update", after: ag(AK, "yz", { ...(await agRaw(AK)), concLog: [...((await agRaw(AK))?.concLog ?? []), { act: "reopen", by: "yz", at: 3001 }] }) }])
+      check("R26a · at the 500 cap a close/reopen log entry is still accepted", kReopen.applied && ((await agRaw(AK))?.concLog ?? []).length === 501, JSON.stringify([kReopen.rejected, ((await agRaw(AK))?.concLog ?? []).length]))
+      // r50 carry：成員送 agenda 不帶 owner 鍵（帶了別的鍵）時負責人不會被清空（第 51 輪逐鍵合併）
+      const ownerBefore = JSON.parse(await agendaOf(AGD)).owner
+      const { owner: _dropOwner, ...agdNoOwner } = JSON.parse(await agendaOf(AGD))
+      const r50 = await run("lily", `rt-r26a-r50-${ts}`, [{ collection: "docObjects", id: AGD, op: "update", after: noAgenda(AGD, { ...agdNoOwner, msgs: [...(agdNoOwner.msgs ?? []), { w: "lily", x: "R26a 不帶負責人鍵的留言", ts: "12-08", at: 1765000900000 }] }) }])
+      check("R26a · r50 carry: a member's agenda without the owner key keeps the owner (and her message is added)", r50.applied && ownerBefore === "yz" && JSON.parse(await agendaOf(AGD)).owner === "yz" && (JSON.parse(await agendaOf(AGD)).msgs ?? []).some((m: any) => m.x === "R26a 不帶負責人鍵的留言"), JSON.stringify([r50.rejected, await agendaOf(AGD)]))
+      // 第 26 輪補缺 26a 修正 1（伺服器第二道）：一個請求裡沒有批次旗標、也不是復原的刪除超過 200 列 → 整批拒絕、資料不動；
+      // 帶批次旗標才放行，而且旗標只放行數量上限——成員帶旗標刪負責人的列，照樣被各集合的守門擋下
+      const MD = (i: number) => `DOC-${H}-MD${String(i).padStart(3, "0")}`
+      const note = (id: string) => ({ id, type: "note", title: `R26a 大量 ${id.slice(-3)}`, titleAuto: false, author: "yz", day: "2026-12-08", space: "team", secs: [{ h: "內文", blocks: [] }] })
+      const mdIds = Array.from({ length: 210 }, (_, i) => MD(i))
+      const mdSeed = await runMany("yz", [
+        { clientRef: `rt-r26a-md-a-${ts}`, op: "create", ent: "R26a", label: "seed a", changes: mdIds.slice(0, 105).map((id) => ({ collection: "docObjects", id, op: "create" as const, after: note(id) })) },
+        { clientRef: `rt-r26a-md-b-${ts}`, op: "create", ent: "R26a", label: "seed b", changes: mdIds.slice(105).map((id) => ({ collection: "docObjects", id, op: "create" as const, after: note(id) })) },
+      ])
+      const mdAlive = async () => db.operatingDocObject.count({ where: { workspaceId, workbenchRef: { in: mdIds }, deletedAt: null } })
+      check("R26a setup: 210 owner notes", mdSeed.applied.length === 2 && (await mdAlive()) === 210, JSON.stringify(mdSeed.rejected))
+      const delCmds = (tag: string, bulk?: boolean) => [0, 1].map((k) => ({ clientRef: `rt-r26a-md-${tag}-${k}-${ts}`, op: "delete" as const, ent: "R26a", label: `mass delete ${tag}`, ...(bulk ? { bulk: true } : {}), changes: mdIds.slice(k * 105, k * 105 + 105).map((id) => ({ collection: "docObjects", id, op: "delete" as const })) }))
+      const vMass = version
+      const mass = await runMany("yz", delCmds("nobulk"))
+      check("R26a · 210 unflagged deletes in one request: the whole batch is refused (forbidden), nothing deleted, version unchanged", mass.applied.length === 0 && mass.rejected.length === 2 && mass.rejected.every((r) => r.code === "forbidden" && /超過 200 列/.test(r.message)) && (await mdAlive()) === 210 && mass.version === vMass, JSON.stringify([mass.rejected[0], await mdAlive()]))
+      const lilyBulk = await runMany("lily", delCmds("lily-bulk", true))
+      check("R26a · a member sending bulk cannot delete the owner's notes (nothing deleted)", lilyBulk.applied.length === 0 && lilyBulk.rejected.every((r) => r.code === "forbidden") && (await mdAlive()) === 210, JSON.stringify([lilyBulk.rejected[0], await mdAlive()]))
+      // 修正 2：伺服器不採信 bulk（只有 undoOf 過了復原守門才豁免）——負責人帶 bulk 一次刪 210 列也被拒
+      const ownBulk = await runMany("yz", delCmds("yz-bulk", true))
+      check("R26a fix2 · the bulk flag alone is not trusted: the owner's 210 bulk deletes without undoOf are refused", ownBulk.applied.length === 0 && ownBulk.rejected.every((r) => r.code === "forbidden") && (await mdAlive()) === 210, JSON.stringify([ownBulk.rejected[0], await mdAlive()]))
+      // 修正 2：只拒絕含超量刪除的那幾筆命令，同一請求裡的新增照常套用
+      const MX = `DOC-${H}-MX`
+      const mixed = await runMany("yz", [{ clientRef: `rt-r26a-mixed-add-${ts}`, op: "create", ent: "R26a", label: "add", changes: [{ collection: "docObjects", id: MX, op: "create", after: note(MX) }] }, ...delCmds("mixed")])
+      check("R26a fix2 · only the commands carrying the mass delete are refused; a create in the same request is applied", mixed.applied.includes(`rt-r26a-mixed-add-${ts}`) && mixed.rejected.length === 2 && (await mdAlive()) === 210 && !!(await db.operatingDocObject.findFirst({ where: { workspaceId, workbenchRef: MX, deletedAt: null } })), JSON.stringify([mixed.applied, mixed.rejected.length, await mdAlive()]))
+      // 分成兩個請求（每個 ≤200）就照常刪除——前端 opNextBatch 也是這樣切
+      const half1 = await runMany("yz", [delCmds("split")[0]])
+      const half2 = await runMany("yz", [delCmds("split")[1]])
+      check("R26a fix2 · the same 210 deletes split into requests of ≤200 go through (soft-deleted)", half1.applied.length === 1 && half2.applied.length === 1 && (await mdAlive()) === 0, JSON.stringify([half1.rejected, half2.rejected, await mdAlive()]))
+      // undoOf 的刪除不計入上限：復原（105 列）＋一般刪除（105 列）同一請求 → 一般刪除只有 105 列，照常
+      const R26UA = Array.from({ length: 105 }, (_, i) => `DOC-${H}-R26UA${String(i).padStart(3, "0")}`)
+      const R26UB = Array.from({ length: 105 }, (_, i) => `DOC-${H}-R26UB${String(i).padStart(3, "0")}`)
+      await runMany("yz", [{ clientRef: `rt-r26a-ua-${ts}`, op: "create", ent: "R26a", label: "seed ua", changes: R26UA.map((id) => ({ collection: "docObjects", id, op: "create" as const, after: note(id) })) }])
+      await runMany("yz", [{ clientRef: `rt-r26a-ub-${ts}`, op: "create", ent: "R26a", label: "seed ub", changes: R26UB.map((id) => ({ collection: "docObjects", id, op: "create" as const, after: note(id) })) }])
+      const uAlive = async (ids: string[]) => db.operatingDocObject.count({ where: { workspaceId, workbenchRef: { in: ids }, deletedAt: null } })
+      const undoMix = await runMany("yz", [
+        { clientRef: `rt-r26a-undo-ub-${ts}`, op: "delete", ent: "R26a", label: "復原：seed ub", undoOf: `rt-r26a-ub-${ts}`, changes: R26UB.map((id) => ({ collection: "docObjects", id, op: "delete" as const })) } as never,
+        { clientRef: `rt-r26a-del-ua-${ts}`, op: "delete", ent: "R26a", label: "delete ua", changes: R26UA.map((id) => ({ collection: "docObjects", id, op: "delete" as const })) },
+      ])
+      check("R26a fix2 · undoOf deletes do not count toward the cap: undo (105) + plain delete (105) in one request both apply", undoMix.applied.length === 2 && (await uAlive(R26UA)) === 0 && (await uAlive(R26UB)) === 0, JSON.stringify([undoMix.rejected, await uAlive(R26UA), await uAlive(R26UB)]))
       // C1／C2：建立者（lily）也不能改寫、刪光、冒名別人的討論
       const AC = `DOC-${H}-C`
       await run("lily", `rt-h2-ac-${ts}`, [{ collection: "docObjects", id: AC, op: "create", after: { ...ag(AC, "lily", { msgs: [], proposal: null }), author: "lily" } }])

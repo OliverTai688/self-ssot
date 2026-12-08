@@ -730,6 +730,21 @@ function jrnCanon(v) {
   if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + jrnCanon(v[k])).join(',') + '}';
   return JSON.stringify(v === undefined ? null : v);
 }
+/** 伺服器上同 id 的那一行是不是「另一行」（而不是本地這一行較早送出的版本）：有字、而且不是本地內容的開頭（打字中途送出過的舊版）。 */
+function jrnIsOtherLine(lb, rb) {
+  const theirs = String((rb && rb.text) || '');
+  const mine = String((lb && lb.text) || '');
+  if (rb && rb.t === 'obj') return !(lb && lb.t === 'obj' && jrnCanon(lb.obj) === jrnCanon(rb.obj));
+  if (!theirs.trim()) return false;
+  return !mine.startsWith(theirs);
+}
+function jrnFreshBid(blocks) {
+  const have = new Set((blocks || []).map(b => b && b.id));
+  let id;
+  do id = (typeof newBid === 'function' ? newBid() : 'blk' + Date.now().toString(36)) + Math.random().toString(36).slice(2, 5);
+  while (have.has(id));
+  return id;
+}
 function jrnSeenKey(coll, day, id) { return coll + '\u0000' + day + '\u0000' + id; }
 function jrnSeenDay(coll, day, row) {
   for (const b of (row && row.blocks) || []) if (b && b.id) JRN_SEEN.set(jrnSeenKey(coll, day, b.id), jrnCanon(b));
@@ -760,6 +775,14 @@ opUnionJournalDay = function (local, remote) {
     const theirs = jrnCanon(rb);
     if (mine === theirs) JRN_SEEN.set(jrnSeenKey(coll, day, lb.id), theirs);
     else if (seen !== undefined && mine === seen) { local.blocks[i] = JSON.parse(JSON.stringify(rb)); JRN_SEEN.set(jrnSeenKey(coll, day, lb.id), theirs); }
+    else if (seen === undefined && jrnIsOtherLine(lb, rb)) {
+      // 第 26 輪補缺 26a 修正 1：這一行本地還沒被伺服器收下過（沒看過），伺服器上卻有同一個 id、內容不同的一行
+      // ＝另一個分頁／裝置同時新增、拿到同一個 id 的另一行（舊版 newBid 在同一毫秒會撞）。以本地為準整份重送
+      // 會把那一行蓋掉、永久遺失。兩行都留：伺服器那一行換一個新 id 接在本地這一行後面。
+      const twin = JSON.parse(JSON.stringify(rb));
+      twin.id = jrnFreshBid(local.blocks);
+      local.blocks.splice(i + 1, 0, twin);
+    }
   }
   const out = jrnBaseUnion.apply(this, arguments);
   const have = new Set(local.blocks.map(b => b && b.id));
@@ -781,11 +804,15 @@ function jrnSeenSent(batch) {
 }
 const jrnBaseFlush = opFlush;
 opFlush = async function () {
-  const batch = OP_QUEUE.slice(0, typeof OP_MAX_COMMANDS === 'number' ? OP_MAX_COMMANDS : OP_QUEUE.length);
+  // 與存檔管線這一次真的送出的那一批相同（opNextBatch 依筆數與請求大小切）：多算的那幾筆還在佇列裡，不能記成已送出。
+  const batch = typeof opNextBatch === 'function' ? opNextBatch() : OP_QUEUE.slice(0, typeof OP_MAX_COMMANDS === 'number' ? OP_MAX_COMMANDS : OP_QUEUE.length);
   if (typeof OP_LAST_409 !== 'undefined') OP_LAST_409 = '';
   const out = await jrnBaseFlush.apply(this, arguments);
-  const ok = batch.length > 0 && !OP_QUEUE.includes(batch[0]) && OP_STATUS !== 'error';
+  // 409 時佇列前面可能已被移出（修正 2：已套用的那幾筆），不能拿「batch[0] 不在佇列」當成整批收下
+  const ok = batch.length > 0 && !(typeof OP_LAST_409 !== 'undefined' && OP_LAST_409) && !OP_QUEUE.includes(batch[0]) && OP_STATUS !== 'error';
   if (ok) jrnSeenSent(batch);
+  // 修正 2：整批回 journal_stale，但前面幾筆已經套用（伺服器附上 applied）：那幾筆的日誌行也記成已確認
+  else if (typeof OP_LAST_409_APPLIED !== 'undefined' && OP_LAST_409_APPLIED.length) jrnSeenSent(batch.filter(c => OP_LAST_409_APPLIED.includes(c.clientRef)));
   if (batch.length) { jrnCasAfterFlush(typeof OP_LAST_409 !== 'undefined' ? OP_LAST_409 : '', ok); jrnCasPaintNote(); }
   return out;
 };
@@ -885,8 +912,8 @@ opEnqueue = function (op, ent, label, before, detail, options) {
   const n = OP_QUEUE.length;
   const wantFlush = !(options && options.flush === false);
   const out = jrnBaseEnqueue.call(this, op, ent, label, before, detail, { ...(options || {}), flush: false });
-  if (OP_QUEUE.length > n) {
-    const command = OP_QUEUE[OP_QUEUE.length - 1];
+  // 超量時一次比對會切成好幾筆命令（第 26 輪補缺 26a）：每一筆裡的日誌列都要帶 baseHash，不只最後一筆。
+  for (const command of OP_QUEUE.slice(n)) {
     for (const change of command.changes || []) {
       if (!JRN_JOURNAL_COLLS[change.collection] || !jrnCasOn()) continue;
       change.baseHash = jrnRowHash(from && from[change.collection] ? from[change.collection][change.id] : null);

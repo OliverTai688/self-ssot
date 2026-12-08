@@ -397,6 +397,26 @@ r.workbench.destroy()
   check('J R2 本頁改過且已存好的行，另一分頁又改：採用另一分頁的新內容', run(orig, (l) => { l.blocks[1].text = '乙 本頁改過' }, { blocks: [b('a', '甲'), b('b', '乙 另一頁再改'), b('c', '丙')] }, true) === 'a=甲|b=乙 另一頁再改|c=丙')
   check('J R1 對照：還沒送出的修改仍以本地為準（不丟正在打的字）', run(orig, (l) => { l.blocks[1].text = '乙 還沒送' }, { blocks: [b('a', '甲'), b('b', '乙'), b('c', '丙')] }) === 'a=甲|b=乙 還沒送|c=丙')
   check('J 別處新增的行照舊補進來', run(orig, () => {}, { blocks: [b('a', '甲'), b('n', '新'), b('b', '乙'), b('c', '丙')] }) === 'a=甲|n=新|b=乙|c=丙')
+  // 第 26 輪補缺 26a 修正 1：同一人兩個分頁幾乎同時在末尾各新增一行（同一個 base）。舊版 newBid 同一毫秒會給同一個 id，
+  // journal_stale 之後以本地為準整份重送，另一行被蓋掉、永久遺失，畫面卻是「已保存」。兩行都要在。
+  const texts = (s: string) => s.split('|').map((x) => x.slice(x.indexOf('=') + 1))
+  const both = run(orig, (l) => { l.blocks.push(b('x', '分頁甲的新行')) }, { blocks: [...orig, b('x', '分頁乙的新行')] })
+  check('J 兩分頁同 base 各在末尾加一行、id 撞在一起：兩行都在、順序是本地那行在前', texts(both).join('|') === '甲|乙|丙|分頁甲的新行|分頁乙的新行' && new Set(both.split('|').map((x: string) => x.split('=')[0])).size === 5, both)
+  const diff = run(orig, (l) => { l.blocks.push(b('x1', '分頁甲的新行')) }, { blocks: [...orig, b('x2', '分頁乙的新行')] })
+  check('J 兩分頁同 base 各在末尾加一行（id 不同）：兩行都在', texts(diff).includes('分頁甲的新行') && texts(diff).includes('分頁乙的新行'), diff)
+  check('J 伺服器那一行是本地這一行較早送出的版本（打到一半）：不會多出一行', run(orig, (l) => { l.blocks.push(b('x', '打到一半再打完')) }, { blocks: [...orig, b('x', '打到一半')] }) === 'a=甲|b=乙|c=丙|x=打到一半再打完')
+  check('J 另一邊同 id 是空行：不多出空行', run(orig, (l) => { l.blocks.push(b('x', '本地的字')) }, { blocks: [...orig, b('x', '')] }) === 'a=甲|b=乙|c=丙|x=本地的字')
+  {
+    const asrc2 = fs.readFileSync('src/components/yuanzhan/v5/runtime.js', 'utf8')
+    const m = asrc2.match(/const newBid = \(\) => ([^;]+);/)
+    const mk = m ? new Function('let BSEQ = 0; const newBid = () => ' + m[1] + '; return newBid;')() as () => string : null
+    // 兩個剛載入的分頁：序號都從 1 起、同一毫秒
+    const ids = new Set<string>()
+    const t0 = Date.now
+    Date.now = () => 1796000000000
+    try { for (let k = 0; k < 50; k++) { const fresh = m ? new Function('let BSEQ = 0; const newBid = () => ' + m[1] + '; return newBid;')() as () => string : null; if (fresh) ids.add(fresh()) } } finally { Date.now = t0 }
+    check('J 新行 id：兩個剛載入的分頁同一毫秒也不會撞（50 次不同）', !!mk && ids.size === 50, [...ids].slice(0, 3))
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

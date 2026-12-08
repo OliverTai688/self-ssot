@@ -512,6 +512,8 @@ function agContinue(id) {
     const now = Date.now(), ts = nowts().slice(0, 5);
     st.msgs.push({ w: pr.by, x: '結論提案（未結案）：' + pr.text, ts, at: pr.at, kind: 'proposal' });
     if (note) st.msgs.push({ w: DB.me, x: note, ts, at: now });
+    // 討論只能新增（伺服器 mergeAgendaForNonCreator）：移進討論的提案收不回，不提供復原（第 26 輪補缺 26a）
+    if (typeof guAppendOnly === 'function') guAppendOnly('提案已移進討論串，不能收回；要更正請再補一則。');
     st.concLog.push({ act: 'continue', by: DB.me, at: now, of: pr.by, note });
     st.verdict = { act: 'continue', to: pr.by, by: DB.me, at: now, seenAt: 0, note };
     st.proposal = null;
@@ -626,6 +628,8 @@ function agSay(id) {
   if (!inPage) runtime._afterRender = () => root.querySelector('[data-ag-input="' + id + '"]')?.focus();
   commit('update', '議題物件', docObjectName(d), () => {
     st.msgs.push({ w: DB.me, x, ts: nowts().slice(0, 5), at: Date.now(), ...(refs.length ? { refs } : {}) });
+    // 討論只能新增（伺服器 mergeAgendaForNonCreator）：復原送出去訊息仍在，不提供復原（第 26 輪補缺 26a）
+    if (typeof guAppendOnly === 'function') guAppendOnly();
     agDrafts.delete(id);
     if (agHasRefs) orClear(agRefKey(id));
     d.updatedAt = Date.now();

@@ -7,6 +7,10 @@ export function patchSource(source) {
  // 加一段每次載入各自不同的字段（時間＋亂數），兩個席位同時寫也不會撞。
  rep("function nid(pre){DB.seq[pre]=(DB.seq[pre]||0)+1;return pre+'-'+String(DB.seq[pre]).padStart(3,'0')}",
   "function nid(pre){DB.seq[pre]=(DB.seq[pre]||0)+1;DB.seq.run=DB.seq.run||Date.now().toString(36).slice(-5)+Math.random().toString(36).slice(2,5);return pre+'-'+DB.seq.run+'-'+String(DB.seq[pre]).padStart(3,'0')}");
+ // 第 26 輪補缺 26a 修正 1：日誌行 id 是「每頁從 1 起算的序號＋時間末 3 碼」。同一人兩個分頁（或兩台裝置）剛載入、
+ // 在同一毫秒各按 Enter，兩行會拿到同一個 id；合併以 id 認行，另一行就被當成同一行的舊內容整個蓋掉。加 3 碼亂數。
+ rep("let BSEQ=0; const newBid=()=>'blk'+(++BSEQ)+'_'+Date.now().toString(36).slice(-3);",
+  "let BSEQ=0; const newBid=()=>'blk'+(++BSEQ)+'_'+Date.now().toString(36).slice(-3)+Math.random().toString(36).slice(2,5);");
  rep('function bonus(pid){const p=P(pid);return','function bonus(pid){const p=P(pid);if(!p)return 0;return');
  rep('function throughputAvg(){const w=DB.weekly.map(x=>x[1]);return (w.reduce((a,b)=>a+b,0)/w.length)}','function throughputAvg(){const w=DB.weekly.map(x=>x[1]);return w.length?w.reduce((a,b)=>a+b,0)/w.length:0}');
  rep("function jdoc(){\n  if(!DB.journal[S.jday])DB.journal[S.jday]={title:S.jday,blocks:[{id:newBid(),t:'p',ind:0,text:''}]};\n  const d=DB.journal[S.jday]; if(!d.blocks.length)d.blocks.push({id:newBid(),t:'p',ind:0,text:''});\n  return d;\n}","function jdoc(){return currentJournal()}");

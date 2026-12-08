@@ -32,3 +32,6 @@
 .toast.gu-toast{width:max-content;max-width:min(640px,calc(100vw - 24px))}
 .toast.gu-toast>span:not(.gu-ok){flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast.gu-toast>span:not(.gu-ok) span{white-space:nowrap}
+/* 第 26 輪補缺 26a：不能復原的留言／分批保存的提示寫一句原因；被伺服器拒絕時同一個位置換成拒絕原因 */
+.toast.gu-toast .gu-note{flex:none;font-size:12.5px;color:color-mix(in srgb,var(--surface,#ffffff) 70%,transparent);white-space:nowrap}
+.toast.gu-toast.gu-bad{background:var(--st-crit,#d03b3b);color:var(--surface,#ffffff)}

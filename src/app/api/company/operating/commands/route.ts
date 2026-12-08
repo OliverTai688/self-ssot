@@ -41,7 +41,7 @@ function parseBody(body: unknown): CommandBatchRequest | null {
 
   for (const command of commands) {
     if (!command || typeof command !== "object") return null
-    const { clientRef, op, ent, label, detail, changes, undoOf } = command as Record<string, unknown>
+    const { clientRef, op, ent, label, detail, changes, undoOf, bulk } = command as Record<string, unknown>
     if (typeof clientRef !== "string" || clientRef.length === 0 || clientRef.length > 64) return null
     if (op !== "create" && op !== "update" && op !== "delete") return null
     if (typeof ent !== "string" || typeof label !== "string") return null
@@ -49,6 +49,8 @@ function parseBody(body: unknown): CommandBatchRequest | null {
     if (detail !== undefined && typeof detail !== "string") return null
     // 選填（G-15 復原）：自己那一筆的 clientRef，同樣的長度限制。
     if (undoOf !== undefined && (typeof undoOf !== "string" || undoOf.length === 0 || undoOf.length > 64)) return null
+    // 選填（第 26 輪補缺 26a 修正 1）：明確的批次操作，只放行一個請求的刪除數上限（服務層）。
+    if (bulk !== undefined && typeof bulk !== "boolean") return null
     if (!Array.isArray(changes) || changes.length === 0 || changes.length > MAX_CHANGES_PER_COMMAND) return null
 
     for (const change of changes) {
@@ -93,7 +95,8 @@ export async function POST(request: NextRequest) {
     if (error instanceof OperatingConflictError) {
       // 另一個席位先寫了。回傳現況版本，讓前端保留本地未送出的內容並顯示差異。
       return NextResponse.json(
-        { code: error.code, version: error.version },
+        // journal_stale 時附上同一請求裡已經套用的 clientRef（修正 2）：前端把那幾筆記成已確認、移出佇列
+        error.applied.length ? { code: error.code, version: error.version, applied: error.applied } : { code: error.code, version: error.version },
         { status: 409, headers: noStoreHeaders },
       )
     }

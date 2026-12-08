@@ -19,7 +19,10 @@ import { REJECTED_MAX_PER_BATCH, REJECTED_RATE_PER_MIN, auditCollections, auditE
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess, participatingTaskWhere, projectAccessLevel } from "@/lib/services/project-member-access"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
+  APPLY_PRIORITY,
   HIGH_RISK_COLLECTIONS,
+  MAX_UNFLAGGED_DELETES_PER_REQUEST,
+  MAX_UNFLAGGED_UPDATES_PER_REQUEST,
   MAX_COMMAND_DETAIL,
   MAX_COMMAND_LABEL,
   WRITE_ENABLED_COLLECTIONS,
@@ -60,6 +63,8 @@ export class OperatingConflictError extends Error {
   constructor(
     readonly version: number,
     readonly code: "version_conflict" | "journal_stale" = "version_conflict",
+    /** journal_stale：同一個請求裡在它之前已經套用的命令（clientRef）。前端記成已確認，不必等重送（修正 2）。 */
+    readonly applied: string[] = [],
   ) {
     super("operating version conflict")
   }
@@ -2643,6 +2648,11 @@ async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<v
   await q().operatingLibraryFile.upsert({ where: { id }, create: { id, ...data }, update: data })
 }
 
+/** 一個議題的結論紀錄（agenda.concLog）上限（第 26 輪補缺 26a）。超過時新增的那一筆整筆拒絕、不寫入。 */
+const CONC_LOG_MAX = 500
+/** 結案與重開的紀錄在 CONC_LOG_MAX 之外另有餘裕（修正 1：到上限後仍要能結案），到這裡才擋。 */
+const CONC_LOG_HARD_MAX = 600
+
 /** 結案印記裡記「誰」的欄位：誰確認結案、結論誰寫、結論時間（結案時間 doneAt 由第 45 輪 agendaStateGuard 守）。 */
 const AGENDA_CLOSE_BY_KEYS = ["closedBy", "concBy", "concAt"] as const
 
@@ -2724,13 +2734,23 @@ async function mergeAgendaForNonCreator(change: RowChange, ctx: ApplyContext): P
     if (!ok) keepStored(agenda, prev, "verdict")
   }
   // 5. 結論紀錄（concLog）只能接在後面、每一筆 by 必須是送出的人；非建立者只能記自己的提案、撤回（被指派的人另可記重開）
-  if ("concLog" in agenda && stableJson(agenda.concLog ?? []) !== stableJson(prev.concLog ?? [])) {
+  //    第 26 輪補缺 26a：建立者送來的整包沒有 concLog 鍵（舊分頁、只改別的欄位的畫面）時沿用資料庫值，
+  //    不再把整條結論紀錄（含別人的提案紀錄）清掉——比照討論（msgs）。另加上限：一個議題最多 CONC_LOG_MAX 則。
+  if (!("concLog" in agenda)) {
+    keepStored(agenda, prev, "concLog")
+  } else if (stableJson(agenda.concLog ?? []) !== stableJson(prev.concLog ?? [])) {
     const prevLog = Array.isArray(prev.concLog) ? prev.concLog : []
     const nextLog = Array.isArray(agenda.concLog) ? agenda.concLog : []
     const prefixKept = nextLog.length >= prevLog.length && prevLog.every((entry, i) => stableJson(entry) === stableJson(nextLog[i]))
     const allowed = (entry: unknown) =>
       plainObject(entry) && entry.by === me && (manager || entry.act === "propose" || entry.act === "withdraw" || (assignee && entry.act === "reopen"))
     if (!prefixKept || !nextLog.slice(prevLog.length).every(allowed)) keepStored(agenda, prev, "concLog")
+    else {
+      const added = nextLog.slice(prevLog.length)
+      // 結案／重開不受 500 則限制（不能因為討論多就結不了案），但有一個再高一點的硬上限，紀錄不會無限長
+      const closing = added.every((entry) => plainObject(entry) && (entry.act === "close" || entry.act === "reopen"))
+      if (added.length && nextLog.length > (closing ? CONC_LOG_HARD_MAX : CONC_LOG_MAX)) throw new ForbiddenChangeError(`這個議題的結論紀錄已經有 ${CONC_LOG_MAX} 則，請開新的議題繼續。`)
+    }
   }
   // 6. 已結案、doneAt 跟資料庫相同（第 45 輪 agendaStateGuard 不換回）時，沒有管理權的人不能只改 closedBy／concBy／concAt
   if (!creator && !isOwnerActor(ctx) && !assignee && agendaDoneAt(prev.doneAt) > 0 && agenda.doneAt === prev.doneAt) {
@@ -4505,19 +4525,7 @@ function screen(change: RowChange): CommandRejection["code"] | null {
  *
  * 只把有外鍵關係的那幾個集合往前排，其餘維持原順序（Array.prototype.sort 是穩定的）。
  */
-const APPLY_PRIORITY: Partial<Record<PersistedCollection, number>> = {
-  projects: 0,
-  contracts: 5,
-  folders: 10,
-  phaseCycles: 11,
-  phases: 12,
-  milestones: 13,
-  objectives: 14,
-  // 狀態變更會在同一筆命令裡建立專案主頻道並寫一則系統訊息；頻道要先落地。
-  chatChannels: 15,
-  // 解除勾稽要先於交易的刪除與改金額落地（已勾稽的交易不能刪、金額鎖定；見 applyTransaction）。
-  bank: 18,
-}
+// 套用順序（APPLY_PRIORITY）搬到 operating-commands.ts 共用：前端切批前用同一份排序（第 26 輪補缺 26a 修正 1）。
 
 function orderByDependency(changes: RowChange[]): RowChange[] {
   return [...changes].sort(
@@ -4548,6 +4556,23 @@ export async function applyOperatingCommands(
   // 第 37 輪 G-18（B1）：套用成功的紀錄，提交後一次讀回它們碰到的列；B4：這一批最多記幾筆被拒
   const rejectedLog = { left: REJECTED_MAX_PER_BATCH }
 
+  // 第 26 輪補缺 26a 修正 1／2（伺服器第二道）：一個請求裡「不是復原」的刪除超過 MAX_UNFLAGGED_DELETES_PER_REQUEST 列、
+  // 或修改超過 MAX_UNFLAGGED_UPDATES_PER_REQUEST 列 → 只拒絕含那種變更的命令（寫被拒稽核、資料不動），同一請求的其他命令
+  // （新增、日誌自動保存）照常套用。前端比對時已先攔、而且每個請求的刪除／修改數本來就切在上限內，這裡防的是基準線出錯的舊分頁。
+  // 豁免只給帶 undoOf 的命令：它另外過復原守門（本人、10 分鐘內、只碰原本那一筆的列）。前端的 bulk 旗標不採信（修正 2）。
+  const unchecked = commands.filter((command) => !command.undoOf)
+  const countOps = (op: "delete" | "update") => unchecked.reduce((n, command) => n + command.changes.filter((change) => change.op === op).length, 0)
+  const massDeletes = countOps("delete"), massUpdates = countOps("update")
+  const massRefused = new Map<string, string>()
+  if (massDeletes > MAX_UNFLAGGED_DELETES_PER_REQUEST) {
+    const message = `一次刪除 ${massDeletes} 列，超過 ${MAX_UNFLAGGED_DELETES_PER_REQUEST} 列的上限；看起來像資料沒有載入完整，含刪除的變更沒有寫入。請重新整理後再確認。`
+    for (const command of unchecked) if (command.changes.some((change) => change.op === "delete")) massRefused.set(command.clientRef, message)
+  }
+  if (massUpdates > MAX_UNFLAGGED_UPDATES_PER_REQUEST) {
+    const message = `一次修改 ${massUpdates} 列，超過 ${MAX_UNFLAGGED_UPDATES_PER_REQUEST} 列的上限；看起來像資料沒有載入完整，含修改的變更沒有寫入。請重新整理後再確認。`
+    for (const command of unchecked) if (!massRefused.has(command.clientRef) && command.changes.some((change) => change.op === "update")) massRefused.set(command.clientRef, message)
+  }
+
   for (const command of commands) {
     // 第 37 輪 G-18（B1）：這一筆命令的紀錄 id；提交後、下一筆命令開始前立刻讀回它碰到的列
     let readBackId = ""
@@ -4560,6 +4585,13 @@ export async function applyOperatingCommands(
     })
     if (seen) {
       applied.push(command.clientRef)
+      continue
+    }
+
+    const massMessage = massRefused.get(command.clientRef)
+    if (massMessage) {
+      rejected.push({ clientRef: command.clientRef, code: "forbidden", message: massMessage })
+      await recordRejectedCommand(user, seat, workspaceId, command, massMessage, rejectedLog)
       continue
     }
 
@@ -4654,7 +4686,7 @@ export async function applyOperatingCommands(
       // 前面已經套用的命令照常算數（clientRef 冪等，重送不會重放），這一筆與之後的都不套用，工作台合併後重送。
       if (error instanceof JournalStaleError) {
         const next = applied.length ? await bumpVersion(user.id, current) : current
-        throw new OperatingConflictError(next, "journal_stale")
+        throw new OperatingConflictError(next, "journal_stale", [...applied])
       }
       // 復原被守門擋下是預期中的結果（不是故障）：不記錯誤，只回原因。
       if (error instanceof UndoRefusedError) {
