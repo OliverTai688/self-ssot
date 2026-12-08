@@ -801,7 +801,7 @@
         "V01～V36"
       ],
       "scope": "全站走查 V01～V36、補缺、更新 docx 第 7 章的 after 截圖、通知 Owner",
-      "status": "todo",
+      "status": "done",
       "note": "第一段驗收 2026-12-08：PASS 19／PARTIAL 14／FAIL 3（verify/r26/acceptance.md）。補缺拆 26a 資料遺失（D 線）、26b 功能缺（A 線）、26c 權限與版面（B 線）、26d 收據本機 OCR #81（F 線）；全部上線後重拍 after 截圖、更新 docx、通知 Owner",
       "parts": [
         {
@@ -913,6 +913,15 @@
             "貼入全形負號得 #VALUE!；Tab 只提交不跳格（既有）"
           ]
         }
+      ],
+      "result": "全站最終驗收 V01～V36：PASS 28／PARTIAL 8／FAIL 0（第一段 19／14／3）；補缺 26a～26i 全部雙驗證 PASS 上線；docx 第 7 章 134 介面實作後截圖完成（一致 52／小差異 81／依 #62 未實作 1）。",
+      "carry": [
+        "V21／V28／V29／V30／V33 需 R2、Drive、模型金鑰的真實環境走查；V32 需 LINE 沙盒與 Owner 核准",
+        "V22 未在開放時段實機作答；V23 已補原話連結",
+        "成員共用 lily 席位分不開（需改資料表，Owner 決定）",
+        "專案雲端資料夾內財務文件對檢視成員照一般文件可見（Owner 決定）",
+        "scripts/report-legacy-ref-rows.mjs 與 report-laundered-intake-files.mjs 是否對正式庫跑由 Owner 決定",
+        "共用帳號切 Lily 視角時伺服器仍接受負責人寫入（視角為前端預覽）"
       ]
     },
     {
@@ -1417,6 +1426,11 @@
     {
       "round": "26i",
       "at": "2026-12-09T01:06",
+      "verdict": "PASS"
+    },
+    {
+      "round": 26,
+      "at": "2026-12-09T01:14",
       "verdict": "PASS"
     }
   ]

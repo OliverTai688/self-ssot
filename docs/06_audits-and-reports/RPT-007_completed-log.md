@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26 全站驗收與補缺 — 2026-12-09
+- 結果：V01～V36 PASS 28／PARTIAL 8／FAIL 0；補缺 26a～26i 上線；docx 第 7 章實作後截圖 179 張。
+- 驗證：每個補缺輪安全＋畫面雙驗證 PASS；CI PASS；報告 docs/2_agent-input/generated/agent-loop/ssot-redesign/round-26-acceptance.md。
+
 ### LOOP-26i 最終驗收小缺口與手機底部分頁 — 2026-12-09
 - 結果：11 項小缺口＋快速切格、手機貼底元件共用規則、tabbar 探針、Lily 視角 layout。
 - 驗證：安全 PASS；畫面第 3 次 PASS；CI PASS。
