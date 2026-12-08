@@ -523,20 +523,27 @@ function saCreateTask(q) {
   if (typeof formIssue === 'function') formIssue(null);
   setTimeout(() => { const t = root.querySelector('#f_t, #formModalWrap input[type="text"], #drawer input[type="text"]'); if (t && !t.value) { t.value = q; t.dispatchEvent(new Event('input', { bubbles: true })); } }, 30);
 }
+let saMissSel = -1;
+const keepMissSel = () => saMissSel;
 const saBaseFilterCmdk = filterCmdk;
 filterCmdk = function (q) {
+  saMissSel = cmdkSel;
   const out = saBaseFilterCmdk.apply(this, arguments);
   const query = String(q || '').trim().replace(/^[>#]/, '').trim();
   const hits = runtime._hits || [];
   const real = hits.filter(i => !i.gsCreate && !i.gsAsk);
+  const missBefore = GS.ckMissQ || '';
   GS.ckMiss = query && !real.length ? query : '';
+  GS.ckMissQ = GS.ckMiss;
   if (GS.ckMiss && space === 'team') {
     runtime._hits = [
-      { g: '找不到', t: `建立任務「${query}」`, h: '⌘Enter', ic: 'plus', gsCreate: true, run: () => saCreateTask(query) },
-      { g: '找不到', t: '寫進今天的日誌', h: '', ic: 'journal', gsCreate: true, run: () => saWriteJournal(query) },
+      { g: '找不到', t: `建立任務「${query}」`, h: '⌘Enter', ic: 'plus', gsCreate: true, d: '建立一個新任務，標題先帶入你打的字。', run: () => saCreateTask(query) },
+      { g: '找不到', t: '寫進今天的日誌', h: '', ic: 'journal', gsCreate: true, d: '在今天的日誌寫下這一行。', run: () => saWriteJournal(query) },
       { g: '找不到', t: '問 AI：可能是什麼的舊名稱？', h: '', ic: 'sparkles', gsAsk: true, run: () => gsAskAi(query) },
     ];
-    cmdkSel = 0;
+    // 第 26 輪 V13：沒結果時不預選任何一項，Enter 不會直接建立；↓ 選了哪一項，Enter 才執行那一項（⌘Enter＝建立任務照舊）。
+    // 同一個查詢（按 ↑↓ 重畫）保留目前的選取。
+    cmdkSel = missBefore === GS.ckMiss ? Math.max(-1, Math.min(keepMissSel(), runtime._hits.length - 1)) : -1;
     gsRenderCmdk(runtime._hits);
   }
   return out;

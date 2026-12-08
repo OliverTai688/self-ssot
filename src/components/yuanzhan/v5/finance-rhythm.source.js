@@ -339,6 +339,8 @@ function frMarkMailed(x) {
 async function frUpload(x, file) {
   if (!isOwner()) return deny();
   S.fr.busy = x.key;
+  // 上一次失敗的那一行先拿掉（重試或換檔）
+  if (S.fr.upErr && S.fr.upErr.key === x.key) S.fr.upErr = null;
   render();
   try {
     const meta = await cfReadFile(file);
@@ -347,8 +349,11 @@ async function frUpload(x, file) {
     frPutRun(x, { st: vat ? 'uploaded' : 'done', on: TODAY, file: meta }, vat ? '上傳 401 表' : '上傳完成', [vat ? '填好數字、看過差異再按「確認數字並完成」' : '傳了就完成', '節奏表已更新']);
   } catch (e) {
     S.fr.busy = '';
+    // 第 26 輪 26b：失敗不再只閃一個 toast——在上傳區原處留一行錯誤＋重試（重試傳同一個檔）。
+    // 檔案大小、格式這類可以照著改的訊息照實寫；伺服器或連線的錯誤用一般說法。
+    const msg = e && /5 MB|JPG|PNG|WEBP|PDF|已取消/.test(String(e.message || '')) ? e.message : '上傳沒有成功，請再試一次';
+    S.fr.upErr = { key: x.key, msg, file };
     render();
-    toast(esc(e.message || '上傳沒有成功'));
   }
 }
 const FR_VAT_FIELDS = [
@@ -678,7 +683,9 @@ function frInspector(x) {
           const file0 = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
           if (file0) frUpload(x, file0);
         })}>${svg('upload', 18)}<span>${busy ? '上傳中…' : '把檔案拖進來，或'}</span>${busy ? '' : btn('選檔案', () => cfPick(false, file0 => frUpload(x, file0)), 'pri')}<small>JPG、PNG、WEBP、PDF，5 MB 以內</small></div>`;
-    main += `<div class="fr-sec"><div class="fr-sec-h">上傳的檔</div>${file}${f && !x.done ? btn(svg('refresh', 12) + ' 換一個檔', () => cfPick(false, file0 => frUpload(x, file0))) : ''}</div>`;
+    const upErr = !busy && S.fr.upErr && S.fr.upErr.key === x.key ? S.fr.upErr : null;
+    const errLine = upErr && typeof ssotLoadErr === 'function' ? ssotLoadErr(upErr.msg, upErr.file ? () => frUpload(x, upErr.file) : null, 'data-fr-up-err') : '';
+    main += `<div class="fr-sec"><div class="fr-sec-h">上傳的檔</div>${file}${errLine}${f && !x.done ? btn(svg('refresh', 12) + ' 換一個檔', () => cfPick(false, file0 => frUpload(x, file0))) : ''}</div>`;
     if (r.sys === 'vat') main += frVatBlock(x);
     else if (r.sys === 'bank' && !x.done) main += `<div class="fr-sec fr-dim">銀行明細 CSV 在「對帳」匯入；匯入這個月的明細也算完成。${btn(svg('arrowRight', 12) + ' 去對帳匯入', () => cfGo('recon'))}</div>`;
   } else if (x.judge) {

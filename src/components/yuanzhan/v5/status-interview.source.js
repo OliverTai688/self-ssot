@@ -43,13 +43,14 @@ function sitvData() {
 async function sitvLoad() {
   SITV.loading = true;
   try {
-    const res = await fetch(SITV_API, { headers: { 'Content-Type': 'application/json' } });
+    // 第 26 輪 26b：讀取有上限（20 秒），失敗在右側原處一行錯誤＋重試，不會停在「讀取中…」
+    const res = await fetch(SITV_API, { headers: { 'Content-Type': 'application/json' }, signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(20000) : undefined });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || '讀不到實況訪談。');
     SITV.data = data;
     SITV.err = '';
   } catch (e) {
-    SITV.err = e.message || '讀不到實況訪談。';
+    SITV.err = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? '讀不到實況訪談：伺服器沒有回應，請再試一次' : e instanceof TypeError ? '讀不到實況訪談：連線中斷，請再試一次' : (e && e.message) || '讀不到實況訪談。';
   }
   SITV.loading = false;
   SITV.loaded = true;
@@ -568,7 +569,7 @@ function sitvPanel() {
   const d = sitvData();
   // 共用帳號切成別人的視角（資料庫模式）：伺服器認的是登入的人，實況不能代別人看或寫，只標示預覽
   if (OP_LIVE && d && d.me && d.me.seat !== DB.me) return `<div class="sitv" data-sitv-view="preview"><div class="sitv-h"><b>${esc(person(DB.me))} 的實況</b><span class="ssot-chip">視角預覽</span></div><div class="ssot-dim sitv-none">實況只能用本人的帳號作答與確認；切回自己的視角就看得到你的實況。</div></div>`;
-  if (!d) return `<div class="sitv">${SITV.err ? `<div class="ssot-dim sitv-none">${esc(SITV.err)}</div>` : '<div class="ssot-dim sitv-none">讀取中…</div>'}</div>`;
+  if (!d) return `<div class="sitv">${SITV.err ? (typeof ssotLoadErr === 'function' ? ssotLoadErr(SITV.err, () => { SITV.err = ''; SITV.loaded = false; render(); }, 'data-sitv-err') : `<div class="ssot-dim sitv-none">${esc(SITV.err)}</div>`) : '<div class="ssot-dim sitv-none">讀取中…</div>'}</div>`;
   const review = SITV.view === 'review' && isOwner();
   const view = SITV.view === 'answer' ? sitvAnswerPanel(d) : review ? sitvReviewPanel(d) : isOwner() && SITV.view !== 'mine' ? sitvTeamPanel(d) : sitvMinePanel(d);
   return `<div class="sitv" data-sitv-view="${esc(SITV.view === 'answer' ? 'answer' : review ? 'review' : isOwner() && SITV.view !== 'mine' ? 'team' : 'mine')}">${view}</div>`;
@@ -578,6 +579,16 @@ function sitvPanel() {
 /* 掛上營運總表：右側「檢查器｜實況」＋今天的實況欄                          */
 /* ------------------------------------------------------------------ */
 /** 哪些看法右側預設放實況：今天（負責人與成員），成員的總表也放（O-16）。 */
+/** 收起的實況抽屜把手上的數字：本人待確認的觀察、里程碑回顧、建議更新，加上開放中還沒作答的訪談（同 sitvMyEntry 的算法）。 */
+function sitvSheetCount() {
+  const d = OP_LIVE ? SITV.data : sitvDemoView();
+  if (!d || !d.me) return 0;
+  const s = d.me.session;
+  const msPending = sitvMsList(d).reduce((n, m) => n + (m.observations || []).filter(o => o.personState === 'pending').length, 0);
+  const sugPending = (d.me.suggestions || []).filter(x => x.state === 'pending').length;
+  const obs = (d.me.observations || []).filter(o => o.personState === 'pending').length;
+  return obs + msPending + sugPending + (s && s.status === 'open' ? 1 : 0);
+}
 const sitvSideOn = () => S.wb === 'operating' && S.tab === 0 && (S.omNode === 'today' || (!isOwner() && S.omNode === 'all'));
 
 const sitvBaseMaster = omMasterView;
@@ -616,7 +627,14 @@ omMasterView = function () {
     SITV.tab = 'live';
   }
   const inner = SITV.tab === 'insp' ? '<div class="ssot-dim sitv-none">點一列開檢查器</div>' : sitvPanel();
-  return '<div class="ssot-split open sitv-open">' + out.slice('<div class="ssot-split">'.length, -'</div>'.length) + `<aside class="ssot-insp om-insp sitv-side" aria-label="${SITV.tab === 'insp' ? '檢查器' : '實況'}">${sitvSeg(SITV.tab)}${inner}</aside></div>`;
+  // 第 26 輪 26b：手機（≤760）沒選列時，右側實況是底部抽屜——預設收起只露把手（有待處理時帶數字），按一下才展開
+  const fold = !SITV.sheet;
+  const n = sitvSheetCount();
+  const grab = `<button type="button" class="sitv-grab" data-sitv-grab aria-expanded="${!fold}" aria-label="${fold ? '展開' : '收起'}實況${n ? '（' + n + ' 件待處理）' : ''}" ${bind('click', () => {
+    SITV.sheet = !SITV.sheet;
+    render();
+  })}><span>實況</span>${n ? `<i class="sitv-grab-n">${n}</i>` : ''}</button>`;
+  return '<div class="ssot-split open sitv-open">' + out.slice('<div class="ssot-split">'.length, -'</div>'.length) + `<aside class="ssot-insp om-insp sitv-side${fold ? ' sitv-fold' : ''}" aria-label="${SITV.tab === 'insp' ? '檢查器' : '實況'}">${grab}${sitvSeg(SITV.tab)}${inner}</aside></div>`;
 };
 
 /* 選了一列：檢查器上面多一排「檢查器｜實況」，切到實況就整個右側換成實況面板（同一個 aside，AI 分頁仍認得這一筆）。 */

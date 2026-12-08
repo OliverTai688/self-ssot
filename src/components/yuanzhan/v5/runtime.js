@@ -25030,7 +25030,8 @@ async function pmAssetOpen(rid) {
   if (!a) return;
   if (!OP_LIVE || !a.objectKey) return toast('預覽模式的示範檔案沒有實體內容');
   try {
-    const out = await pmApi('/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey));
+    // 不掛專案的公司層級檔走共用上傳端點（第 26 輪 V28，伺服器照樣查權限）
+    const out = await pmApi(typeof pmfAssetUrlApi === 'function' ? pmfAssetUrlApi(a) : '/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey));
     window.open(out.downloadUrl, '_blank', 'noopener');
   } catch (e) {
     toast(esc(e && e.message ? e.message : '取得檔案失敗'));
@@ -29918,14 +29919,16 @@ async function jaLoadSessions() {
   JA.loading = true;
   JA.err = '';
   try {
-    JA.sessions = (await jaFetch(JA_API)).sessions || [];
+    JA.sessions = (await jaFetch(JA_API, {
+      signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(20000) : undefined
+    })).sessions || [];
     jaLoadUsage();
     if (!JA.active && !JA.fresh) {
       const first = JA.sessions.find(s => !s.archived);
       if (first) jaOpen(first.id, true);
     }
   } catch (e) {
-    JA.err = e.message;
+    JA.err = jaReadErr(e, '對話清單讀不到');
     JA.sessions = JA.sessions || [];
   }
   JA.loading = false;
@@ -29934,20 +29937,48 @@ async function jaLoadSessions() {
 async function jaLoadMsgs(id, fromPoll) {
   if (!fromPoll) JA.pollSince = 0;
   JA.loadingMsgs = id;
+  if (JA.msgErr && JA.msgErr.id === id) JA.msgErr = null;
   try {
-    const data = await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/messages');
+    // 第 26 輪 26b：讀取有上限（20 秒），失敗或逾時在對話串原處留一行錯誤＋重試，不會停在「讀取中…」
+    const data = await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/messages', fromPoll ? undefined : {
+      signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(20000) : undefined
+    });
     JA.msgs[id] = data.messages || [];
     jaPatchSession(data.session);
     const last = JA.msgs[id][JA.msgs[id].length - 1];
     if (last && (last.status === 'streaming' || last.status === 'stopping') && !(JA.live && JA.live.sessionId === id)) jaPollSoon(id);
   } catch (e) {
-    toast(esc(e.message));
+    if (!fromPoll) JA.msgErr = {
+      id,
+      msg: jaReadErr(e, '這個對話讀不到')
+    };
   }
   if (JA.loadingMsgs === id) JA.loadingMsgs = '';
   if (!jaOnPage()) return;
   // 輪詢中只換對話串：整頁重畫會把輸入框重建，游標與注音組字每 2 秒被打斷一次。
   if (fromPoll && jaPaintThread()) return;
   render();
+}
+/** 讀取失敗的一般說法：逾時與連線中斷說清楚；伺服器的原話（已是中文、不帶內部細節）照用。 */
+function jaReadErr(e, what) {
+  const n = e && e.name;
+  if (n === 'TimeoutError' || n === 'AbortError') return what + '：伺服器沒有回應，請再試一次';
+  if (e instanceof TypeError) return what + '：連線中斷，請再試一次';
+  // 伺服器錯誤（5xx）或泛用訊息：用一般說法，不轉貼「操作失敗。」這種看不出是什麼的字
+  if (!e || !e.message || e.status && e.status >= 500 || /^(操作失敗|處理失敗)/.test(e.message)) return what + '，請再試一次';
+  return e.message;
+}
+/** 對話串還沒有訊息時的狀態：讀取中，或讀取失敗的一行錯誤＋重試（第 26 輪 26b）。沒有就回傳空字串。 */
+function jaThreadWait(msgs) {
+  if ((msgs || []).length) return '';
+  if (JA.msgErr && JA.msgErr.id === JA.active && JA.loadingMsgs !== JA.active) return typeof ssotLoadErr === 'function' ? ssotLoadErr(JA.msgErr.msg, () => {
+    const id = JA.active;
+    JA.msgErr = null;
+    jaLoadMsgs(id);
+    render();
+  }, 'data-ja-msg-err') : `<div class="sg-warn">${esc(JA.msgErr.msg)}</div>`;
+  if (JA.loadingMsgs && JA.loadingMsgs === JA.active) return '<div class="ja-empty-l">讀取中…</div>';
+  return '';
 }
 /** 只重畫中間的對話串；畫不到（不在這個對話）回傳 false，交給整頁重畫。 */
 function jaPaintThread() {
@@ -30726,7 +30757,7 @@ function jaView() {
   })}>${svg('layers', 12)} 看過的資料</button>
       </div>
       ${jaSharePanel(s)}
-      <div class="ja-thread" id="jaThread">${JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : thread}</div>
+      <div class="ja-thread" id="jaThread">${jaThreadWait(msgs) || thread}</div>
       ${jaComposer()}
     </section>
     <aside class="ja-side" aria-label="這個對話看過的資料">
@@ -35880,11 +35911,38 @@ root.insertAdjacentHTML('beforeend', `<div class="ssot-pop-wrap" id="ssotPopWrap
 })}><div class="ssot-pop" id="ssotPop" role="dialog" aria-modal="false" ${bind('keydown', (event, element) => ssotPopKey(event))}></div></div>`);
 getById('ssotPopWrap').inert = true;
 function ssotPopClose() {
+  const was = !!SSOT.pop;
   SSOT.pop = null;
   const w = getById('ssotPopWrap');
   if (!w) return;
   w.classList.remove('on');
   w.inert = true;
+  if (was) ssotPopReturn();
+}
+/**
+ * 浮層關掉（Esc、點外面、選好）後焦點回到打開它的地方（第 26 輪 V14）：
+ * 錨點還在就回錨點；選完重畫、錨點換新了，就回同一張表的那一列（表格鍵盤接著用）。
+ */
+function ssotPopReturn() {
+  const from = SSOT.popFrom;
+  SSOT.popFrom = null;
+  if (!from) return;
+  setTimeout(() => {
+    if (SSOT.pop) return;
+    const a = shadow.activeElement;
+    // 選項的動作自己把焦點放到別處（輸入框、別的浮層）：不搶回來
+    if (a && a !== doc.body && !getById('ssotPopWrap')?.contains(a) && a.isConnected) return;
+    // 從表格的某一列打開：回到那張表（選取列不變），J／K／Enter 接著用
+    if (from.tbl && root.querySelector('[data-ssot-tbl="' + CSS.escape(from.tbl) + '"]')) {
+      if (from.key) return ssotRefocus(from.tbl, from.key);
+      return root.querySelector('[data-ssot-tbl="' + CSS.escape(from.tbl) + '"]').focus({
+        preventScroll: true
+      });
+    }
+    if (from.el && from.el.isConnected && typeof from.el.focus === 'function') from.el.focus({
+      preventScroll: true
+    });
+  }, 0);
 }
 
 /**
@@ -35893,6 +35951,16 @@ function ssotPopClose() {
  */
 function ssotStatusPop(anchor, cfg) {
   if (!cfg || !cfg.options || !cfg.options.length) return;
+  // 記住從哪裡打開的（第 26 輪 V14）：關掉後焦點回到那顆鈕，或同一張表的那一列
+  const prevFocus = shadow.activeElement;
+  const fromEl = anchor && anchor.focus ? anchor.matches && anchor.matches('button, [tabindex], a, input, select, textarea') ? anchor : anchor.closest && anchor.closest('button, [tabindex]') : null;
+  const tr = anchor && anchor.closest ? anchor.closest('[data-ssot-key]') : null;
+  const tbl = anchor && anchor.closest ? anchor.closest('[data-ssot-tbl]') : null;
+  SSOT.popFrom = {
+    el: fromEl || (prevFocus && prevFocus !== doc.body && !getById('ssotPopWrap')?.contains(prevFocus) ? prevFocus : null),
+    tbl: tbl ? tbl.getAttribute('data-ssot-tbl') : '',
+    key: tr ? tr.getAttribute('data-ssot-key') : ''
+  };
   SSOT.pop = cfg;
   const w = getById('ssotPopWrap');
   const pop = getById('ssotPop');
@@ -36053,7 +36121,20 @@ function ssotOpenSource(src) {
   toast('來源：' + esc(ssotSourceLabel(src)));
 }
 
-/** 最新一則（排除已被回應掉的 AI 備註），給表格的「最新備註」欄。 */
+/** 備註的時間順序：day＋ts（同一秒的序號 .1、.2 也照字串排）；沒有 day 的舊資料排最前。 */
+const ssotNoteAt = n => String(n && n.day || '') + ' ' + String(n && n.ts || '');
+/** AI 備註裡的英文任務狀態（舊資料存成 Todo／Doing…）一律顯示中文。 */
+const SSOT_ST_ZH = {
+  Todo: '待辦',
+  Doing: '進行中',
+  Review: '審核中',
+  Done: '完成'
+};
+const ssotZhState = x => String(x || '').replace(/\b(Todo|Doing|Review|Done)\b/g, m => SSOT_ST_ZH[m]);
+/**
+ * 「最新備註」欄（第 26 輪 V26）：依 day＋ts 排序取最新，不是陣列最後一筆。
+ * 先看人寫的；沒有人寫的才看已套用的 AI 備註，再沒有才顯示待套用的 AI 備註；被「不要」掉的 AI 備註不顯示。
+ */
 function ssotNoteSummary(parent) {
   const list = ssotNotesOf(parent).filter(n => !n.aiRef && !ssotIsChange(n));
   if (!list.length) return {
@@ -36061,9 +36142,19 @@ function ssotNoteSummary(parent) {
     ai: false,
     count: 0
   };
-  const last = list[list.length - 1];
+  const byAt = (a, b) => ssotNoteAt(a) < ssotNoteAt(b) ? -1 : ssotNoteAt(a) > ssotNoteAt(b) ? 1 : 0;
+  const verdict = n => n.aiNote ? ssotVerdictOf(n) : null;
+  const human = list.filter(n => !n.aiNote).sort(byAt);
+  const applied = list.filter(n => n.aiNote && verdict(n) && verdict(n).verdict === 'applied').sort(byAt);
+  const pending = list.filter(n => n.aiNote && !verdict(n)).sort(byAt);
+  const last = human[human.length - 1] || applied[applied.length - 1] || pending[pending.length - 1];
+  if (!last) return {
+    text: '',
+    ai: false,
+    count: list.length
+  };
   const src = last.aiNote ? ssotSourceLabel(last.source) : '';
-  const body = String(last.x || '');
+  const body = last.aiNote ? ssotZhState(last.x) : String(last.x || '');
   return {
     text: (src ? src + '：' : '') + body,
     full: body + (src ? '\n來源：' + src : ''),
@@ -36125,7 +36216,7 @@ function ssotNoteItem(n, target, opts) {
     })}>改寫</button><button class="btn sm" type="button" ${bind('click', () => ssotVerdict(target.parent, ssotNoteId(n), 'dismissed', opts))}>不要</button></span>`;
     return `<div class="ssot-n ai${v && v.verdict === 'dismissed' ? ' dim' : ''}" data-note-kind="ai"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
       <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span><span class="ssot-n-t">${esc(when)}</span></div>
-      <div class="ssot-n-x">${esc(n.x || '')}</div>
+      <div class="ssot-n-x">${esc(ssotZhState(n.x))}</div>
       ${src ? `<button class="ssot-src" type="button" title="${esc(ssotSourceQuote(n.source))}" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(src)}</button>` : ''}
       ${acts}</div></div>`;
   }
@@ -36264,6 +36355,21 @@ function ssotRewriteBox(n, target, opts) {
     });
     repaint();
   })}>改寫後採用</button><button class="btn sm" type="button" ${bind('click', done)}>取消</button></span></div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 讀取／上傳失敗（第 26 輪 26b）：一行錯誤＋重試，貼在原處，不用 toast 堆疊   */
+/* ------------------------------------------------------------------ */
+/** msg 是給人看的一般說法（不帶伺服器內部訊息）；onRetry 省略就只有那一行字。 */
+function ssotLoadErr(msg, onRetry, attrs) {
+  return `<div class="ssot-lerr" role="alert" data-ssot-lerr${attrs ? ' ' + attrs : ''}>${svg('warn', 13)}<span>${esc(msg || '讀不到，請再試一次')}</span>${onRetry ? `<button type="button" class="btn sm" data-ssot-retry ${bind('click', event => {
+    event.stopPropagation();
+    onRetry();
+  })}>重試</button>` : ''}</div>`;
+}
+/** 讀取的上限（預設 20 秒）：卡住的請求不會讓畫面永遠停在「讀取中…」。 */
+function ssotTimeoutSignal(ms) {
+  return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms || 20000) : undefined;
 }
 
 /* ==================================================================
@@ -40649,6 +40755,46 @@ function srRequestUiDef() {
     }, ...(typeof uaCopyItem === 'function' ? [uaCopyItem(o.id)] : [])]
   };
 }
+/* ------------------------------------------------------------------ */
+/* 第 26 輪 V10：處理完一件自動選下一件                                   */
+/* 回覆（含選決策）、收到晚點處理、已在 LINE 回覆、結案、延後成功之後：         */
+/* 選取（與鍵盤焦點）移到同一張表（同一個篩選）裡下一件「還要我處理」的詢問，捲入視野；  */
+/* 剛處理的那一件留著展開（看得到結果、可以撤回），Enter／R 就打開下一件。        */
+/* 只在訊號 › 詢問與回覆、而且處理的正是選取中或展開中那一列時才動；寫入照舊走 commit。 */
+/* ------------------------------------------------------------------ */
+/** 還要我處理：問我的（或問公司、不是我問的）、不是承諾、沒結案、沒回覆、沒延後；持續討論是我還沒接話。 */
+function srIsPendingMine(r) {
+  if (!r || !rqCanAnswer(r) || r.kind === 'promise' || r.resolvedAt || r.deferReason) return false;
+  if (r.kind === 'discuss') return !(r.replies || []).some(m => m.w === DB.me);
+  return !r.firstReplyAt;
+}
+const srHandledSig = r => r ? [r.resolvedAt || 0, r.firstReplyAt || 0, r.deferReason || '', r.choice == null ? '' : String(r.choice), (r.replies || []).filter(m => m.w === DB.me && !m.note).length].join('|') : '';
+function srAdvanceWrap(fn) {
+  return function (id) {
+    const key = 'r:' + id;
+    const here = S.wb === 'signal' && S.sr.node === 'rq' && (S.sr.sel === key || S.sr.open === key);
+    const t = here && SSOT.tables ? SSOT.tables.srMaster : null;
+    const order = t && Array.isArray(t.order) ? t.order.slice() : [];
+    const before = here ? srHandledSig(rqFind(id)) : '';
+    const out = fn.apply(this, arguments);
+    if (here && srHandledSig(rqFind(id)) !== before) srAdvanceFrom(key, order);
+    return out;
+  };
+}
+function srAdvanceFrom(key, order) {
+  const at = order.indexOf(key);
+  const seq = at < 0 ? order : [...order.slice(at + 1), ...order.slice(0, at)];
+  const next = seq.find(k => k !== key && /^r:/.test(k) && srIsPendingMine(rqFind(k.slice(2))));
+  if (!next) return;
+  S.sr.sel = next;
+  render();
+  ssotRefocus('srMaster', next);
+}
+rqReply = srAdvanceWrap(rqReply);
+rqAck = srAdvanceWrap(rqAck);
+rqResolve = srAdvanceWrap(rqResolve);
+rqDefer = srAdvanceWrap(rqDefer);
+srLineAnswered = srAdvanceWrap(srLineAnswered);
 function srOpenCands() {
   Object.assign(S.sr, {
     chip: 'cand',
@@ -40775,7 +40921,8 @@ function srMaster() {
     type: '',
     q: ''
   }).length;
-  const tome = rows.filter(SR_CHIP_TEST.tome);
+  // 標頭「問我的 N」只算還沒處理的（第 26 輪 V10）：回覆、結案、延後之後當場少一件；篩選籤照舊列出全部問我的。
+  const tome = rows.filter(SR_CHIP_TEST.tome).filter(x => srIsPendingMine(x.r));
   const lateMine = tome.filter(x => x.group === 'now').length;
   const blockers = rqBlockers().length;
   const later = SG.cands.filter(c => c.st === 'later').length;
@@ -42202,6 +42349,8 @@ function frMarkMailed(x) {
 async function frUpload(x, file) {
   if (!isOwner()) return deny();
   S.fr.busy = x.key;
+  // 上一次失敗的那一行先拿掉（重試或換檔）
+  if (S.fr.upErr && S.fr.upErr.key === x.key) S.fr.upErr = null;
   render();
   try {
     const meta = await cfReadFile(file);
@@ -42214,8 +42363,15 @@ async function frUpload(x, file) {
     }, vat ? '上傳 401 表' : '上傳完成', [vat ? '填好數字、看過差異再按「確認數字並完成」' : '傳了就完成', '節奏表已更新']);
   } catch (e) {
     S.fr.busy = '';
+    // 第 26 輪 26b：失敗不再只閃一個 toast——在上傳區原處留一行錯誤＋重試（重試傳同一個檔）。
+    // 檔案大小、格式這類可以照著改的訊息照實寫；伺服器或連線的錯誤用一般說法。
+    const msg = e && /5 MB|JPG|PNG|WEBP|PDF|已取消/.test(String(e.message || '')) ? e.message : '上傳沒有成功，請再試一次';
+    S.fr.upErr = {
+      key: x.key,
+      msg,
+      file
+    };
     render();
-    toast(esc(e.message || '上傳沒有成功'));
   }
 }
 const FR_VAT_FIELDS = [['sales', '銷售額（未稅）'], ['salesTax', '銷項稅額'], ['purchase', '進項金額（未稅）'], ['purchaseTax', '進項稅額'], ['payable', '本期應納（退）稅額']];
@@ -42625,7 +42781,9 @@ function frInspector(x) {
       const file0 = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
       if (file0) frUpload(x, file0);
     })}>${svg('upload', 18)}<span>${busy ? '上傳中…' : '把檔案拖進來，或'}</span>${busy ? '' : btn('選檔案', () => cfPick(false, file0 => frUpload(x, file0)), 'pri')}<small>JPG、PNG、WEBP、PDF，5 MB 以內</small></div>`;
-    main += `<div class="fr-sec"><div class="fr-sec-h">上傳的檔</div>${file}${f && !x.done ? btn(svg('refresh', 12) + ' 換一個檔', () => cfPick(false, file0 => frUpload(x, file0))) : ''}</div>`;
+    const upErr = !busy && S.fr.upErr && S.fr.upErr.key === x.key ? S.fr.upErr : null;
+    const errLine = upErr && typeof ssotLoadErr === 'function' ? ssotLoadErr(upErr.msg, upErr.file ? () => frUpload(x, upErr.file) : null, 'data-fr-up-err') : '';
+    main += `<div class="fr-sec"><div class="fr-sec-h">上傳的檔</div>${file}${errLine}${f && !x.done ? btn(svg('refresh', 12) + ' 換一個檔', () => cfPick(false, file0 => frUpload(x, file0))) : ''}</div>`;
     if (r.sys === 'vat') main += frVatBlock(x);else if (r.sys === 'bank' && !x.done) main += `<div class="fr-sec fr-dim">銀行明細 CSV 在「對帳」匯入；匯入這個月的明細也算完成。${btn(svg('arrowRight', 12) + ' 去對帳匯入', () => cfGo('recon'))}</div>`;
   } else if (x.judge) {
     const j = x.judge;
@@ -44258,6 +44416,15 @@ root.addEventListener('mousedown', joNote, {
   capture: true,
   signal: controller.signal
 });
+/* 第 26 輪 V02：記下自己日誌上游標最後停的那一行（文件頁 Esc 回來時把游標放回去） */
+root.addEventListener('focusin', e => {
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  const tx = t && t.closest ? t.closest('#doc .eb[data-id] .eb-tx') : null;
+  if (tx && !(t.closest && t.closest('#jcPeer'))) JO.caretLine = joLineFromEl(tx.closest('.eb[data-id]'));
+}, {
+  capture: true,
+  signal: controller.signal
+});
 root.addEventListener('click', joNote, {
   capture: true,
   signal: controller.signal
@@ -44430,6 +44597,8 @@ openDrawer = function (type, id, replace) {
   const prev = shadow.activeElement;
   const fresh = !joDrawerOn();
   if (fresh) JO.origin = JO.hover && JO.hover.origin ? JO.hover.origin : joRecentLine();
+  // 第 26 輪 V02：從日誌打開文件頁時記下游標原本在哪一行，Esc／回到日誌就回那一行的游標
+  if (fresh && type === 'doc_object') JO.docCaret = JO.caretLine && JO.caretLine.day === S.jday ? JO.caretLine : null;
   joShowInsp();
   joHoverHide();
   const out = joBaseOpenDrawer.apply(this, arguments);
@@ -44460,7 +44629,13 @@ closeDrawer = function (...args) {
   JO.origin = null;
   joLeaveInsp();
   jdPaintSide();
-  if (wasDoc && top) joReturnToDoc(top.id);else if (wasInside || !a || a === doc.body) joReturn(origin);
+  const caret = JO.docCaret;
+  JO.docCaret = null;
+  if (wasDoc && top) {
+    // 卡片那一行照舊閃一下（看得出從哪張卡片回來）；游標放回打開文件頁前停的那一行行尾
+    joReturnToDoc(top.id);
+    if (caret && caret.day === S.jday && root.querySelector(`#doc .eb[data-id="${CSS.escape(caret.bid)}"] .eb-tx`)) joReturn(caret);
+  } else if (wasInside || !a || a === doc.body) joReturn(origin);
   return out;
 };
 /** 從文件頁回到日誌：那張卡片所在的那一行閃一下。 */
@@ -44951,8 +45126,9 @@ root.addEventListener('keydown', e => {
 doc.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const t = e.composedPath ? e.composedPath()[0] : e.target;
+  // 文件頁（中間畫布）也算在檢查器裡：Esc＝回到日誌（第 26 輪 V02）；注音選字中的 Esc 照舊只取消選字
   JO.esc = {
-    inside: !!(t && t.closest && t.closest('#drawer, #formModalWrap, #ssotPopWrap')),
+    inside: !!(t && t.closest && t.closest('#drawer, #formModalWrap, #ssotPopWrap')) || joDocPageOpen(),
     composing: !!e.isComposing
   };
   setTimeout(() => {
@@ -45465,6 +45641,8 @@ const joBaseSwitchUser = switchUser;
 switchUser = function () {
   JO.pending = null;
   JO.origin = null;
+  JO.docCaret = null;
+  JO.caretLine = null;
   JO.defer = '';
   JO.secUndo.clear();
   return joBaseSwitchUser.apply(this, arguments);
@@ -46156,7 +46334,7 @@ function jsAiPane() {
   const live = usable && JA.live && JA.live.sessionId === JA.active ? JA.live : null;
   const body = msgs.map(jaMsgHtml).join('') + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
   const empty = !body ? `<div class="ja-start js-ai-start"><div class="ja-start-h">${svg('message', 16)} 選幾行，按「問 AI」</div><div class="ja-start-q">${jaStarters().slice(0, 3).map(q => `<button type="button" class="ja-q" ${bind('click', () => jaSend(q))}>${esc(q)}</button>`).join('')}</div></div>` : '';
-  return head + pin + `<div class="ja-thread js-ai-thread" id="jaThread">${JA.loadingMsgs && JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : body || empty}</div>
+  return head + pin + `<div class="ja-thread js-ai-thread" id="jaThread">${jaThreadWait(msgs) || body || empty}</div>
     ${jaComposer()}
     <div class="js-ai-f"><button type="button" class="jd-link" data-js-ai-full ${bind('click', () => {
     saveJournalDraft();
@@ -55826,6 +56004,14 @@ async function pmfPreviewLoad(p, fileId) {
   }
   if (active) render();
 }
+/** 預覽讀取失敗的「重試」：清掉這一筆的快取，下一次畫面會重新換網址。 */
+function pmfPreviewRetry(p, f, o) {
+  const c = pmcState(p.id);
+  const id = o && o.ref || f.id;
+  if (c.sprev) delete c.sprev[id];
+  if (c.prev) delete c.prev[f.id];
+  render();
+}
 async function pmfDownload(p, f) {
   if (!OP_LIVE) return toast('示範檔案沒有實體內容');
   try {
@@ -55911,7 +56097,7 @@ function pmfPreviewPanel(p, f, opts) {
   let inner = '';
   if (tab === 'preview') {
     const load = o.load();
-    if (load.st === 'loading') inner = '<div class="ssot-dim pm-tk-none">讀取中…</div>';else if (load.st === 'denied') inner = `<div class="pmf-pv-only" data-pmf-denied>${svg('lock', 14)} 你沒有權限看這筆</div>`;else if (load.st === 'err') inner = `<div class="pmf-pv-only">${esc(load.err)}</div>`;else {
+    if (load.st === 'loading') inner = '<div class="ssot-dim pm-tk-none">讀取中…</div>';else if (load.st === 'denied') inner = `<div class="pmf-pv-only" data-pmf-denied>${svg('lock', 14)} 你沒有權限看這筆</div>`;else if (load.st === 'err') inner = ssotLoadErr(load.err || '讀不到預覽，請再試一次', () => o.retry ? o.retry() : pmfPreviewRetry(p, f, o), 'data-pmf-err');else {
       const data = load.data;
       const r2 = data && data.source === 'r2';
       const zoomable = r2 && ['image', 'pdf', 'text', 'office'].includes(data.kind);
@@ -56310,6 +56496,15 @@ function pmfSysFolderPanel(p, f) {
     <div class="ssot-dim pmf-foot">${f.isSystem ? '系統資料夾不能改名、搬移或刪除' : '子資料夾的可見性不能比上一層寬'}</div>`;
 }
 
+/**
+ * 換短命網址走哪一條（第 26 輪 V28）：掛在專案上的檔走專案硬碟（伺服器先查這一列屬於這個專案）；
+ * 不掛專案的公司層級檔走共用上傳端點（伺服器照 canSeatReadAsset＋專案範圍查這一列看不看得到）。
+ * 兩條都由伺服器判斷權限，這裡只是選對路徑，不放寬任何一條。
+ */
+function pmfAssetUrlApi(a) {
+  if (a && a.projectId) return '/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey);
+  return '/api/company/operating/uploads?key=' + encodeURIComponent(a.objectKey);
+}
 /** 系統上傳檔的預覽：圖片／PDF／錄音用既有的下載網址（伺服器查權限）；其他格式下載看。 */
 function pmfSysPreviewData(p, a) {
   if (!OP_LIVE || !a.objectKey) {
@@ -56340,7 +56535,7 @@ function pmfSysPreviewData(p, a) {
   };
   (async () => {
     try {
-      const out = await pmApi('/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey));
+      const out = await pmApi(pmfAssetUrlApi(a));
       const kind = a.kind === 'image' ? 'image' : a.kind === 'pdf' ? 'pdf' : a.kind === 'audio' ? 'audio' : a.kind === 'video' ? 'video' : 'other';
       c.sprev[a.id] = {
         st: 'ok',
@@ -56355,9 +56550,10 @@ function pmfSysPreviewData(p, a) {
         }
       };
     } catch (e) {
+      // 權限不足照舊顯示「沒有權限」；其他失敗（伺服器、連線、逾時）一行一般說法＋重試（第 26 輪 26b）
       c.sprev[a.id] = {
         st: /403|404|權限|找不到/.test(String(e && e.message)) ? 'denied' : 'err',
-        err: e && e.message ? e.message : '讀不到預覽',
+        err: /連線|沒有回應/.test(String(e && e.message)) ? e.message : '讀不到預覽，請再試一次',
         at: Date.now()
       };
     }
@@ -57075,7 +57271,7 @@ function awChatPage() {
   })}>${svg('list', 12)}</button><b>新對話</b><span class="sp"></span><button class="btn sm ja-mob" ${bind("click", (event, element) => {
     jaToggleSheet();
   })}>${svg('layers', 12)} 技能</button></div>`;
-  const thread = JA.sessions === null ? '<div class="ja-empty-l">讀取中…</div>' : fresh ? awNewChatBody() : JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : awThreadHtml(JA.active, msgs) + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
+  const thread = JA.sessions === null ? '<div class="ja-empty-l">讀取中…</div>' : fresh ? awNewChatBody() : jaThreadWait(msgs) ? jaThreadWait(msgs) : awThreadHtml(JA.active, msgs) + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
   // 新對話預設看「技能」（A-02 ⑤），進到某個對話回到「長期記憶」（A-01 ⑤）；使用者自己點過的分頁不改
   // 工作對話預設也看「技能」（A-03：雲端資料夾與文件生成兩組自動打開）
   if (!AW.sidePicked) AW.side = fresh || mode === 'work' ? 'skills' : 'memory';
@@ -57170,15 +57366,18 @@ function awThreadHtml(sid, msgs) {
 
 async function awLoadFolder(sid) {
   AW.folderBusy = sid;
+  // 第 26 輪 26b：讀取有上限（25 秒）；失敗或逾時在資料夾那一行原處顯示錯誤＋重試，不會一直「讀取資料夾…」
   try {
-    AW.folder[sid] = await awFetch(JA_API + '/' + encodeURIComponent(sid) + '/folder');
+    AW.folder[sid] = await awFetch(JA_API + '/' + encodeURIComponent(sid) + '/folder', {
+      signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(25000) : undefined
+    });
   } catch (e) {
     AW.folder[sid] = {
       linked: false,
       files: [],
       folders: [],
       access: 'error',
-      err: e.message
+      err: typeof jaReadErr === 'function' ? jaReadErr(e, '資料夾讀不到') : e.message
     };
   }
   AW.folderBusy = '';
@@ -57201,6 +57400,13 @@ function awFolderBlock(s) {
   if (!f && AW.folderBusy !== s.id) awLoadFolder(s.id);
   if (!f) return '<div class="aw-folder"><div class="ja-empty-l">讀取資料夾…</div></div>';
   const change = s.isOwner ? `<button type="button" class="aw-link" data-aw-folder-open ${bind('click', () => awFolderOpen())}>${f.linked ? '換資料夾' : '連結資料夾'}</button>` : '';
+  if (!f.linked && f.access === 'error' && typeof ssotLoadErr === 'function') {
+    return `<div class="aw-folder">${ssotLoadErr(f.err || '資料夾讀不到，請再試一次', () => {
+      delete AW.folder[s.id];
+      awLoadFolder(s.id);
+      if (!jaPaintThread()) render();
+    }, 'data-aw-folder-err')}${awFolderPop(s)}</div>`;
+  }
   if (!f.linked) {
     const why = f.access === 'no_drive_seat' ? '你的席位不能連結公司雲端資料夾。' : f.access === 'not_visible' ? '你看不到這個專案的雲端資料夾。' : f.err ? esc(f.err) : '還沒有連結資料夾：連一次，AI 就知道專案有哪些檔案與版本。';
     return `<div class="aw-folder"><div class="aw-fbar">${svg('folder', 14)}<span class="aw-dim">${why}</span><span class="sp"></span>${change}</div>${awFolderPop(s)}</div>`;
@@ -57233,9 +57439,11 @@ async function awFolderOpen(projectRef) {
     return;
   }
   try {
-    AW.fpop.view = await awFetch(JA_API + '/' + encodeURIComponent(s.id) + '/folder?projectId=' + encodeURIComponent(proj));
+    AW.fpop.view = await awFetch(JA_API + '/' + encodeURIComponent(s.id) + '/folder?projectId=' + encodeURIComponent(proj), {
+      signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(25000) : undefined
+    });
   } catch (e) {
-    AW.fpop.err = e.message;
+    AW.fpop.err = typeof jaReadErr === 'function' ? jaReadErr(e, '資料夾讀不到') : e.message;
   }
   if (AW.fpop) AW.fpop.busy = false;
   if (!jaPaintThread()) render();
@@ -57250,7 +57458,7 @@ function awFolderPop(s) {
     p.pick = x.id;
     if (!jaPaintThread()) render();
   })}>${svg('folder', 12)}<span>${esc(x.name)}</span>${x.shared ? '<span class="ssot-tag warn">客戶共用</span>' : ''}</button>${tree(x.id, depth + 1)}`).join('');
-  const body = p.busy ? '<div class="ja-empty-l">讀取中…</div>' : !p.project ? '<div class="aw-dim">先選專案</div>' : p.err ? `<div class="sg-warn">${esc(p.err)}</div>` : v && v.access === 'no_drive_seat' ? '<div class="aw-dim">你的席位不能連結公司雲端資料夾。</div>' : v && v.folders.length ? tree(null, 0) : '<div class="aw-dim">這個專案還沒有對應的雲端資料夾（或你看不到）。</div>';
+  const body = p.busy ? '<div class="ja-empty-l">讀取中…</div>' : !p.project ? '<div class="aw-dim">先選專案</div>' : p.err ? typeof ssotLoadErr === 'function' ? ssotLoadErr(p.err, () => awFolderOpen(p.project), 'data-aw-fpop-err') : `<div class="sg-warn">${esc(p.err)}</div>` : v && v.access === 'no_drive_seat' ? '<div class="aw-dim">你的席位不能連結公司雲端資料夾。</div>' : v && v.folders.length ? tree(null, 0) : '<div class="aw-dim">這個專案還沒有對應的雲端資料夾（或你看不到）。</div>';
   return `<div class="aw-fpop" role="dialog" aria-label="連結資料夾">
     <div class="aw-fpop-h">連結資料夾（只列你在雲端看得到的）</div>
     <select class="om-in" aria-label="專案" ${bind('change', (event, element) => awFolderOpen(element.value))}><option value="">選專案…</option>${projects.map(x => `<option value="${esc(x.id)}" ${x.id === p.project || v && v.project && (v.project.ref === x.id || v.project.id === x.id) ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</select>
@@ -61412,7 +61620,8 @@ const gsOrgShort = () => {
     drawer.insertAdjacentHTML('beforeend', `<div class="gs-ihost" id="gsIHost"></div><div class="gs-ipane" id="gsIPane"></div><div class="gs-iempty">${svg('panelRight', 26)}<b>選一列，細節會在這裡展開</b><span><kbd>J</kbd><kbd>K</kbd> 上下移動　<kbd>Enter</kbd> 前往</span></div>`);
     drawer.querySelectorAll('[data-gs-itab]').forEach(b => b.addEventListener('click', () => gsSetITab(b.dataset.gsItab)));
     // G-16 ④：左邊緣把手拖寬（300～640px），寬度只在這個分頁有效。
-    drawer.insertAdjacentHTML('afterbegin', '<div class="gs-igrip" role="separator" aria-orientation="vertical" aria-label="拖曳調整右側檢查器寬度" tabindex="0"></div>');
+    // 第 26 輪 V14：把手放在檢查器最後面（絕對定位，位置不變）：打開檢查器時的第一個焦點不會落在把手上，Tab 最後才到它。
+    drawer.insertAdjacentHTML('beforeend', '<div class="gs-igrip" role="separator" aria-orientation="vertical" aria-label="拖曳調整右側檢查器寬度" tabindex="0"></div>');
     const grip = drawer.querySelector('.gs-igrip');
     const setW = w => root.style.setProperty('--gs-insp-w', Math.round(Math.max(300, Math.min(640, w))) + 'px');
     grip.addEventListener('pointerdown', e => {
@@ -63186,9 +63395,76 @@ function gsPaintPreview() {
     return;
   }
   const title = i.gsLegacy ? i.h : i.t;
-  const desc = i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
-  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsCreate || i.gsAsk ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
+  const desc = i.d ? i.d : i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
+  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsCreate || i.gsAsk || i.gsJLine ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
 }
+/* ------------------------------------------------------------------ */
+/* 第 26 輪 V35：⌘K 也搜日誌行文字                                       */
+/* 團隊空間：store 裡的團隊日誌（伺服器已依席位過濾）；私人日誌只搜本人那一本。 */
+/* Enter＝跳到那一天、標出那一行（沿用 jdGoLine 的來源條與閃爍）。              */
+/* ------------------------------------------------------------------ */
+const GS_JL_MAX = 8;
+function gsJournalLineHits(q) {
+  const n = String(q || '').trim().toLowerCase();
+  if (n.length < 2 || typeof journals !== 'object' || !journals) return [];
+  const out = [];
+  const scan = (book, who, sp) => Object.keys(book || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().forEach(day => {
+    ((book[day] || {}).blocks || []).forEach((b, i) => {
+      if (out.length >= GS_JL_MAX || !b || !b.id) return;
+      const t = String(b.text || '').replace(/\s+/g, ' ').trim();
+      if (!t || !t.toLowerCase().includes(n)) return;
+      out.push({
+        g: '日誌',
+        t: t.slice(0, 80),
+        h: (sp === 'personal' ? '私人日誌' : person(who)) + ' · ' + jdMDSafe(day) + ' · L' + (i + 1),
+        alias: t,
+        ic: 'journal',
+        gsJLine: true,
+        d: (sp === 'personal' ? '只有你看得到的私人日誌。' : '') + '跳到 ' + jdMDSafe(day) + ' 那一天，標出第 ' + (i + 1) + ' 行。',
+        run: () => gsGoJournalLine(sp, who, day, b.id, i + 1)
+      });
+    });
+  });
+  if (space === 'team') Object.keys(journals.team || {}).forEach(w => scan(journals.team[w], w, 'team'));
+  scan((journals.personal || {})[DB.me], DB.me, 'personal');
+  return out;
+}
+function gsGoJournalLine(sp, who, day, bid, line) {
+  if (sp === 'personal') {
+    if (typeof saveJournalDraft === 'function') saveJournalDraft();
+    if (space !== 'personal' && typeof switchSpace === 'function') switchSpace('personal');
+    S.jday = day;
+    nav('journal', 0);
+    setTimeout(() => {
+      const el = root.querySelector(`#doc .eb[data-id="${CSS.escape(bid)}"]`);
+      if (el) {
+        el.scrollIntoView?.({
+          block: 'center'
+        });
+        el.classList.add('rq-flash');
+      }
+    }, 60);
+    return;
+  }
+  const back = typeof jdBackTo === 'function' ? jdBackTo() || {} : {};
+  if (typeof jdGoLine === 'function') {
+    if (!jdGoLine(day, who, bid, {
+      from: '搜尋',
+      back: back.back,
+      backLabel: back.backLabel,
+      what: person(who) + ' 的那一行 L' + line
+    })) toast('已跳到 ' + jdMDSafe(day) + '；那一行已不在');
+    return;
+  }
+  if (typeof jdGoDay === 'function') jdGoDay(day);
+}
+const gsJlBaseFilterCmdk = filterCmdk;
+filterCmdk = function (q) {
+  cmdkItems = (cmdkItems || []).filter(i => !i.gsJLine);
+  const query = String(q || '').trim().replace(/^[>#]/, '').trim();
+  if (query && !/^>/.test(String(q || '').trim())) cmdkItems.push(...gsJournalLineHits(query));
+  return gsJlBaseFilterCmdk.apply(this, arguments);
+};
 const gsBaseHighlight = highlightCommand;
 highlightCommand = function () {
   gsBaseHighlight();
@@ -63560,7 +63836,7 @@ function gsPaintInspector() {
   const cur = open && S.stack.length ? S.stack[S.stack.length - 1] : null;
   const title = gsCurTitle();
   if (GS.itab === 'ai') {
-    const obj = gsCurObject(cur);
+    const obj = gsCurObject(cur) || gsPageObject();
     const key = 'ai:' + (obj ? obj.type + ':' + obj.id : title);
     if (GS.paneKey === key && pane.childNodes.length) return;
     GS.paneKey = key;
@@ -63626,6 +63902,20 @@ function gsCurObject(cur) {
     id: iss.getAttribute('data-pmd-issue')
   };
   return null;
+}
+/**
+ * 沒有選物件時，這一頁本身是哪個物件（第 26 輪 V25）：專案總覽／專案頁＝那個專案。
+ * 只回傳畫面上本來就看得到的專案（store 已依席位過濾，成員再看是否參與）；AI 的伺服器照樣再查一次。
+ */
+function gsPageObject() {
+  if (S.wb !== 'project' || S.pmList || !S.proj || typeof P !== 'function') return null;
+  const p = P(S.proj);
+  if (!p) return null;
+  if (typeof pmIsMember === 'function' && !pmIsMember(p)) return null;
+  return {
+    type: 'project',
+    id: String(p.id)
+  };
 }
 const gsBaseOpenDrawer = openDrawer;
 openDrawer = function (...a) {
@@ -67107,17 +67397,19 @@ function sitvData() {
 async function sitvLoad() {
   SITV.loading = true;
   try {
+    // 第 26 輪 26b：讀取有上限（20 秒），失敗在右側原處一行錯誤＋重試，不會停在「讀取中…」
     const res = await fetch(SITV_API, {
       headers: {
         'Content-Type': 'application/json'
-      }
+      },
+      signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(20000) : undefined
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || '讀不到實況訪談。');
     SITV.data = data;
     SITV.err = '';
   } catch (e) {
-    SITV.err = e.message || '讀不到實況訪談。';
+    SITV.err = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? '讀不到實況訪談：伺服器沒有回應，請再試一次' : e instanceof TypeError ? '讀不到實況訪談：連線中斷，請再試一次' : e && e.message || '讀不到實況訪談。';
   }
   SITV.loading = false;
   SITV.loaded = true;
@@ -67816,7 +68108,11 @@ function sitvPanel() {
   const d = sitvData();
   // 共用帳號切成別人的視角（資料庫模式）：伺服器認的是登入的人，實況不能代別人看或寫，只標示預覽
   if (OP_LIVE && d && d.me && d.me.seat !== DB.me) return `<div class="sitv" data-sitv-view="preview"><div class="sitv-h"><b>${esc(person(DB.me))} 的實況</b><span class="ssot-chip">視角預覽</span></div><div class="ssot-dim sitv-none">實況只能用本人的帳號作答與確認；切回自己的視角就看得到你的實況。</div></div>`;
-  if (!d) return `<div class="sitv">${SITV.err ? `<div class="ssot-dim sitv-none">${esc(SITV.err)}</div>` : '<div class="ssot-dim sitv-none">讀取中…</div>'}</div>`;
+  if (!d) return `<div class="sitv">${SITV.err ? typeof ssotLoadErr === 'function' ? ssotLoadErr(SITV.err, () => {
+    SITV.err = '';
+    SITV.loaded = false;
+    render();
+  }, 'data-sitv-err') : `<div class="ssot-dim sitv-none">${esc(SITV.err)}</div>` : '<div class="ssot-dim sitv-none">讀取中…</div>'}</div>`;
   const review = SITV.view === 'review' && isOwner();
   const view = SITV.view === 'answer' ? sitvAnswerPanel(d) : review ? sitvReviewPanel(d) : isOwner() && SITV.view !== 'mine' ? sitvTeamPanel(d) : sitvMinePanel(d);
   return `<div class="sitv" data-sitv-view="${esc(SITV.view === 'answer' ? 'answer' : review ? 'review' : isOwner() && SITV.view !== 'mine' ? 'team' : 'mine')}">${view}</div>`;
@@ -67826,6 +68122,16 @@ function sitvPanel() {
 /* 掛上營運總表：右側「檢查器｜實況」＋今天的實況欄                          */
 /* ------------------------------------------------------------------ */
 /** 哪些看法右側預設放實況：今天（負責人與成員），成員的總表也放（O-16）。 */
+/** 收起的實況抽屜把手上的數字：本人待確認的觀察、里程碑回顧、建議更新，加上開放中還沒作答的訪談（同 sitvMyEntry 的算法）。 */
+function sitvSheetCount() {
+  const d = OP_LIVE ? SITV.data : sitvDemoView();
+  if (!d || !d.me) return 0;
+  const s = d.me.session;
+  const msPending = sitvMsList(d).reduce((n, m) => n + (m.observations || []).filter(o => o.personState === 'pending').length, 0);
+  const sugPending = (d.me.suggestions || []).filter(x => x.state === 'pending').length;
+  const obs = (d.me.observations || []).filter(o => o.personState === 'pending').length;
+  return obs + msPending + sugPending + (s && s.status === 'open' ? 1 : 0);
+}
 const sitvSideOn = () => S.wb === 'operating' && S.tab === 0 && (S.omNode === 'today' || !isOwner() && S.omNode === 'all');
 const sitvBaseMaster = omMasterView;
 omMasterView = function () {
@@ -67860,7 +68166,14 @@ omMasterView = function () {
     SITV.tab = 'live';
   }
   const inner = SITV.tab === 'insp' ? '<div class="ssot-dim sitv-none">點一列開檢查器</div>' : sitvPanel();
-  return '<div class="ssot-split open sitv-open">' + out.slice('<div class="ssot-split">'.length, -'</div>'.length) + `<aside class="ssot-insp om-insp sitv-side" aria-label="${SITV.tab === 'insp' ? '檢查器' : '實況'}">${sitvSeg(SITV.tab)}${inner}</aside></div>`;
+  // 第 26 輪 26b：手機（≤760）沒選列時，右側實況是底部抽屜——預設收起只露把手（有待處理時帶數字），按一下才展開
+  const fold = !SITV.sheet;
+  const n = sitvSheetCount();
+  const grab = `<button type="button" class="sitv-grab" data-sitv-grab aria-expanded="${!fold}" aria-label="${fold ? '展開' : '收起'}實況${n ? '（' + n + ' 件待處理）' : ''}" ${bind('click', () => {
+    SITV.sheet = !SITV.sheet;
+    render();
+  })}><span>實況</span>${n ? `<i class="sitv-grab-n">${n}</i>` : ''}</button>`;
+  return '<div class="ssot-split open sitv-open">' + out.slice('<div class="ssot-split">'.length, -'</div>'.length) + `<aside class="ssot-insp om-insp sitv-side${fold ? ' sitv-fold' : ''}" aria-label="${SITV.tab === 'insp' ? '檢查器' : '實況'}">${grab}${sitvSeg(SITV.tab)}${inner}</aside></div>`;
 };
 
 /* 選了一列：檢查器上面多一排「檢查器｜實況」，切到實況就整個右側換成實況面板（同一個 aside，AI 分頁仍認得這一筆）。 */
@@ -78876,7 +79189,7 @@ function asMonthClosePage(s, msgs) {
     jaToggleSheet();
   })}>${svg('layers', 12)} 記憶</button></div>
       <div class="as-close-w" data-as-close-warn>${svg('lock', 13)} 金流對話不能分享，也不能變成公司記憶；這裡只能讀，清單要到金流 › 帳務 › 月結處理</div>
-      <div class="ja-thread" id="jaThread">${JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : thread + list}</div>
+      <div class="ja-thread" id="jaThread">${jaThreadWait(msgs) || thread + list}</div>
       <div class="ja-comp as-close-c"><button type="button" class="as-close-in" data-as-close-new ${bind('click', () => asCloseNew())}>${svg('lock', 12)} 這個對話在金流繼續；在這裡輸入會開新的金流助理對話</button></div>
     </section>${awSide(s)}</div>`;
 }
@@ -82543,13 +82856,18 @@ function saCreateTask(q) {
     }
   }, 30);
 }
+let saMissSel = -1;
+const keepMissSel = () => saMissSel;
 const saBaseFilterCmdk = filterCmdk;
 filterCmdk = function (q) {
+  saMissSel = cmdkSel;
   const out = saBaseFilterCmdk.apply(this, arguments);
   const query = String(q || '').trim().replace(/^[>#]/, '').trim();
   const hits = runtime._hits || [];
   const real = hits.filter(i => !i.gsCreate && !i.gsAsk);
+  const missBefore = GS.ckMissQ || '';
   GS.ckMiss = query && !real.length ? query : '';
+  GS.ckMissQ = GS.ckMiss;
   if (GS.ckMiss && space === 'team') {
     runtime._hits = [{
       g: '找不到',
@@ -82557,6 +82875,7 @@ filterCmdk = function (q) {
       h: '⌘Enter',
       ic: 'plus',
       gsCreate: true,
+      d: '建立一個新任務，標題先帶入你打的字。',
       run: () => saCreateTask(query)
     }, {
       g: '找不到',
@@ -82564,6 +82883,7 @@ filterCmdk = function (q) {
       h: '',
       ic: 'journal',
       gsCreate: true,
+      d: '在今天的日誌寫下這一行。',
       run: () => saWriteJournal(query)
     }, {
       g: '找不到',
@@ -82573,7 +82893,9 @@ filterCmdk = function (q) {
       gsAsk: true,
       run: () => gsAskAi(query)
     }];
-    cmdkSel = 0;
+    // 第 26 輪 V13：沒結果時不預選任何一項，Enter 不會直接建立；↓ 選了哪一項，Enter 才執行那一項（⌘Enter＝建立任務照舊）。
+    // 同一個查詢（按 ↑↓ 重畫）保留目前的選取。
+    cmdkSel = missBefore === GS.ckMiss ? Math.max(-1, Math.min(keepMissSel(), runtime._hits.length - 1)) : -1;
     gsRenderCmdk(runtime._hits);
   }
   return out;

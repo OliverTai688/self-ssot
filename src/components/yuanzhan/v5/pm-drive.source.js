@@ -425,7 +425,8 @@ async function pmAssetOpen(rid) {
   if (!a) return;
   if (!OP_LIVE || !a.objectKey) return toast('預覽模式的示範檔案沒有實體內容');
   try {
-    const out = await pmApi('/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey));
+    // 不掛專案的公司層級檔走共用上傳端點（第 26 輪 V28，伺服器照樣查權限）
+    const out = await pmApi(typeof pmfAssetUrlApi === 'function' ? pmfAssetUrlApi(a) : '/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey));
     window.open(out.downloadUrl, '_blank', 'noopener');
   } catch (e) {
     toast(esc(e && e.message ? e.message : '取得檔案失敗'));

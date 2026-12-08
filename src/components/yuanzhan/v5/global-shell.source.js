@@ -124,7 +124,8 @@ const gsOrgShort = () => {
     drawer.insertAdjacentHTML('beforeend', `<div class="gs-ihost" id="gsIHost"></div><div class="gs-ipane" id="gsIPane"></div><div class="gs-iempty">${svg('panelRight', 26)}<b>選一列，細節會在這裡展開</b><span><kbd>J</kbd><kbd>K</kbd> 上下移動　<kbd>Enter</kbd> 前往</span></div>`);
     drawer.querySelectorAll('[data-gs-itab]').forEach(b => b.addEventListener('click', () => gsSetITab(b.dataset.gsItab)));
     // G-16 ④：左邊緣把手拖寬（300～640px），寬度只在這個分頁有效。
-    drawer.insertAdjacentHTML('afterbegin', '<div class="gs-igrip" role="separator" aria-orientation="vertical" aria-label="拖曳調整右側檢查器寬度" tabindex="0"></div>');
+    // 第 26 輪 V14：把手放在檢查器最後面（絕對定位，位置不變）：打開檢查器時的第一個焦點不會落在把手上，Tab 最後才到它。
+    drawer.insertAdjacentHTML('beforeend', '<div class="gs-igrip" role="separator" aria-orientation="vertical" aria-label="拖曳調整右側檢查器寬度" tabindex="0"></div>');
     const grip = drawer.querySelector('.gs-igrip');
     const setW = w => root.style.setProperty('--gs-insp-w', Math.round(Math.max(300, Math.min(640, w))) + 'px');
     grip.addEventListener('pointerdown', e => {
@@ -1223,9 +1224,66 @@ function gsPaintPreview() {
   const i = (runtime._hits || [])[cmdkSel];
   if (!i) { box.innerHTML = ''; return; }
   const title = i.gsLegacy ? i.h : i.t;
-  const desc = i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
-  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsCreate || i.gsAsk ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
+  const desc = i.d ? i.d : i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
+  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsCreate || i.gsAsk || i.gsJLine ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
 }
+/* ------------------------------------------------------------------ */
+/* 第 26 輪 V35：⌘K 也搜日誌行文字                                       */
+/* 團隊空間：store 裡的團隊日誌（伺服器已依席位過濾）；私人日誌只搜本人那一本。 */
+/* Enter＝跳到那一天、標出那一行（沿用 jdGoLine 的來源條與閃爍）。              */
+/* ------------------------------------------------------------------ */
+const GS_JL_MAX = 8;
+function gsJournalLineHits(q) {
+  const n = String(q || '').trim().toLowerCase();
+  if (n.length < 2 || typeof journals !== 'object' || !journals) return [];
+  const out = [];
+  const scan = (book, who, sp) => Object.keys(book || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().forEach(day => {
+    ((book[day] || {}).blocks || []).forEach((b, i) => {
+      if (out.length >= GS_JL_MAX || !b || !b.id) return;
+      const t = String(b.text || '').replace(/\s+/g, ' ').trim();
+      if (!t || !t.toLowerCase().includes(n)) return;
+      out.push({
+        g: '日誌',
+        t: t.slice(0, 80),
+        h: (sp === 'personal' ? '私人日誌' : person(who)) + ' · ' + jdMDSafe(day) + ' · L' + (i + 1),
+        alias: t,
+        ic: 'journal',
+        gsJLine: true,
+        d: (sp === 'personal' ? '只有你看得到的私人日誌。' : '') + '跳到 ' + jdMDSafe(day) + ' 那一天，標出第 ' + (i + 1) + ' 行。',
+        run: () => gsGoJournalLine(sp, who, day, b.id, i + 1)
+      });
+    });
+  });
+  if (space === 'team') Object.keys(journals.team || {}).forEach(w => scan(journals.team[w], w, 'team'));
+  scan((journals.personal || {})[DB.me], DB.me, 'personal');
+  return out;
+}
+function gsGoJournalLine(sp, who, day, bid, line) {
+  if (sp === 'personal') {
+    if (typeof saveJournalDraft === 'function') saveJournalDraft();
+    if (space !== 'personal' && typeof switchSpace === 'function') switchSpace('personal');
+    S.jday = day;
+    nav('journal', 0);
+    setTimeout(() => {
+      const el = root.querySelector(`#doc .eb[data-id="${CSS.escape(bid)}"]`);
+      if (el) { el.scrollIntoView?.({ block: 'center' }); el.classList.add('rq-flash'); }
+    }, 60);
+    return;
+  }
+  const back = typeof jdBackTo === 'function' ? jdBackTo() || {} : {};
+  if (typeof jdGoLine === 'function') {
+    if (!jdGoLine(day, who, bid, { from: '搜尋', back: back.back, backLabel: back.backLabel, what: person(who) + ' 的那一行 L' + line })) toast('已跳到 ' + jdMDSafe(day) + '；那一行已不在');
+    return;
+  }
+  if (typeof jdGoDay === 'function') jdGoDay(day);
+}
+const gsJlBaseFilterCmdk = filterCmdk;
+filterCmdk = function (q) {
+  cmdkItems = (cmdkItems || []).filter(i => !i.gsJLine);
+  const query = String(q || '').trim().replace(/^[>#]/, '').trim();
+  if (query && !/^>/.test(String(q || '').trim())) cmdkItems.push(...gsJournalLineHits(query));
+  return gsJlBaseFilterCmdk.apply(this, arguments);
+};
 const gsBaseHighlight = highlightCommand;
 highlightCommand = function () { gsBaseHighlight(); gsPaintPreview(); };
 const gsBaseRunCmdk = runCmdk;
@@ -1502,7 +1560,7 @@ function gsPaintInspector() {
   const cur = open && S.stack.length ? S.stack[S.stack.length - 1] : null;
   const title = gsCurTitle();
   if (GS.itab === 'ai') {
-    const obj = gsCurObject(cur);
+    const obj = gsCurObject(cur) || gsPageObject();
     const key = 'ai:' + (obj ? obj.type + ':' + obj.id : title);
     if (GS.paneKey === key && pane.childNodes.length) return;
     GS.paneKey = key;
@@ -1540,6 +1598,17 @@ function gsCurObject(cur) {
   const iss = side.querySelector('[data-pmd-issue]');
   if (iss) return { type: 'issue', id: iss.getAttribute('data-pmd-issue') };
   return null;
+}
+/**
+ * 沒有選物件時，這一頁本身是哪個物件（第 26 輪 V25）：專案總覽／專案頁＝那個專案。
+ * 只回傳畫面上本來就看得到的專案（store 已依席位過濾，成員再看是否參與）；AI 的伺服器照樣再查一次。
+ */
+function gsPageObject() {
+  if (S.wb !== 'project' || S.pmList || !S.proj || typeof P !== 'function') return null;
+  const p = P(S.proj);
+  if (!p) return null;
+  if (typeof pmIsMember === 'function' && !pmIsMember(p)) return null;
+  return { type: 'project', id: String(p.id) };
 }
 const gsBaseOpenDrawer = openDrawer;
 openDrawer = function (...a) {

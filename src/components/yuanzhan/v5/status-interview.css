@@ -135,3 +135,12 @@
   .sitv .btn,.sitv-fix,.sitv-stt-m button,.sitv-recup,.sitv-entry,.sitv-sig,.omm .btn,.omm-up{min-height:var(--tap-min,40px)}
   .sitv-scale button{height:var(--tap-min,40px);min-width:var(--tap-min,40px)}
 }
+/* 第 26 輪 26b：手機（≤760）營運右側實況＝底部抽屜，預設收起只露把手（有待處理時帶數字）；桌機與平板沒有把手 */
+.sitv-grab{display:none}
+@media (max-width:760px){
+  .v5-root.gs-on:not(.jx-mob) #inner .sitv-side > .sitv-grab{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--tap-min,40px);margin:0 0 6px;padding:0;border:0;background:none;color:var(--text,#e9ecf1);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .sitv-grab-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger,#ef8a82);color:var(--on-danger,#ffffff);font-style:normal;font-size:11px;font-weight:700;display:inline-grid;place-items:center}
+  .v5-root.gs-on:not(.jx-mob) #inner .ssot-split.open>aside.sitv-side.sitv-fold{max-height:none;overflow:hidden;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .v5-root.gs-on:not(.jx-mob) #inner aside.sitv-side.sitv-fold > :not(.sitv-grab){display:none}
+  .v5-root.gs-on:not(.jx-mob) #inner .sitv-open:has(> aside.sitv-fold) > .ssot-main{padding-bottom:72px}
+}

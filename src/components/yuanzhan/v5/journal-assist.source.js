@@ -152,7 +152,7 @@ function jsAiPane() {
   const live = usable && JA.live && JA.live.sessionId === JA.active ? JA.live : null;
   const body = msgs.map(jaMsgHtml).join('') + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
   const empty = !body ? `<div class="ja-start js-ai-start"><div class="ja-start-h">${svg('message', 16)} 選幾行，按「問 AI」</div><div class="ja-start-q">${jaStarters().slice(0, 3).map(q => `<button type="button" class="ja-q" ${bind('click', () => jaSend(q))}>${esc(q)}</button>`).join('')}</div></div>` : '';
-  return head + pin + `<div class="ja-thread js-ai-thread" id="jaThread">${JA.loadingMsgs && JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : body || empty}</div>
+  return head + pin + `<div class="ja-thread js-ai-thread" id="jaThread">${jaThreadWait(msgs) || body || empty}</div>
     ${jaComposer()}
     <div class="js-ai-f"><button type="button" class="jd-link" data-js-ai-full ${bind('click', () => { saveJournalDraft(); nav('ai', JA_TAB); })}>在 AI 模組開啟（模型、附件、看過的資料）</button></div>`;
 }

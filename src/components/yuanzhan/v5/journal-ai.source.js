@@ -50,28 +50,47 @@ async function jaLoadSessions() {
   if (JA.loading || !OP_LIVE) return;
   JA.loading = true; JA.err = '';
   try {
-    JA.sessions = (await jaFetch(JA_API)).sessions || [];
+    JA.sessions = (await jaFetch(JA_API, { signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(20000) : undefined })).sessions || [];
     jaLoadUsage();
     if (!JA.active && !JA.fresh) { const first = JA.sessions.find(s => !s.archived); if (first) jaOpen(first.id, true); }
-  } catch (e) { JA.err = e.message; JA.sessions = JA.sessions || []; }
+  } catch (e) { JA.err = jaReadErr(e, '對話清單讀不到'); JA.sessions = JA.sessions || []; }
   JA.loading = false;
   if (jaOnPage()) render();
 }
 async function jaLoadMsgs(id, fromPoll) {
   if (!fromPoll) JA.pollSince = 0;
   JA.loadingMsgs = id;
+  if (JA.msgErr && JA.msgErr.id === id) JA.msgErr = null;
   try {
-    const data = await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/messages');
+    // 第 26 輪 26b：讀取有上限（20 秒），失敗或逾時在對話串原處留一行錯誤＋重試，不會停在「讀取中…」
+    const data = await jaFetch(JA_API + '/' + encodeURIComponent(id) + '/messages', fromPoll ? undefined : { signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(20000) : undefined });
     JA.msgs[id] = data.messages || [];
     jaPatchSession(data.session);
     const last = JA.msgs[id][JA.msgs[id].length - 1];
     if (last && (last.status === 'streaming' || last.status === 'stopping') && !(JA.live && JA.live.sessionId === id)) jaPollSoon(id);
-  } catch (e) { toast(esc(e.message)); }
+  } catch (e) { if (!fromPoll) JA.msgErr = { id, msg: jaReadErr(e, '這個對話讀不到') }; }
   if (JA.loadingMsgs === id) JA.loadingMsgs = '';
   if (!jaOnPage()) return;
   // 輪詢中只換對話串：整頁重畫會把輸入框重建，游標與注音組字每 2 秒被打斷一次。
   if (fromPoll && jaPaintThread()) return;
   render();
+}
+/** 讀取失敗的一般說法：逾時與連線中斷說清楚；伺服器的原話（已是中文、不帶內部細節）照用。 */
+function jaReadErr(e, what) {
+  const n = e && e.name;
+  if (n === 'TimeoutError' || n === 'AbortError') return what + '：伺服器沒有回應，請再試一次';
+  if (e instanceof TypeError) return what + '：連線中斷，請再試一次';
+  // 伺服器錯誤（5xx）或泛用訊息：用一般說法，不轉貼「操作失敗。」這種看不出是什麼的字
+  if (!e || !e.message || (e.status && e.status >= 500) || /^(操作失敗|處理失敗)/.test(e.message)) return what + '，請再試一次';
+  return e.message;
+}
+/** 對話串還沒有訊息時的狀態：讀取中，或讀取失敗的一行錯誤＋重試（第 26 輪 26b）。沒有就回傳空字串。 */
+function jaThreadWait(msgs) {
+  if ((msgs || []).length) return '';
+  if (JA.msgErr && JA.msgErr.id === JA.active && JA.loadingMsgs !== JA.active)
+    return typeof ssotLoadErr === 'function' ? ssotLoadErr(JA.msgErr.msg, () => { const id = JA.active; JA.msgErr = null; jaLoadMsgs(id); render(); }, 'data-ja-msg-err') : `<div class="sg-warn">${esc(JA.msgErr.msg)}</div>`;
+  if (JA.loadingMsgs && JA.loadingMsgs === JA.active) return '<div class="ja-empty-l">讀取中…</div>';
+  return '';
 }
 /** 只重畫中間的對話串；畫不到（不在這個對話）回傳 false，交給整頁重畫。 */
 function jaPaintThread() {
@@ -536,7 +555,7 @@ function jaView() {
         <button class="btn sm ja-mob" onclick="jaToggleSheet()">${svg('layers', 12)} 看過的資料</button>
       </div>
       ${jaSharePanel(s)}
-      <div class="ja-thread" id="jaThread">${JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : thread}</div>
+      <div class="ja-thread" id="jaThread">${jaThreadWait(msgs) || thread}</div>
       ${jaComposer()}
     </section>
     <aside class="ja-side" aria-label="這個對話看過的資料">

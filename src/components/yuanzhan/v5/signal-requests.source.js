@@ -389,6 +389,47 @@ function srRequestUiDef() {
     ]
   };
 }
+/* ------------------------------------------------------------------ */
+/* 第 26 輪 V10：處理完一件自動選下一件                                   */
+/* 回覆（含選決策）、收到晚點處理、已在 LINE 回覆、結案、延後成功之後：         */
+/* 選取（與鍵盤焦點）移到同一張表（同一個篩選）裡下一件「還要我處理」的詢問，捲入視野；  */
+/* 剛處理的那一件留著展開（看得到結果、可以撤回），Enter／R 就打開下一件。        */
+/* 只在訊號 › 詢問與回覆、而且處理的正是選取中或展開中那一列時才動；寫入照舊走 commit。 */
+/* ------------------------------------------------------------------ */
+/** 還要我處理：問我的（或問公司、不是我問的）、不是承諾、沒結案、沒回覆、沒延後；持續討論是我還沒接話。 */
+function srIsPendingMine(r) {
+  if (!r || !rqCanAnswer(r) || r.kind === 'promise' || r.resolvedAt || r.deferReason) return false;
+  if (r.kind === 'discuss') return !(r.replies || []).some(m => m.w === DB.me);
+  return !r.firstReplyAt;
+}
+const srHandledSig = r => (r ? [r.resolvedAt || 0, r.firstReplyAt || 0, r.deferReason || '', r.choice == null ? '' : String(r.choice), (r.replies || []).filter(m => m.w === DB.me && !m.note).length].join('|') : '');
+function srAdvanceWrap(fn) {
+  return function (id) {
+    const key = 'r:' + id;
+    const here = S.wb === 'signal' && S.sr.node === 'rq' && (S.sr.sel === key || S.sr.open === key);
+    const t = here && SSOT.tables ? SSOT.tables.srMaster : null;
+    const order = t && Array.isArray(t.order) ? t.order.slice() : [];
+    const before = here ? srHandledSig(rqFind(id)) : '';
+    const out = fn.apply(this, arguments);
+    if (here && srHandledSig(rqFind(id)) !== before) srAdvanceFrom(key, order);
+    return out;
+  };
+}
+function srAdvanceFrom(key, order) {
+  const at = order.indexOf(key);
+  const seq = at < 0 ? order : [...order.slice(at + 1), ...order.slice(0, at)];
+  const next = seq.find(k => k !== key && /^r:/.test(k) && srIsPendingMine(rqFind(k.slice(2))));
+  if (!next) return;
+  S.sr.sel = next;
+  render();
+  ssotRefocus('srMaster', next);
+}
+rqReply = srAdvanceWrap(rqReply);
+rqAck = srAdvanceWrap(rqAck);
+rqResolve = srAdvanceWrap(rqResolve);
+rqDefer = srAdvanceWrap(rqDefer);
+srLineAnswered = srAdvanceWrap(srLineAnswered);
+
 function srOpenCands() {
   Object.assign(S.sr, { chip: 'cand', src: '', to: '', type: '', q: '' });
   const first = SG.cands.find(c => c.st === 'open');
@@ -483,7 +524,8 @@ function srMaster() {
   const rows = srAllRows();
   const shown = srFilter(rows);
   const count = k => srFilter(rows, { ...S.sr, chip: k, src: '', to: '', type: '', q: '' }).length;
-  const tome = rows.filter(SR_CHIP_TEST.tome);
+  // 標頭「問我的 N」只算還沒處理的（第 26 輪 V10）：回覆、結案、延後之後當場少一件；篩選籤照舊列出全部問我的。
+  const tome = rows.filter(SR_CHIP_TEST.tome).filter(x => srIsPendingMine(x.r));
   const lateMine = tome.filter(x => x.group === 'now').length;
   const blockers = rqBlockers().length;
   const later = SG.cands.filter(c => c.st === 'later').length;

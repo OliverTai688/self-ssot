@@ -106,6 +106,12 @@ function joNote(e) {
   else if (t && t.closest && !t.closest('#drawer, #formModalWrap, #summon, #jdPop')) JO.last = null;
 }
 root.addEventListener('mousedown', joNote, { capture: true, signal: controller.signal });
+/* 第 26 輪 V02：記下自己日誌上游標最後停的那一行（文件頁 Esc 回來時把游標放回去） */
+root.addEventListener('focusin', e => {
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  const tx = t && t.closest ? t.closest('#doc .eb[data-id] .eb-tx') : null;
+  if (tx && !(t.closest && t.closest('#jcPeer'))) JO.caretLine = joLineFromEl(tx.closest('.eb[data-id]'));
+}, { capture: true, signal: controller.signal });
 root.addEventListener('click', joNote, { capture: true, signal: controller.signal });
 root.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') joNote(e); }, { capture: true, signal: controller.signal });
 
@@ -219,6 +225,8 @@ openDrawer = function (type, id, replace) {
   const prev = shadow.activeElement;
   const fresh = !joDrawerOn();
   if (fresh) JO.origin = JO.hover && JO.hover.origin ? JO.hover.origin : joRecentLine();
+  // 第 26 輪 V02：從日誌打開文件頁時記下游標原本在哪一行，Esc／回到日誌就回那一行的游標
+  if (fresh && type === 'doc_object') JO.docCaret = JO.caretLine && JO.caretLine.day === S.jday ? JO.caretLine : null;
   joShowInsp();
   joHoverHide();
   const out = joBaseOpenDrawer.apply(this, arguments);
@@ -245,8 +253,13 @@ closeDrawer = function (...args) {
   JO.origin = null;
   joLeaveInsp();
   jdPaintSide();
-  if (wasDoc && top) joReturnToDoc(top.id);
-  else if (wasInside || !a || a === doc.body) joReturn(origin);
+  const caret = JO.docCaret;
+  JO.docCaret = null;
+  if (wasDoc && top) {
+    // 卡片那一行照舊閃一下（看得出從哪張卡片回來）；游標放回打開文件頁前停的那一行行尾
+    joReturnToDoc(top.id);
+    if (caret && caret.day === S.jday && root.querySelector(`#doc .eb[data-id="${CSS.escape(caret.bid)}"] .eb-tx`)) joReturn(caret);
+  } else if (wasInside || !a || a === doc.body) joReturn(origin);
   return out;
 };
 /** 從文件頁回到日誌：那張卡片所在的那一行閃一下。 */
@@ -604,7 +617,8 @@ root.addEventListener('keydown', e => {
 doc.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const t = e.composedPath ? e.composedPath()[0] : e.target;
-  JO.esc = { inside: !!(t && t.closest && t.closest('#drawer, #formModalWrap, #ssotPopWrap')), composing: !!e.isComposing };
+  // 文件頁（中間畫布）也算在檢查器裡：Esc＝回到日誌（第 26 輪 V02）；注音選字中的 Esc 照舊只取消選字
+  JO.esc = { inside: !!(t && t.closest && t.closest('#drawer, #formModalWrap, #ssotPopWrap')) || joDocPageOpen(), composing: !!e.isComposing };
   setTimeout(() => { JO.esc = null; }, 0);
 }, { capture: true, signal: controller.signal });
 
@@ -952,4 +966,4 @@ enhanceView = function () {
   joDockSync();
 };
 const joBaseSwitchUser = switchUser;
-switchUser = function () { JO.pending = null; JO.origin = null; JO.defer = ''; JO.secUndo.clear(); return joBaseSwitchUser.apply(this, arguments); };
+switchUser = function () { JO.pending = null; JO.origin = null; JO.docCaret = null; JO.caretLine = null; JO.defer = ''; JO.secUndo.clear(); return joBaseSwitchUser.apply(this, arguments); };

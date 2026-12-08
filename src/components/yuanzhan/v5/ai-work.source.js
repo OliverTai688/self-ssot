@@ -257,7 +257,7 @@ function awChatPage() {
     </div>${jaSharePanel(s)}` : `<div class="ja-head aw-head"><button class="btn sm ja-mob" aria-label="對話清單" onclick="jaToggleDrawer()">${svg('list', 12)}</button><b>新對話</b><span class="sp"></span><button class="btn sm ja-mob" onclick="jaToggleSheet()">${svg('layers', 12)} 技能</button></div>`;
   const thread = JA.sessions === null ? '<div class="ja-empty-l">讀取中…</div>'
     : fresh ? awNewChatBody()
-    : JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>'
+    : jaThreadWait(msgs) ? jaThreadWait(msgs)
     : awThreadHtml(JA.active, msgs) + (live ? `${live.user ? jaMsgHtml(live.user, -1) : ''}<div class="ja-msg ja-a" id="jaLive">${jaLiveInner(live)}</div>` : '');
   // 新對話預設看「技能」（A-02 ⑤），進到某個對話回到「長期記憶」（A-01 ⑤）；使用者自己點過的分頁不改
   // 工作對話預設也看「技能」（A-03：雲端資料夾與文件生成兩組自動打開）
@@ -319,8 +319,9 @@ function awThreadHtml(sid, msgs) {
 
 async function awLoadFolder(sid) {
   AW.folderBusy = sid;
-  try { AW.folder[sid] = await awFetch(JA_API + '/' + encodeURIComponent(sid) + '/folder'); }
-  catch (e) { AW.folder[sid] = { linked: false, files: [], folders: [], access: 'error', err: e.message }; }
+  // 第 26 輪 26b：讀取有上限（25 秒）；失敗或逾時在資料夾那一行原處顯示錯誤＋重試，不會一直「讀取資料夾…」
+  try { AW.folder[sid] = await awFetch(JA_API + '/' + encodeURIComponent(sid) + '/folder', { signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(25000) : undefined }); }
+  catch (e) { AW.folder[sid] = { linked: false, files: [], folders: [], access: 'error', err: typeof jaReadErr === 'function' ? jaReadErr(e, '資料夾讀不到') : e.message }; }
   AW.folderBusy = '';
   if (jaOnPage() && JA.active === sid) { if (!jaPaintThread()) render(); }
 }
@@ -334,6 +335,9 @@ function awFolderBlock(s) {
   if (!f && AW.folderBusy !== s.id) awLoadFolder(s.id);
   if (!f) return '<div class="aw-folder"><div class="ja-empty-l">讀取資料夾…</div></div>';
   const change = s.isOwner ? `<button type="button" class="aw-link" data-aw-folder-open ${bind('click', () => awFolderOpen())}>${f.linked ? '換資料夾' : '連結資料夾'}</button>` : '';
+  if (!f.linked && f.access === 'error' && typeof ssotLoadErr === 'function') {
+    return `<div class="aw-folder">${ssotLoadErr(f.err || '資料夾讀不到，請再試一次', () => { delete AW.folder[s.id]; awLoadFolder(s.id); if (!jaPaintThread()) render(); }, 'data-aw-folder-err')}${awFolderPop(s)}</div>`;
+  }
   if (!f.linked) {
     const why = f.access === 'no_drive_seat' ? '你的席位不能連結公司雲端資料夾。' : f.access === 'not_visible' ? '你看不到這個專案的雲端資料夾。' : f.err ? esc(f.err) : '還沒有連結資料夾：連一次，AI 就知道專案有哪些檔案與版本。';
     return `<div class="aw-folder"><div class="aw-fbar">${svg('folder', 14)}<span class="aw-dim">${why}</span><span class="sp"></span>${change}</div>${awFolderPop(s)}</div>`;
@@ -354,8 +358,8 @@ async function awFolderOpen(projectRef) {
   AW.fpop = { sid: s.id, project: proj, view: null, pick: (f.folder && f.folder.id) || '', busy: true, err: '' };
   if (!jaPaintThread()) render();
   if (!proj) { AW.fpop.busy = false; if (!jaPaintThread()) render(); return; }
-  try { AW.fpop.view = await awFetch(JA_API + '/' + encodeURIComponent(s.id) + '/folder?projectId=' + encodeURIComponent(proj)); }
-  catch (e) { AW.fpop.err = e.message; }
+  try { AW.fpop.view = await awFetch(JA_API + '/' + encodeURIComponent(s.id) + '/folder?projectId=' + encodeURIComponent(proj), { signal: typeof ssotTimeoutSignal === 'function' ? ssotTimeoutSignal(25000) : undefined }); }
+  catch (e) { AW.fpop.err = typeof jaReadErr === 'function' ? jaReadErr(e, '資料夾讀不到') : e.message; }
   if (AW.fpop) AW.fpop.busy = false;
   if (!jaPaintThread()) render();
 }
@@ -368,7 +372,7 @@ function awFolderPop(s) {
   const tree = (id, depth) => kids(id).map(x => `<button type="button" class="aw-fo${p.pick === x.id ? ' on' : ''}${x.archive ? ' arch' : ''}" style="padding-left:${10 + depth * 16}px" ${bind('click', () => { p.pick = x.id; if (!jaPaintThread()) render(); })}>${svg('folder', 12)}<span>${esc(x.name)}</span>${x.shared ? '<span class="ssot-tag warn">客戶共用</span>' : ''}</button>${tree(x.id, depth + 1)}`).join('');
   const body = p.busy ? '<div class="ja-empty-l">讀取中…</div>'
     : !p.project ? '<div class="aw-dim">先選專案</div>'
-    : p.err ? `<div class="sg-warn">${esc(p.err)}</div>`
+    : p.err ? (typeof ssotLoadErr === 'function' ? ssotLoadErr(p.err, () => awFolderOpen(p.project), 'data-aw-fpop-err') : `<div class="sg-warn">${esc(p.err)}</div>`)
     : v && v.access === 'no_drive_seat' ? '<div class="aw-dim">你的席位不能連結公司雲端資料夾。</div>'
     : v && v.folders.length ? tree(null, 0) : '<div class="aw-dim">這個專案還沒有對應的雲端資料夾（或你看不到）。</div>';
   return `<div class="aw-fpop" role="dialog" aria-label="連結資料夾">

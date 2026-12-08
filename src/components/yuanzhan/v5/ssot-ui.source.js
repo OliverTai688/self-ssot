@@ -452,11 +452,34 @@ root.insertAdjacentHTML(
 getById('ssotPopWrap').inert = true;
 
 function ssotPopClose() {
+  const was = !!SSOT.pop;
   SSOT.pop = null;
   const w = getById('ssotPopWrap');
   if (!w) return;
   w.classList.remove('on');
   w.inert = true;
+  if (was) ssotPopReturn();
+}
+/**
+ * 浮層關掉（Esc、點外面、選好）後焦點回到打開它的地方（第 26 輪 V14）：
+ * 錨點還在就回錨點；選完重畫、錨點換新了，就回同一張表的那一列（表格鍵盤接著用）。
+ */
+function ssotPopReturn() {
+  const from = SSOT.popFrom;
+  SSOT.popFrom = null;
+  if (!from) return;
+  setTimeout(() => {
+    if (SSOT.pop) return;
+    const a = shadow.activeElement;
+    // 選項的動作自己把焦點放到別處（輸入框、別的浮層）：不搶回來
+    if (a && a !== doc.body && !getById('ssotPopWrap')?.contains(a) && a.isConnected) return;
+    // 從表格的某一列打開：回到那張表（選取列不變），J／K／Enter 接著用
+    if (from.tbl && root.querySelector('[data-ssot-tbl="' + CSS.escape(from.tbl) + '"]')) {
+      if (from.key) return ssotRefocus(from.tbl, from.key);
+      return root.querySelector('[data-ssot-tbl="' + CSS.escape(from.tbl) + '"]').focus({ preventScroll: true });
+    }
+    if (from.el && from.el.isConnected && typeof from.el.focus === 'function') from.el.focus({ preventScroll: true });
+  }, 0);
 }
 
 /**
@@ -465,6 +488,16 @@ function ssotPopClose() {
  */
 function ssotStatusPop(anchor, cfg) {
   if (!cfg || !cfg.options || !cfg.options.length) return;
+  // 記住從哪裡打開的（第 26 輪 V14）：關掉後焦點回到那顆鈕，或同一張表的那一列
+  const prevFocus = shadow.activeElement;
+  const fromEl = anchor && anchor.focus ? (anchor.matches && anchor.matches('button, [tabindex], a, input, select, textarea') ? anchor : anchor.closest && anchor.closest('button, [tabindex]')) : null;
+  const tr = anchor && anchor.closest ? anchor.closest('[data-ssot-key]') : null;
+  const tbl = anchor && anchor.closest ? anchor.closest('[data-ssot-tbl]') : null;
+  SSOT.popFrom = {
+    el: fromEl || (prevFocus && prevFocus !== doc.body && !getById('ssotPopWrap')?.contains(prevFocus) ? prevFocus : null),
+    tbl: tbl ? tbl.getAttribute('data-ssot-tbl') : '',
+    key: tr ? tr.getAttribute('data-ssot-key') : ''
+  };
   SSOT.pop = cfg;
   const w = getById('ssotPopWrap');
   const pop = getById('ssotPop');
@@ -644,13 +677,27 @@ function ssotOpenSource(src) {
   toast('來源：' + esc(ssotSourceLabel(src)));
 }
 
-/** 最新一則（排除已被回應掉的 AI 備註），給表格的「最新備註」欄。 */
+/** 備註的時間順序：day＋ts（同一秒的序號 .1、.2 也照字串排）；沒有 day 的舊資料排最前。 */
+const ssotNoteAt = n => String((n && n.day) || '') + ' ' + String((n && n.ts) || '');
+/** AI 備註裡的英文任務狀態（舊資料存成 Todo／Doing…）一律顯示中文。 */
+const SSOT_ST_ZH = { Todo: '待辦', Doing: '進行中', Review: '審核中', Done: '完成' };
+const ssotZhState = x => String(x || '').replace(/\b(Todo|Doing|Review|Done)\b/g, m => SSOT_ST_ZH[m]);
+/**
+ * 「最新備註」欄（第 26 輪 V26）：依 day＋ts 排序取最新，不是陣列最後一筆。
+ * 先看人寫的；沒有人寫的才看已套用的 AI 備註，再沒有才顯示待套用的 AI 備註；被「不要」掉的 AI 備註不顯示。
+ */
 function ssotNoteSummary(parent) {
   const list = ssotNotesOf(parent).filter(n => !n.aiRef && !ssotIsChange(n));
   if (!list.length) return { text: '', ai: false, count: 0 };
-  const last = list[list.length - 1];
+  const byAt = (a, b) => (ssotNoteAt(a) < ssotNoteAt(b) ? -1 : ssotNoteAt(a) > ssotNoteAt(b) ? 1 : 0);
+  const verdict = n => (n.aiNote ? ssotVerdictOf(n) : null);
+  const human = list.filter(n => !n.aiNote).sort(byAt);
+  const applied = list.filter(n => n.aiNote && verdict(n) && verdict(n).verdict === 'applied').sort(byAt);
+  const pending = list.filter(n => n.aiNote && !verdict(n)).sort(byAt);
+  const last = human[human.length - 1] || applied[applied.length - 1] || pending[pending.length - 1];
+  if (!last) return { text: '', ai: false, count: list.length };
   const src = last.aiNote ? ssotSourceLabel(last.source) : '';
-  const body = String(last.x || '');
+  const body = last.aiNote ? ssotZhState(last.x) : String(last.x || '');
   return {
     text: (src ? src + '：' : '') + body,
     full: body + (src ? '\n來源：' + src : ''),
@@ -714,7 +761,7 @@ function ssotNoteItem(n, target, opts) {
             )}>不要</button></span>`;
     return `<div class="ssot-n ai${v && v.verdict === 'dismissed' ? ' dim' : ''}" data-note-kind="ai"><span class="ssot-av ai" aria-hidden="true">${svg('sparkles', 12)}</span><div class="ssot-n-b">
       <div class="ssot-n-h"><b>AI</b><span class="ssot-chip info">AI 備註</span><span class="ssot-n-t">${esc(when)}</span></div>
-      <div class="ssot-n-x">${esc(n.x || '')}</div>
+      <div class="ssot-n-x">${esc(ssotZhState(n.x))}</div>
       ${src ? `<button class="ssot-src" type="button" title="${esc(ssotSourceQuote(n.source))}" ${bind('click', () => ssotOpenSource(n.source))}>${svg('link', 12)} ${esc(src)}</button>` : ''}
       ${acts}</div></div>`;
   }
@@ -870,4 +917,18 @@ function ssotRewriteBox(n, target, opts) {
     ssotAddNote(target.parent, text, { aiRef: id, verdict: 'applied' });
     repaint();
   })}>改寫後採用</button><button class="btn sm" type="button" ${bind('click', done)}>取消</button></span></div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* 讀取／上傳失敗（第 26 輪 26b）：一行錯誤＋重試，貼在原處，不用 toast 堆疊   */
+/* ------------------------------------------------------------------ */
+/** msg 是給人看的一般說法（不帶伺服器內部訊息）；onRetry 省略就只有那一行字。 */
+function ssotLoadErr(msg, onRetry, attrs) {
+  return `<div class="ssot-lerr" role="alert" data-ssot-lerr${attrs ? ' ' + attrs : ''}>${svg('warn', 13)}<span>${esc(msg || '讀不到，請再試一次')}</span>${
+    onRetry ? `<button type="button" class="btn sm" data-ssot-retry ${bind('click', event => { event.stopPropagation(); onRetry(); })}>重試</button>` : ''
+  }</div>`;
+}
+/** 讀取的上限（預設 20 秒）：卡住的請求不會讓畫面永遠停在「讀取中…」。 */
+function ssotTimeoutSignal(ms) {
+  return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms || 20000) : undefined;
 }

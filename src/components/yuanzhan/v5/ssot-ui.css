@@ -164,3 +164,8 @@
 .ssot-rw textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit}
 .ssot-rw{align-self:stretch;width:100%}
 .ssot-rw textarea.om-in{width:100%;max-width:none;height:auto;min-height:56px;padding:6px 8px}
+/* 第 26 輪 26b：讀取／上傳失敗的一行錯誤＋重試（貼在原處） */
+.ssot-lerr{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 0;font-size:12.5px;line-height:1.5;color:var(--danger,#ef8a82)}
+.ssot-lerr > svg{flex:none}
+.ssot-lerr > span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ssot-lerr > .btn{flex:none}

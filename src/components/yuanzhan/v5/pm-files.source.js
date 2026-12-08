@@ -735,6 +735,14 @@ async function pmfPreviewLoad(p, fileId) {
   }
   if (active) render();
 }
+/** 預覽讀取失敗的「重試」：清掉這一筆的快取，下一次畫面會重新換網址。 */
+function pmfPreviewRetry(p, f, o) {
+  const c = pmcState(p.id);
+  const id = (o && o.ref) || f.id;
+  if (c.sprev) delete c.sprev[id];
+  if (c.prev) delete c.prev[f.id];
+  render();
+}
 async function pmfDownload(p, f) {
   if (!OP_LIVE) return toast('示範檔案沒有實體內容');
   try {
@@ -818,7 +826,7 @@ function pmfPreviewPanel(p, f, opts) {
     const load = o.load();
     if (load.st === 'loading') inner = '<div class="ssot-dim pm-tk-none">讀取中…</div>';
     else if (load.st === 'denied') inner = `<div class="pmf-pv-only" data-pmf-denied>${svg('lock', 14)} 你沒有權限看這筆</div>`;
-    else if (load.st === 'err') inner = `<div class="pmf-pv-only">${esc(load.err)}</div>`;
+    else if (load.st === 'err') inner = ssotLoadErr(load.err || '讀不到預覽，請再試一次', () => (o.retry ? o.retry() : pmfPreviewRetry(p, f, o)), 'data-pmf-err');
     else {
       const data = load.data;
       const r2 = data && data.source === 'r2';
@@ -1137,6 +1145,15 @@ function pmfSysFolderPanel(p, f) {
     <div class="ssot-dim pmf-foot">${f.isSystem ? '系統資料夾不能改名、搬移或刪除' : '子資料夾的可見性不能比上一層寬'}</div>`;
 }
 
+/**
+ * 換短命網址走哪一條（第 26 輪 V28）：掛在專案上的檔走專案硬碟（伺服器先查這一列屬於這個專案）；
+ * 不掛專案的公司層級檔走共用上傳端點（伺服器照 canSeatReadAsset＋專案範圍查這一列看不看得到）。
+ * 兩條都由伺服器判斷權限，這裡只是選對路徑，不放寬任何一條。
+ */
+function pmfAssetUrlApi(a) {
+  if (a && a.projectId) return '/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey);
+  return '/api/company/operating/uploads?key=' + encodeURIComponent(a.objectKey);
+}
 /** 系統上傳檔的預覽：圖片／PDF／錄音用既有的下載網址（伺服器查權限）；其他格式下載看。 */
 function pmfSysPreviewData(p, a) {
   if (!OP_LIVE || !a.objectKey) {
@@ -1150,11 +1167,12 @@ function pmfSysPreviewData(p, a) {
   c.sprev[a.id] = { st: 'loading', at: Date.now() };
   (async () => {
     try {
-      const out = await pmApi('/api/company/operating/drive/uploads?projectId=' + encodeURIComponent(a.projectId) + '&key=' + encodeURIComponent(a.objectKey));
+      const out = await pmApi(pmfAssetUrlApi(a));
       const kind = a.kind === 'image' ? 'image' : a.kind === 'pdf' ? 'pdf' : a.kind === 'audio' ? 'audio' : a.kind === 'video' ? 'video' : 'other';
       c.sprev[a.id] = { st: 'ok', at: Date.now(), data: { source: 'r2', kind, url: kind === 'other' ? null : out.downloadUrl, body: { kind: 'unsupported' } } };
     } catch (e) {
-      c.sprev[a.id] = { st: /403|404|權限|找不到/.test(String(e && e.message)) ? 'denied' : 'err', err: e && e.message ? e.message : '讀不到預覽', at: Date.now() };
+      // 權限不足照舊顯示「沒有權限」；其他失敗（伺服器、連線、逾時）一行一般說法＋重試（第 26 輪 26b）
+      c.sprev[a.id] = { st: /403|404|權限|找不到/.test(String(e && e.message)) ? 'denied' : 'err', err: /連線|沒有回應/.test(String(e && e.message)) ? e.message : '讀不到預覽，請再試一次', at: Date.now() };
     }
     if (active) render();
   })();

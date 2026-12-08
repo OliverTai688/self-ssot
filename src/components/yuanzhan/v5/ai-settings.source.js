@@ -452,7 +452,7 @@ function asMonthClosePage(s, msgs) {
         <button type="button" class="btn sm pri" data-as-close-go ${bind('click', () => asCloseGo(s.monthClose))}>到金流繼續</button>
         <button class="btn sm ja-mob" onclick="jaToggleSheet()">${svg('layers', 12)} 記憶</button></div>
       <div class="as-close-w" data-as-close-warn>${svg('lock', 13)} 金流對話不能分享，也不能變成公司記憶；這裡只能讀，清單要到金流 › 帳務 › 月結處理</div>
-      <div class="ja-thread" id="jaThread">${JA.loadingMsgs === JA.active && !msgs.length ? '<div class="ja-empty-l">讀取中…</div>' : thread + list}</div>
+      <div class="ja-thread" id="jaThread">${jaThreadWait(msgs) || thread + list}</div>
       <div class="ja-comp as-close-c"><button type="button" class="as-close-in" data-as-close-new ${bind('click', () => asCloseNew())}>${svg('lock', 12)} 這個對話在金流繼續；在這裡輸入會開新的金流助理對話</button></div>
     </section>${awSide(s)}</div>`;
 }
