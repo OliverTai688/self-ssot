@@ -211,6 +211,19 @@ check('O-03：右側「檢查器｜實況」分段，預設在實況', !!r.root.
 check('O-03：本週實況——每個人的實況 WIP、信心、本人已確認', text(side()).includes('本週實況 · W37') && text(side()).includes('實況 WIP 2') && text(side()).includes('實況 WIP 2+1') && text(side()).includes('信心 3 / 5') && text(side()).includes('本人已確認'), text(side()).slice(0, 300))
 check('O-03：WIP 上限 3 只當參考、下一次訪談時間', text(side()).includes('上限 3 是約定的參考，不擋任何操作') && text(side()).includes('週五開放，48 小時內作答'))
 check('O-03：負責人看不到成員還沒確認的觀察（Lily 的「還差 Q&A」草稿）', !html().includes('還差 Q&A'))
+{
+  // V23：卡點的來源「第 N 題」點回原話——列出那個人的回答、標出那一題；再點一次收起
+  const qn = () => r.root.querySelector('[data-sitv-seat="yz"] [data-sitv-qn="2"]') as HTMLElement | null
+  check('V23 卡點來源的「第 2 題」是可以點的按鈕', qn()?.tagName === 'BUTTON', r.root.querySelector('[data-sitv-seat="yz"] .sitv-from')?.outerHTML)
+  qn()?.click()
+  await tick(40)
+  const on = r.root.querySelector('[data-sitv-ans-list="yz"] .sitv-ans.on')
+  check('V23 點「第 2 題」→ 宇星的原話列出來、第 2 題標出（「邀請函在等設計稿」）', on?.getAttribute('data-sitv-ans') === '2' && text(on).includes('邀請函在等設計稿') && r.root.querySelectorAll('[data-sitv-ans-list="yz"] .sitv-ans.on').length === 1, r.root.querySelector('[data-sitv-ans-list="yz"]')?.outerHTML)
+  check('V23 只展開被點的那個人（Lily 的原話不跟著打開）', !r.root.querySelector('[data-sitv-ans-list="lily"]'))
+  qn()?.click()
+  await tick(40)
+  check('V23 再點一次收起', !r.root.querySelector('[data-sitv-ans-list]'))
+}
 ;(Array.from(r.root.querySelectorAll('.sitv-lk')).find((b) => text(b).includes('develop interface')) as HTMLElement | undefined)?.click()
 await tick(60)
 check('O-03：點觀察跳到該項目的檢查器', r.root.querySelector('[data-om-insp]')?.getAttribute('data-om-insp') === 'tk:LAND-012', r.root.querySelector('[data-om-insp]')?.getAttribute('data-om-insp'))

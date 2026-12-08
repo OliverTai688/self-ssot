@@ -199,8 +199,9 @@ function stkDocChip(doc) {
 function stkDayLines(day = S.jday, k = STK_DONE, seen = new Set()) {
   const out = [];
   for (const who of Object.keys(DB.people)) {
+    const ln = typeof jdLineMap === 'function' ? jdLineMap(jcDoc(who, day)?.blocks) : null;
     stkWalk(jcDoc(who, day)?.blocks, null, (b, i, doc) => {
-      if (stkCounts(b, k)) out.push({ who: doc ? doc.author || who : who, b, day, where: doc ? docObjectLabel(doc) : 'L' + (i + 1) });
+      if (stkCounts(b, k)) out.push({ who: doc ? doc.author || who : who, b, day, where: doc ? docObjectLabel(doc) : 'L' + ((ln && ln.get(b.id)) || i + 1) });
     }, seen);
   }
   return out.sort((a, z) => (a.b.stk.at || 0) - (z.b.stk.at || 0));

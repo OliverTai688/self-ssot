@@ -8304,7 +8304,8 @@ function settingValue(key) {
   const bag = SETTINGS ? SETTINGS[f.section] : null;
   return bag && key in bag ? bag[key] : f.defaultValue;
 }
-const canSeeOrgSettings = () => !!(SETTINGS && SETTINGS.orgEditable);
+// 26i #10：共用帳號切成成員視角（示範站「用 Lily 的視角看」）時，組織設定照成員規則不出現——伺服器給的 orgEditable 是登入帳號的，畫面再看目前視角
+const canSeeOrgSettings = () => !!(SETTINGS && SETTINGS.orgEditable) && isOwner();
 const settingsSections = () => ['basic', 'personal'].concat(canSeeOrgSettings() ? ['org'] : []);
 function accountMenuHtml() {
   const owner = isOwner(),
@@ -8747,12 +8748,13 @@ function stkDocChip(doc) {
 function stkDayLines(day = S.jday, k = STK_DONE, seen = new Set()) {
   const out = [];
   for (const who of Object.keys(DB.people)) {
+    const ln = typeof jdLineMap === 'function' ? jdLineMap(jcDoc(who, day)?.blocks) : null;
     stkWalk(jcDoc(who, day)?.blocks, null, (b, i, doc) => {
       if (stkCounts(b, k)) out.push({
         who: doc ? doc.author || who : who,
         b,
         day,
-        where: doc ? docObjectLabel(doc) : 'L' + (i + 1)
+        where: doc ? docObjectLabel(doc) : 'L' + (ln && ln.get(b.id) || i + 1)
       });
     }, seen);
   }
@@ -13326,7 +13328,9 @@ function oiSourceIndex() {
     const book = books[sp][who] || {};
     for (const day of Object.keys(book)) {
       const blocks = book[day] && book[day].blocks || [];
-      blocks.forEach((b, i) => oiNoteSource(map, b, i + 1, day, who, ''));
+      // 26i #11：第幾行跟畫布同一個算法（舊範本收合後的行號），不是陣列位置
+      const ln = typeof jdLineMap === 'function' ? jdLineMap(blocks) : null;
+      blocks.forEach((b, i) => oiNoteSource(map, b, ln ? ln.get(b.id) || i + 1 : i + 1, day, who, ''));
     }
   }
   (DB.docObjects || []).forEach(d => (d.secs || []).forEach(sec => ensureSecBlocks(sec).forEach((b, i) => oiNoteSource(map, b, i + 1, d.day, d.author, d.id))));
@@ -20142,8 +20146,10 @@ doc.addEventListener('keydown', e => {
    ================================================================== */
 
 /** 目前正在編輯的那一格；空字串代表沒有任何格子在編輯中。 */
+/** next：編輯中按下另一格（pointerdown）時記下那一格，存檔重畫後直接打開它（26i fix1）。 */
 const TC = {
-  at: ''
+  at: '',
+  next: null
 };
 /** 資料種類 → 怎麼找到它、誰能改、怎麼存。 */
 const CELL_KINDS = {};
@@ -20211,6 +20217,15 @@ function tcKeys(event, element) {
  */
 function tcSave(kind, id, k, value) {
   if (TC.at !== tcAt(kind, id, k)) return;
+  // 26i fix1：快速切格——按下第二格的那一下，第一格的存檔重畫會把第二格換掉、點擊被吃掉；
+  // 存完（含重畫）再把使用者剛按的那一格打開
+  const next = TC.next;
+  TC.next = null;
+  const out = tcSaveNow(kind, id, k, value);
+  if (next && !TC.at && tcAt(next.kind, next.id, next.k) !== tcAt(kind, id, k)) tcEdit(next.kind, next.id, next.k);
+  return out;
+}
+function tcSaveNow(kind, id, k, value) {
   TC.at = '';
   const spec = CELL_KINDS[kind],
     rec = tcRec(kind, id);
@@ -20240,6 +20255,16 @@ function tcSave(kind, id, k, value) {
   }
   if (eff === false) return render();
   commit('update', spec.ent, spec.label(rec), () => eff || ['已更新'], () => Object.assign(rec, before));
+}
+/**
+ * 輸入框離開（blur）時存檔，但延到這一輪事件跑完再存。
+ * 重畫（innerHTML）會移除正在編輯的輸入框，瀏覽器在移除途中同步觸發 blur；
+ * 若在 blur 裡又重畫，會撞上「Failed to set innerHTML…moved in a blur event handler」
+ * （V07：點格子後立刻貼上）。值在 blur 當下就取好，存檔本身照舊。
+ */
+function tcBlur(kind, id, k, value) {
+  if (TC.at !== tcAt(kind, id, k)) return;
+  queueMicrotask(() => tcSave(kind, id, k, value));
 }
 /** 開關型欄位不需要編輯器：點一下就是換一個值。 */
 function tcToggle(kind, id, k) {
@@ -20292,15 +20317,15 @@ function tcCell(o) {
     const t = o.type === 'date' ? 'date' : 'text';
     const im = o.type === 'num' ? ' inputmode="decimal"' : '';
     return `<input type="${t}"${im} ${common} value="${esc(raw)}" ${bind("blur", (event, element) => {
-      tcSave(o.kind, o.id, o.k, element.value);
+      tcBlur(o.kind, o.id, o.k, element.value);
     })}>`;
   }
-  if (raw === '') return `<button class="cf-gap" aria-label="${aria}" ${bind("click", (event, element) => {
+  if (raw === '') return `<button class="cf-gap" aria-label="${aria}" data-tc-kind="${esc(o.kind)}" data-tc-id="${esc(o.id)}" data-tc-k="${esc(o.k)}" ${bind("click", (event, element) => {
     event.stopPropagation();
     tcEdit(o.kind, o.id, o.k);
   })}>${svg('plus', 11)} ${esc(o.gap || o.lb || '')}</button>`;
   const cls = 'tc-v' + (o.type === 'num' ? ' n' : '') + (o.type === 'select' || o.type === 'date' ? ' tc-pick' : '') + (o.cls ? ' ' + o.cls : '');
-  return `<button class="${cls}" aria-label="${aria}" title="點一下改" ${o.style ? `style="${o.style}"` : ''} ${bind("click", (event, element) => {
+  return `<button class="${cls}" aria-label="${aria}" data-tc-kind="${esc(o.kind)}" data-tc-id="${esc(o.id)}" data-tc-k="${esc(o.k)}" title="點一下改" ${o.style ? `style="${o.style}"` : ''} ${bind("click", (event, element) => {
     event.stopPropagation();
     tcEdit(o.kind, o.id, o.k);
   })}>${disp}</button>`;
@@ -20381,6 +20406,24 @@ tcReg('filing', {
   why: () => '歸帳是記帳者的工作',
   label: dr => dr.t,
   save: (dr, k, v) => cfDraftSet(dr.id, k, v)
+});
+
+/* 26i fix1：編輯中按下另一個可編輯格——記下來，等這一格存完重畫再打開它（見 tcSave） */
+root.addEventListener('pointerdown', e => {
+  if (!TC.at) {
+    TC.next = null;
+    return;
+  }
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  const b = t && t.closest ? t.closest('[data-tc-kind]') : null;
+  TC.next = b ? {
+    kind: b.dataset.tcKind,
+    id: b.dataset.tcId,
+    k: b.dataset.tcK
+  } : null;
+}, {
+  capture: true,
+  signal: controller.signal
 });
 
 /* ==================================================================
@@ -43044,7 +43087,15 @@ function frRows() {
   all.sort((a, b) => rank[a.group] - rank[b.group] || (a.group === 'done' ? (b.doneOn || '').localeCompare(a.doneOn || '') : a.due.localeCompare(b.due)) || a.title.localeCompare(b.title));
   return all;
 }
+/** V29：寄紙本這種系統判斷的列，現在打不了勾時回一句原因（方框畫成不可用，展開也寫這句）；可以打勾回 ''。 */
+function frBoxLock(x) {
+  if (x.rule.sys !== 'mail' || x.done || x.skipped || !x.judge || (x.judge.todo || []).length) return '';
+  const m = frEndMonth(x.rule.freq, x.period);
+  return `${Number(String(m).slice(5))} 月還沒過完，月底後才知道要寄哪些紙本憑證，現在還不能打勾`;
+}
 function frBox(x) {
+  const lock = frBoxLock(x);
+  if (lock) return `<span class="fr-box dis" title="${esc(lock)}" data-fr-lock aria-hidden="true"></span>`;
   return `<span class="fr-box${x.done ? ' on' : x.skipped ? ' skip' : ''}" aria-hidden="true">${x.done ? svg('check', 12) : x.skipped ? svg('skip', 11) : ''}</span>`;
 }
 function frEvidenceCell(x) {
@@ -43139,7 +43190,7 @@ function frAfter(x, span) {
         ${btn('取消', () => {
       S.fr.open = '';
       render();
-    })}${btn(svg('check', 12) + ` 標記已寄出（${j.todo.length} 張）`, () => frMarkMailed(x), 'pri')}</div>` : `<div class="fr-x-done">${svg('inbox', 13)}<span>${esc(j.text)}</span></div>`;
+    })}${btn(svg('check', 12) + ` 標記已寄出（${j.todo.length} 張）`, () => frMarkMailed(x), 'pri')}</div>` : `<div class="fr-x-done" ${frBoxLock(x) ? 'data-fr-lock-why' : ''}>${svg(frBoxLock(x) ? 'clock' : 'inbox', 13)}<span>${esc(frBoxLock(x) || j.text)}</span></div>`;
     if (batches.length) body += `<div class="fr-batches">${batches.map(b => `<span>${esc(b.sentOn)} 寄出 ${b.txns.length} 張 · ${esc(person(b.by))}${b.note ? ' · ' + esc(b.note) : ''}</span>`).join('')}</div>`;
   } else {
     body = `<div class="fr-x-f"><label>完成日期 <input type="date" class="om-in" value="${esc(d.on || TODAY)}" aria-label="完成日期" ${set('on')}></label>
@@ -43515,7 +43566,7 @@ cfPaintTabs = function () {
     const idx = face.from + i;
     return `<button class="tab ${S.tab === idx ? 'on' : ''}" role="tab" aria-selected="${S.tab === idx}" ${bind("click", (event, element) => {
       setTab(idx);
-    })}>${CF_TABS[idx][1]}</button>`;
+    })}>${esc(cfTabLabel(CF_TABS[idx][0], CF_TABS[idx][1]))}</button>`;
   }).join('')}</div>`;
 };
 /** 節奏面的徽章：逾期的件數（設計 F-01 左樹的「!1」）。 */
@@ -44704,12 +44755,12 @@ oiJump = function (rid) {
 const jdBaseJaJump = jaJumpLine;
 jaJumpLine = function (day, author, bid) {
   const back = jdBackTo() || {};
-  const line = (journals.team[author]?.[day]?.blocks || []).findIndex(b => b.id === bid);
+  const line = jdLineOf(journals.team[author]?.[day]?.blocks || [], bid);
   if (!jdGoLine(day, author, bid, {
     from: back.from === 'AI' ? 'AI 引用' : back.from || 'AI 引用',
     back: back.back,
     backLabel: back.backLabel,
-    what: person(author) + ' 的那一行' + (line >= 0 ? ' L' + (line + 1) : '')
+    what: person(author) + ' 的那一行' + (line ? ' L' + line : '')
   })) toast('已跳到 ' + jdMD(day) + '；那一行已不在');
 };
 // 訊號（詢問與回覆、通知…）「跳到那一行」：原本的定位與閃爍照舊，多一條來源條
@@ -44883,9 +44934,8 @@ function joDockable() {
   return joOn() && !joPhone();
 }
 function joLineOf(who, day, bid) {
-  const blocks = journals.team[who]?.[day]?.blocks || [];
-  const i = blocks.findIndex(b => b.id === bid);
-  return i >= 0 ? i + 1 : 0;
+  // 26i #11：跟畫布行號同一個算法（jdLineMap）
+  return jdLineOf(journals.team[who]?.[day]?.blocks || [], bid);
 }
 function joWhere(o) {
   if (!o) return '';
@@ -45296,7 +45346,7 @@ function joDocHome(d) {
       if (i >= 0) return {
         who: w,
         day,
-        line: i + 1,
+        line: jdLineOf(book[day].blocks, book[day].blocks[i].id),
         bid: book[day].blocks[i].id
       };
     }
@@ -48285,7 +48335,9 @@ function pmdNums(p) {
   const cur = pmCurrentStage(p.id);
   const ms = pmMilestones(p.id);
   const done = ms.filter(m => m.state === 'done').length;
-  const open = pmLinked(p.id).filter(x => !x.done);
+  // V25：「待處理任務」跟下面「現在要處理」表是同一份（pmdNowTasks）——數字是 1 時表上一定有那一件
+  const open = pmdNowTasks(p);
+  const later = pmLinked(p.id).filter(x => !x.done).length - open.length;
   const late = open.filter(x => x.late).length;
   const waiting = open.filter(x => x.issue && pmIsReview(x.issue) && x.issue.reviewResult === 'IN_REVIEW').length;
   const bySrc = ['計劃', '營運', '日誌', '會議'].map(g => [g, open.filter(x => PM_SRC_GROUP[x.kind] === g).length]).filter(x => x[1]);
@@ -48307,7 +48359,7 @@ function pmdNums(p) {
     label: '待處理任務',
     value: String(open.length),
     tone: late ? 'danger' : open.length ? 'warn' : '',
-    tip: (bySrc.map(([g, n]) => g + ' ' + n).join('、') || '沒有') + (late || waiting ? `；其中逾期 ${late}、等審核 ${waiting}` : '')
+    tip: (bySrc.map(([g, n]) => g + ' ' + n).join('、') || '沒有') + (late || waiting ? `；其中逾期 ${late}、等審核 ${waiting}` : '') + (later > 0 ? `；另有 ${later} 件一週內不到期` : '')
   },
   // 26h：「待整理檔案」是整理專案硬碟的入口，只對可以整理的人畫（只能檢視的成員歸不了檔，伺服器同一條）
   ...(pmCanLinkTo(p) ? [{
@@ -48353,10 +48405,13 @@ function pmdLadder(p) {
 }
 
 /** 「現在要處理」：待審、已退回、逾期、一週內到期的任務＋收件匣待整理、會議缺結論。 */
-function pmdNowRows(p) {
+function pmdNowTasks(p) {
   const soon = dadd(TODAY, 7);
   const rank = x => x.late ? 0 : x.issue && pmIsReview(x.issue) && x.issue.reviewResult === 'IN_REVIEW' ? 1 : x.issue && x.issue.reviewResult === 'CHANGES_REQUESTED' ? 2 : 3;
-  const rows = pmLinked(p.id).filter(x => !x.done).filter(x => x.late || x.due && x.due <= soon || x.issue && pmIsReview(x.issue) && ['IN_REVIEW', 'CHANGES_REQUESTED'].includes(x.issue.reviewResult)).sort((a, b) => rank(a) - rank(b) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+  return pmLinked(p.id).filter(x => !x.done).filter(x => x.late || x.due && x.due <= soon || x.issue && pmIsReview(x.issue) && ['IN_REVIEW', 'CHANGES_REQUESTED'].includes(x.issue.reviewResult)).sort((a, b) => rank(a) - rank(b) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+}
+function pmdNowRows(p) {
+  const rows = pmdNowTasks(p);
   const extra = [];
   const unfiled = pmUnfiled(p.id);
   // 26h：收件匣待整理與「歸檔」只給可以整理專案硬碟的人；會議缺結論的「寫結論」只給改得了那場會議的人
@@ -54261,6 +54316,11 @@ const CF_NAV = [{
     owner: true
   }]
 }];
+/** 頁面選單（金流子分頁、麵包屑下拉）的名稱跟左樹同一份：成員看到「我的憑證」，負責人看到「憑證庫」。 */
+function cfTabLabel(k, fallback) {
+  for (const g of CF_NAV) for (const it of g.items) if (it.k === k) return typeof it.label === 'function' ? it.label() : it.label;
+  return fallback;
+}
 function cfNavModel() {
   const cur = S.wb === 'money' ? cfKey() : '';
   return CF_NAV.filter(g => !g.owner || isOwner()).map(g => ({
@@ -63733,8 +63793,11 @@ const GS_LEGACY = [{
   to: '營運 › 總表',
   d: '這兩頁已移除（資料保留），舊連結轉到總表。',
   run: () => nav('operating', 0)
-}, {
+},
+// 26i：承諾只給負責人（跟 ⌘K 頁面來源、專案左樹同一條）
+{
   t: '承諾',
+  owner: true,
   alias: '承諾 commit 內部承諾 外部承諾',
   to: '專案 › 承諾',
   d: '承諾列與履行紀錄在專案左樹的「承諾」。',
@@ -63836,13 +63899,101 @@ function gsSignOut() {
   root.appendChild(f);
   if (typeof f.requestSubmit === 'function') f.requestSubmit();else f.submit();
 }
+/* ------------------------------------------------------------------ */
+/* 第 26i 輪 V13／V22：⌘K 頁名直達（「帳本」「月結」「訊號」「總表」）＋實況訪談入口  */
+/* 只列這個人進得去的頁：模組看左軌有沒有那一顆；金流照左樹（cfNavModel，成員本來就沒有帳本、月結）；  */
+/* 負責人專用的節點（承諾、LINE 官方帳號、匯入 LINE 對話）只給負責人。                               */
+/* ------------------------------------------------------------------ */
+function gsGoTree(wb, sel) {
+  if (space !== 'team') switchSpace('team');
+  const b = gsRailButtons().find(x => gsRailWb(x) === wb);
+  if (S.wb !== wb) {
+    if (b) b.click();else nav(wb, 0);
+  }
+  const el = root.querySelector('#inner ' + sel) || root.querySelector('#gsTree ' + sel);
+  if (el) el.click();
+}
+function gsOpTab(name) {
+  const w = WB.find(x => x.id === 'operating');
+  const i = w ? w.tabs.indexOf(name) : -1;
+  return i >= 0 ? i : 0;
+}
+function gsLiveInterview() {
+  if (space !== 'team') switchSpace('team');
+  // 右側「實況」掛在營運「今天」（sitvSideOn）：負責人看本週實況、成員看我的實況
+  if (typeof omNode === 'function') omNode('today');else nav('operating', 0);
+  if (typeof SITV === 'object' && SITV) {
+    SITV.tab = 'live';
+    SITV.view = '';
+  }
+  S.omOpen = false;
+  render();
+}
+function gsPageItems() {
+  if (space !== 'team') return [];
+  const mods = new Set(gsRailButtons().map(gsRailWb).filter(Boolean));
+  const out = [];
+  const add = (mod, t, run, alias, ic) => {
+    if (mods.has(mod)) out.push({
+      g: '頁面',
+      t,
+      h: (WB.find(x => x.id === mod) || {}).nm || '',
+      alias: alias || '',
+      ic: ic || (WB.find(x => x.id === mod) || {}).ic || 'goto',
+      gsPage: true,
+      d: '',
+      run
+    });
+  };
+  // 模組本身
+  gsRailButtons().forEach(b => {
+    const wb = gsRailWb(b),
+      w = WB.find(x => x.id === wb);
+    if (w) add(wb, w.nm, () => {
+      if (space !== 'team') switchSpace('team');
+      b.click();
+    }, '模組', w.ic);
+  });
+  // 營運
+  if (typeof omNode === 'function') {
+    [['總表', 'all', '營運總表'], ['今天', 'today', ''], ['我的', 'mine', '我的工作'], ['待收尾', 'wrap', ''], ['日期待補', 'nodate', '']].forEach(([t, k, a]) => add('operating', t, () => omNode(k), a));
+  }
+  [['日曆', '日曆'], ['甘特', '甘特'], ['節奏', '熱力']].forEach(([t, tab]) => add('operating', t, () => nav('operating', gsOpTab(tab)), tab === t ? '' : tab));
+  add('operating', isOwner() ? '配置' : '我的配置', () => nav('capacity', 0), '容量 週配置');
+  add('operating', isOwner() ? '出勤' : '我的出勤', () => nav('capacity', 3), '出勤紀錄');
+  add('operating', '實況訪談', gsLiveInterview, '實況 每週實況 本週實況 我的實況 check-in 訪談', 'clock');
+  // 專案
+  add('project', '專案總表', () => gsGoTree('project', '[data-pm-tree="index"]'), '總表');
+  add('project', '我的專案', () => gsGoTree('project', '[data-pm-tree="mine"]'), '');
+  if (isOwner()) add('project', '承諾', () => gsGoTree('project', '[data-pm-tree="commit"]'), '內部承諾 外部承諾');
+  add('project', '文件庫', () => gsGoTree('project', '[data-pm-tree="files"]'), '文件 檔案');
+  // 金流：照左樹（角色由 cfNavModel 決定）
+  if (typeof cfNavModel === 'function') cfNavModel().forEach(g => (g.items || []).forEach(it => add('money', it.label, () => {
+    if (space !== 'team') switchSpace('team');
+    if (typeof cfGo === 'function') cfGo(it.key);else it.go();
+  }, g.label)));
+  // 訊號
+  if (typeof srGo === 'function') {
+    [['詢問與回覆', 'rq'], ['提醒', 'remind'], ['系統發現', 'find'], ['通知', 'notify'], ['收工檢查', 'close'], ['我的 LINE 與推播', 'myline'], ['處理紀錄', 'handled']].forEach(([t, k]) => add('signal', t, () => srGo(k, k === 'rq' ? {
+      src: ''
+    } : null)));
+    if (isOwner()) [['LINE 官方帳號', 'official'], ['匯入 LINE 對話', 'import']].forEach(([t, k]) => add('signal', t, () => srGo(k)));
+  }
+  return out;
+}
+/** 頁名排序：完全一樣（或去掉「我的」一樣）＝0，開頭一樣＝1，其他＝2。 */
+function gsPageRank(i, lq) {
+  const t = String(i.t || '').toLowerCase();
+  if (t === lq || t.replace(/^我的\s*/, '') === lq) return 0;
+  return t.startsWith(lq) ? 1 : 2;
+}
 const gsBaseBuildCmdk = buildCmdk;
 buildCmdk = function () {
   // 成員不能直接記帳（伺服器 SSOT-10；建立選單同一條規則）：⌘K 不列「新增交易」
   const base = gsBaseBuildCmdk().filter(i => isOwner() || i.t !== '新增交易');
   base.push(...gsAccountItems());
   if (space !== 'team') return base;
-  const legacy = GS_LEGACY.map(x => ({
+  const legacy = GS_LEGACY.filter(x => !x.owner || isOwner()).map(x => ({
     g: GS_LEGACY_G,
     t: x.t,
     h: x.to,
@@ -63851,7 +64002,7 @@ buildCmdk = function () {
     run: x.run,
     gsLegacy: x
   }));
-  return [...legacy, ...base];
+  return [...legacy, ...gsPageItems(), ...base];
 };
 const gsBaseFilterCmdk = filterCmdk;
 filterCmdk = function (q) {
@@ -63875,8 +64026,11 @@ filterCmdk = function (q) {
     const match = i => ((i.t || '') + (i.h || '') + (i.g || '') + (i.alias || '')).toLowerCase().includes(lq);
     const day = pool.filter(i => i.jdDay && match(i) || i.jdDay);
     const legacy = pool.filter(i => i.gsLegacy && match(i));
-    const rest = pool.filter(i => !i.gsLegacy && !i.jdDay && match(i));
-    hits = [...legacy, ...day, ...rest];
+    // 26i：頁名完全一樣的排第一列（「帳本」→ 金流 › 帳本），其次舊名稱、其他相符的頁、其他
+    const pages = pool.filter(i => i.gsPage && match(i)).sort((a, b) => gsPageRank(a, lq) - gsPageRank(b, lq));
+    const exact = pages.filter(i => gsPageRank(i, lq) === 0);
+    const rest = pool.filter(i => !i.gsLegacy && !i.jdDay && !i.gsPage && match(i));
+    hits = [...exact, ...legacy, ...pages.filter(i => !exact.includes(i)), ...day, ...rest];
     if (group !== 'obj' && space === 'team') {
       hits.push({
         g: '動作',
@@ -63896,7 +64050,7 @@ filterCmdk = function (q) {
       });
     }
   } else {
-    const base = pool.filter(i => !i.gsLegacy).slice(0, 15);
+    const base = pool.filter(i => !i.gsLegacy && !i.gsPage).slice(0, 15);
     // 空白狀態（G-04 第二張）：現在需要你、最近打開、跳到（模組直達）；新增類在 C 或打「新增」。
     hits = group === 'act' ? base : group === 'obj' ? base : [...gsNeedNow(), ...GS.recent.filter(r => cmdkItems.includes(r.src)).map(r => ({
       ...r.src,
@@ -63962,8 +64116,8 @@ function gsPaintPreview() {
     return;
   }
   const title = i.gsLegacy ? i.h : i.t;
-  const desc = i.d ? i.d : i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
-  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsCreate || i.gsAsk || i.gsJLine ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
+  const desc = i.d ? i.d : i.gsPage ? '前往 ' + (i.h && i.h !== i.t ? i.h + ' › ' : '') + i.t + '。' : i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
+  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsPage || i.gsCreate || i.gsAsk || i.gsJLine ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
 }
 /* ------------------------------------------------------------------ */
 /* 第 26 輪 V35：⌘K 也搜日誌行文字                                       */
@@ -63976,7 +64130,9 @@ function gsJournalLineHits(q) {
   if (n.length < 2 || typeof journals !== 'object' || !journals) return [];
   const out = [];
   const scan = (book, who, sp) => Object.keys(book || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().forEach(day => {
-    ((book[day] || {}).blocks || []).forEach((b, i) => {
+    const ln = typeof jdLineMap === 'function' ? jdLineMap((book[day] || {}).blocks) : null;
+    ((book[day] || {}).blocks || []).forEach((b, i0) => {
+      const i = (ln && ln.get(b && b.id) || i0 + 1) - 1; // 26i #11：行號跟畫布同一個算法
       if (out.length >= GS_JL_MAX || !b || !b.id) return;
       const t = String(b.text || '').replace(/\s+/g, ' ').trim();
       if (!t || !t.toLowerCase().includes(n)) return;
@@ -64051,7 +64207,7 @@ runCmdk = function (n) {
 function gsPeekCmdk(n) {
   const h = (runtime._hits || [])[n];
   if (!h) return;
-  if (h.gsLegacy || h.gsMod || h.gsCreate || h.gsAsk) return runCmdk(n);
+  if (h.gsLegacy || h.gsMod || h.gsPage || h.gsCreate || h.gsAsk) return runCmdk(n);
   closeCmdk();
   const realNav = nav,
     before = S.stack.length;
@@ -64366,7 +64522,9 @@ function gsPaintInspector() {
   segs.forEach(x => x.classList.add('gs-absorbed'));
   const opts = !open ? gsModuleOpts() : new Map();
   const modOn = [...opts.entries()].find(([, b]) => b.classList.contains('on') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true');
-  if (modOn && GS.itab !== 'log' && !(GS.itab === 'ai' && !opts.has('AI'))) GS.itab = modOn[0] === '檢查器' ? 'insp' : modOn[0] === 'AI' ? 'ai' : 'x:' + modOn[0];
+  // 26i #8：模組自己有「紀錄」分段（帳本、報帳進度、確認文件、月結）時，容器的「紀錄」不再多一顆——只留模組那一個
+  const modLog = opts.has('紀錄');
+  if (modOn && (GS.itab !== 'log' || modLog) && !(GS.itab === 'ai' && !opts.has('AI'))) GS.itab = modOn[0] === '檢查器' ? 'insp' : modOn[0] === 'AI' ? 'ai' : 'x:' + modOn[0];
   if (GS.itab.startsWith('x:') && !opts.has(GS.itab.slice(2))) GS.itab = 'insp';
   const bar = dr.querySelector('.gs-itabs');
   if (bar) {
@@ -64381,7 +64539,7 @@ function gsPaintInspector() {
       b.addEventListener('click', () => gsSetITab('x:' + t));
       bar.insertBefore(b, logBtn);
     });
-    if (logBtn) logBtn.hidden = false;
+    if (logBtn) logBtn.hidden = modLog;
     bar.querySelectorAll('[data-gs-itab]').forEach(b => {
       const on = b.dataset.gsItab === GS.itab;
       b.classList.toggle('on', on);
@@ -67802,11 +67960,13 @@ function jfRefLines(ty, rid) {
   const out = [];
   for (const w of Object.keys(journals.team || {})) {
     for (const day of Object.keys(journals.team[w] || {})) {
-      (journals.team[w][day].blocks || []).forEach((b, i) => {
+      const bl = journals.team[w][day].blocks || [],
+        ln = jdLineMap(bl);
+      bl.forEach(b => {
         if (b.t === 'obj' && b.obj && b.obj.ty === ty && b.obj.rid === rid) out.push({
           who: w,
           day,
-          line: i + 1
+          line: ln.get(b.id) || 0
         });
       });
     }
@@ -67904,8 +68064,56 @@ enhanceView = function () {
   jfBaseEnhance.apply(this, arguments);
   root.querySelector('#gsSave')?.classList.toggle('jf-keep', S.wb === 'journal');
   // J-03-b：看過去的日子、或從別處跳進某一行時，每行左邊標行號（來源條寫「來源行 L4」就是對這個）
-  root.querySelector('#jcMine')?.classList.toggle('jd-ln', space === 'team' && S.wb === 'journal' && (S.jday !== TODAY || !!JD.arrive));
+  const mine = root.querySelector('#jcMine');
+  const ln = space === 'team' && S.wb === 'journal' && (S.jday !== TODAY || !!JD.arrive);
+  mine?.classList.toggle('jd-ln', ln);
+  // 26i #11：行號跟來源條同源——都是那一天日誌 blocks 的位置（joLineOf／jdGoLine 用的那一份），不是畫面上數第幾個方塊
+  if (mine && ln) jfPaintLines(mine);
 };
+/**
+ * 26i #11（J-03-b）：一天日誌的「第幾行」只有這一個算法，畫布、來源條、物件索引、檔案被引用的行都用它。
+ * 舊格式的範本（h2「Standup」＋h3 段落）打開那一天時會被 migrateLegacyTemplateBlocks 收成一張文件物件（一行），
+ * 還沒打開過的日子若直接數陣列，會比畫布多算那幾行（畫布 L2、來源條 L4）。這裡照收合後的樣子數，不改資料：
+ * 範本標題那一行＝1 行（收合後的物件沿用它的 id），範本裡的物件各 1 行，範本裡的文字併進那一行。
+ */
+function jdLineMap(blocks) {
+  const map = new Map();
+  const arr = Array.isArray(blocks) ? blocks : [];
+  const isTpl = b => {
+    if (!b || b.t !== 'h2' || typeof DOC_METAS !== 'object') return false;
+    const t = String(b.text || '').trim().toLowerCase();
+    return Object.entries(DOC_METAS).some(([k, m]) => m && String(m.nm || '').toLowerCase() === t || k.toLowerCase() === t);
+  };
+  let n = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const b = arr[i];
+    if (!isTpl(b)) {
+      map.set(b && b.id, ++n);
+      continue;
+    }
+    const head = ++n;
+    map.set(b.id, head);
+    let j = i + 1;
+    for (; j < arr.length && arr[j].t !== 'h1' && arr[j].t !== 'h2'; j++) map.set(arr[j].id, arr[j].t === 'obj' ? ++n : head);
+    i = j - 1;
+  }
+  return map;
+}
+/** 某一行（bid）在那一天是第幾行；找不到回 0。 */
+function jdLineOf(blocks, bid) {
+  return jdLineMap(blocks).get(bid) || 0;
+}
+function jfLineMap() {
+  const blocks = journals.team[DB.me] && journals.team[DB.me][S.jday] && journals.team[DB.me][S.jday].blocks || [];
+  return jdLineMap(blocks);
+}
+function jfPaintLines(mine) {
+  const at = jfLineMap();
+  mine.querySelectorAll('#doc .eb[data-id]').forEach(el => {
+    const n = at.get(el.dataset.id);
+    if (n) el.dataset.jdLn = 'L' + n;else delete el.dataset.jdLn;
+  });
+}
 
 /* ==================================================================
    實況訪談（RES-048 ITV-2～5）—— 營運右側「實況」分頁＋今天的「實況」欄
@@ -67968,7 +68176,8 @@ const SITV = {
   playing: null,
   stt: null,
   sttModel: '',
-  sug: {}
+  sug: {},
+  quote: ''
 };
 const sitvMd = iso => {
   const d = new Date(new Date(iso).getTime() + 8 * 3600 * 1000);
@@ -68413,6 +68622,18 @@ function sitvJump(ref) {
   SITV.tab = 'insp';
   render();
 }
+/** V23：卡點來源的「第 N 題」→ 那個人的原話列出來、那一題標出並捲到看得到；再點一次收起。 */
+function sitvQuote(seat, n) {
+  const k = seat + ':' + n;
+  SITV.quote = SITV.quote === k ? '' : k;
+  if (SITV.quote) runtime._afterRender = () => {
+    const el = root.querySelector(`[data-sitv-ans-list="${seat}"] .sitv-ans.on`);
+    if (el && el.scrollIntoView) el.scrollIntoView({
+      block: 'nearest'
+    });
+  };
+  render();
+}
 function sitvSourceLine(o) {
   const qs = (o.quotes || []).filter(x => x.kind !== 'task');
   return qs.map(x => `<span class="sitv-src">${svg('link', 12)}<span>${esc(x.label)}</span></span>`).join('');
@@ -68423,10 +68644,17 @@ function sitvTeamPanel(d) {
   const answered = (d.team || []).map(t => t.answeredAt).filter(Boolean).sort();
   const rows = (d.team || []).map(t => {
     const obs = t.observations || [];
-    const nums = [...new Set(obs.flatMap(o => (o.quotes || []).filter(x => x.kind === 'answer').map(x => (String(x.label).match(/第 (\d) 題/) || [])[1]).filter(Boolean)))].sort();
+    // V23：每一題的原話（本人確認過的觀察所引用的那一段），「第 N 題」點了在下面列出、標出那一題
+    const ans = {};
+    obs.forEach(o => (o.quotes || []).filter(x => x.kind === 'answer').forEach(x => {
+      const n = (String(x.label).match(/第 (\d) 題/) || [])[1];
+      if (n && !(n in ans)) ans[n] = String(x.text || '');
+    }));
+    const nums = Object.keys(ans).sort();
+    const pick = String(SITV.quote || '').startsWith(t.seat + ':') ? SITV.quote.slice(t.seat.length + 1) : '';
     const doing = obs.filter(o => o.code === 'doing');
     const line = (tag, tone, list, fmt) => list.length ? `<div class="sitv-ol"><span class="ssot-tag ${tone}">${tag}</span><span class="sitv-ot">${list.map(o => o.itemRef ? `<button type="button" class="sitv-lk" ${bind('click', () => sitvJump(o.itemRef))}>${esc(fmt(o))}</button>` : `<span>${esc(fmt(o))}</span>`).join('、')}</span></div>` : '';
-    const body = obs.length ? line('一致', 'ok', doing, o => o.itemLabel) + line('卡點', 'warn', obs.filter(o => o.code === 'blocked'), sitvItemWithValue) + line('等外部', 'warn', obs.filter(o => o.code === 'waiting'), sitvItemWithValue) + `<div class="sitv-from">${svg('link', 12)}<span>實況訪談 ${esc(wk)} · ${esc(person(t.seat))}${nums.length ? ' · 第 ' + nums.join('、') + ' 題' : ''}</span><span class="ssot-chip ok">本人已確認</span></div>` : `<div class="ssot-dim sitv-none">${t.status === 'skipped' ? '這週跳過' : t.status === 'answered' ? '回答了，還沒有本人確認的觀察' : '這週還沒有本人確認的實況'}</div>`;
+    const body = obs.length ? line('一致', 'ok', doing, o => o.itemLabel) + line('卡點', 'warn', obs.filter(o => o.code === 'blocked'), sitvItemWithValue) + line('等外部', 'warn', obs.filter(o => o.code === 'waiting'), sitvItemWithValue) + `<div class="sitv-from">${svg('link', 12)}<span>實況訪談 ${esc(wk)} · ${esc(person(t.seat))}</span>${nums.map(n => `<button type="button" class="sitv-lk sitv-qn${n === pick ? ' on' : ''}" data-sitv-qn="${esc(n)}" aria-expanded="${n === pick}" ${bind('click', () => sitvQuote(t.seat, n))}>第 ${esc(n)} 題</button>`).join('')}<span class="ssot-chip ok">本人已確認</span></div>` + (pick ? `<div class="sitv-ans-list" data-sitv-ans-list="${esc(t.seat)}">${nums.map(n => `<div class="sitv-ans${n === pick ? ' on' : ''}" data-sitv-ans="${esc(n)}"><em>第 ${esc(n)} 題</em><span>「${esc(ans[n])}」</span></div>`).join('')}</div>` : '') : `<div class="ssot-dim sitv-none">${t.status === 'skipped' ? '這週跳過' : t.status === 'answered' ? '回答了，還沒有本人確認的觀察' : '這週還沒有本人確認的實況'}</div>`;
     return `<div class="sitv-p" data-sitv-seat="${esc(t.seat)}"><div class="sitv-ph">${sitvAvatar(t.seat)}<b>${esc(person(t.seat))}</b><span class="sitv-wip">實況 WIP ${t.wip}${t.waiting ? '+' + t.waiting : ''}</span><em>${t.confidence ? '信心 ' + t.confidence + ' / 5' : ''}</em></div>${body}</div>`;
   }).join('');
   // 第 21 輪：舊連結「今天」（分頁 1）現在直接到總表的今天看法；伺服器回應缺 window 時不讓整頁壞掉
@@ -78382,6 +78610,8 @@ function guPlaceBox() {
 function guDecorate(el, entry, hasUndo) {
   guPlaceBox();
   el.classList.add('gu-toast');
+  // 26i fix3：手機上一行放不下會截斷，整句放在 title（看得到全文）
+  if (!el.title) el.title = (el.textContent || '').replace(/\s+/g, ' ').trim();
   if (!el.querySelector('.gu-ok')) el.insertAdjacentHTML('afterbegin', `<span class="gu-ok" aria-hidden="true">${svg('check', 14)}</span>`);
   el.setAttribute('role', 'status');
   if (!hasUndo) return;
@@ -82774,8 +83004,8 @@ function atRecordPane(pane, title, obj) {
      - 檢查器打不開那一筆分三種：已刪除（30 天內去還原）、沒權限（不露標題與金額）、搬家了（前往新位置）。
      - 整頁讀不到：自動再試 2 次，還是不行才顯示「這一頁暫時讀不到」＋再試一次＋錯誤代碼；其他模組照常。
    G-21 平板（761～1100）：窄左軌（圖示＋徽章）、麵包屑下拉＝左樹、檢查器浮在右側（不罩灰，可釘住）、被蓋住的欄 hover 顯示。
-   G-22 手機（≤760）：頂端一行全域列（模組▾、搜尋、通知、頭像）、底部 5 分頁（日誌、營運、專案、金流、訊號；AI 在位置抽屜）、
-       建立浮鈕、細節用底部抽屜（半高→上滑全高、左右滑換筆）、位置抽屜（左樹＋空間切換＋AI＋通知＋帳號）。日誌照 J-17（Owner #55）。
+   G-22 手機（≤760）：頂端一行全域列（模組▾、搜尋、通知、頭像）、底部分頁（日誌、營運、專案、金流、訊號、AI、設定——第 26i 輪 Owner #83：換模組只靠這一列）、
+       建立浮鈕、細節用底部抽屜（半高→上滑全高、左右滑換筆）、位置抽屜（左樹＋空間切換＋通知＋帳號，不放模組）。日誌照 J-17（Owner #55）。
    G-23 全站切換規則：一張轉址表（GS_ROUTES）——「前往」查 home、舊連結「搬家了」查 legacy（就是 ⌘K 的舊名稱表）；
        ⌘[ 回到原分頁、原捲動、原選取；轉場只動中間，「減少動態」時直接切換。
    顏色只用 token，圖示只用 svg()。
@@ -83746,7 +83976,12 @@ root.addEventListener('mouseover', e => {
 /* ------------------------------------------------------------------ */
 /* G-22 手機：頂端全域列、底部 5 分頁、建立浮鈕、位置抽屜、底部抽屜          */
 /* ------------------------------------------------------------------ */
-const SA_TABS = ['journal', 'operating', 'project', 'money', 'signal'];
+// 第 26i 輪（Owner #83）：手機換模組只靠底部分頁——AI 與設定也在這一列，位置抽屜不放模組
+const SA_TABS = ['journal', 'operating', 'project', 'money', 'signal', 'ai'];
+const saSettingsOn = () => {
+  const top = S.stack && S.stack[S.stack.length - 1];
+  return !!top && top.type === 'settings';
+};
 (function saMount() {
   const app = root.querySelector('.app');
   if (!app) return;
@@ -83781,19 +84016,56 @@ function saPaintPhone() {
   if (prev) tag.title = gsTxt(prev);
   top.querySelector('[data-g22-loc]').setAttribute('aria-expanded', String(SA.loc));
   const tabs = app.querySelector('.g22-tabs');
-  tabs.innerHTML = SA_TABS.map(wb => {
+  const items = SA_TABS.map(wb => {
     const b = saRailBtn(wb);
     const w = WB.find(x => x.id === wb);
-    if (!b || !w) return '';
+    if (!b || !w) return null;
     const bdg = b.querySelector('.bdg');
     const cls = bdg ? [...bdg.classList].filter(c => /^gs-b-/.test(c)).join(' ') : '';
-    const on = space === 'team' && gsHost(S.wb) === wb;
-    return `<button type="button" class="g22-t${on ? ' on' : ''}" data-g22-tab="${wb}" aria-current="${on ? 'page' : 'false'}">${svg(w.ic || 'goto', 19)}<span>${esc(w.nm)}</span>${bdg && gsTxt(bdg) ? `<i class="${cls}">${esc(gsTxt(bdg))}</i>` : ''}</button>`;
-  }).join('');
-  tabs.querySelectorAll('[data-g22-tab]').forEach(b => b.addEventListener('click', () => saTab(b.dataset.g22Tab)));
+    const n = bdg ? gsTxt(bdg) : '';
+    return {
+      wb,
+      on: space === 'team' && gsHost(S.wb) === wb && !saSettingsOn(),
+      body: `${svg(w.ic || 'goto', 19)}<span>${esc(w.nm)}</span>${n ? `<i class="${cls}">${esc(n)}</i>` : ''}`
+    };
+  }).filter(Boolean);
+  if (typeof openSettings === 'function') items.push({
+    wb: 'settings',
+    on: saSettingsOn(),
+    body: `${svg('wrench', 19)}<span>設定</span>`
+  });
+  // 26i fix3：內容沒變就只換高亮，不重寫按鈕——抽屜在 pointerdown 時關掉、這裡跟著重畫，
+  // 若把手指下的按鈕換掉，click 會落空（設定開著時點別的分頁要點兩次）
+  const sig = items.map(x => x.wb + '\u0001' + x.body).join('\u0002');
+  if (tabs.dataset.sig !== sig) {
+    tabs.dataset.sig = sig;
+    tabs.innerHTML = items.map(x => `<button type="button" class="g22-t" data-g22-tab="${x.wb}" aria-current="false">${x.body}</button>`).join('');
+    tabs.querySelectorAll('[data-g22-tab]').forEach(b => b.addEventListener('click', () => saTab(b.dataset.g22Tab)));
+  }
+  items.forEach(x => {
+    const b = tabs.querySelector(`[data-g22-tab="${x.wb}"]`);
+    if (!b) return;
+    b.classList.toggle('on', x.on);
+    b.setAttribute('aria-current', x.on ? 'page' : 'false');
+  });
   root.classList.toggle('g22-personal', space !== 'team');
+  // 26i：AI 從底部分頁進得去之後，建立浮鈕不能蓋住 AI 輸入框的「送出」——AI 頁不放浮鈕（建立仍在 ⌘K／C）
+  root.classList.toggle('g22-ai', space === 'team' && gsHost(S.wb) === 'ai');
 }
+// 26i fix2：設定（或任何抽屜）關掉之後，底部分頁的高亮回到目前的模組
+const saBaseCloseDrawer = closeDrawer;
+closeDrawer = function () {
+  const out = saBaseCloseDrawer.apply(this, arguments);
+  if (saPhone()) saPaintPhone();
+  return out;
+};
 function saTab(wb) {
+  if (wb === 'settings') {
+    openSettings('basic');
+    saPaintPhone();
+    return;
+  }
+  if (saSettingsOn() && typeof closeDrawer === 'function') closeDrawer(true);
   if (space !== 'team') switchSpace('team');
   // 成員的金流分頁只到「我的報帳」（#25）；負責人照模組自己的落點。
   if (wb === 'money' && !isOwner() && typeof cfGo === 'function') {
@@ -83809,7 +84081,7 @@ function saLocHtml() {
   if (tree) items = [...tree.querySelectorAll('.om-th, .om-ti')].map((el, i) => el.classList.contains('om-th') ? `<div class="g22-lt">${esc(gsTxt(el))}</div>` : `<button type="button" class="g22-li${el.classList.contains('on') ? ' on' : ''}${el.closest('.om-sub') ? ' sub' : ''}" data-g22-ti="${i}"><span>${esc(gsLabel(el))}</span>${gsTxt(el.querySelector('em')) ? `<em>${esc(gsTxt(el.querySelector('em')))}</em>` : ''}</button>`).join('');else items = `<div class="g22-lt">${esc(gsModName())}</div>` + gsFlatEntries().filter(e => e.button !== false || e.on).map((e, i) => `<button type="button" class="g22-li${e.on ? ' on' : ''}${e.parent ? ' sub' : ''}" data-g22-pg="${i}"><span>${esc(e.label)}</span>${e.count ? `<em>${esc(e.count)}</em>` : ''}</button>`).join('');
   const n = gsTxt(root.querySelector('#noticeN'));
   return `<div class="g22-loc-bd" data-g22-loc-bd></div><div class="g22-loc" role="dialog" aria-label="位置" data-g22-locd><div class="g22-grab" aria-hidden="true"></div><div class="g22-lb">${items}</div>
-    <div class="g22-lf"><div class="g22-sw" role="group" aria-label="空間"><button type="button" class="${space === 'team' ? 'on' : ''}" data-g22-space="team">圓展空間</button><button type="button" class="${space !== 'team' ? 'on' : ''}" data-g22-space="personal">個人空間</button></div><button type="button" class="os-link" data-g22-ai>AI ${svg('chevronRight', 12)}</button></div>
+    <div class="g22-lf"><div class="g22-sw" role="group" aria-label="空間"><button type="button" class="${space === 'team' ? 'on' : ''}" data-g22-space="team">圓展空間</button><button type="button" class="${space !== 'team' ? 'on' : ''}" data-g22-space="personal">個人空間</button></div></div>
     <div class="g22-lx"><button type="button" class="g22-lr" data-g22-notice>${svg('bell', 16)}<span>通知</span>${n && n !== '0' ? `<i>${esc(n)}</i>` : ''}</button><button type="button" class="g22-lr" data-g22-me><span class="av ${(ME() || {}).cls || ''}">${esc((ME() || {}).s || '')}</span><span>${esc(person(DB.me))} · 帳號</span></button></div></div>`;
 }
 function saLoc(on) {
@@ -83835,11 +84107,6 @@ function saLoc(on) {
     saLoc(false);
     gsSwitchSpace(b.dataset.g22Space);
   }));
-  app.querySelector('[data-g22-ai]').addEventListener('click', () => {
-    saLoc(false);
-    if (space !== 'team') switchSpace('team');
-    saRailBtn('ai')?.click() || nav('ai', 0);
-  });
   app.querySelector('[data-g22-notice]').addEventListener('click', () => {
     saLoc(false);
     root.querySelector('#noticeBtn')?.click();

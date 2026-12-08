@@ -61,9 +61,8 @@ function joPhone() {
 }
 function joDockable() { return joOn() && !joPhone(); }
 function joLineOf(who, day, bid) {
-  const blocks = journals.team[who]?.[day]?.blocks || [];
-  const i = blocks.findIndex(b => b.id === bid);
-  return i >= 0 ? i + 1 : 0;
+  // 26i #11：跟畫布行號同一個算法（jdLineMap）
+  return jdLineOf(journals.team[who]?.[day]?.blocks || [], bid);
 }
 function joWhere(o) {
   if (!o) return '';
@@ -343,7 +342,7 @@ function joDocHome(d) {
     const book = journals.team[w] || {};
     for (const day of Object.keys(book)) {
       const i = (book[day]?.blocks || []).findIndex(b => b.t === 'obj' && b.obj && b.obj.rid === d.id);
-      if (i >= 0) return { who: w, day, line: i + 1, bid: book[day].blocks[i].id };
+      if (i >= 0) return { who: w, day, line: jdLineOf(book[day].blocks, book[day].blocks[i].id), bid: book[day].blocks[i].id };
     }
   }
   return null;

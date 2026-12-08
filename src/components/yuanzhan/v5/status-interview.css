@@ -22,6 +22,17 @@
 .sitv-from,.sitv-src{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--pri,#6cb6ff);min-width:0}
 .sitv-from span:not(.ssot-chip),.sitv-src span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sitv-from .ssot-chip{margin-left:auto;flex:none}
+/* 26i fix2：來源行有題號按鈕之後，「實況訪談 W37 · 名字」不再截成「戴宇…」——放不下就換行 */
+.sitv-from{flex-wrap:wrap;row-gap:2px}
+.sitv-from>span:not(.ssot-chip){white-space:normal;overflow:visible;text-overflow:clip}
+.sitv-qn{flex:none;color:var(--pri,#6cb6ff)}
+.sitv-qn.on{text-decoration:underline}
+.sitv-ans-list{display:flex;flex-direction:column;gap:2px}
+.sitv-ans{display:flex;gap:8px;padding:4px 6px;border-radius:6px;font-size:12.5px;line-height:1.5;color:var(--text-2,#99a2af)}
+.sitv-ans em{flex:none;font-style:normal;color:var(--text-3,#626b77)}
+.sitv-ans span{min-width:0;overflow-wrap:anywhere}
+.sitv-ans.on{background:var(--pri-bg,#11212e);color:var(--text,#e9ecf1)}
+.sitv-ans.on em{color:var(--pri,#6cb6ff)}
 .sitv-foot{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--border,#232a33);font-size:12.5px}
 .sitv-next{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2,#99a2af)}
 .sitv-all{align-self:flex-start;color:var(--pri,#6cb6ff)}

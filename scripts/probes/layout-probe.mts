@@ -9,7 +9,8 @@
  * 找三種問題：
  *   narrow   有文字、可見寬度 < 40px，而且被擠到（寬度 0、換成多行、或字被截）——欄寬變 0、一字一行。
  *   clipped  文字被截（overflow 隱藏或 ellipsis）而且自己與上三層都沒有 title／aria-label／data-tip 補救。
- *   button   主要按鈕（.btn.pri 等）捲到看得見的位置後仍在視窗外，或中心點被別的元素蓋住（elementFromPoint）。
+ *   button   主要按鈕（.btn.pri 等）捲到看得見的位置後仍在視窗外，或中心點被別的元素蓋住（elementFromPoint）；
+ *            手機底部分頁（.g22-tabs）的每一顆按鈕中心點被蓋住也算（26i fix2：底部抽屜不得蓋住換模組的路）。
  * narrow、button、表格裡（td/th）的 clipped 是「嚴重」；其餘 clipped 是「注意」。
  *
  * 基準檔 scripts/probes/layout-baseline.json：main 的示範站上既有的問題。只有**新增**的嚴重問題才 FAIL。
@@ -17,6 +18,7 @@
  * 用法：
  *   pnpm ops:probes:layout -- --url http://127.0.0.1:3013/company/operating
  *        [--widths 1440,1180] [--modules 日誌,金流] [--json <檔>] [--write-baseline] [--strict] [--shots <目錄>]
+ *        [--actor lily]   ← 共用帳號的示範站：每次載入後用帳號選單「用 Lily 的視角看」切成成員再量（26i fix3）
  * Playwright 快取的瀏覽器不在時自動改用系統 Chrome。
  */
 import fs from "node:fs"
@@ -35,6 +37,7 @@ if (!URL_) {
 const WIDTHS = String(args.widths ?? "1440,1180,1024,820,375").split(",").map((w) => Number(w.trim())).filter(Boolean)
 const ONLY_MODULES = typeof args.modules === "string" ? args.modules.split(",") : null
 const HEIGHT = 900
+const ACTOR = typeof args.actor === "string" ? args.actor : ""
 const BASELINE = path.join(REPO_ROOT, "scripts/probes/layout-baseline.json")
 
 type Issue = { kind: "narrow" | "clipped" | "button"; severe: boolean; sig: string; detail: string }
@@ -130,6 +133,19 @@ function detect(): Issue[] {
       issues.push({ kind: "button", severe: true, sig, detail: `「${label}」被 ${by} 蓋住` })
     }
   }
+  // 手機底部分頁：看得到的話，每一顆的中心點都要點得到它自己
+  for (const t of root.querySelectorAll(".g22-tabs .g22-t")) {
+    if (hidden(t) || !t.getClientRects().length) continue
+    const r = t.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1 || getComputedStyle(t).visibility === "hidden") continue
+    const hit = (root as ShadowRoot).elementFromPoint ? (root as ShadowRoot).elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null
+    // next dev 的開發指示器（nextjs-portal，正式站沒有）不算
+    if (hit && hit !== t && !t.contains(hit) && hit.tagName !== "NEXTJS-PORTAL") {
+      const label = (t.textContent || "").replace(/\s+/g, "").replace(/\d+$/, "")
+      const by = `${hit.tagName.toLowerCase()}${hit.id ? "#" + hit.id : ""}${[...hit.classList].slice(0, 2).map((c) => "." + c).join("")}`
+      issues.push({ kind: "button", severe: true, sig: `${sigOf(t)} "${norm(label)}"`, detail: `底部分頁「${label}」被 ${by} 蓋住` })
+    }
+  }
   return issues
 }
 
@@ -157,6 +173,16 @@ async function settle(page: Page) {
   }
 }
 
+/** 共用帳號切成某個人的視角（帳號選單「用 X 的視角看」）；找不到就中止，免得用錯身分量出假的 PASS。 */
+async function switchActor(page: Page) {
+  const name = ACTOR === "lily" ? "Lily" : ACTOR
+  await inRoot(page, "r.querySelector('#userBtn')?.click()")
+  await page.waitForTimeout(250)
+  const ok = await inRoot<boolean>(page, "const b = [...r.querySelectorAll('.acct-i')].find((x) => (x.textContent || '').includes('用 ' + a + ' 的視角看')); if (!b) return false; b.click(); return true", name)
+  if (!ok && !(await inRoot<boolean>(page, "return (r.querySelector('#userBtn')?.textContent || '').includes(a)", name))) throw new Error(`切不到「${name}」的視角（--actor 要對共用帳號的示範站跑）`)
+  await settle(page)
+}
+
 async function main() {
   const browser = await launch()
   const found: Found[] = []
@@ -179,6 +205,7 @@ async function main() {
         // 每個模組從乾淨的狀態開始
         await page.goto(URL_, { waitUntil: "domcontentloaded", timeout: 180_000 })
         await page.waitForFunction(() => [...document.querySelectorAll("*")].some((e) => e.shadowRoot && e.shadowRoot.querySelector(".rail-i")), null, { timeout: 120_000 })
+        if (ACTOR) await switchActor(page)
         await inRoot(page, "r.querySelectorAll('.rail-i')[a].click()", m)
         await settle(page)
         const tabs = await inRoot<string[]>(page, "return [...r.querySelectorAll('#tabs .tab')].map((e) => e.textContent || '')")

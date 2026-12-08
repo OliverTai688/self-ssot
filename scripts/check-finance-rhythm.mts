@@ -158,6 +158,17 @@ const batch = ((aug?.mailing as Row | undefined)?.batches as Row[] | undefined)?
 check('E 寫進月結的寄件紀錄（同一份，月結檢查讀它）', !!batch && (batch.txns as string[]).length === 3 && batch.note === '中華郵政 掛號 12345' && lastLog()?.ent === '月結', [batch, lastLog()])
 check('E 節奏表即時更新：這一列變完成', /完成/.test(text(rowText('寄 8 月紙本憑證給記帳士')?.querySelector('[data-col="st"]'))) || !rowText('寄 8 月紙本憑證給記帳士'))
 
+/* E2. V29：這個月還沒過完、還沒有紙本憑證——方框畫成不可用、點開寫一句原因（不是點了沒反應） ---- */
+{
+  const fut = () => rows().find((x) => /寄 \d+ 月紙本憑證給記帳士/.test(text(x)) && /月底後看要寄哪些/.test(text(x)))
+  const lock = fut()?.querySelector('[data-fr-lock]')
+  check('E2 V29 還沒過完的月份：寄紙本的方框不可用，hover 有原因', !!lock && /月底後才知道要寄哪些紙本憑證，現在還不能打勾/.test(lock.getAttribute('title') || ''), fut() ? text(fut()) : 'no row')
+  await click(fut())
+  const why = one('tr.fr-x [data-fr-lock-why]')
+  check('E2 V29 點開：列內寫同一句原因，沒有「標記已寄出」', /月底後才知道要寄哪些紙本憑證，現在還不能打勾/.test(text(why)) && !btn(one('tr.fr-x'), /標記已寄出/), text(one('tr.fr-x')))
+  await click(fut())
+}
+
 /* F. 自訂打勾規則：新增 → 列內完成 → 紀錄 -------------------------------- */
 await click(btn(one('.fr-page .om-head'), /新增事項/))
 const editor = one('[data-fr-rule]')

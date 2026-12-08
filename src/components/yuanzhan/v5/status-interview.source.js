@@ -22,7 +22,7 @@ const SITV_CODE = { doing: '正在做', blocked: '卡點', waiting: '等外部',
 const SITV_MS_CODES = ['good', 'surprise', 'risk', 'support'];
 const SITV_WK_CODES = ['doing', 'blocked', 'waiting', 'todo', 'done', 'next', 'confidence'];
 const SITV_STRENGTH = { signal: ['訊號', 'pri'], clue: ['線索', 'muted'], talk: ['需要對話', 'warn'], self: ['自評', 'muted'] };
-const SITV = { data: null, loading: false, loaded: false, err: '', tab: 'live', view: '', draft: {}, editing: '', editText: '', busy: false, demo: null, lastKey: '', sid: '', fix: {}, rec: {}, blobs: {}, playing: null, stt: null, sttModel: '', sug: {} };
+const SITV = { data: null, loading: false, loaded: false, err: '', tab: 'live', view: '', draft: {}, editing: '', editText: '', busy: false, demo: null, lastKey: '', sid: '', fix: {}, rec: {}, blobs: {}, playing: null, stt: null, sttModel: '', sug: {}, quote: '' };
 
 const sitvMd = iso => {
   const d = new Date(new Date(iso).getTime() + 8 * 3600 * 1000);
@@ -260,6 +260,17 @@ function sitvJump(ref) {
   SITV.tab = 'insp';
   render();
 }
+/** V23：卡點來源的「第 N 題」→ 那個人的原話列出來、那一題標出並捲到看得到；再點一次收起。 */
+function sitvQuote(seat, n) {
+  const k = seat + ':' + n;
+  SITV.quote = SITV.quote === k ? '' : k;
+  if (SITV.quote)
+    runtime._afterRender = () => {
+      const el = root.querySelector(`[data-sitv-ans-list="${seat}"] .sitv-ans.on`);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    };
+  render();
+}
 function sitvSourceLine(o) {
   const qs = (o.quotes || []).filter(x => x.kind !== 'task');
   return qs.map(x => `<span class="sitv-src">${svg('link', 12)}<span>${esc(x.label)}</span></span>`).join('');
@@ -272,7 +283,14 @@ function sitvTeamPanel(d) {
   const rows = (d.team || [])
     .map(t => {
       const obs = t.observations || [];
-      const nums = [...new Set(obs.flatMap(o => (o.quotes || []).filter(x => x.kind === 'answer').map(x => (String(x.label).match(/第 (\d) 題/) || [])[1]).filter(Boolean)))].sort();
+      // V23：每一題的原話（本人確認過的觀察所引用的那一段），「第 N 題」點了在下面列出、標出那一題
+      const ans = {};
+      obs.forEach(o => (o.quotes || []).filter(x => x.kind === 'answer').forEach(x => {
+        const n = (String(x.label).match(/第 (\d) 題/) || [])[1];
+        if (n && !(n in ans)) ans[n] = String(x.text || '');
+      }));
+      const nums = Object.keys(ans).sort();
+      const pick = String(SITV.quote || '').startsWith(t.seat + ':') ? SITV.quote.slice(t.seat.length + 1) : '';
       const doing = obs.filter(o => o.code === 'doing');
       const line = (tag, tone, list, fmt) =>
         list.length
@@ -284,7 +302,14 @@ function sitvTeamPanel(d) {
         ? line('一致', 'ok', doing, o => o.itemLabel) +
           line('卡點', 'warn', obs.filter(o => o.code === 'blocked'), sitvItemWithValue) +
           line('等外部', 'warn', obs.filter(o => o.code === 'waiting'), sitvItemWithValue) +
-          `<div class="sitv-from">${svg('link', 12)}<span>實況訪談 ${esc(wk)} · ${esc(person(t.seat))}${nums.length ? ' · 第 ' + nums.join('、') + ' 題' : ''}</span><span class="ssot-chip ok">本人已確認</span></div>`
+          `<div class="sitv-from">${svg('link', 12)}<span>實況訪談 ${esc(wk)} · ${esc(person(t.seat))}</span>${nums
+            .map(n => `<button type="button" class="sitv-lk sitv-qn${n === pick ? ' on' : ''}" data-sitv-qn="${esc(n)}" aria-expanded="${n === pick}" ${bind('click', () => sitvQuote(t.seat, n))}>第 ${esc(n)} 題</button>`)
+            .join('')}<span class="ssot-chip ok">本人已確認</span></div>` +
+          (pick
+            ? `<div class="sitv-ans-list" data-sitv-ans-list="${esc(t.seat)}">${nums
+                .map(n => `<div class="sitv-ans${n === pick ? ' on' : ''}" data-sitv-ans="${esc(n)}"><em>第 ${esc(n)} 題</em><span>「${esc(ans[n])}」</span></div>`)
+                .join('')}</div>`
+            : '')
         : `<div class="ssot-dim sitv-none">${t.status === 'skipped' ? '這週跳過' : t.status === 'answered' ? '回答了，還沒有本人確認的觀察' : '這週還沒有本人確認的實況'}</div>`;
       return `<div class="sitv-p" data-sitv-seat="${esc(t.seat)}"><div class="sitv-ph">${sitvAvatar(t.seat)}<b>${esc(person(t.seat))}</b><span class="sitv-wip">實況 WIP ${t.wip}${t.waiting ? '+' + t.waiting : ''}</span><em>${t.confidence ? '信心 ' + t.confidence + ' / 5' : ''}</em></div>${body}</div>`;
     })

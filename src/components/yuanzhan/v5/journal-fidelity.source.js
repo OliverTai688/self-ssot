@@ -535,7 +535,8 @@ function jfRefLines(ty, rid) {
   const out = [];
   for (const w of Object.keys(journals.team || {})) {
     for (const day of Object.keys(journals.team[w] || {})) {
-      (journals.team[w][day].blocks || []).forEach((b, i) => { if (b.t === 'obj' && b.obj && b.obj.ty === ty && b.obj.rid === rid) out.push({ who: w, day, line: i + 1 }); });
+      const bl = journals.team[w][day].blocks || [], ln = jdLineMap(bl);
+      bl.forEach(b => { if (b.t === 'obj' && b.obj && b.obj.ty === ty && b.obj.rid === rid) out.push({ who: w, day, line: ln.get(b.id) || 0 }); });
     }
   }
   return out.sort((a, b) => b.day.localeCompare(a.day));
@@ -613,5 +614,49 @@ enhanceView = function () {
   jfBaseEnhance.apply(this, arguments);
   root.querySelector('#gsSave')?.classList.toggle('jf-keep', S.wb === 'journal');
   // J-03-b：看過去的日子、或從別處跳進某一行時，每行左邊標行號（來源條寫「來源行 L4」就是對這個）
-  root.querySelector('#jcMine')?.classList.toggle('jd-ln', space === 'team' && S.wb === 'journal' && (S.jday !== TODAY || !!JD.arrive));
+  const mine = root.querySelector('#jcMine');
+  const ln = space === 'team' && S.wb === 'journal' && (S.jday !== TODAY || !!JD.arrive);
+  mine?.classList.toggle('jd-ln', ln);
+  // 26i #11：行號跟來源條同源——都是那一天日誌 blocks 的位置（joLineOf／jdGoLine 用的那一份），不是畫面上數第幾個方塊
+  if (mine && ln) jfPaintLines(mine);
 };
+/**
+ * 26i #11（J-03-b）：一天日誌的「第幾行」只有這一個算法，畫布、來源條、物件索引、檔案被引用的行都用它。
+ * 舊格式的範本（h2「Standup」＋h3 段落）打開那一天時會被 migrateLegacyTemplateBlocks 收成一張文件物件（一行），
+ * 還沒打開過的日子若直接數陣列，會比畫布多算那幾行（畫布 L2、來源條 L4）。這裡照收合後的樣子數，不改資料：
+ * 範本標題那一行＝1 行（收合後的物件沿用它的 id），範本裡的物件各 1 行，範本裡的文字併進那一行。
+ */
+function jdLineMap(blocks) {
+  const map = new Map();
+  const arr = Array.isArray(blocks) ? blocks : [];
+  const isTpl = b => {
+    if (!b || b.t !== 'h2' || typeof DOC_METAS !== 'object') return false;
+    const t = String(b.text || '').trim().toLowerCase();
+    return Object.entries(DOC_METAS).some(([k, m]) => (m && String(m.nm || '').toLowerCase() === t) || k.toLowerCase() === t);
+  };
+  let n = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const b = arr[i];
+    if (!isTpl(b)) { map.set(b && b.id, ++n); continue; }
+    const head = ++n;
+    map.set(b.id, head);
+    let j = i + 1;
+    for (; j < arr.length && arr[j].t !== 'h1' && arr[j].t !== 'h2'; j++) map.set(arr[j].id, arr[j].t === 'obj' ? ++n : head);
+    i = j - 1;
+  }
+  return map;
+}
+/** 某一行（bid）在那一天是第幾行；找不到回 0。 */
+function jdLineOf(blocks, bid) { return jdLineMap(blocks).get(bid) || 0; }
+function jfLineMap() {
+  const blocks = (journals.team[DB.me] && journals.team[DB.me][S.jday] && journals.team[DB.me][S.jday].blocks) || [];
+  return jdLineMap(blocks);
+}
+function jfPaintLines(mine) {
+  const at = jfLineMap();
+  mine.querySelectorAll('#doc .eb[data-id]').forEach(el => {
+    const n = at.get(el.dataset.id);
+    if (n) el.dataset.jdLn = 'L' + n;
+    else delete el.dataset.jdLn;
+  });
+}

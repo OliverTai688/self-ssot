@@ -160,7 +160,8 @@ async function main() {
   {
     const m = await mount(OWNER, { projects: [], contracts: [], terms: [], accounts: [], cashConfig: {} })
     await m.go(9)
-    check('洞察面的第 4 個分頁仍然落在「洞察」', m.face() === '洞察' && m.tab() === '合約金流', `${m.face()} · ${m.tab()}`)
+    // assert-change: 26i V06 子分頁名稱跟左樹同一份——「合約金流」在左樹叫「合約與期款」，落點仍是洞察面第 4 個分頁
+    check('洞察面的第 4 個分頁仍然落在「洞察」（名稱跟左樹同一份：合約與期款）', m.face() === '洞察' && m.tab() === '合約與期款', `${m.face()} · ${m.tab()}`)
     await m.go(6)
     check('洞察面第 1 個分頁不受影響', m.face() === '洞察' && m.tab() === '公司', `${m.face()} · ${m.tab()}`)
     // RES-044 FIN-7 加了第 5 個分頁「報告」

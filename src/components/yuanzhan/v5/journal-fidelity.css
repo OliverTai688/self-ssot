@@ -140,9 +140,8 @@
 .jc-dp-h{padding-right:30px}
 
 /* J-03-b 過去的日子或從別處跳來：每行左邊行號 L1… */
-#jcMine.jd-ln #doc{counter-reset:jdln}
-#jcMine.jd-ln #doc > .eb{counter-increment:jdln}
-#jcMine.jd-ln #doc > .eb::after{content:"L" counter(jdln);position:absolute;left:-18px;width:26px;text-align:right;top:7px;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;pointer-events:none}
+/* 26i #11：行號由 data-jd-ln 帶（那一天 blocks 的位置，跟來源條「L4」同一份），不再用 CSS 計數畫面上的方塊 */
+#jcMine.jd-ln #doc .eb[data-jd-ln]::after{content:attr(data-jd-ln);position:absolute;left:-18px;width:26px;text-align:right;top:7px;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;pointer-events:none}
 
 /* J-08 文件頁：右側檢查器的按鈕在底部 */
 .jd-side .jo-doc{display:flex;flex-direction:column;min-height:calc(100% - 4px)}

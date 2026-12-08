@@ -401,7 +401,8 @@ function settingValue(key){
  const bag=SETTINGS?SETTINGS[f.section]:null;
  return bag&&key in bag?bag[key]:f.defaultValue;
 }
-const canSeeOrgSettings=()=>!!(SETTINGS&&SETTINGS.orgEditable);
+// 26i #10：共用帳號切成成員視角（示範站「用 Lily 的視角看」）時，組織設定照成員規則不出現——伺服器給的 orgEditable 是登入帳號的，畫面再看目前視角
+const canSeeOrgSettings=()=>!!(SETTINGS&&SETTINGS.orgEditable)&&isOwner();
 const settingsSections=()=>['basic','personal'].concat(canSeeOrgSettings()?['org']:[]);
 function accountMenuHtml(){
  const owner=isOwner(),who=VIEWER?VIEWER.email:'介面示例（未登入）';

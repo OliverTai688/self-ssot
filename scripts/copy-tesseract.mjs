@@ -12,11 +12,17 @@
  *     下載後比對寫死在這裡的 SHA-256，不符就讓建置失敗（不會把被換掉的權重發出去）。
  *   - 下載過的放在 node_modules/.cache/tesseract-data/（Vercel 的建置快取會保留），雜湊對得上就不再下載。
  * 這三個目錄都不進 git（.gitignore），每次建置重新複製。
+ *
+ * 本機開發（pnpm dev、示範站 start-yuanzhan-ui-preview）也先跑這支（第 26i 輪 #9：dev 直接按辨識不再 404）：
+ *   node scripts/copy-tesseract.mjs --soft
+ * --soft：權重取不到（離線）只警告、不擋 dev 啟動；建置不帶 --soft，取不到仍然中止。
  */
 import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { createRequire } from "node:module"
+
+const SOFT = process.argv.includes("--soft")
 
 const require = createRequire(import.meta.url)
 const pkgDir = (name, from = require) => {
@@ -64,6 +70,7 @@ const cacheDir = path.join(process.cwd(), "node_modules", ".cache", "tesseract-d
 fs.mkdirSync(out3, { recursive: true })
 fs.mkdirSync(cacheDir, { recursive: true })
 let fetched = 0
+const skipped = []
 for (const w of WEIGHTS) {
   const name = `${w.lang}.traineddata.gz`
   const dest = path.join(out3, name)
@@ -71,13 +78,17 @@ for (const w of WEIGHTS) {
   if (!okFile(cached, w)) {
     let got = null
     const tried = []
+    let badHash = false
     for (const url of MIRRORS.map((m) => m(w.lang))) {
       try {
         const res = await fetch(url, { redirect: "follow" })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const buf = Buffer.from(await res.arrayBuffer())
         const hash = sha256(buf)
-        if (hash !== w.sha256) throw new Error(`SHA-256 不符（${hash}，${buf.length} bytes）`)
+        if (hash !== w.sha256) {
+          badHash = true
+          throw new Error(`SHA-256 不符（${hash}，${buf.length} bytes）`)
+        }
         got = buf
         break
       } catch (error) {
@@ -85,6 +96,13 @@ for (const w of WEIGHTS) {
       }
     }
     if (!got) {
+      if (SOFT) {
+        // 雜湊不符的檔一樣不寫入（快取與 public/vendor 都不放）；只是不擋 dev 啟動
+        const why = badHash ? "雜湊不符（下載到的檔跟鎖定的 SHA-256 不一樣，沒有寫入）" : "取不到（離線或來源暫時不通）"
+        console.warn(`辨識模型權重 ${name}@${DATA_VERSION} ${why}；本機開發先略過，收據辨識要等這個檔補上：\n  ${tried.join("\n  ")}`)
+        skipped.push(`${name}（${badHash ? "雜湊不符" : "取不到"}）`)
+        continue
+      }
       console.error(`辨識模型權重 ${name}@${DATA_VERSION} 取不到或雜湊不符，建置中止：\n  ${tried.join("\n  ")}`)
       process.exit(1)
     }
@@ -98,4 +116,5 @@ for (const w of WEIGHTS) {
     process.exit(1)
   }
 }
-console.log(`辨識模型權重 @tesseract.js-data/{chi_tra,eng}@${DATA_VERSION} → public/vendor/tesseract-data/（SHA-256 相符${fetched ? `，下載 ${(fetched / 1048576).toFixed(1)} MB` : "，讀快取"}）`)
+if (skipped.length) console.warn(`辨識模型權重 @tesseract.js-data@${DATA_VERSION}：略過 ${skipped.join("、")}（--soft）；其餘 ${WEIGHTS.length - skipped.length} 個已放到 public/vendor/tesseract-data/`)
+else console.log(`辨識模型權重 @tesseract.js-data/{chi_tra,eng}@${DATA_VERSION} → public/vendor/tesseract-data/（SHA-256 相符${fetched ? `，下載 ${(fetched / 1048576).toFixed(1)} MB` : "，讀快取"}）`)

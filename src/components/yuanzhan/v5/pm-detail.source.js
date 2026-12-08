@@ -152,7 +152,9 @@ function pmdNums(p) {
   const cur = pmCurrentStage(p.id);
   const ms = pmMilestones(p.id);
   const done = ms.filter(m => m.state === 'done').length;
-  const open = pmLinked(p.id).filter(x => !x.done);
+  // V25：「待處理任務」跟下面「現在要處理」表是同一份（pmdNowTasks）——數字是 1 時表上一定有那一件
+  const open = pmdNowTasks(p);
+  const later = pmLinked(p.id).filter(x => !x.done).length - open.length;
   const late = open.filter(x => x.late).length;
   const waiting = open.filter(x => x.issue && pmIsReview(x.issue) && x.issue.reviewResult === 'IN_REVIEW').length;
   const bySrc = ['計劃', '營運', '日誌', '會議'].map(g => [g, open.filter(x => PM_SRC_GROUP[x.kind] === g).length]).filter(x => x[1]);
@@ -172,7 +174,7 @@ function pmdNums(p) {
       label: '待處理任務',
       value: String(open.length),
       tone: late ? 'danger' : open.length ? 'warn' : '',
-      tip: (bySrc.map(([g, n]) => g + ' ' + n).join('、') || '沒有') + (late || waiting ? `；其中逾期 ${late}、等審核 ${waiting}` : '')
+      tip: (bySrc.map(([g, n]) => g + ' ' + n).join('、') || '沒有') + (late || waiting ? `；其中逾期 ${late}、等審核 ${waiting}` : '') + (later > 0 ? `；另有 ${later} 件一週內不到期` : '')
     },
     // 26h：「待整理檔案」是整理專案硬碟的入口，只對可以整理的人畫（只能檢視的成員歸不了檔，伺服器同一條）
     ...(pmCanLinkTo(p) ? [{ k: 'files', label: '待整理檔案', value: String(unfiled), tone: unfiled ? 'warn' : '', tip: unfiled ? '收件匣裡還沒歸檔的檔案' : '收件匣是空的' }] : []),
@@ -216,13 +218,16 @@ function pmdLadder(p) {
 }
 
 /** 「現在要處理」：待審、已退回、逾期、一週內到期的任務＋收件匣待整理、會議缺結論。 */
-function pmdNowRows(p) {
+function pmdNowTasks(p) {
   const soon = dadd(TODAY, 7);
   const rank = x => (x.late ? 0 : x.issue && pmIsReview(x.issue) && x.issue.reviewResult === 'IN_REVIEW' ? 1 : x.issue && x.issue.reviewResult === 'CHANGES_REQUESTED' ? 2 : 3);
-  const rows = pmLinked(p.id)
+  return pmLinked(p.id)
     .filter(x => !x.done)
     .filter(x => x.late || (x.due && x.due <= soon) || (x.issue && pmIsReview(x.issue) && ['IN_REVIEW', 'CHANGES_REQUESTED'].includes(x.issue.reviewResult)))
     .sort((a, b) => rank(a) - rank(b) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+}
+function pmdNowRows(p) {
+  const rows = pmdNowTasks(p);
   const extra = [];
   const unfiled = pmUnfiled(p.id);
   // 26h：收件匣待整理與「歸檔」只給可以整理專案硬碟的人；會議缺結論的「寫結論」只給改得了那場會議的人

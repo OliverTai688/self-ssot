@@ -138,6 +138,13 @@ const steps = all('.pmd-ladder .pmd-step')
 check('A 期階梯細條：五段，完成綠、進行藍', steps.length === 5 && steps.slice(0, 3).every((s) => s.classList.contains('done')) && steps[3].classList.contains('now') && /驗收/.test(text(steps[3])), steps.map((s) => s.className))
 const nowRows = () => all('[data-ssot-tbl="pmdNow"] tr.ssot-r')
 const nowRow = (t: string) => nowRows().find((x) => text(x).includes(t))
+{
+  // V25：「待處理任務」的數字跟「現在要處理」表上的任務列是同一份（收件匣、會議缺結論那兩種不是任務）
+  const n = Number(text(one('[data-pmd-num="todo"] .pmd-num-v')))
+  const taskRows = nowRows().filter((r) => !r.querySelector('.pmd-ck-ic')).length
+  const allOpen = (one('[data-pmd-num="todo"]')?.getAttribute('title') || '')
+  check('A V25 「待處理任務」數字＝「現在要處理」表上的任務列（同一份定義；一週內不到期的寫在 hover）', n === taskRows && n > 0, { n, taskRows, allOpen })
+}
 check('A 「現在要處理」表：事項、從哪裡來、誰、狀態、動作', all('[data-ssot-tbl="pmdNow"] thead th').map(text).slice(1, 5).join('|') === '事項|從哪裡來|誰|狀態')
 check('A 列：審核（通過｜退回）、已退回（看原因）、收件匣（歸檔）、會議（寫結論）', /通過\s*\|\s*退回/.test(text(nowRow('驗收報告送審'))) && /看原因/.test(text(nowRow('教育訓練簡報定稿'))) && /歸檔/.test(text(nowRow('收件匣'))) && /寫結論/.test(text(nowRow('缺結論'))), nowRows().map(text))
 await click(nowRow('教育訓練簡報定稿')?.querySelector('[data-pmd-act="看原因"]'), 40)

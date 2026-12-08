@@ -9,8 +9,8 @@
      - 檢查器打不開那一筆分三種：已刪除（30 天內去還原）、沒權限（不露標題與金額）、搬家了（前往新位置）。
      - 整頁讀不到：自動再試 2 次，還是不行才顯示「這一頁暫時讀不到」＋再試一次＋錯誤代碼；其他模組照常。
    G-21 平板（761～1100）：窄左軌（圖示＋徽章）、麵包屑下拉＝左樹、檢查器浮在右側（不罩灰，可釘住）、被蓋住的欄 hover 顯示。
-   G-22 手機（≤760）：頂端一行全域列（模組▾、搜尋、通知、頭像）、底部 5 分頁（日誌、營運、專案、金流、訊號；AI 在位置抽屜）、
-       建立浮鈕、細節用底部抽屜（半高→上滑全高、左右滑換筆）、位置抽屜（左樹＋空間切換＋AI＋通知＋帳號）。日誌照 J-17（Owner #55）。
+   G-22 手機（≤760）：頂端一行全域列（模組▾、搜尋、通知、頭像）、底部分頁（日誌、營運、專案、金流、訊號、AI、設定——第 26i 輪 Owner #83：換模組只靠這一列）、
+       建立浮鈕、細節用底部抽屜（半高→上滑全高、左右滑換筆）、位置抽屜（左樹＋空間切換＋通知＋帳號，不放模組）。日誌照 J-17（Owner #55）。
    G-23 全站切換規則：一張轉址表（GS_ROUTES）——「前往」查 home、舊連結「搬家了」查 legacy（就是 ⌘K 的舊名稱表）；
        ⌘[ 回到原分頁、原捲動、原選取；轉場只動中間，「減少動態」時直接切換。
    顏色只用 token，圖示只用 svg()。
@@ -644,7 +644,9 @@ root.addEventListener('mouseover', e => {
 /* ------------------------------------------------------------------ */
 /* G-22 手機：頂端全域列、底部 5 分頁、建立浮鈕、位置抽屜、底部抽屜          */
 /* ------------------------------------------------------------------ */
-const SA_TABS = ['journal', 'operating', 'project', 'money', 'signal'];
+// 第 26i 輪（Owner #83）：手機換模組只靠底部分頁——AI 與設定也在這一列，位置抽屜不放模組
+const SA_TABS = ['journal', 'operating', 'project', 'money', 'signal', 'ai'];
+const saSettingsOn = () => { const top = S.stack && S.stack[S.stack.length - 1]; return !!top && top.type === 'settings'; };
 (function saMount() {
   const app = root.querySelector('.app');
   if (!app) return;
@@ -677,19 +679,44 @@ function saPaintPhone() {
   if (prev) tag.title = gsTxt(prev);
   top.querySelector('[data-g22-loc]').setAttribute('aria-expanded', String(SA.loc));
   const tabs = app.querySelector('.g22-tabs');
-  tabs.innerHTML = SA_TABS.map(wb => {
+  const items = SA_TABS.map(wb => {
     const b = saRailBtn(wb);
     const w = WB.find(x => x.id === wb);
-    if (!b || !w) return '';
+    if (!b || !w) return null;
     const bdg = b.querySelector('.bdg');
     const cls = bdg ? [...bdg.classList].filter(c => /^gs-b-/.test(c)).join(' ') : '';
-    const on = space === 'team' && gsHost(S.wb) === wb;
-    return `<button type="button" class="g22-t${on ? ' on' : ''}" data-g22-tab="${wb}" aria-current="${on ? 'page' : 'false'}">${svg(w.ic || 'goto', 19)}<span>${esc(w.nm)}</span>${bdg && gsTxt(bdg) ? `<i class="${cls}">${esc(gsTxt(bdg))}</i>` : ''}</button>`;
-  }).join('');
-  tabs.querySelectorAll('[data-g22-tab]').forEach(b => b.addEventListener('click', () => saTab(b.dataset.g22Tab)));
+    const n = bdg ? gsTxt(bdg) : '';
+    return { wb, on: space === 'team' && gsHost(S.wb) === wb && !saSettingsOn(), body: `${svg(w.ic || 'goto', 19)}<span>${esc(w.nm)}</span>${n ? `<i class="${cls}">${esc(n)}</i>` : ''}` };
+  }).filter(Boolean);
+  if (typeof openSettings === 'function') items.push({ wb: 'settings', on: saSettingsOn(), body: `${svg('wrench', 19)}<span>設定</span>` });
+  // 26i fix3：內容沒變就只換高亮，不重寫按鈕——抽屜在 pointerdown 時關掉、這裡跟著重畫，
+  // 若把手指下的按鈕換掉，click 會落空（設定開著時點別的分頁要點兩次）
+  const sig = items.map(x => x.wb + '\u0001' + x.body).join('\u0002');
+  if (tabs.dataset.sig !== sig) {
+    tabs.dataset.sig = sig;
+    tabs.innerHTML = items.map(x => `<button type="button" class="g22-t" data-g22-tab="${x.wb}" aria-current="false">${x.body}</button>`).join('');
+    tabs.querySelectorAll('[data-g22-tab]').forEach(b => b.addEventListener('click', () => saTab(b.dataset.g22Tab)));
+  }
+  items.forEach(x => {
+    const b = tabs.querySelector(`[data-g22-tab="${x.wb}"]`);
+    if (!b) return;
+    b.classList.toggle('on', x.on);
+    b.setAttribute('aria-current', x.on ? 'page' : 'false');
+  });
   root.classList.toggle('g22-personal', space !== 'team');
+  // 26i：AI 從底部分頁進得去之後，建立浮鈕不能蓋住 AI 輸入框的「送出」——AI 頁不放浮鈕（建立仍在 ⌘K／C）
+  root.classList.toggle('g22-ai', space === 'team' && gsHost(S.wb) === 'ai');
 }
+// 26i fix2：設定（或任何抽屜）關掉之後，底部分頁的高亮回到目前的模組
+const saBaseCloseDrawer = closeDrawer;
+closeDrawer = function () {
+  const out = saBaseCloseDrawer.apply(this, arguments);
+  if (saPhone()) saPaintPhone();
+  return out;
+};
 function saTab(wb) {
+  if (wb === 'settings') { openSettings('basic'); saPaintPhone(); return; }
+  if (saSettingsOn() && typeof closeDrawer === 'function') closeDrawer(true);
   if (space !== 'team') switchSpace('team');
   // 成員的金流分頁只到「我的報帳」（#25）；負責人照模組自己的落點。
   if (wb === 'money' && !isOwner() && typeof cfGo === 'function') { cfGo('mine'); return; }
@@ -703,7 +730,7 @@ function saLocHtml() {
   else items = `<div class="g22-lt">${esc(gsModName())}</div>` + gsFlatEntries().filter(e => e.button !== false || e.on).map((e, i) => `<button type="button" class="g22-li${e.on ? ' on' : ''}${e.parent ? ' sub' : ''}" data-g22-pg="${i}"><span>${esc(e.label)}</span>${e.count ? `<em>${esc(e.count)}</em>` : ''}</button>`).join('');
   const n = gsTxt(root.querySelector('#noticeN'));
   return `<div class="g22-loc-bd" data-g22-loc-bd></div><div class="g22-loc" role="dialog" aria-label="位置" data-g22-locd><div class="g22-grab" aria-hidden="true"></div><div class="g22-lb">${items}</div>
-    <div class="g22-lf"><div class="g22-sw" role="group" aria-label="空間"><button type="button" class="${space === 'team' ? 'on' : ''}" data-g22-space="team">圓展空間</button><button type="button" class="${space !== 'team' ? 'on' : ''}" data-g22-space="personal">個人空間</button></div><button type="button" class="os-link" data-g22-ai>AI ${svg('chevronRight', 12)}</button></div>
+    <div class="g22-lf"><div class="g22-sw" role="group" aria-label="空間"><button type="button" class="${space === 'team' ? 'on' : ''}" data-g22-space="team">圓展空間</button><button type="button" class="${space !== 'team' ? 'on' : ''}" data-g22-space="personal">個人空間</button></div></div>
     <div class="g22-lx"><button type="button" class="g22-lr" data-g22-notice>${svg('bell', 16)}<span>通知</span>${n && n !== '0' ? `<i>${esc(n)}</i>` : ''}</button><button type="button" class="g22-lr" data-g22-me><span class="av ${(ME() || {}).cls || ''}">${esc((ME() || {}).s || '')}</span><span>${esc(person(DB.me))} · 帳號</span></button></div></div>`;
 }
 function saLoc(on) {
@@ -720,7 +747,6 @@ function saLoc(on) {
   app.querySelectorAll('[data-g22-ti]').forEach(b => b.addEventListener('click', () => { saLoc(false); items[+b.dataset.g22Ti]?.click(); }));
   app.querySelectorAll('[data-g22-pg]').forEach(b => b.addEventListener('click', () => { saLoc(false); gsGo(flat[+b.dataset.g22Pg].el); }));
   app.querySelectorAll('[data-g22-space]').forEach(b => b.addEventListener('click', () => { saLoc(false); gsSwitchSpace(b.dataset.g22Space); }));
-  app.querySelector('[data-g22-ai]').addEventListener('click', () => { saLoc(false); if (space !== 'team') switchSpace('team'); saRailBtn('ai')?.click() || nav('ai', 0); });
   app.querySelector('[data-g22-notice]').addEventListener('click', () => { saLoc(false); root.querySelector('#noticeBtn')?.click(); });
   app.querySelector('[data-g22-me]').addEventListener('click', () => { saLoc(false); root.querySelector('#userBtn')?.click(); });
 }

@@ -157,7 +157,8 @@ function kit(r: Mounted) {
       await click(one(`#gsTree [data-cf-node="${k}"]`), 80)
       landed.push([text(one('#tabs .cf-face.on b')), text(one('#tabs .cf-subtabs .tab.on')), all('#gsTree .om-ti.on').map((b) => b.dataset.cfNode).join(',')].join('/'))
     }
-    check('B 左樹點「收單」組的每一項＝按金流的那一面，子分頁跟著（收件匣｜我的報帳｜憑證庫）', listed.join('|') === keys.join('|') && landed.join(' ') === '收單/收件匣/inbox 收單/我的報帳/mine 收單/憑證庫/vault', [listed, landed])
+    // assert-change: V06 子分頁名稱改成跟左樹同一份（負責人的「mine」是「報帳進度」，不再是「我的報帳」）
+    check('B 左樹點「收單」組的每一項＝按金流的那一面，子分頁跟著（收件匣｜報帳進度｜憑證庫，跟左樹同一個詞）', listed.join('|') === keys.join('|') && landed.join(' ') === '收單/收件匣/inbox 收單/報帳進度/mine 收單/憑證庫/vault', [listed, landed])
   }
 
   /* H：回到上次位置、⌘1–6、存個人設定 */

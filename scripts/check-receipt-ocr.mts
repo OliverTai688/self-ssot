@@ -319,11 +319,40 @@ check('C 照片前處理在本機 canvas；不支援濾鏡或出錯就用原圖'
 check('C 用戶端與解析沒有 fetch／XHR／sendBeacon', ![files.client, files.parse].some((f) => /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(code(f))))
 // assert-change: 26e NB2——langPath 現在必須設、而且指向自家網域 /vendor/tesseract-data/<OCR_DATA_VERSION>；仍不准出現 CDN 網域
 check('C worker、核心與模型權重走自家網域、不用 blob worker', /workerPath: `\$\{origin\}\/vendor\/tesseract\/\$\{TESSERACT_VERSION\}\/worker\.min\.js`/.test(files.client) && /corePath: `\$\{origin\}\/vendor\/tesseract-core\/\$\{TESSERACT_CORE_VERSION\}\/`/.test(files.client) && /workerBlobURL: false/.test(files.client) && /langPath: `\$\{origin\}\/vendor\/tesseract-data\/\$\{OCR_DATA_VERSION\}`/.test(files.client) && !/cdn\.jsdelivr|unpkg|https?:\/\//.test(code(files.client)))
+const copyScript_ = () => read('scripts/copy-tesseract.mjs')
 const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; dependencies: Record<string, string> }
 const tjs = JSON.parse(read('node_modules/tesseract.js/package.json')) as { version: string; license: string }
 const core = JSON.parse(read(path.join(realpathSync('node_modules/tesseract.js'), '..', 'tesseract.js-core', 'package.json'))) as { version: string; license: string }
 check('C 版本一致：用戶端常數＝安裝的 tesseract.js／core（Apache-2.0）', files.client.includes(`TESSERACT_VERSION = "${tjs.version}"`) && files.client.includes(`TESSERACT_CORE_VERSION = "${core.version}"`) && pkg.dependencies['tesseract.js'] === tjs.version && tjs.license === 'Apache-2.0' && core.license === 'Apache-2.0', { tjs, core })
 check('C 建置先把 worker 與核心複製到 public/vendor（不進 git）', /node scripts\/copy-tesseract\.mjs/.test(pkg.scripts.build) && /\/public\/vendor\/tesseract\//.test(read('.gitignore')) && /\/public\/vendor\/tesseract-core\//.test(read('.gitignore')))
+// 26i #9：dev 與本機示範站啟動前也複製（同一支、讀 node_modules/.cache），離線時 --soft 只警告、不擋啟動；建置仍不帶 --soft
+{
+  const preview = read('scripts/start-yuanzhan-ui-preview.mjs')
+  check('C 26i dev 啟動前也複製 worker、核心與權重（同一支 copy-tesseract.mjs --soft）', /^node scripts\/copy-tesseract\.mjs --soft && .*next dev$/.test(pkg.scripts.dev) && !/--soft/.test(pkg.scripts.build), pkg.scripts.dev)
+  check('C 26i 本機示範站啟動前先跑 copy-tesseract，再複製 public', /copy-tesseract\.mjs/.test(preview) && preview.indexOf('copy-tesseract.mjs') < preview.indexOf('for (const name of ["src/components"'))
+  check('C 26i --soft 只在「下載取不到或雜湊不符」時略過（不寫入）；複製後雜湊不符照樣中止', /if \(SOFT\) \{[\s\S]{0,900}?continue\s*\}/.test(copyScript_()) && /複製後雜湊不符，建置中止`\)\s*process\.exit\(1\)/.test(copyScript_()))
+}
+// 26i fix1：--soft 跳過權重時收尾不寫「SHA-256 相符」，警告分清「取不到」與「雜湊不符」；雜湊不符也不寫入（實際跑一次，fetch 換成假的）
+{
+  const { spawnSync } = await import('node:child_process')
+  const os = await import('node:os')
+  const fsx = await import('node:fs')
+  const script = path.resolve('scripts/copy-tesseract.mjs')
+  const run = (fetchJs: string) => {
+    const dir = fsx.mkdtempSync(path.join(os.tmpdir(), 'r26i-ct-'))
+    try {
+      const r = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + fetchJs, script, '--soft'], { cwd: dir, encoding: 'utf8' })
+      const files = ['public/vendor/tesseract-data/1.0.0', 'node_modules/.cache/tesseract-data/1.0.0'].flatMap((d) => (fsx.existsSync(path.join(dir, d)) ? fsx.readdirSync(path.join(dir, d)) : []))
+      return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), files }
+    } finally {
+      fsx.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  const off = run('globalThis.fetch=async()=>{throw new Error("offline")}')
+  check('C 26i --soft 離線：不擋啟動、警告寫「取不到」、收尾寫「略過」不寫「SHA-256 相符」', off.code === 0 && /取不到（離線/.test(off.out) && /略過 .*（取不到）/.test(off.out) && !/SHA-256 相符/.test(off.out) && off.files.length === 0, off.out.slice(-300))
+  const bad = run('globalThis.fetch=async()=>new Response(new Uint8Array([1,2,3]))')
+  check('C 26i --soft 雜湊不符：警告寫「雜湊不符」、不寫入快取與 public/vendor、收尾不寫「SHA-256 相符」', bad.code === 0 && /雜湊不符（下載到的檔跟鎖定的 SHA-256 不一樣，沒有寫入）/.test(bad.out) && /略過 .*（雜湊不符）/.test(bad.out) && !/SHA-256 相符/.test(bad.out) && bad.files.length === 0, [bad.out.slice(-300), bad.files])
+}
 // 26e NB2：模型權重也在建置時放到自家網域：鎖版本、寫死 SHA-256、不符就讓建置失敗；不進 git
 const copyScript = read('scripts/copy-tesseract.mjs')
 const dataVer = (files.client.match(/OCR_DATA_VERSION = "([^"]+)"/) || [])[1]

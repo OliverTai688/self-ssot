@@ -761,8 +761,8 @@ oiJump = function (rid) {
 const jdBaseJaJump = jaJumpLine;
 jaJumpLine = function (day, author, bid) {
   const back = jdBackTo() || {};
-  const line = (journals.team[author]?.[day]?.blocks || []).findIndex(b => b.id === bid);
-  if (!jdGoLine(day, author, bid, { from: back.from === 'AI' ? 'AI 引用' : (back.from || 'AI 引用'), back: back.back, backLabel: back.backLabel, what: person(author) + ' 的那一行' + (line >= 0 ? ' L' + (line + 1) : '') })) toast('已跳到 ' + jdMD(day) + '；那一行已不在');
+  const line = jdLineOf(journals.team[author]?.[day]?.blocks || [], bid);
+  if (!jdGoLine(day, author, bid, { from: back.from === 'AI' ? 'AI 引用' : (back.from || 'AI 引用'), back: back.back, backLabel: back.backLabel, what: person(author) + ' 的那一行' + (line ? ' L' + line : '') })) toast('已跳到 ' + jdMD(day) + '；那一行已不在');
 };
 // 訊號（詢問與回覆、通知…）「跳到那一行」：原本的定位與閃爍照舊，多一條來源條
 const jdBaseRqJump = rqJump;

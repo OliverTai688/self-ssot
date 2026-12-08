@@ -73,9 +73,10 @@ const setVal = async (el: HTMLElement | null, v: string) => {
 }
 const snap = () => r.workbench.snapshot()
 
-async function mount(opts: { me?: 'yz' | 'lily'; settings?: Record<string, string> } = {}) {
+async function mount(opts: { me?: 'yz' | 'lily'; settings?: Record<string, string>; prep?: (data: Record<string, any>) => void } = {}) {
   const m = (await mountAll('showcase', runtimePath, (state) => {
     if (opts.me) (state.data as Record<string, unknown>).me = opts.me
+    if (opts.prep) opts.prep(state.data as Record<string, any>)
     if (opts.settings) state.settings = { basic: {}, personal: { ...opts.settings }, org: {}, catalog: [] }
     return state
   }, { walk: false })) as unknown as Mounted
@@ -207,6 +208,28 @@ const DAY = text(one('#jcDate b')).split(' ')[0]
   check('F 回到今天：不標行號', !one('#jcMine.jd-ln'))
 }
 
+/* F2. 26i #11（J-03-b）：從物件索引「回到來源行」跳回來，來源條寫的 L 幾＝畫布那一行標的 L 幾（同一份 blocks 位置） */
+{
+  r.workbench.navigate('journal', 2)
+  await tick(80)
+  const n = all('.oi-src').length
+  let got: { strip: string; canvas: string | null | undefined; label: string } | null = null
+  for (let i = 0; i < n && !got; i++) {
+    r.workbench.navigate('journal', 2)
+    await tick(60)
+    const b = all('.oi-src')[i]
+    const label = text(b)
+    if (!/L\d+/.test(label)) continue
+    await click(b, 120)
+    const hit = one('#jcMine #doc .eb.rq-flash, #jcMine #doc .eb.jd-target')
+    if (!hit) continue
+    got = { strip: (text(one('[data-jd-from]')).match(/L(\d+)/) || [])[0] || '', canvas: hit.getAttribute('data-jd-ln'), label }
+  }
+  check('F2 J-03-b 來源條的 L 幾＝畫布那一行標的 L 幾（跳到自己那一行時）', !!got && !!got.strip && got.strip === got.canvas, got)
+  check('F2 畫布每一行都有行號、而且照那一天 blocks 的順序遞增', (() => { const ls = all('#jcMine #doc .eb[data-id]').map((e) => Number((e.getAttribute('data-jd-ln') || 'L0').slice(1))); return ls.length > 0 && ls.every((x, i) => x > 0 && (i === 0 || x > ls[i - 1])) })(), all('#jcMine #doc .eb[data-id]').map((e) => e.getAttribute('data-jd-ln')).slice(0, 12))
+  await click(one('#jcDate .jc-today'), 60)
+}
+
 /* G. 回覆分頁 */
 {
   await click(one('#jdSide [data-jd-stab="reply"]'))
@@ -295,6 +318,42 @@ await mount({ me: 'lily' })
   check('K 全程沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
 }
 r.workbench.destroy()
+
+/* F3. 26i #11（J-03-b）：還沒打開過的舊範本日子（h2「Standup」＋h3 段落）——物件索引寫的 L 幾，
+ *     打開那一天（範本收成一張文件物件）之後畫布上就是那一行，來源條也寫同一個 L */
+{
+  const LEGACY_DAY = '2026-09-08'
+  await mount({
+    prep: (d) => {
+      const book = d.journal
+      if (!book) return
+      book[LEGACY_DAY] = { title: LEGACY_DAY, blocks: [
+        { id: 'r26i-a', t: 'p', ind: 0, text: '早上整理信箱' },
+        { id: 'r26i-h', t: 'h2', ind: 0, text: 'Standup' },
+        { id: 'r26i-y', t: 'h3', ind: 0, text: 'Yesterday' },
+        { id: 'r26i-y1', t: 'p', ind: 0, text: '寫完報價' },
+        { id: 'r26i-t', t: 'h3', ind: 0, text: 'Today' },
+        { id: 'r26i-t1', t: 'p', ind: 0, text: '跟客戶確認' },
+        { id: 'r26i-o', t: 'h2', ind: 0, text: '其他' },
+        { id: 'r26i-x', t: 'obj', ind: 0, text: '', obj: { ty: 'issue', rid: 'LAND-012', bornAt: Date.parse('2026-12-31T00:00:00Z') } },
+      ] }
+    },
+  })
+  r.workbench.navigate('journal', 2)
+  await tick(80)
+  const src = () => all('.oi-src').find((b) => /9\/0?8/.test(text(b)))
+  const before = text(src())
+  check('F3 物件索引（還沒打開那一天）：舊範本收合後算，寫 L4（不是陣列第 8 個）', /L4\b/.test(before), before)
+  await click(src(), 150)
+  const hit = one('#jcMine #doc .eb.rq-flash, #jcMine #doc .eb.jd-target')
+  const strip = (text(one('[data-jd-from]')).match(/L(\d+)/) || [])[0]
+  check('F3 跳過去（範本收成文件物件）：來源條、畫布那一行都是 L4', strip === 'L4' && hit?.getAttribute('data-jd-ln') === 'L4', { strip, canvas: hit?.getAttribute('data-jd-ln'), lines: all('#jcMine #doc .eb[data-id]').map((e) => e.getAttribute('data-jd-ln')) })
+  r.workbench.navigate('journal', 2)
+  await tick(80)
+  check('F3 回物件索引：打開過之後仍是 L4（前後一致）', /L4\b/.test(text(src())), text(src()))
+  check('F3 沒有 runtime 錯誤', r.errors.length === 0, r.errors.slice(0, 3))
+  r.workbench.destroy()
+}
 
 console.log(`\n${pass}/${pass + fail} passed`)
 process.exit(fail ? 1 : 0)

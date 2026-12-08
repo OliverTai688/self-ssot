@@ -24,7 +24,8 @@
    ================================================================== */
 
 /** 目前正在編輯的那一格；空字串代表沒有任何格子在編輯中。 */
-const TC = { at: '' };
+/** next：編輯中按下另一格（pointerdown）時記下那一格，存檔重畫後直接打開它（26i fix1）。 */
+const TC = { at: '', next: null };
 /** 資料種類 → 怎麼找到它、誰能改、怎麼存。 */
 const CELL_KINDS = {};
 
@@ -76,6 +77,15 @@ function tcKeys(event, element) {
  */
 function tcSave(kind, id, k, value) {
   if (TC.at !== tcAt(kind, id, k)) return;
+  // 26i fix1：快速切格——按下第二格的那一下，第一格的存檔重畫會把第二格換掉、點擊被吃掉；
+  // 存完（含重畫）再把使用者剛按的那一格打開
+  const next = TC.next;
+  TC.next = null;
+  const out = tcSaveNow(kind, id, k, value);
+  if (next && !TC.at && tcAt(next.kind, next.id, next.k) !== tcAt(kind, id, k)) tcEdit(next.kind, next.id, next.k);
+  return out;
+}
+function tcSaveNow(kind, id, k, value) {
   TC.at = '';
   const spec = CELL_KINDS[kind], rec = tcRec(kind, id);
   if (!spec || !rec) return render();
@@ -88,6 +98,16 @@ function tcSave(kind, id, k, value) {
   try { eff = spec.save(rec, k, v); } catch (e) { render(); return toast(esc(e.message)); }
   if (eff === false) return render();
   commit('update', spec.ent, spec.label(rec), () => eff || ['已更新'], () => Object.assign(rec, before));
+}
+/**
+ * 輸入框離開（blur）時存檔，但延到這一輪事件跑完再存。
+ * 重畫（innerHTML）會移除正在編輯的輸入框，瀏覽器在移除途中同步觸發 blur；
+ * 若在 blur 裡又重畫，會撞上「Failed to set innerHTML…moved in a blur event handler」
+ * （V07：點格子後立刻貼上）。值在 blur 當下就取好，存檔本身照舊。
+ */
+function tcBlur(kind, id, k, value) {
+  if (TC.at !== tcAt(kind, id, k)) return;
+  queueMicrotask(() => tcSave(kind, id, k, value));
 }
 /** 開關型欄位不需要編輯器：點一下就是換一個值。 */
 function tcToggle(kind, id, k) {
@@ -130,12 +150,12 @@ function tcCell(o) {
     }
     const t = o.type === 'date' ? 'date' : 'text';
     const im = o.type === 'num' ? ' inputmode="decimal"' : '';
-    return `<input type="${t}"${im} ${common} value="${esc(raw)}" onblur="tcSave('${o.kind}','${o.id}','${o.k}',this.value)">`;
+    return `<input type="${t}"${im} ${common} value="${esc(raw)}" onblur="tcBlur('${o.kind}','${o.id}','${o.k}',this.value)">`;
   }
   if (raw === '')
-    return `<button class="cf-gap" aria-label="${aria}" onclick="event.stopPropagation();tcEdit('${o.kind}','${o.id}','${o.k}')">${svg('plus', 11)} ${esc(o.gap || o.lb || '')}</button>`;
+    return `<button class="cf-gap" aria-label="${aria}" data-tc-kind="${esc(o.kind)}" data-tc-id="${esc(o.id)}" data-tc-k="${esc(o.k)}" onclick="event.stopPropagation();tcEdit('${o.kind}','${o.id}','${o.k}')">${svg('plus', 11)} ${esc(o.gap || o.lb || '')}</button>`;
   const cls = 'tc-v' + (o.type === 'num' ? ' n' : '') + (o.type === 'select' || o.type === 'date' ? ' tc-pick' : '') + (o.cls ? ' ' + o.cls : '');
-  return `<button class="${cls}" aria-label="${aria}" title="點一下改" ${o.style ? `style="${o.style}"` : ''} onclick="event.stopPropagation();tcEdit('${o.kind}','${o.id}','${o.k}')">${disp}</button>`;
+  return `<button class="${cls}" aria-label="${aria}" data-tc-kind="${esc(o.kind)}" data-tc-id="${esc(o.id)}" data-tc-k="${esc(o.k)}" title="點一下改" ${o.style ? `style="${o.style}"` : ''} onclick="event.stopPropagation();tcEdit('${o.kind}','${o.id}','${o.k}')">${disp}</button>`;
 }
 
 /* ---------- 帳本的交易 ----------
@@ -205,3 +225,11 @@ tcReg('filing', {
   label: dr => dr.t,
   save: (dr, k, v) => cfDraftSet(dr.id, k, v)
 });
+
+/* 26i fix1：編輯中按下另一個可編輯格——記下來，等這一格存完重畫再打開它（見 tcSave） */
+root.addEventListener('pointerdown', e => {
+  if (!TC.at) { TC.next = null; return; }
+  const t = e.composedPath ? e.composedPath()[0] : e.target;
+  const b = t && t.closest ? t.closest('[data-tc-kind]') : null;
+  TC.next = b ? { kind: b.dataset.tcKind, id: b.dataset.tcId, k: b.dataset.tcK } : null;
+}, { capture: true, signal: controller.signal });

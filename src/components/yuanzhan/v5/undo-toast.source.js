@@ -149,6 +149,8 @@ function guPlaceBox() {
 function guDecorate(el, entry, hasUndo) {
   guPlaceBox();
   el.classList.add('gu-toast');
+  // 26i fix3：手機上一行放不下會截斷，整句放在 title（看得到全文）
+  if (!el.title) el.title = (el.textContent || '').replace(/\s+/g, ' ').trim();
   if (!el.querySelector('.gu-ok')) el.insertAdjacentHTML('afterbegin', `<span class="gu-ok" aria-hidden="true">${svg('check', 14)}</span>`);
   el.setAttribute('role', 'status');
   if (!hasUndo) return;

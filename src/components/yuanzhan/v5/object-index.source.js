@@ -78,7 +78,9 @@ function oiSourceIndex() {
     const book = books[sp][who] || {};
     for (const day of Object.keys(book)) {
       const blocks = (book[day] && book[day].blocks) || [];
-      blocks.forEach((b, i) => oiNoteSource(map, b, i + 1, day, who, ''));
+      // 26i #11：第幾行跟畫布同一個算法（舊範本收合後的行號），不是陣列位置
+      const ln = typeof jdLineMap === 'function' ? jdLineMap(blocks) : null;
+      blocks.forEach((b, i) => oiNoteSource(map, b, ln ? ln.get(b.id) || i + 1 : i + 1, day, who, ''));
     }
   }
   (DB.docObjects || []).forEach(d => (d.secs || []).forEach(sec =>

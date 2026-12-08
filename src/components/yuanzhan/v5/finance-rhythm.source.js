@@ -477,7 +477,15 @@ function frRows() {
   all.sort((a, b) => rank[a.group] - rank[b.group] || (a.group === 'done' ? (b.doneOn || '').localeCompare(a.doneOn || '') : a.due.localeCompare(b.due)) || a.title.localeCompare(b.title));
   return all;
 }
+/** V29：寄紙本這種系統判斷的列，現在打不了勾時回一句原因（方框畫成不可用，展開也寫這句）；可以打勾回 ''。 */
+function frBoxLock(x) {
+  if (x.rule.sys !== 'mail' || x.done || x.skipped || !x.judge || (x.judge.todo || []).length) return '';
+  const m = frEndMonth(x.rule.freq, x.period);
+  return `${Number(String(m).slice(5))} 月還沒過完，月底後才知道要寄哪些紙本憑證，現在還不能打勾`;
+}
 function frBox(x) {
+  const lock = frBoxLock(x);
+  if (lock) return `<span class="fr-box dis" title="${esc(lock)}" data-fr-lock aria-hidden="true"></span>`;
   return `<span class="fr-box${x.done ? ' on' : x.skipped ? ' skip' : ''}" aria-hidden="true">${x.done ? svg('check', 12) : x.skipped ? svg('skip', 11) : ''}</span>`;
 }
 function frEvidenceCell(x) {
@@ -536,7 +544,7 @@ function frAfter(x, span) {
           S.fr.open = '';
           render();
         })}${btn(svg('check', 12) + ` 標記已寄出（${j.todo.length} 張）`, () => frMarkMailed(x), 'pri')}</div>`
-      : `<div class="fr-x-done">${svg('inbox', 13)}<span>${esc(j.text)}</span></div>`;
+      : `<div class="fr-x-done" ${frBoxLock(x) ? 'data-fr-lock-why' : ''}>${svg(frBoxLock(x) ? 'clock' : 'inbox', 13)}<span>${esc(frBoxLock(x) || j.text)}</span></div>`;
     if (batches.length) body += `<div class="fr-batches">${batches.map(b => `<span>${esc(b.sentOn)} 寄出 ${b.txns.length} 張 · ${esc(person(b.by))}${b.note ? ' · ' + esc(b.note) : ''}</span>`).join('')}</div>`;
   } else {
     body = `<div class="fr-x-f"><label>完成日期 <input type="date" class="om-in" value="${esc(d.on || TODAY)}" aria-label="完成日期" ${set('on')}></label>
@@ -873,7 +881,7 @@ cfPaintTabs = function () {
     })
     .join('')}</div><div class="cf-subtabs" role="tablist" aria-label="${face.nm}">${Array.from({ length: face.len }, (_, i) => {
     const idx = face.from + i;
-    return `<button class="tab ${S.tab === idx ? 'on' : ''}" role="tab" aria-selected="${S.tab === idx}" onclick="setTab(${idx})">${CF_TABS[idx][1]}</button>`;
+    return `<button class="tab ${S.tab === idx ? 'on' : ''}" role="tab" aria-selected="${S.tab === idx}" onclick="setTab(${idx})">${esc(cfTabLabel(CF_TABS[idx][0], CF_TABS[idx][1]))}</button>`;
   }).join('')}</div>`;
 };
 /** 節奏面的徽章：逾期的件數（設計 F-01 左樹的「!1」）。 */

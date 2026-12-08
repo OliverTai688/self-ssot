@@ -161,7 +161,8 @@ async function main() {
     await m.go(2)
     check('舊索引 2（對帳）導到帳務 · 對帳', m.tab() === '對帳', m.tab())
     await m.go(3)
-    check('舊索引 3（報帳）導到收單 · 我的報帳', m.face() === '收單' && m.tab() === '我的報帳', `${m.face()} · ${m.tab()}`)
+    // assert-change: 26i V06 子分頁名稱跟左樹同一份——負責人的「mine」叫「報帳進度」（成員才是「我的報帳」），導向的那一頁不變
+    check('舊索引 3（報帳）導到收單 · 報帳進度（負責人的名稱，跟左樹同一份）', m.face() === '收單' && m.tab() === '報帳進度', `${m.face()} · ${m.tab()}`)
 
     await m.click(m.button('收件匣', '.cf-subtabs'))
     check('負責人預設是一張清單，不是逐張卡片', Boolean(m.root.querySelector('table.cf-grid')) && !m.root.querySelector('.fc-card'))

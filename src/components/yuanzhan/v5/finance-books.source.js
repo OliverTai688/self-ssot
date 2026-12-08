@@ -170,6 +170,11 @@ const CF_NAV = [
     { k: 'report', label: '報告', owner: true }
   ] }
 ];
+/** 頁面選單（金流子分頁、麵包屑下拉）的名稱跟左樹同一份：成員看到「我的憑證」，負責人看到「憑證庫」。 */
+function cfTabLabel(k, fallback) {
+  for (const g of CF_NAV) for (const it of g.items) if (it.k === k) return typeof it.label === 'function' ? it.label() : it.label;
+  return fallback;
+}
 function cfNavModel() {
   const cur = S.wb === 'money' ? cfKey() : '';
   return CF_NAV.filter(g => !g.owner || isOwner()).map(g => ({

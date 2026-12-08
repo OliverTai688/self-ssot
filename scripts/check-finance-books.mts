@@ -246,6 +246,9 @@ async function main() {
     const nodes = m.all('[data-cf-tree] [data-cf-node]').map((b) => flat(b).replace(/\d+$/, ''))
     check('B 成員的樹只有收單與洞察', groups.join('|') === '收單|洞察', groups)
     check('B 成員的節點：收件匣、我的報帳、我的憑證、我的專案、我的薪資', nodes.join('、') === '收件匣、我的報帳、我的憑證、我的專案、我的薪資', nodes)
+    // V06：頁面選單（子分頁、麵包屑下拉都讀它）跟左樹同一個詞——成員不會一邊「我的憑證」一邊「憑證庫」
+    const subs = m.all('#tabs .cf-subtabs .tab').map((b) => flat(b))
+    check('B 成員的頁面選單跟左樹同一個詞（收件匣、我的報帳、我的憑證；沒有「憑證庫」）', subs.join('、') === '收件匣、我的報帳、我的憑證' && !/憑證庫/.test(m.text('#tabs')), subs)
     check('B 成員的 DOM 沒有帳本、對帳、月結的入口', !m.one('[data-cf-node="ledger"]') && !m.one('[data-cf-node="recon"]') && !m.one('[data-cf-node="close"]') && !m.one('table[data-fb-ledger]'))
     check('B 別人的收件（負責人自己的單）不在 DOM', !/負責人自己的單/.test(m.root.innerHTML))
     check('B 成員落點是收件匣，底部「我最近送出的」只列自己的', !!m.one('[data-fb-sent]') && /cowork 場地費 ×4/.test(m.text('[data-fb-sent]')) && !/Figma/.test(m.text('[data-fb-sent]')), m.text('[data-fb-sent]').slice(0, 80))

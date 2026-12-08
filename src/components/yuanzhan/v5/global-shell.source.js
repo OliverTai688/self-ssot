@@ -1118,7 +1118,8 @@ const GS_LEGACY = [
   { t: '容量', alias: '容量 capacity 週配置', to: '營運 › 配置', d: '每週配置與出勤搬到營運左樹的「人與時間」。', run: () => nav('capacity', 0) },
   { t: '出勤紀錄', alias: '出勤 出勤紀錄', to: '營運 › 出勤', d: '出勤紀錄在營運左樹的「出勤」。', run: () => nav('capacity', 3) },
   { t: '流量指標／預測', alias: '流量指標 預測', to: '營運 › 總表', d: '這兩頁已移除（資料保留），舊連結轉到總表。', run: () => nav('operating', 0) },
-  { t: '承諾', alias: '承諾 commit 內部承諾 外部承諾', to: '專案 › 承諾', d: '承諾列與履行紀錄在專案左樹的「承諾」。', run: () => nav('commit', 0) },
+  // 26i：承諾只給負責人（跟 ⌘K 頁面來源、專案左樹同一條）
+  { t: '承諾', owner: true, alias: '承諾 commit 內部承諾 外部承諾', to: '專案 › 承諾', d: '承諾列與履行紀錄在專案左樹的「承諾」。', run: () => nav('commit', 0) },
   { t: '文件', alias: '文件 文件庫 檔案', to: '專案 › 文件庫', d: '公司文件庫在專案左樹的「文件庫」。', run: () => (typeof openFiles === 'function' ? openFiles() : nav('project', 0)) }
 ];
 const GS_LEGACY_G = '舊名稱 → 新位置';
@@ -1159,14 +1160,74 @@ function gsSignOut() {
   root.appendChild(f);
   if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.submit();
 }
+/* ------------------------------------------------------------------ */
+/* 第 26i 輪 V13／V22：⌘K 頁名直達（「帳本」「月結」「訊號」「總表」）＋實況訪談入口  */
+/* 只列這個人進得去的頁：模組看左軌有沒有那一顆；金流照左樹（cfNavModel，成員本來就沒有帳本、月結）；  */
+/* 負責人專用的節點（承諾、LINE 官方帳號、匯入 LINE 對話）只給負責人。                               */
+/* ------------------------------------------------------------------ */
+function gsGoTree(wb, sel) {
+  if (space !== 'team') switchSpace('team');
+  const b = gsRailButtons().find(x => gsRailWb(x) === wb);
+  if (S.wb !== wb) { if (b) b.click(); else nav(wb, 0); }
+  const el = root.querySelector('#inner ' + sel) || root.querySelector('#gsTree ' + sel);
+  if (el) el.click();
+}
+function gsOpTab(name) {
+  const w = WB.find(x => x.id === 'operating');
+  const i = w ? w.tabs.indexOf(name) : -1;
+  return i >= 0 ? i : 0;
+}
+function gsLiveInterview() {
+  if (space !== 'team') switchSpace('team');
+  // 右側「實況」掛在營運「今天」（sitvSideOn）：負責人看本週實況、成員看我的實況
+  if (typeof omNode === 'function') omNode('today'); else nav('operating', 0);
+  if (typeof SITV === 'object' && SITV) { SITV.tab = 'live'; SITV.view = ''; }
+  S.omOpen = false;
+  render();
+}
+function gsPageItems() {
+  if (space !== 'team') return [];
+  const mods = new Set(gsRailButtons().map(gsRailWb).filter(Boolean));
+  const out = [];
+  const add = (mod, t, run, alias, ic) => { if (mods.has(mod)) out.push({ g: '頁面', t, h: (WB.find(x => x.id === mod) || {}).nm || '', alias: alias || '', ic: ic || (WB.find(x => x.id === mod) || {}).ic || 'goto', gsPage: true, d: '', run }); };
+  // 模組本身
+  gsRailButtons().forEach(b => { const wb = gsRailWb(b), w = WB.find(x => x.id === wb); if (w) add(wb, w.nm, () => { if (space !== 'team') switchSpace('team'); b.click(); }, '模組', w.ic); });
+  // 營運
+  if (typeof omNode === 'function') {
+    [['總表', 'all', '營運總表'], ['今天', 'today', ''], ['我的', 'mine', '我的工作'], ['待收尾', 'wrap', ''], ['日期待補', 'nodate', '']].forEach(([t, k, a]) => add('operating', t, () => omNode(k), a));
+  }
+  [['日曆', '日曆'], ['甘特', '甘特'], ['節奏', '熱力']].forEach(([t, tab]) => add('operating', t, () => nav('operating', gsOpTab(tab)), tab === t ? '' : tab));
+  add('operating', isOwner() ? '配置' : '我的配置', () => nav('capacity', 0), '容量 週配置');
+  add('operating', isOwner() ? '出勤' : '我的出勤', () => nav('capacity', 3), '出勤紀錄');
+  add('operating', '實況訪談', gsLiveInterview, '實況 每週實況 本週實況 我的實況 check-in 訪談', 'clock');
+  // 專案
+  add('project', '專案總表', () => gsGoTree('project', '[data-pm-tree="index"]'), '總表');
+  add('project', '我的專案', () => gsGoTree('project', '[data-pm-tree="mine"]'), '');
+  if (isOwner()) add('project', '承諾', () => gsGoTree('project', '[data-pm-tree="commit"]'), '內部承諾 外部承諾');
+  add('project', '文件庫', () => gsGoTree('project', '[data-pm-tree="files"]'), '文件 檔案');
+  // 金流：照左樹（角色由 cfNavModel 決定）
+  if (typeof cfNavModel === 'function') cfNavModel().forEach(g => (g.items || []).forEach(it => add('money', it.label, () => { if (space !== 'team') switchSpace('team'); if (typeof cfGo === 'function') cfGo(it.key); else it.go(); }, g.label)));
+  // 訊號
+  if (typeof srGo === 'function') {
+    [['詢問與回覆', 'rq'], ['提醒', 'remind'], ['系統發現', 'find'], ['通知', 'notify'], ['收工檢查', 'close'], ['我的 LINE 與推播', 'myline'], ['處理紀錄', 'handled']].forEach(([t, k]) => add('signal', t, () => srGo(k, k === 'rq' ? { src: '' } : null)));
+    if (isOwner()) [['LINE 官方帳號', 'official'], ['匯入 LINE 對話', 'import']].forEach(([t, k]) => add('signal', t, () => srGo(k)));
+  }
+  return out;
+}
+/** 頁名排序：完全一樣（或去掉「我的」一樣）＝0，開頭一樣＝1，其他＝2。 */
+function gsPageRank(i, lq) {
+  const t = String(i.t || '').toLowerCase();
+  if (t === lq || t.replace(/^我的\s*/, '') === lq) return 0;
+  return t.startsWith(lq) ? 1 : 2;
+}
 const gsBaseBuildCmdk = buildCmdk;
 buildCmdk = function () {
   // 成員不能直接記帳（伺服器 SSOT-10；建立選單同一條規則）：⌘K 不列「新增交易」
   const base = gsBaseBuildCmdk().filter(i => isOwner() || i.t !== '新增交易');
   base.push(...gsAccountItems());
   if (space !== 'team') return base;
-  const legacy = GS_LEGACY.map(x => ({ g: GS_LEGACY_G, t: x.t, h: x.to, alias: x.alias, ic: 'repeat', run: x.run, gsLegacy: x }));
-  return [...legacy, ...base];
+  const legacy = GS_LEGACY.filter(x => !x.owner || isOwner()).map(x => ({ g: GS_LEGACY_G, t: x.t, h: x.to, alias: x.alias, ic: 'repeat', run: x.run, gsLegacy: x }));
+  return [...legacy, ...gsPageItems(), ...base];
 };
 const gsBaseFilterCmdk = filterCmdk;
 filterCmdk = function (q) {
@@ -1185,14 +1246,17 @@ filterCmdk = function (q) {
     const match = i => ((i.t || '') + (i.h || '') + (i.g || '') + (i.alias || '')).toLowerCase().includes(lq);
     const day = pool.filter(i => i.jdDay && match(i) || i.jdDay);
     const legacy = pool.filter(i => i.gsLegacy && match(i));
-    const rest = pool.filter(i => !i.gsLegacy && !i.jdDay && match(i));
-    hits = [...legacy, ...day, ...rest];
+    // 26i：頁名完全一樣的排第一列（「帳本」→ 金流 › 帳本），其次舊名稱、其他相符的頁、其他
+    const pages = pool.filter(i => i.gsPage && match(i)).sort((a, b) => gsPageRank(a, lq) - gsPageRank(b, lq));
+    const exact = pages.filter(i => gsPageRank(i, lq) === 0);
+    const rest = pool.filter(i => !i.gsLegacy && !i.jdDay && !i.gsPage && match(i));
+    hits = [...exact, ...legacy, ...pages.filter(i => !exact.includes(i)), ...day, ...rest];
     if (group !== 'obj' && space === 'team') {
       hits.push({ g: '動作', t: `新增營運事件「${query}」`, h: '⌘Enter', ic: 'plus', gsCreate: true, run: () => gsCreateEvent(query) });
       hits.push({ g: '動作', t: `問 AI：「${query}」在新版哪裡？`, h: '', ic: 'sparkles', gsAsk: true, run: () => gsAskAi(query) });
     }
   } else {
-    const base = pool.filter(i => !i.gsLegacy).slice(0, 15);
+    const base = pool.filter(i => !i.gsLegacy && !i.gsPage).slice(0, 15);
     // 空白狀態（G-04 第二張）：現在需要你、最近打開、跳到（模組直達）；新增類在 C 或打「新增」。
     hits = group === 'act' ? base : group === 'obj' ? base : [...gsNeedNow(), ...GS.recent.filter(r => cmdkItems.includes(r.src)).map(r => ({ ...r.src, g: '最近打開' })), ...gsModuleJumps()];
   }
@@ -1225,8 +1289,8 @@ function gsPaintPreview() {
   const i = (runtime._hits || [])[cmdkSel];
   if (!i) { box.innerHTML = ''; return; }
   const title = i.gsLegacy ? i.h : i.t;
-  const desc = i.d ? i.d : i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
-  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsCreate || i.gsAsk || i.gsJLine ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
+  const desc = i.d ? i.d : i.gsPage ? '前往 ' + (i.h && i.h !== i.t ? i.h + ' › ' : '') + i.t + '。' : i.gsLegacy ? i.gsLegacy.d : i.gsMod ? '直接到這個模組（回到你上次停的位置）。' : i.gsCreate ? '在營運日曆新增一個事件，標題先帶入你打的字。' : i.gsAsk ? '打開 AI，把這個問題帶過去。' : i.h || '';
+  box.innerHTML = `<div class="gs-ck-pk">預覽</div><b>${esc(title)}</b>${i.gsLegacy ? `<div class="gs-ck-pf">舊名稱「${esc(i.t)}」</div>` : `<div class="gs-ck-pf">${esc(i.g || '')}</div>`}<p>${esc(desc)}</p><div class="gs-ck-ph"><span><kbd>Enter</kbd> 前往</span>${i.gsLegacy || i.gsMod || i.gsPage || i.gsCreate || i.gsAsk || i.gsJLine ? '' : '<span><kbd>⇧Enter</kbd> 在右側檢查器打開</span>'}</div>`;
 }
 /* ------------------------------------------------------------------ */
 /* 第 26 輪 V35：⌘K 也搜日誌行文字                                       */
@@ -1239,7 +1303,9 @@ function gsJournalLineHits(q) {
   if (n.length < 2 || typeof journals !== 'object' || !journals) return [];
   const out = [];
   const scan = (book, who, sp) => Object.keys(book || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().forEach(day => {
-    ((book[day] || {}).blocks || []).forEach((b, i) => {
+    const ln = typeof jdLineMap === 'function' ? jdLineMap((book[day] || {}).blocks) : null;
+    ((book[day] || {}).blocks || []).forEach((b, i0) => {
+      const i = ((ln && ln.get(b && b.id)) || i0 + 1) - 1; // 26i #11：行號跟畫布同一個算法
       if (out.length >= GS_JL_MAX || !b || !b.id) return;
       const t = String(b.text || '').replace(/\s+/g, ' ').trim();
       if (!t || !t.toLowerCase().includes(n)) return;
@@ -1299,7 +1365,7 @@ runCmdk = function (n) {
 function gsPeekCmdk(n) {
   const h = (runtime._hits || [])[n];
   if (!h) return;
-  if (h.gsLegacy || h.gsMod || h.gsCreate || h.gsAsk) return runCmdk(n);
+  if (h.gsLegacy || h.gsMod || h.gsPage || h.gsCreate || h.gsAsk) return runCmdk(n);
   closeCmdk();
   const realNav = nav, before = S.stack.length;
   let opened = false;
@@ -1534,7 +1600,9 @@ function gsPaintInspector() {
   segs.forEach(x => x.classList.add('gs-absorbed'));
   const opts = !open ? gsModuleOpts() : new Map();
   const modOn = [...opts.entries()].find(([, b]) => b.classList.contains('on') || b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true');
-  if (modOn && GS.itab !== 'log' && !(GS.itab === 'ai' && !opts.has('AI'))) GS.itab = modOn[0] === '檢查器' ? 'insp' : modOn[0] === 'AI' ? 'ai' : 'x:' + modOn[0];
+  // 26i #8：模組自己有「紀錄」分段（帳本、報帳進度、確認文件、月結）時，容器的「紀錄」不再多一顆——只留模組那一個
+  const modLog = opts.has('紀錄');
+  if (modOn && (GS.itab !== 'log' || modLog) && !(GS.itab === 'ai' && !opts.has('AI'))) GS.itab = modOn[0] === '檢查器' ? 'insp' : modOn[0] === 'AI' ? 'ai' : 'x:' + modOn[0];
   if (GS.itab.startsWith('x:') && !opts.has(GS.itab.slice(2))) GS.itab = 'insp';
   const bar = dr.querySelector('.gs-itabs');
   if (bar) {
@@ -1549,7 +1617,7 @@ function gsPaintInspector() {
       b.addEventListener('click', () => gsSetITab('x:' + t));
       bar.insertBefore(b, logBtn);
     });
-    if (logBtn) logBtn.hidden = false;
+    if (logBtn) logBtn.hidden = modLog;
     bar.querySelectorAll('[data-gs-itab]').forEach(b => { const on = b.dataset.gsItab === GS.itab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   }
   // 容器自己的內容：AI（模組沒有自己的 AI 分段時）與紀錄

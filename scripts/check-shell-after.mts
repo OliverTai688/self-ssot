@@ -11,7 +11,7 @@
  *   C. G-20：成員按到沒權限的動作 → 貼著按鈕的拒絕卡（不是 toast）；「請○○處理」寫一筆站內請求給負責人（不走 LINE）；
  *      遮蔽格有說明與「請○○開放」；檢查器的「已刪除」「搬家了」狀態。
  *   D. G-21 平板（1024）：左樹收進麵包屑下拉，下拉列出左樹每一項；空間切換在帳號選單。
- *   E. G-22 手機（375）：底部 5 分頁（日誌、營運、專案、金流、訊號，沒有 AI）、成員的金流只到我的報帳、位置抽屜（左樹＋空間＋AI＋通知＋帳號）、
+ *   E. G-22 手機（375）：底部分頁（日誌、營運、專案、金流、訊號、AI、設定；#83）、成員的金流只到我的報帳、位置抽屜（左樹＋空間＋通知＋帳號，不放模組）、
  *      日誌照 J-17（全域底部列不顯示），日誌的位置抽屜也有通知與帳號。
  *   F. G-23：舊連結（容量 › 流量指標）轉到營運 › 總表並說「搬家了」（同一張表）；「前往」到物件的家、⌘[ 回原頁原選取。
  */
@@ -270,13 +270,27 @@ function kit(r: Mounted) {
   r.workbench.navigate('project', 0)
   await tick(80)
   const tabs = all('.g22-tabs [data-g22-tab]').map((b) => text(b.querySelector('span')))
-  check('E 底部 5 分頁：日誌、營運、專案、金流、訊號（AI 不在這裡）', tabs.join('|') === '日誌|營運|專案|金流|訊號', tabs)
+  // assert-change: 第 26i 輪 Owner #83 手機換模組只靠底部分頁——AI 與設定也在這一列，位置抽屜不放模組（AI 從抽屜移到底部分頁）
+  check('E 底部分頁：日誌、營運、專案、金流、訊號、AI、設定（每個模組在 375 都進得去）', tabs.join('|') === '日誌|營運|專案|金流|訊號|AI|設定', tabs)
+  await click(one('[data-g22-tab="ai"]'), 80)
+  check('E AI 頁不放建立浮鈕（不蓋住 AI 輸入框的送出）', r.root.classList.contains('g22-ai'))
+  check('E 底部「AI」分頁 → AI 模組（麵包屑、分頁亮）', /AI/.test(text(one('[data-g22-modname]'))) && !!one('[data-g22-tab="ai"].on'), [text(one('[data-g22-modname]')), text(one('.g22-tabs .on'))])
+  await click(one('[data-g22-tab="settings"]'), 80)
+  check('E 底部「設定」分頁 → 打開設定（分頁亮，其他不亮）', !!one('#drawer.on') && /設定|基礎/.test(text(one('#drawer'))) && !!one('[data-g22-tab="settings"].on') && all('.g22-tabs .on').length === 1, [text(one('#drawer')).slice(0, 60), all('.g22-tabs .on').map((b) => b.dataset.g22Tab)])
+  const aiBtn = one('[data-g22-tab="ai"]')
+  await click(one('#drawer .dr-top button[title^="關閉"]'), 80)
+  check('E fix3 抽屜關掉時分頁按鈕不重建（設定開著點別的分頁，pointerdown 關抽屜後 click 不落空）', !!aiBtn && one('[data-g22-tab="ai"]') === aiBtn)
+  check('E fix2 設定用 × 關掉：底部分頁的高亮回到目前的模組（AI），不停在「設定」', !one('#drawer.on') && all('.g22-tabs .on').map((b) => b.dataset.g22Tab).join() === 'ai', all('.g22-tabs .on').map((b) => b.dataset.g22Tab))
+  await click(one('[data-g22-tab="settings"]'), 80)
+  await click(one('[data-g22-tab="project"]'), 80)
+  check('E 從設定按「專案」：設定收起、回到專案', !one('#drawer.on') && /專案/.test(text(one('[data-g22-modname]'))), text(one('[data-g22-modname]')))
   check('E 頂端一行：模組名▾、搜尋、通知、頭像', /專案/.test(text(one('[data-g22-modname]'))) && !!one('[data-g22-search]') && !!one('[data-g22-bell]') && !!one('[data-g22-acct]'))
   await click(one('[data-g22-tab="money"]'), 80)
   check('E 成員的金流分頁只到「我的報帳」', /我的報帳/.test(text(one('.gs-crumb')) + text(one('#tabs .on'))), text(one('.gs-crumb')))
   await click(one('[data-g22-loc]'), 60)
   const loc = text(one('[data-g22-locd]'))
-  check('E 位置抽屜：左樹＋圓展｜個人空間＋AI＋通知＋帳號', /圓展空間/.test(loc) && /個人空間/.test(loc) && /AI/.test(loc) && /通知/.test(loc) && /帳號/.test(loc), loc.slice(0, 200))
+  // assert-change: #83 位置抽屜不再有 AI 連結（AI 在底部分頁），其餘照舊
+  check('E 位置抽屜：左樹＋圓展｜個人空間＋通知＋帳號，不放模組（#83：AI 不在這裡）', /圓展空間/.test(loc) && /個人空間/.test(loc) && !one('[data-g22-locd] [data-g22-ai]') && !/(^|\s)AI(\s|$)/.test(loc) && /通知/.test(loc) && /帳號/.test(loc), loc.slice(0, 200))
   await click(one('[data-g22-loc-bd]'), 40)
   check('E 點背景關掉位置抽屜', !one('[data-g22-locd]'))
   r.workbench.navigate('journal', 0)

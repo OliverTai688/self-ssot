@@ -126,7 +126,7 @@ tr.ssot-r.g23-next{animation:g23fade .6s ease-out}
   .g22-av{width:40px;height:40px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer}
   .g22-av .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700}
   .g22-prev{padding:1px 7px;border-radius:8px;background:var(--warn-bg,#2a2210);color:var(--warn,#e8b04a);font-size:11px}
-  .g22-tabs{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(5,1fr);padding:4px 4px calc(6px + env(safe-area-inset-bottom,0px));background:var(--surface,#11151a);box-shadow:0 -1px 0 var(--border,#232931)}
+  .g22-tabs{grid-column:1;grid-row:3;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:4px 4px calc(6px + env(safe-area-inset-bottom,0px));background:var(--surface,#11151a);box-shadow:0 -1px 0 var(--border,#232931)}
   .g22-t{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;height:52px;border:0;background:transparent;color:var(--text-3,#626b77);font:inherit;font-size:11.5px;cursor:pointer}
   .g22-t svg{width:20px;height:20px}
   .g22-t.on{color:var(--pri,#6cb6ff);font-weight:600}
@@ -135,7 +135,7 @@ tr.ssot-r.g23-next{animation:g23fade .6s ease-out}
   .g22-t i.gs-b-amber{background:var(--warn,#e8b04a);color:var(--on-danger,#ffffff)}
   .g22-fab{position:absolute;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:30;width:56px;height:56px;border:0;border-radius:28px;background:var(--pri,#6cb6ff);color:var(--on-pri,#0b1220);box-shadow:var(--shadow,0 10px 24px rgba(0,0,0,.35));display:grid;place-items:center;cursor:pointer}
   .v5-root.jx-mob .g22-top,.v5-root.jx-mob .g22-tabs,.v5-root.jx-mob .g22-fab{display:none}
-  .v5-root.g22-sheet .g22-fab{display:none}
+  .v5-root.g22-sheet .g22-fab,.v5-root.g22-ai .g22-fab{display:none}
   /* 模組自己的左樹收進位置抽屜（點左上「模組 ▾」） */
   .v5-root.gs-on:not(.jx-mob) #inner .op-shell>nav.om-tree:not(.jd-tree){display:none}
   .v5-root.gs-on:not(.jx-mob) #inner .op-shell{grid-template-columns:minmax(0,1fr)!important}
@@ -171,6 +171,28 @@ tr.ssot-r.g23-next{animation:g23fade .6s ease-out}
   .v5-root.gs-on:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:55;width:100vw;max-height:62dvh;overflow:auto;padding-top:22px;border-radius:22px 22px 0 0;background:var(--surface,#11151a);box-shadow:var(--shadow,0 -10px 30px rgba(0,0,0,.35))}
   .v5-root.gs-on.g22-full:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp{max-height:92dvh}
   .v5-root.gs-on:not(.jx-mob) #inner .ssot-split.open>aside.ssot-insp::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--border-2,#2c333d)}
+  /* 26i fix2：底部分頁在的時候，任何底部抽屜（模組檢查器、實況收合條、#drawer）都停在分頁列上方，不蓋住換模組的路。
+     分頁列高度＝上 4＋按鈕 52＋下 6＋safe-area（跟 .g22-tabs 同一組數字） */
+  .v5-root.gs-on{--g22-tabs-h:calc(62px + env(safe-area-inset-bottom,0px))}
+  .v5-root.gs-on:not(.jx-mob):not(.g22-personal) #inner .ssot-split.open>aside.ssot-insp{bottom:var(--g22-tabs-h);max-height:min(62dvh,calc(100dvh - var(--g22-tabs-h) - 12px))}
+  .v5-root.gs-on.g22-full:not(.jx-mob):not(.g22-personal) #inner .ssot-split.open>aside.ssot-insp{max-height:calc(100dvh - var(--g22-tabs-h) - 12px)}
+  .v5-root.gs-on:not(.jx-mob):not(.g22-personal) #drawer:not(.jo-dock){bottom:var(--g22-tabs-h)!important;height:min(62dvh,calc(100dvh - var(--g22-tabs-h) - 12px));max-height:calc(100dvh - var(--g22-tabs-h) - 12px)}
+  .v5-root.gs-on.g22-full:not(.jx-mob):not(.g22-personal) #drawer:not(.jo-dock),.v5-root.gs-on:not(.jx-mob):not(.g22-personal) #drawer.os-set-on{height:calc(100dvh - var(--g22-tabs-h) - 12px);max-height:calc(100dvh - var(--g22-tabs-h) - 12px)}
+  .v5-root.gs-on:not(.jx-mob):not(.g22-personal) #drawer:not(.jo-dock):not(.on){transform:translateY(calc(104% + var(--g22-tabs-h)))}
+  /* 26i fix3：全站盤點——手機上固定在視窗底部的元素（position:fixed＋bottom）在底部分頁存在時，一律以分頁列上緣為底。
+     新增這類元素時加進這兩條清單（貼底的、離底留一點空的），tabbar 探針會抓漏：
+       貼底：收單面的相簿／拍照列 #fcDock、動作選單的底部 sheet
+       浮在上方：建立浮鈕、toast、AI 設定的批次列、人與時間的浮層 */
+  .v5-root.gs-on:not(.jx-mob):not(.g22-personal) :is(.fc-dock.fixed,.gs-pop.ui-menu.ui-sheet){bottom:var(--g22-tabs-h)}
+  .v5-root.gs-on:not(.jx-mob):not(.g22-personal) .fc-dock.fixed{padding-bottom:12px}
+  .v5-root.gs-on:not(.jx-mob):not(.g22-personal) :is(.g22-fab,.toasts,.as-bulk,.opl-head>.opl-pop){bottom:calc(var(--g22-tabs-h) + 14px)}
+  /* 收單面已經有自己的拍照與相簿鍵：建立浮鈕不再疊在上面 */
+  .v5-root.gs-on:has(> #fcDock) .g22-fab{display:none}
+  /* toast 只是告知：手機上點得穿過去（本身不擋底下的按鈕，例如日誌回顧的「到這一天」）；toast 裡的「復原」等按鈕照常可按 */
+  .v5-root .toasts,.v5-root .toasts .toast{pointer-events:none}
+  .v5-root .toasts .toast :is(button,a,[role="button"]){pointer-events:auto}
+  /* 設定或任何抽屜開著時，實況收合條不疊在抽屜下緣 */
+  .v5-root.gs-on:not(.jx-mob):has(#drawer.on:not(.jo-dock)) #inner aside.sitv-side.sitv-fold{display:none}
 }
 
 /* ---- Owner #62：逾期在通知鈴（浮層最上面一段） ---- */

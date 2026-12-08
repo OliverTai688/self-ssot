@@ -269,6 +269,22 @@ const btnIn = (el: Element | undefined, label: string) => Array.from(el?.querySe
   r.workbench.destroy()
 }
 
+/* S6b 26i #10：共用帳號切成 Lily 的視角——設定左樹照成員規則，沒有「組織設定」 */
+{
+  const { r } = await mountAs({ email: 'team@x.test', actor: 'yz', role: 'owner', canSwitchActor: true }, { seatsEditable: false })
+  ;(r.root.querySelector('#userBtn') as HTMLElement | null)?.click()
+  await tick(10)
+  ;(Array.from(r.root.querySelectorAll('.acct-i')).find((b) => /用 Lily 的視角看/.test(text(b))) as HTMLElement | undefined)?.click()
+  await tick(40)
+  const orgOpen = await openOrg(r.root)
+  check('S6b 共用帳號切成 Lily 的視角：設定左樹沒有組織設定（只剩我的設定＋已刪除）', /Lily/.test(text(r.root.querySelector('#userBtn'))) && !orgOpen && !tree(r.root).includes('org') && !/組織設定/.test(text(r.root.querySelector('#drawer'))), [text(r.root.querySelector('#userBtn')), tree(r.root)])
+  ;(r.root.querySelector('#userBtn') as HTMLElement | null)?.click()
+  await tick(10)
+  check('S6b 帳號選單的「設定」副標也不寫「組織」', !Array.from(r.root.querySelectorAll('.acct-i')).some((b) => /設定/.test(text(b)) && /組織/.test(text(b))), Array.from(r.root.querySelectorAll('.acct-i')).map((b) => text(b)).slice(0, 6))
+  check('S6b 沒有執行期錯誤', r.errors.length === 0, r.errors.slice(0, 3))
+  r.workbench.destroy()
+}
+
 /* S7 G-11 身分與可見性（成員） */
 {
   const { r } = await mountAs({ email: 'lily@x.test', actor: 'lily', role: 'member', canSwitchActor: false }, { seatsEditable: false })
