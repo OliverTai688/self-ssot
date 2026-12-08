@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26d 收據離線 OCR 預填 — 2026-12-08
+- 結果：tesseract.js 瀏覽器內辨識金額與日期、只預填本人草稿、確認才寫入；check-receipt-ocr 50/50。
+- 驗證：安全＋畫面合併驗證 PASS；CI PASS。
+
 ### LOOP-51 安全補強 H2 — 2026-12-08
 - 結果：applyThread／agenda 討論 append-only＋上限；議題串搬刪守門；proposal／verdict／concLog 不可冒名；agenda 鍵白名單；applyOccasion、applyIssue、applyLibraryFile 守門；reviveMatching 條件；舊列對應 11 種集合。
 - 驗證：安全多輪修正（含 Owner 准許破例一次）後 PASS；畫面 PASS；CI PASS。
