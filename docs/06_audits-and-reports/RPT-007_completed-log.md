@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26j 成員身分分開（#85）— 2026-12-09
+- 結果：作者以 Profile 判斷、peer_access 只放寬讀取、migration 回填舊 lily 資料給目前成員（#91）、設定可見範圍。
+- 驗證：安全 PASS；畫面 PASS；CI PASS。設計 AUT-011。
+
 ### LOOP-26 全站驗收與補缺 — 2026-12-09
 - 結果：V01～V36 PASS 28／PARTIAL 8／FAIL 0；補缺 26a～26i 上線；docx 第 7 章實作後截圖 179 張。
 - 驗證：每個補缺輪安全＋畫面雙驗證 PASS；CI PASS；報告 docs/2_agent-input/generated/agent-loop/ssot-redesign/round-26-acceptance.md。
