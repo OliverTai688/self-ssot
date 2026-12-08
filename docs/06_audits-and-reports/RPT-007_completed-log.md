@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26f 專案硬碟守門補齊 — 2026-12-08
+- 結果：drive 路由與上傳 PATCH 全面守門、authorKey 記發起人、bootstrap 限負責人帶領人、非本人訊息 meta 守門、APPLY_PRIORITY 加 issues、前端無死按鈕。
+- 驗證：安全兩次 PASS；畫面 PASS；CI PASS。
+
 ### LOOP-26a 保存完整性 — 2026-12-08
 - 結果：切批、大量刪除／漂移攔截、伺服器每請求上限、409 已套用不重送、日誌兩分頁不掉行、注音延後合併、concLog 上限、只能新增留言不復原。
 - 驗證：安全第 3 次 PASS；畫面 PASS；CI PASS。
