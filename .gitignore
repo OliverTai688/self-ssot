@@ -51,3 +51,6 @@ _tmp_*
 
 # 第 44 輪：離線語音辨識的 onnxruntime-web 執行檔（建置時由 scripts/copy-ort-wasm.mjs 從 node_modules 複製）
 /public/vendor/onnxruntime-web/
+# 第 26 輪補缺 26d：收據本機辨識的 tesseract worker 與核心（建置時由 scripts/copy-tesseract.mjs 從 node_modules 複製）
+/public/vendor/tesseract/
+/public/vendor/tesseract-core/
