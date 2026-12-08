@@ -1,6 +1,7 @@
 import "server-only"
 
 import { storedSource } from "@/lib/services/milestone-source"
+import { ownAuthorWhere, peerMemberWhere } from "@/lib/auth/author-identity"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactCommentLineOrigins, redactRequestOrigins } from "@/lib/services/operating-private-objects"
@@ -178,9 +179,17 @@ export async function loadOperatingStoreWithPrivacy(
   // 負責人或可切換身分的共用帳號拿完整資料；其他人只拿自己該看的（operating-store-scope.ts）
   const viewerSeats = seats.filter((seat) => viewerSeatKeys.includes(seat.actor))
   const ownerSeats = [...new Set(seats.filter((seat) => seat.role === "owner").map((seat) => seat.actor))]
+  // 第 26j 輪（Owner #85）：同一個工作台身分可能有好幾位成員——「這位檢視者」的席位以 email 找，不用 actor 找
+  const viewerEmail = profiles.find((p) => p.id === viewerProfileId)?.email.toLowerCase() ?? ""
+  const viewerOwnSeat = viewerEmail ? seats.find((seat) => seat.email === viewerEmail) ?? null : null
+  const viewerPeer = viewerOwnSeat?.peerAccess ?? []
+  const ownAuthor = ownAuthorWhere({ profileId: viewerProfileId, seatKeys: viewerSeatKeys })
+  const ownIntake = ownAuthorWhere({ profileId: viewerProfileId, seatKeys: viewerSeatKeys }, { key: "actorKey", pid: "actorProfileId" })
   const viewerScope: GateViewer = {
     full: viewerSeats.some((seat) => seat.role === "owner" || seat.canSwitchActor),
     seatKeys: viewerSeatKeys,
+    profileId: viewerProfileId,
+    peer: viewerPeer,
     // 可見性關卡要的組織設定（Owner §20.4）與負責人席位；讀不到設定＝收緊
     org: { memberSeesOwnerCapacity: await readMemberSeesOwnerCapacity() },
     ownerSeats,
@@ -260,7 +269,7 @@ export async function loadOperatingStoreWithPrivacy(
     db.operatingPayrollDraft.findMany({ where: { workspaceId } }),
     // 私人文件只有作者看得到，與日誌同一條界線（契約 §18）。
     db.operatingLibraryFile.findMany({
-      where: { workspaceId, OR: [{ space: "team" }, { authorKey: { in: viewerSeatKeys } }] },
+      where: { workspaceId, OR: [{ space: "team" }, ...ownAuthor] },
     }),
     db.operatingDocObject.findMany({ where: { workspaceId } }),
     // 別人的私人日誌：只拿來判斷哪些物件是在私人日誌裡誕生的（契約 §18），內容不進 store。
@@ -281,7 +290,10 @@ export async function loadOperatingStoreWithPrivacy(
       where: {
         workspaceId,
         status: { not: "discarded" },
-        ...(viewerSeatKeys.includes("yz") ? {} : { actorKey: { in: viewerSeatKeys } }),
+        // 第 26j 輪（Owner #85）：交件人以 Profile 為準（舊列退回席位）；負責人打開「看其他成員的收據與收件」才加上其他成員的
+        ...(viewerSeatKeys.includes("yz")
+          ? {}
+          : { OR: ownIntake.length ? [...ownIntake, ...(viewerPeer.includes("receipts") ? [peerMemberWhere({ key: "actorKey" })] : [])] : [{ id: { in: [] } }] }),
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -298,7 +310,7 @@ export async function loadOperatingStoreWithPrivacy(
         workspaceId,
         status: "ready",
         deletedAt: null,
-        OR: [{ space: "team" }, { authorKey: { in: viewerSeatKeys } }],
+        OR: [{ space: "team" }, ...ownAuthor],
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -1082,6 +1094,11 @@ export async function loadOperatingStoreWithPrivacy(
   store.requests = classifyRequestScope(store.requests as Array<Record<string, unknown>>, companyBlocks)
   // 確認層（第 15 輪 · RES-048）：確認文件與確認值；成員的範圍在 scopeOperatingStore 收斂
   Object.assign(store, await loadConfirmationLayer(workspaceId))
+  // 以作者為界的列的作者 Profile（第 26j 輪）：給席位過濾判斷本人，不放進 store（不送進瀏覽器）
+  viewerScope.authors = {
+    assets: new Map(assetRows.map((row) => [row.refCode, row.authorProfileId ?? null])),
+    intake: new Map(intakeRows.filter((row) => row.workbenchRef).map((row) => [row.workbenchRef as string, row.actorProfileId ?? null])),
+  }
   // 過濾前的快照（字串）：editors 只給過濾前後一字不差的列（editorRowIds，第 33 輪 E33）
   const rawRows = snapshotCollections(store)
   const visible = stripOthersClosedNotices(redactCommentLineOrigins(redactRequestOrigins(

@@ -30,6 +30,7 @@
  * 純函式、不碰資料庫，方便用腳本檢查（scripts/check-store-scope.mts）。
  */
 
+import { isOwnAuthor, readsAsAuthor, type PeerAccessKind } from "@/lib/auth/author-identity"
 import { findingScopeFor } from "@/lib/services/operating-findings-scope"
 import { canSeeAsset, canSeeProjectFinance, isReceiptAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
 import { KEYED_COLLECTIONS, PERSISTED_COLLECTIONS, identifyRow, snapshotCollections, type CollectionSnapshot, type PersistedCollection } from "@/lib/ui-data/yuanzhan/operating-commands"
@@ -41,6 +42,36 @@ export type StoreViewerScope = {
   full: boolean
   /** 檢視者的席位代號（yz、lily…） */
   seatKeys: string[]
+  /** 檢視者的 Profile.id（第 26j 輪 · Owner #85：以作者為界的列以它判斷本人）。 */
+  profileId?: string | null
+  /** 負責人替這位成員打開的「看其他成員的…」（只放寬讀取）。 */
+  peer?: PeerAccessKind[]
+  /**
+   * 以作者為界的列的作者 Profile（id → Profile.id；null＝舊列）。伺服器讀資料庫時給，不進瀏覽器。
+   * 沒給（檢查腳本、AI 共享對話的交集檢視者）＝只比對席位，與遷移前一樣。
+   */
+  authors?: { assets: Map<string, string | null>; intake: Map<string, string | null> }
+}
+
+/**
+ * 負責人打開「看其他成員的…」後讀到的別人的列（第 26j 輪）：作者欄清空、標 peer，
+ * 畫面上就不會把它當成自己的（不出現改、刪、送出的入口；伺服器寫入守門本來就擋）。
+ */
+function asPeerRow(row: Row, field: "author" | "who", scope: StoreViewerScope, authorProfileId: string | null | undefined): Row {
+  const key = str(row[field])
+  if (!key || !scope.authors) return row
+  if (isOwnAuthor({ authorKey: key, authorProfileId: authorProfileId ?? null }, { profileId: scope.profileId ?? null, seatKeys: scope.seatKeys })) return row
+  return { ...row, [field]: "", peer: true }
+}
+
+/** 一列以作者為界的東西，這位檢視者讀起來算不算本人（第 26j 輪；規則在 author-identity.ts）。 */
+function scopeReadsAsAuthor(scope: Pick<StoreViewerScope, "seatKeys" | "profileId" | "peer" | "authors"> | undefined, seatKeys: string[], authorKey: string, authorProfileId: string | null | undefined, kind: PeerAccessKind): boolean {
+  if (!authorKey) return false
+  return readsAsAuthor(
+    { authorKey, authorProfileId: authorProfileId ?? null },
+    { profileId: scope?.profileId ?? null, seatKeys, peer: scope?.peer ?? [] },
+    kind,
+  )
 }
 
 const arr = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : [])
@@ -92,7 +123,7 @@ export function memberProjectLevels(store: Record<string, unknown>, seatKeys: st
 }
 
 /** 這個檔案物件成員看不看得到（full 的檢視者不經過這裡）。規則在 project-member-access.ts 的 canSeeAsset。 */
-export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessLevel>, seatKeys: string[]): boolean {
+export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessLevel>, seatKeys: string[], scope?: StoreViewerScope): boolean {
   const projectId = str(asset.projectId)
   // projectOrphan：資料庫有 project_id，但對不到工作台的專案（被刪掉、沒有編號）→ 當成沒參與
   const projectBound = !!projectId || asset.projectOrphan === true
@@ -101,7 +132,8 @@ export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessL
     projectBound,
     level: projectId ? (levels.get(projectId) ?? "none") : "none",
     confidential: str(asset.sensitivity) === "confidential",
-    isAuthor: !!str(asset.author) && seatKeys.includes(str(asset.author)),
+    // 第 26j 輪（Owner #85）：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開的「看其他成員的…」只放寬讀取
+    isAuthor: scopeReadsAsAuthor(scope, seatKeys, str(asset.author), scope?.authors?.assets.get(str(asset.id)), isReceiptAsset(asset) ? "receipts" : "uploads"),
     receipt: isReceiptAsset(asset),
   })
 }
@@ -185,7 +217,10 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
   // 檔案物件：別的專案的檔（含檔名、objectKey、抽出的文字）不給，機密檔只給帶領人
   if ("assets" in store) {
     const levels = memberProjectLevels(store, scope.seatKeys)
-    out.assets = arr(store.assets).filter((a) => memberCanSeeAsset(a, levels, scope.seatKeys))
+    out.assets = arr(store.assets)
+      .filter((a) => memberCanSeeAsset(a, levels, scope.seatKeys, scope))
+      // 只有「因為打開了才看得到」的別人的檔才標 peer；本來就看得到的團隊檔照原樣（作者照顯示）
+      .map((a) => (scope.peer?.length && !memberCanSeeAsset(a, levels, scope.seatKeys, { ...scope, peer: [] }) ? asPeerRow(a, "author", scope, scope.authors?.assets.get(str(a.id))) : a))
   }
   // 第 42 輪安全驗證 B2：系統寫的變更備註（kind=change）若提到這位成員看不到的檔案名稱（舊版畫面寫過
   // 「需求書出處：＜檔名＞ 第 N 段」），讀回時把檔名換掉；現在的畫面已經不寫檔名，這一層擋舊資料與舊分頁。
@@ -219,7 +254,12 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
   }
   if ("payroll" in store) out.payroll = arr(store.payroll).filter((p) => mine.has(str(p.who)))
   if ("reimb" in store) out.reimb = arr(store.reimb).filter((r) => mine.has(str(r.who)))
-  if ("intake" in store) out.intake = arr(store.intake).filter((x) => mine.has(str(x.who)))
+  // 收件（第 26j 輪 · Owner #85）：交件人以 Profile 為準（舊列退回席位）；負責人打開「看其他成員的收據與收件」才加上其他成員的
+  if ("intake" in store) {
+    out.intake = arr(store.intake)
+      .filter((x) => (scope.authors ? scopeReadsAsAuthor(scope, scope.seatKeys, str(x.who), scope.authors.intake.get(str(x.id)), "receipts") : mine.has(str(x.who))))
+      .map((x) => (scope.peer?.length ? asPeerRow(x, "who", scope, scope.authors?.intake.get(str(x.id))) : x))
+  }
 
   if ("contracts" in store) out.contracts = arr(store.contracts).filter((c) => finance.has(str(c.p)))
   if ("terms" in store) {

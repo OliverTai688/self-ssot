@@ -26,7 +26,43 @@ function osLogin(s) {
   if (!s.email) return s.role === 'owner' ? '負責人席位' : '成員席位';
   return s.email;
 }
-const OS_ACTION = { 'org.seat.added': '新增成員', 'org.seat.disabled': '停用', 'org.seat.restored': '恢復', 'org.seat.bootstrapped': '從環境變數匯入' };
+const OS_ACTION = { 'org.seat.added': '新增成員', 'org.seat.disabled': '停用', 'org.seat.restored': '恢復', 'org.seat.bootstrapped': '從環境變數匯入', 'org.seat.access_changed': '調整可見範圍' };
+
+/* 第 26j 輪（Owner #85 成員身分分開）：每位成員預設只看得到自己的收據、收件、上傳；
+   負責人可以替某位成員打開「看其他成員的…」。只放寬讀取，伺服器照 operating_seats.peer_access 放行（AUT-011）。 */
+const OS_PEER = [
+  { k: 'receipts', t: '收據與收件' },
+  { k: 'uploads', t: '上傳的檔' },
+];
+function osPeerOn(seat) { return OS_PEER.filter(x => (seat.peerAccess || []).includes(x.k)); }
+function osPeerSub(seat) {
+  const on = osPeerOn(seat);
+  return on.length ? `<em class="os-sub" data-os-peer-sub>可看其他成員的${esc(on.map(x => x.t).join('、'))}</em>` : '';
+}
+function osPeerEditable(seat) { return osEditable() && !!seat.id && seat.role !== 'owner' && !seat.canSwitchActor && seat.status !== 'DISABLED'; }
+function osPeer(seat) {
+  if (!osPeerEditable(seat)) return deny();
+  const on = new Set(seat.peerAccess || []);
+  openModal('可見範圍', `${esc(seat.displayName || seat.email)} 預設只看得到自己的。打開後只能看、不能改。`,
+    `<div class="os-form">${OS_PEER.map(x => `<label class="os-chk"><input type="checkbox" data-os-peer-k="${x.k}"${on.has(x.k) ? ' checked' : ''}><span>看得到其他成員的${x.t}</span></label>`).join('')}
+      <div class="os-err" id="osPeerErr" role="alert"></div></div>`,
+    `<button class="btn" ${bind('click', () => closeModal())}>取消</button><button class="btn pri" id="osPeerGo" ${bind('click', () => osPeerSubmit(seat))}>儲存</button>`);
+}
+function osPeerSubmit(seat) {
+  if (OS_BUSY) return;
+  const picked = OS_PEER.map(x => x.k).filter(k => { const el = $(`[data-os-peer-k="${k}"]`); return !!(el && el.checked); });
+  const err = $('#osPeerErr');
+  const btn = $('#osPeerGo');
+  OS_BUSY = true;
+  if (btn) btn.disabled = true;
+  osSend({ op: 'access', seatId: seat.id, peerAccess: picked })
+    .then(() => {
+      closeModal();
+      toast(`已更新可見範圍：<b>${esc(seat.email)}</b>　已寫進稽核紀錄`);
+    })
+    .catch(e => { if (err) { err.textContent = e.message || '席位沒有存起來。'; err.classList.add('on'); } })
+    .finally(() => { OS_BUSY = false; if (btn) btn.disabled = false; repaintSettings(); });
+}
 
 async function osSend(body) {
   const res = await fetch('/api/company/settings/seats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -112,10 +148,10 @@ function osRow(seat, editable) {
   const owner = seat.role === 'owner';
   let act = '';
   if (seat.locked) act = `<span class="os-dim os-lock" title="負責人席位不能停用、降級或改 email">${svg('lock', 12)} 保底</span>`;
-  else if (editable && seat.id) act = `<button class="btn sm" ${bind('click', (e, el) => osAsk(seat, off ? 'restore' : 'disable', el))}>${off ? '恢復' : '停用'}</button>`;
+  else if (editable && seat.id) act = `${editable && osPeerEditable(seat) ? `<button class="btn sm" data-os-peer="${esc(seat.id)}" ${bind('click', () => osPeer(seat))}>可見範圍</button> ` : ''}<button class="btn sm" ${bind('click', (e, el) => osAsk(seat, off ? 'restore' : 'disable', el))}>${off ? '恢復' : '停用'}</button>`;
   const asking = OS_ASK && OS_ASK.id === seat.id;
   return `<tr class="${off ? 'os-off' : ''}${asking ? ' os-asking' : ''}" data-seat-row="${esc(seat.id || seat.actor)}">
-   <td class="k">${esc(osLogin(seat))}${seat.displayName ? `<em class="os-sub">${esc(seat.displayName)}</em>` : ''}</td>
+   <td class="k">${esc(osLogin(seat))}${seat.displayName ? `<em class="os-sub">${esc(seat.displayName)}</em>` : ''}${osPeerSub(seat)}</td>
    <td><span class="av rq-av ${p.cls}">${p.s}</span> ${esc(p.n)}</td>
    <td><span class="chip ${owner ? 'c-p' : 'c-i'}">${owner ? '負責人' : '成員'}</span>${off ? ' <span class="chip c-n">已停用</span>' : ''}</td>
    <td>${seat.canSwitchActor ? '<span class="chip c-n">共用帳號</span>' : '<span class="os-dim">不可</span>'}</td>
@@ -257,6 +293,10 @@ function osChangeText(c) {
   if (c.action === 'org.seat.added') return `成員與席位：新增 ${c.label || ''}`;
   if (c.action === 'org.seat.disabled') return `成員與席位：${c.label || ''} 使用中 → 停用`;
   if (c.action === 'org.seat.restored') return `成員與席位：${c.label || ''} 停用 → 使用中`;
+  if (c.action === 'org.seat.access_changed') {
+    const list = v => (v && Array.isArray(v.peerAccess) && v.peerAccess.length ? v.peerAccess.join('、') : '只看自己的');
+    return `可見範圍：${c.label || ''} ${list(c.before)} → ${list(c.after)}`;
+  }
   return c.action;
 }
 function osChanges(limit) {

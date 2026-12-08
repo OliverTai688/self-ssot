@@ -14,6 +14,7 @@ import {
   isOwnerSeatEntry,
   setYuanzhanSeatSnapshot,
 } from "@/lib/auth/yuanzhan-actor"
+import { type PeerAccessKind, normalizePeerAccess } from "@/lib/auth/author-identity"
 import { type TeamProfileEntry, getConfiguredTeamProfiles } from "@/lib/auth/team-profiles"
 import { buildSeatBootstrapRows } from "@/lib/auth/yuanzhan-seat-policy"
 import { db } from "@/lib/db"
@@ -55,6 +56,7 @@ type SeatRow = {
   status: string
   position: number
   lastSeenAt: Date | null
+  peerAccess: string[]
 }
 
 const SEAT_SELECT = {
@@ -68,6 +70,7 @@ const SEAT_SELECT = {
   status: true,
   position: true,
   lastSeenAt: true,
+  peerAccess: true,
 } as const
 
 export class SeatManagementError extends Error {
@@ -178,7 +181,14 @@ function activeSeat(row: SeatRow): YuanzhanSeat | null {
     actor: row.actor,
     role: row.actor === "yz" ? "owner" : "member",
     canSwitchActor: row.canSwitchActor,
+    peerAccess: memberPeerAccess(row),
   }
+}
+
+/** 只有成員席位（非負責人、非共用帳號）有「看其他成員的…」；其他席位一律空（第 26j 輪）。 */
+function memberPeerAccess(row: { actor: string | null; canSwitchActor: boolean; peerAccess: string[] }): PeerAccessKind[] {
+  if (row.actor === "yz" || row.canSwitchActor) return []
+  return normalizePeerAccess(row.peerAccess)
 }
 
 /** 表裡沒有有效負責人席位時，環境變數裡的負責人（非共用帳號）暫代。 */
@@ -327,6 +337,7 @@ function toView(row: SeatRow): YuanzhanSeatView | null {
     status: row.status === "DISABLED" ? "DISABLED" : "ACTIVE",
     locked: isOwnerSeatEntry(row),
     lastSeenAt: row.lastSeenAt ? row.lastSeenAt.toISOString() : null,
+    peerAccess: memberPeerAccess(row),
   }
 }
 
@@ -341,6 +352,7 @@ function seatOnlyView(seat: YuanzhanSeat): YuanzhanSeatView {
     status: "ACTIVE",
     locked: isOwnerSeatEntry(seat),
     lastSeenAt: null,
+    peerAccess: [],
   }
 }
 
@@ -604,6 +616,64 @@ export async function setSeatStatus(
       { isolationLevel: "Serializable" },
     )
     // 改完立刻重讀：同一個行程裡接下來的請求不會再拿到改之前的名單。
+    await loadYuanzhanSeatSnapshot()
+    return view
+  } catch (error) {
+    throw normalizeWriteError(error)
+  }
+}
+
+const PEER_ACCESS_LABEL: Record<PeerAccessKind, string> = { receipts: "收據與收件", uploads: "上傳的檔" }
+
+/**
+ * 「看其他成員的…」（第 26j 輪 · Owner #85）：只有負責人席位能改，只能改成員席位（負責人與共用帳號本來就看得到全部）。
+ * 只放寬讀取（store、下載、搜尋），寫入守門不看這一欄。每次變更寫 operating_org_events。
+ */
+export async function setSeatPeerAccess(user: Actor, input: { seatId?: unknown; peerAccess?: unknown }): Promise<YuanzhanSeatView> {
+  await assertSeatManager(user)
+  await assertTableReady()
+
+  const seatId = typeof input.seatId === "string" ? input.seatId : ""
+  if (!/^[0-9a-f-]{36}$/i.test(seatId) || !Array.isArray(input.peerAccess)) {
+    throw new SeatManagementError("invalid_input", 400, "請指定席位與要打開的項目（peerAccess 陣列）。")
+  }
+  const next = normalizePeerAccess(input.peerAccess)
+  if (next.length !== new Set(input.peerAccess).size) {
+    throw new SeatManagementError("invalid_input", 400, "peerAccess 只接受 receipts、uploads。")
+  }
+
+  try {
+    const view = await db.$transaction(
+      async (tx) => {
+        const target = await tx.operatingSeat.findFirst({ where: { id: seatId, orgKey: ORG_KEY }, select: SEAT_SELECT })
+        if (!target || !isActorIdValue(target.actor)) throw new SeatManagementError("not_found", 404, "找不到這個席位。")
+        if (target.actor === "yz" || target.canSwitchActor) {
+          throw new SeatManagementError("member_only", 400, "負責人與共用帳號本來就看得到全部，這個設定只給成員。")
+        }
+        const before = memberPeerAccess(target)
+        if (before.join(",") === next.join(",")) return toView(target) as YuanzhanSeatView
+        const updated = await tx.operatingSeat.update({
+          where: { id: target.id },
+          data: { peerAccess: next, updatedById: user.id },
+          select: SEAT_SELECT,
+        })
+        await tx.operatingOrgEvent.create({
+          data: auditData({
+            action: "org.seat.access_changed",
+            actorType: "profile",
+            actorRef: user.id,
+            actorDisplay: user.email,
+            targetRef: target.id,
+            targetDisplay: target.email,
+            before: { peerAccess: before.map((k) => PEER_ACCESS_LABEL[k]) },
+            after: { peerAccess: next.map((k) => PEER_ACCESS_LABEL[k]) },
+          }),
+        })
+        return toView(updated) as YuanzhanSeatView
+      },
+      { isolationLevel: "Serializable" },
+    )
+    // 改完立刻重讀：同一個行程裡接下來的請求拿到新的權限（關掉時立刻收緊）。
     await loadYuanzhanSeatSnapshot()
     return view
   } catch (error) {

@@ -165,7 +165,11 @@ const payloadSpace = (row: Row) => ((row.payload ?? {}) as Row).space
 export const PRIVATE_ROWS: Record<string, { isPrivate: (row: Row) => boolean; isAuthor: (row: Row, who: { profileId: string; actorKey: string }) => boolean }> = {
   OperatingJournalEntry: { isPrivate: (row) => row.visibility === "private", isAuthor: (row, who) => row.authorId === who.profileId },
   OperatingDayLog: { isPrivate: () => true, isAuthor: (row, who) => row.actorKey === who.actorKey },
-  OperatingLibraryFile: { isPrivate: (row) => row.space === "private" || row.space === "personal", isAuthor: (row, who) => row.authorKey === who.actorKey },
+  // 第 26j 輪（Owner #85）：上傳的人以 Profile 為準；舊列（沒有 Profile）退回席位
+  OperatingLibraryFile: {
+    isPrivate: (row) => row.space === "private" || row.space === "personal",
+    isAuthor: (row, who) => (typeof row.authorProfileId === "string" && row.authorProfileId ? row.authorProfileId === who.profileId : row.authorKey === who.actorKey),
+  },
   OperatingDocObject: {
     isPrivate: (row) => row.visibility === "private" || payloadSpace(row) === "personal" || payloadSpace(row) === "private",
     isAuthor: (row, who) => row.authorKey === who.actorKey,

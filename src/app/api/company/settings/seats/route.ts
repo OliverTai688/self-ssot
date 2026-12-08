@@ -7,6 +7,7 @@ import {
   canManageSeats,
   listOrgChanges,
   listSeatViews,
+  setSeatPeerAccess,
   setSeatStatus,
 } from "@/lib/services/yuanzhan-seat.service"
 
@@ -46,6 +47,7 @@ export async function GET() {
 /**
  * { op: "add", email, displayName }            新增成員（第一版只能新增成員）
  * { op: "disable" | "restore", seatId, confirmShared? }   停用／恢復（資料保留）
+ * { op: "access", seatId, peerAccess: ["receipts"|"uploads"] }   成員看不看得到其他成員的收據與收件／上傳的檔（第 26j 輪）
  */
 export async function POST(request: NextRequest) {
   try {
@@ -68,10 +70,12 @@ export async function POST(request: NextRequest) {
         status: body.op === "disable" ? "DISABLED" : "ACTIVE",
         confirmShared: body.confirmShared,
       })
+    } else if (body.op === "access") {
+      seat = await setSeatPeerAccess(user, { seatId: body.seatId, peerAccess: body.peerAccess })
     } else {
       // 先驗身分再回報 op 錯誤：非負責人不該從錯誤訊息裡學到這支 API 接受哪些操作。
       if (!(await canManageSeats(user))) return errorResponse(403, "not_owner", "成員與席位只有負責人可以修改。")
-      return errorResponse(400, "invalid_input", "op 只能是 add、disable、restore。")
+      return errorResponse(400, "invalid_input", "op 只能是 add、disable、restore、access。")
     }
 
     const [seats, changes] = await Promise.all([listSeatViews(), listOrgChanges()])

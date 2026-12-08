@@ -35,6 +35,7 @@ import { Pool } from "pg"
 import {
   PROBE_MEMBER_EMAIL,
   PROBE_OWNER_EMAIL,
+  PROBE_PEER_EMAIL,
   PROBE_SEATS,
   REPO_ROOT,
   parseArgs,
@@ -114,6 +115,12 @@ const KINDS: Record<string, string> = {
   TXNPV: "「檢視」專案的交易（26h · Owner #84）",
   CONTRACTPV: "「檢視」專案的合約（26h · Owner #84）",
   PVRCPT: "歸進「檢視」專案的收據照片（26h · Owner #84）",
+  // 26j（Owner #85 成員身分分開）：另一位成員（工作台身分同樣是 lily）的東西
+  PEERRCPT: "另一位成員的收據照片（26j · Owner #85）",
+  PEERUPLD: "另一位成員在探針成員沒參與的專案上傳的檔（26j）",
+  PEERPRIV: "另一位成員私人空間的檔案（26j）",
+  PEERINTAKE: "另一位成員的收件（26j）",
+  PEERLIB: "另一位成員的私人文件庫檔案（26j）",
 }
 
 /**
@@ -365,6 +372,24 @@ async function main() {
   // 26h：歸進「檢視」專案的收據照片（標記）；同一個專案的一般文件（對照，檢視成員照看）
   await asset("PVRCPT", MARK("PVRCPT"), { origin: "cashflow", kind: "image", mimeType: "image/jpeg", projectId: pvId })
   await asset("PVFILE", CTRL("PVFILE"), { projectId: pvId })
+  // 26j（Owner #85）：另一位成員（同樣是 lily 席位）的東西＝標記；探針成員自己的收據＝對照
+  const peerProfile = await db.profile.upsert({
+    where: { email: PROBE_PEER_EMAIL },
+    create: { email: PROBE_PEER_EMAIL, fullName: "Probe Peer", role: "PARTNER" },
+    update: {},
+    select: { id: true },
+  })
+  const peer = { authorKey: "lily", authorProfileId: peerProfile.id }
+  await asset("PEERRCPT", MARK("PEERRCPT"), { ...peer, origin: "cashflow", kind: "image", mimeType: "image/jpeg" })
+  await asset("PEERUPLD", MARK("PEERUPLD"), { ...peer, projectId: pxId })
+  await asset("PEERPRIV", MARK("PEERPRIV"), { ...peer, space: "personal" })
+  await asset("MYRCPT", CTRL("MYRCPT"), { authorKey: "lily", authorProfileId: memberProfile.id, origin: "cashflow", kind: "image", mimeType: "image/jpeg" })
+  try {
+    await db.operatingIntakeItem.create({ data: { workspaceId, workbenchRef: `IN-${MARK("PEERINTAKE")}`, actorKey: "lily", actorProfileId: peerProfile.id, title: MARK("PEERINTAKE"), amount: 120, status: "draft" } })
+    await db.operatingLibraryFile.create({ data: { workspaceId, workbenchRef: `LIB-${MARK("PEERLIB")}`, name: MARK("PEERLIB"), space: "personal", authorKey: "lily", authorProfileId: peerProfile.id, tags: MARK("PEERLIB"), versions: [] } })
+  } catch (error) {
+    seedErrors.push(`peer rows: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+  }
 
   const sessions: string[] = []
   const drafts: string[] = []
@@ -733,7 +758,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "PVTASK", "PVFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", ...(personalLive ? ["PAIMINE"] : [])]
+    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "PVTASK", "PVFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", "MYRCPT", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)

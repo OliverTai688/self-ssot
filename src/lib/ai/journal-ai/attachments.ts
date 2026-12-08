@@ -73,7 +73,7 @@ async function load(ref: string, title: string, ctx: HydrateContext): Promise<{ 
   const asset = await db.operatingAsset.findFirst({
     where: { workspaceId: ctx.workspaceId, refCode: ref, deletedAt: null, status: "ready" },
   })
-  if (!asset || !canSeatReadAsset(asset, { workspaceId: ctx.workspaceId, seatKeys: ctx.seatKeys })) return gone
+  if (!asset || !canSeatReadAsset(asset, { workspaceId: ctx.workspaceId, seatKeys: ctx.seatKeys, profileId: ctx.viewer.profileId })) return gone
   if (!(await canReadAssetInProjectScope(asset, ctx.viewer))) return gone
   // 雲端檔的 project_id 是 null：改依所在資料夾歸屬的專案判定（第 18 輪 B1，只會更嚴）
   if (!(await canReadDriveAsset(asset, ctx.viewer))) return gone

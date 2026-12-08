@@ -13,6 +13,8 @@
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external"
 import { cache } from "react"
 
+import type { PeerAccessKind } from "@/lib/auth/author-identity"
+
 export type YuanzhanActorId = "yz" | "lily"
 
 export type YuanzhanSeat = {
@@ -22,6 +24,8 @@ export type YuanzhanSeat = {
   role: "owner" | "member"
   /** 共用帳號才為 true：可在介面上切換公司／員工視角。 */
   canSwitchActor: boolean
+  /** 負責人替這位成員打開的「看其他成員的…」（第 26j 輪 · Owner #85）。沒給＝空＝只看自己的。 */
+  peerAccess?: PeerAccessKind[]
 }
 
 const ACTOR_IDS: YuanzhanActorId[] = ["yz", "lily"]
@@ -42,6 +46,8 @@ function toSeat(entry: { email: string; actor: YuanzhanActorId; canSwitchActor: 
     actor: entry.actor,
     role: entry.actor === "yz" ? "owner" : "member",
     canSwitchActor: entry.canSwitchActor,
+    // 環境變數的席位沒有「看其他成員的…」（只有席位表能設）；形狀與表裡的席位一致
+    peerAccess: [],
   }
 }
 
@@ -224,6 +230,8 @@ export type YuanzhanSeatView = {
   /** 負責人席位：畫面上不能停用、降級、改 email。 */
   locked: boolean
   lastSeenAt: string | null
+  /** 「看其他成員的…」（第 26j 輪）。只有成員席位會有值。 */
+  peerAccess: PeerAccessKind[]
 }
 
 export function isActorIdValue(value: unknown): value is YuanzhanActorId {

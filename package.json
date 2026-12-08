@@ -179,7 +179,7 @@
     "ops:cleanup-residue": "NODE_OPTIONS='--conditions react-server' tsx scripts/cleanup-operating-proof-residue.ts",
     "ops:move-day": "NODE_OPTIONS='--conditions react-server' tsx scripts/move-operating-journal-day.ts",
     "ops:restore-journal-shells": "NODE_OPTIONS='--conditions react-server' tsx scripts/restore-journal-object-shells.ts",
-    "ops:roundtrip": "NODE_OPTIONS='--conditions react-server' tsx scripts/check-operating-roundtrip.ts && NODE_OPTIONS='--conditions react-server' tsx scripts/check-seat-roundtrip.ts && NODE_OPTIONS='--conditions react-server' tsx scripts/check-undo-roundtrip.ts",
+    "ops:roundtrip": "NODE_OPTIONS='--conditions react-server' tsx scripts/check-operating-roundtrip.ts && NODE_OPTIONS='--conditions react-server' tsx scripts/check-seat-roundtrip.ts && NODE_OPTIONS='--conditions react-server' tsx scripts/check-undo-roundtrip.ts && NODE_OPTIONS='--conditions react-server' tsx scripts/check-member-identity-roundtrip.ts",
     "ops:spine:reconcile": "tsx scripts/reconcile-time-spine.ts",
     "ops:verify": "node scripts/verify-operating-canvas.cjs",
     "ops:runtime:regress:pre-t3": "tsx scripts/check-operating-runtime.mts --baseline docs/2_agent-input/generated/operating-transfer/runtime.baseline.js",

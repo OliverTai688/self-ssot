@@ -376,9 +376,11 @@ check('C 手機（≤820）可點範圍至少 --tap-min', /@media\(max-width:820
   check('D 其他團隊檔（日誌／文件庫，不在專案上）照舊給成員', memberCanSeeAsset({ ...receipt('yz'), origin: 'journal' }, levels, ['lily']) && memberCanSeeAsset({ ...receipt('yz'), origin: 'library' }, levels, ['lily']))
   check('D 規則在 canSeeAsset：收據只給上傳者與負責人（full）', !canSeeAsset({ full: false, projectBound: false, level: 'none', confidential: false, isAuthor: false, receipt: true }) && canSeeAsset({ full: false, projectBound: false, level: 'none', confidential: false, isAuthor: true, receipt: true }) && canSeeAsset({ full: true, projectBound: false, level: 'none', confidential: false, isAuthor: false, receipt: true }))
   const svc = read('src/lib/services/operating-assets.service.ts')
-  check('D 下載授權：未歸專案的收據照片非本人非負責人回 404（AssetNotFoundError，不是 403）；例外只有看得到的交易憑證與自己收件的照片', /isReceiptAsset\(asset\) && !asset\.projectId && !params\.isOwnerSeat && !viewer\.full[^\n]*\n\s*if \(!\(await txnAttachmentVisible\(workspaceId, objectKey, viewer\)\) && !\(await ownIntakeHasKey\(workspaceId, objectKey, seatKeys\)\)\) \{\n\s*throw new AssetNotFoundError\(\)/.test(svc))
+  // assert-change: 26j（Owner #85 成員身分分開）「自己收件」改以交件人 Profile 判斷，ownIntakeHasKey 收檢視者（viewer）而不是席位代號；強度不變，實測在 check-member-identity-roundtrip
+  check('D 下載授權：未歸專案的收據照片非本人非負責人回 404（AssetNotFoundError，不是 403）；例外只有看得到的交易憑證與自己收件的照片', /isReceiptAsset\(asset\) && !asset\.projectId && !params\.isOwnerSeat && !viewer\.full[^\n]*\n\s*if \(!\(await txnAttachmentVisible\(workspaceId, objectKey, viewer\)\) && !\(await ownIntakeHasKey\(workspaceId, objectKey, viewer\)\)\) \{\n\s*throw new AssetNotFoundError\(\)/.test(svc))
   const cmd = read('src/lib/services/operating-commands.service.ts')
-  check('D 收件寫入：成員新放或換掉的照片 key 要是自己上傳的（資產表 authorKey），否則同一個訊息拒絕', /if \(nextKey && nextKey !== prevKey && !\(await ownUploadedAsset\(ctx, nextKey\)\)\) throw new ForbiddenChangeError\(INTAKE_FILE_NOT_YOURS\)/.test(cmd) && /return !!asset && !!asset\.authorKey && asset\.authorKey === ctx\.actorKey/.test(cmd))
+  // assert-change: 26j（Owner #85）上傳者本人改以資產表的 Profile 判斷（舊列退回 authorKey），isOwnAuthor 規則見 author-identity.ts
+  check('D 收件寫入：成員新放或換掉的照片 key 要是自己上傳的（資產表 authorKey），否則同一個訊息拒絕', /if \(nextKey && nextKey !== prevKey && !\(await ownUploadedAsset\(ctx, nextKey\)\)\) throw new ForbiddenChangeError\(INTAKE_FILE_NOT_YOURS\)/.test(cmd) && /return !!asset && !!asset\.authorKey && isOwnAuthor\(asset, \{ profileId: ctx\.profileId, seatKeys: \[ctx\.actorKey\] \}\)/.test(cmd))
   const drive = read('src/lib/services/project-drive.service.ts')
   check('D 專案硬碟歸檔、下載、列清單的查詢都帶 origin（收據規則在那裡也生效）', (drive.match(/origin: true/g) || []).length >= 3)
   // 26e 安全修正 NB-d：伺服器「以工作判參與」只有一個寫法（participatingTaskWhere），與 store 一樣排除無工作台編號的工作

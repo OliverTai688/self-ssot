@@ -437,7 +437,7 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
   if (viewer.full) return messages
   const rows = await db.operatingAsset.findMany({
     where: { workspaceId: actor.workspaceId, refCode: { in: [...refs] } },
-    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, projectId: true, sensitivity: true, deletedAt: true, origin: true, driveParentId: true },
+    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, authorProfileId: true, projectId: true, sensitivity: true, deletedAt: true, origin: true, driveParentId: true },
   })
   const byRef = new Map(rows.map((r) => [r.refCode, r]))
   const hidden = new Set<string>()
@@ -448,7 +448,7 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
     const ok =
       !!row &&
       !row.deletedAt &&
-      canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey] }) &&
+      canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey], profileId: actor.profileId }) &&
       (await canReadAssetInProjectScope(row, viewer)) &&
       (await canReadDriveAsset(row, viewer))
     if (ok) continue
@@ -1213,7 +1213,7 @@ export async function sharePreview(actor: AiActor, sessionId: string): Promise<S
             select: { refCode: true, space: true, projectId: true, sensitivity: true, authorKey: true, origin: true, driveParentId: true },
           })
           .then(async (rows) => {
-            const nobody = { workspaceId: actor.workspaceId, profileId: "", seatKey: null, full: false }
+            const nobody = { workspaceId: actor.workspaceId, profileId: "", seatKey: null, full: false, peer: [] }
             const out: Array<{ refCode: string }> = []
             // 雲端檔依資料夾歸屬判定（第 31 輪）：專案資料夾裡的雲端檔對沒參與的同事也算「看不到」
             for (const a of rows) if (a.space === "personal" || !(await canReadAssetInProjectScope(a, nobody)) || !(await canReadDriveAsset(a, nobody))) out.push(a)

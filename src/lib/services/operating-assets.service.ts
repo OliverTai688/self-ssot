@@ -2,8 +2,9 @@ import "server-only"
 
 import { randomUUID } from "node:crypto"
 
+import { isOwnAuthor, ownAuthorWhere, peerMemberWhere, readsAsAuthor } from "@/lib/auth/author-identity"
 import { db } from "@/lib/db"
-import { assetScopeViewer, canReadAssetInProjectScope, canReadTxnInScope, type AssetScopeViewer } from "@/lib/services/asset-project-access"
+import { assetScopeViewer, canReadAssetInProjectScope, canReadTxnInScope, viewerAuthor, type AssetScopeViewer } from "@/lib/services/asset-project-access"
 import { isReceiptAsset } from "@/lib/services/project-member-access"
 import { headObject } from "@/lib/storage/object-head"
 import { getR2BucketName } from "@/lib/storage/r2-client"
@@ -80,6 +81,8 @@ export type CreatePendingAssetInput = {
   sizeBytes: number
   space: "team" | "personal"
   authorKey: string | null
+  /** 上傳者的 Profile.id（第 26j 輪 · Owner #85）：「本人」以這一欄判斷。 */
+  authorProfileId?: string | null
   bornDay?: Date | null
   workbenchRef?: string | null
 }
@@ -120,6 +123,7 @@ export async function createPendingAsset(input: CreatePendingAssetInput) {
           status: "uploading",
           space: input.space,
           authorKey: input.authorKey,
+          authorProfileId: input.authorProfileId ?? null,
           origin: input.origin,
           bornDay: input.bornDay ?? null,
           bornAt: now,
@@ -157,12 +161,13 @@ export async function finalizeAsset(params: {
   workspaceId: string
   assetId: string
   seatKeys: string[]
+  profileId?: string | null
 }): Promise<FinalizeResult> {
   const asset = await db.operatingAsset.findFirst({
     where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null },
   })
   if (!asset) throw new AssetNotFoundError()
-  if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys })) {
+  if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys, profileId: params.profileId })) {
     throw new AssetForbiddenError()
   }
   if (asset.status === "ready") {
@@ -211,12 +216,13 @@ export async function reopenAssetUpload(params: {
   workspaceId: string
   assetId: string
   seatKeys: string[]
+  profileId?: string | null
 }) {
   const asset = await db.operatingAsset.findFirst({
     where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null },
   })
   if (!asset) throw new AssetNotFoundError()
-  if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys })) {
+  if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys, profileId: params.profileId })) {
     throw new AssetForbiddenError()
   }
   // 還停在 uploading 也收：分頁被關掉、連 failed 都來不及回報時就是這個狀態。
@@ -241,6 +247,8 @@ export async function renameAsset(params: {
   assetId: string
   name: string
   authorKey: string
+  /** 第 26j 輪：本人以 Profile 為準（舊列退回 authorKey） */
+  profileId: string
   isOwnerSeat: boolean
 }) {
   const name = params.name.replace(/\s+/g, " ").trim().slice(0, ASSET_NAME_MAX)
@@ -249,7 +257,7 @@ export async function renameAsset(params: {
     where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null },
   })
   if (!asset) throw new AssetNotFoundError()
-  if (asset.authorKey !== params.authorKey && !params.isOwnerSeat) throw new AssetForbiddenError()
+  if (!isOwnAuthor(asset, { profileId: params.profileId, seatKeys: [params.authorKey] }) && !params.isOwnerSeat) throw new AssetForbiddenError()
   const updated = await db.operatingAsset.update({ where: { id: asset.id }, data: { displayName: name } })
   return { ok: true as const, asset: updated }
 }
@@ -259,12 +267,12 @@ export async function renameAsset(params: {
  * 只有上傳者本人能做：把別人的私人檔公開，等於替對方決定誰看得到。負責人席位也不例外。
  * 只能往團隊改、不能改回私人 —— 已經被同事看過、引用過的檔案，收回只會讓那些引用變成空白。
  */
-export async function shareAssetToTeam(params: { workspaceId: string; assetId: string; authorKey: string }) {
+export async function shareAssetToTeam(params: { workspaceId: string; assetId: string; authorKey: string; profileId: string }) {
   const asset = await db.operatingAsset.findFirst({
     where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null, status: "ready" },
   })
   if (!asset) throw new AssetNotFoundError()
-  if (asset.authorKey !== params.authorKey) throw new AssetForbiddenError()
+  if (!isOwnAuthor(asset, { profileId: params.profileId, seatKeys: [params.authorKey] })) throw new AssetForbiddenError()
   if (asset.space === "team") return asset
   return db.operatingAsset.update({ where: { id: asset.id }, data: { space: "team" } })
 }
@@ -351,14 +359,15 @@ export async function resolveDownloadGrant(params: {
     console.error("[operating-assets] 資產表查詢失敗，改走既有檔案的相容路徑", error)
   }
   if (asset) {
-    if (!canSeatReadAsset(asset, { workspaceId, seatKeys })) throw new AssetForbiddenError()
+    if (!canSeatReadAsset(asset, { workspaceId, seatKeys, profileId: params.profileId })) throw new AssetForbiddenError()
     // 金流收件的收據照片（第 26 輪補缺 26e NB1；不在專案上——歸進專案的照專案規則，與 canSeeAsset／store 同一條）：
     // 只有上傳者本人與負責人。其他人一律與「不存在」同一個回應（404，不是 403），拿到別人的 key 也判斷不出在不在。
     // 例外兩條：(1) 它已經成了交易憑證，看得到那筆交易的人；(2) 它是自己那筆收件的照片（負責人替成員換照片時，
     // 新照片的上傳者是負責人）。成員不能把別人的 key 放進自己的收件（operating-commands 的 applyIntakeItem 擋），
     // 交易只有負責人寫，所以這兩條洗不進來。
-    if (isReceiptAsset(asset) && !asset.projectId && !params.isOwnerSeat && !viewer.full && !(asset.authorKey && seatKeys.includes(asset.authorKey))) {
-      if (!(await txnAttachmentVisible(workspaceId, objectKey, viewer)) && !(await ownIntakeHasKey(workspaceId, objectKey, seatKeys))) {
+    // 第 26j 輪（Owner #85）：「本人」以上傳者的 Profile 為準；負責人打開「看其他成員的收據與收件」的成員也算（只讀）。
+    if (isReceiptAsset(asset) && !asset.projectId && !params.isOwnerSeat && !viewer.full && !readsAsAuthor(asset, viewerAuthor(viewer), "receipts")) {
+      if (!(await txnAttachmentVisible(workspaceId, objectKey, viewer)) && !(await ownIntakeHasKey(workspaceId, objectKey, viewer))) {
         throw new AssetNotFoundError()
       }
       return { bucket: asset.bucket, objectKey: asset.objectKey, displayName: asset.displayName }
@@ -372,7 +381,7 @@ export async function resolveDownloadGrant(params: {
 
   // 舊路徑一：文件庫版本。可見性條件與 loadOperatingStore() 讀文件庫時同一條。
   const libraryFiles = await db.operatingLibraryFile.findMany({
-    where: { workspaceId, OR: [{ space: "team" }, { authorKey: { in: seatKeys } }] },
+    where: { workspaceId, OR: [{ space: "team" }, ...ownAuthorWhere({ profileId: params.profileId, seatKeys })] },
     select: { versions: true },
   })
   if (libraryFiles.some((file) => jsonHasObjectKey(file.versions, objectKey))) {
@@ -395,7 +404,7 @@ export async function resolveDownloadGrant(params: {
   const intake = await db.operatingIntakeItem.findMany({
     where: {
       workspaceId,
-      ...(params.isOwnerSeat ? {} : { actorKey: { in: seatKeys } }),
+      ...(params.isOwnerSeat || viewer.full ? {} : { OR: intakeReadWhere(viewer) }),
     },
     select: { file: true },
   })
@@ -419,11 +428,21 @@ async function txnAttachmentVisible(workspaceId: string, objectKey: string, view
   return false
 }
 
-/** 這個 key 是不是這位席位自己那筆收件（未刪除）的照片。 */
-async function ownIntakeHasKey(workspaceId: string, objectKey: string, seatKeys: string[]): Promise<boolean> {
-  if (!seatKeys.length) return false
+/**
+ * 成員讀得到的收件（第 26j 輪 · Owner #85）：自己交的（Profile；舊列退回席位），
+ * 負責人打開「看其他成員的收據與收件」時再加其他成員的。與 store 的收件讀取同一條。
+ */
+export function intakeReadWhere(viewer: AssetScopeViewer): Array<Record<string, unknown>> {
+  const fields = { key: "actorKey", pid: "actorProfileId" } as const
+  const own = ownAuthorWhere({ profileId: viewer.profileId, seatKeys: viewer.seatKey ? [viewer.seatKey] : [] }, fields)
+  if (!own.length) return [{ id: { in: [] } }]
+  return viewer.peer.includes("receipts") ? [...own, peerMemberWhere(fields)] : own
+}
+
+/** 這個 key 是不是這位檢視者讀得到的那筆收件（未刪除；自己的，或負責人打開的其他成員的）的照片。 */
+async function ownIntakeHasKey(workspaceId: string, objectKey: string, viewer: AssetScopeViewer): Promise<boolean> {
   const items = await db.operatingIntakeItem.findMany({
-    where: { workspaceId, actorKey: { in: seatKeys }, deletedAt: null },
+    where: { workspaceId, deletedAt: null, OR: intakeReadWhere(viewer) },
     select: { file: true },
   })
   return items.some((item) => jsonHasObjectKey(item.file, objectKey))

@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
         workspaceId: actor.workspaceId,
         assetId: retryOf,
         seatKeys: actor.seatKeys,
+        profileId: actor.profileId,
       })
       const retryType = resolveAssetContentType({
         name: asset.displayName,
@@ -159,6 +160,8 @@ export async function POST(request: NextRequest) {
       sizeBytes: bytes,
       space,
       authorKey: actor.authorKey,
+      // 第 26j 輪（Owner #85）：上傳者本人＝登入的 Profile，不是共用的工作台身分
+      authorProfileId: actor.profileId,
       bornDay,
       workbenchRef: typeof body?.workbenchRef === "string" ? body.workbenchRef : null,
     })
@@ -206,6 +209,7 @@ export async function PATCH(request: NextRequest) {
         assetId,
         name: body.name,
         authorKey: actor.authorKey,
+        profileId: actor.profileId,
         isOwnerSeat: actor.isOwnerSeat,
       })
       if (!renamed.ok) return errorResponse(422, renamed.code, renamed.error)
@@ -232,7 +236,7 @@ export async function PATCH(request: NextRequest) {
 
     // 存進團隊文件庫（日誌 AI 的附件，RES-037 §14）：私人檔改成團隊可見。只有上傳者能改。
     if (body?.space === "team") {
-      const shared = await shareAssetToTeam({ workspaceId: actor.workspaceId, assetId, authorKey: actor.authorKey })
+      const shared = await shareAssetToTeam({ workspaceId: actor.workspaceId, assetId, authorKey: actor.authorKey, profileId: actor.profileId })
       return NextResponse.json({ assetId: shared.id, space: shared.space }, { headers: noStoreHeaders })
     }
 
@@ -246,6 +250,7 @@ export async function PATCH(request: NextRequest) {
       workspaceId: actor.workspaceId,
       assetId,
       seatKeys: actor.seatKeys,
+      profileId: actor.profileId,
     })
     if (!result.ok) return errorResponse(422, result.code, result.error)
 

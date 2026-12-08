@@ -1,5 +1,6 @@
 import "server-only"
 
+import { ownAuthorWhere, peerMemberWhere } from "@/lib/auth/author-identity"
 import { db } from "@/lib/db"
 import {
   assetScopeViewer,
@@ -52,15 +53,19 @@ async function visibilityWhere(viewer: AssetScopeViewer, workspaceId: string) {
     if (canSeeConfidential(level)) lead.push(p.id)
   }
   const notConfidential = { OR: [{ sensitivity: null }, { sensitivity: { not: "confidential" } }] }
+  // 第 26j 輪（Owner #85）：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開「看其他成員的…」時，
+  // 其他成員上傳的非機密專案檔也算（查詢只是上限，下面第二道用 readsAsAuthor 逐列判）。
+  const own = ownAuthorWhere({ profileId: viewer.profileId, seatKeys: seat ? [seat] : [] })
+  const asAuthor = viewer.peer.length ? [...own, peerMemberWhere()] : own
   return {
     AND: [
-      { OR: [{ space: "team" }, ...(seat ? [{ authorKey: seat }] : [])] },
+      { OR: [{ space: "team" }, ...own] },
       {
         OR: [
           { projectId: null, ...notConfidential },
           ...(view.length ? [{ projectId: { in: view }, ...notConfidential }] : []),
           ...(lead.length ? [{ projectId: { in: lead } }] : []),
-          ...(seat ? [{ projectId: { not: null }, authorKey: seat, ...notConfidential }] : []),
+          ...asAuthor.map((who) => ({ projectId: { not: null }, ...who, ...notConfidential })),
         ],
       },
     ],
@@ -109,6 +114,7 @@ export async function searchProjectLibrary(input: {
       origin: true,
       space: true,
       authorKey: true,
+      authorProfileId: true,
       sensitivity: true,
       createdAt: true,
     },
@@ -127,7 +133,7 @@ export async function searchProjectLibrary(input: {
   }
   const visible: (typeof page)[number][] = []
   for (const row of page) {
-    if (!canSeatReadAsset(row, { workspaceId: input.workspaceId, seatKeys })) continue
+    if (!canSeatReadAsset(row, { workspaceId: input.workspaceId, seatKeys, profileId: viewer.profileId })) continue
     const level: ProjectAccessLevel = viewer.full ? "owner" : row.projectId ? await levelOf(row.projectId) : "none"
     if (!assetVisibleAtLevel(row, level, viewer)) continue
     visible.push(row)

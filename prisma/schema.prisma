@@ -2269,6 +2269,8 @@ model OperatingIntakeItem {
   workspaceId  String    @map("workspace_id") @db.Uuid
   workbenchRef String?   @map("workbench_ref")
   actorKey     String?   @map("actor_key")
+  /// 交件人的 Profile.id（第 26j 輪 · Owner #85 成員身分分開）。null＝舊列，退回 actorKey 比對（AUT-011）。
+  actorProfileId String? @map("actor_profile_id") @db.Uuid
   title        String
   /// 缺金額就是 null：收件匣要顯示「缺金額」，不能用 0 假裝有值
   amount       Int?
@@ -2630,6 +2632,8 @@ model OperatingLibraryFile {
   /// team = 公司文件庫；personal = 私人文件，只有作者讀得到
   space        String   @default("team")
   authorKey    String?  @map("author_key")
+  /// 上傳者的 Profile.id（第 26j 輪 · Owner #85）。null＝舊列，退回 authorKey 比對（AUT-011）。
+  authorProfileId String? @map("author_profile_id") @db.Uuid
   /// [{ id, name, type, text, objectKey, bytes, at }]
   /// 文字檔內容留在 text（小、且讓搜尋可用）；二進位檔只留 objectKey。
   versions     Json     @default("[]")
@@ -2678,6 +2682,9 @@ model OperatingAsset {
   /// team = 全員可見；personal = 只有作者讀得到（下載授權依這欄）
   space        String    @default("team")
   authorKey    String?   @map("author_key")
+  /// 上傳者的 Profile.id（第 26j 輪 · Owner #85 成員身分分開）。authorKey 仍是工作台身分（yz／lily），
+  /// 「本人」改以這一欄判斷；null＝舊列（遷移時無法唯一對應），退回 authorKey 比對（AUT-011）。
+  authorProfileId String? @map("author_profile_id") @db.Uuid
   /// journal | library | cashflow —— 從哪道門進來的
   origin       String    @default("journal")
   /// 誕生在哪一天的日誌。日誌那一行刪掉之後，物件索引還靠它標出來源
@@ -4199,6 +4206,9 @@ model OperatingSeat {
   position       Int       @default(0)
   lastSeenAt     DateTime? @map("last_seen_at")
   disabledAt     DateTime? @map("disabled_at")
+  // 第 26j 輪（Owner #85）：負責人替這位成員打開的「看其他成員的…」（receipts＝收據照片與收件；uploads＝上傳的檔）。
+  // 只放寬讀取，不放寬寫入；預設空陣列＝只看得到自己的。
+  peerAccess     String[]  @default([]) @map("peer_access")
   createdById    String?   @map("created_by_id") @db.Uuid
   updatedById    String?   @map("updated_by_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at")

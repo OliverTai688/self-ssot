@@ -2,6 +2,7 @@ import "server-only"
 
 import { NextResponse } from "next/server"
 
+import { isOwnAuthor } from "@/lib/auth/author-identity"
 import { resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
@@ -153,7 +154,8 @@ export async function uploadSettleDenial(actor: DriveMemberActor, projectId: str
   if (denied) return denied
   if (level === "owner" || level === "lead") return null
   if (!UUID.test(assetId)) return null
-  const asset = await db.operatingAsset.findFirst({ where: { id: assetId, projectId }, select: { authorKey: true } })
+  const asset = await db.operatingAsset.findFirst({ where: { id: assetId, projectId }, select: { authorKey: true, authorProfileId: true } })
   if (!asset) return null
-  return asset.authorKey && asset.authorKey === actor.seat ? null : "只有發起這次上傳的人或專案帶領人可以完成或取消它。"
+  // 第 26j 輪（Owner #85）：本人以發起上傳的 Profile 為準；舊列（沒有 Profile）退回席位
+  return asset.authorKey && isOwnAuthor(asset, { profileId: actor.profileId, seatKeys: [actor.seat] }) ? null : "只有發起這次上傳的人或專案帶領人可以完成或取消它。"
 }

@@ -1,5 +1,6 @@
 import "server-only"
 
+import { type PeerAccessKind, readsAsAuthor } from "@/lib/auth/author-identity"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import {
@@ -31,6 +32,8 @@ export type AssetScopeViewer = {
   /** 席位代號；沒有席位的帳號只能靠「專案帶領人」這一條 */
   seatKey: string | null
   full: boolean
+  /** 負責人替這位成員打開的「看其他成員的…」（第 26j 輪 · Owner #85）。只放寬讀取。 */
+  peer: PeerAccessKind[]
 }
 
 /** 由登入的 Profile 推出席位與是否拿完整資料（與 loadOperatingStoreWithPrivacy 的 viewerScope 同一條）。 */
@@ -43,13 +46,17 @@ export async function assetScopeViewer(workspaceId: string, profileId: string): 
     profileId,
     seatKey: seat?.actor ?? null,
     full: !!seat && (seat.role === "owner" || seat.canSwitchActor),
+    peer: seat?.peerAccess ?? [],
   }
 }
 
-/** 席位代號推出檢視者（AI 附件換檔只有席位與 profileId）。 */
+/**
+ * 席位代號推出檢視者（AI 附件換檔只有席位與 profileId）。同一個工作台身分可能有好幾位成員，
+ * 從代號推不出是哪一位，所以「看其他成員的…」在這裡一律不給（第 26j 輪：失效即收緊；AI 讀不到別的成員的檔）。
+ */
 export function assetScopeViewerFromSeat(workspaceId: string, profileId: string, seatKey: string): AssetScopeViewer {
   const seat = getYuanzhanSeats().find((s) => s.actor === seatKey) ?? null
-  return { workspaceId, profileId, seatKey: seat?.actor ?? null, full: !!seat && (seat.role === "owner" || seat.canSwitchActor) }
+  return { workspaceId, profileId, seatKey: seat?.actor ?? null, full: !!seat && (seat.role === "owner" || seat.canSwitchActor), peer: [] }
 }
 
 export async function projectLevelForViewer(viewer: AssetScopeViewer, projectId: string): Promise<ProjectAccessLevel> {
@@ -67,7 +74,12 @@ export async function projectLevelForViewer(viewer: AssetScopeViewer, projectId:
   return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
 }
 
-type ScopedAsset = { projectId: string | null; sensitivity: string | null; authorKey: string | null; origin?: string | null }
+type ScopedAsset = { projectId: string | null; sensitivity: string | null; authorKey: string | null; authorProfileId?: string | null; origin?: string | null }
+
+/** 給 author-identity 的檢視者形狀。 */
+export function viewerAuthor(viewer: AssetScopeViewer) {
+  return { profileId: viewer.profileId, seatKeys: viewer.seatKey ? [viewer.seatKey] : [], peer: viewer.peer }
+}
 
 /** 已知這個專案的參與等級時的判斷（同一個專案的多個檔只查一次等級）。規則本身在 canSeeAsset。 */
 export function assetVisibleAtLevel(asset: ScopedAsset, level: ProjectAccessLevel, viewer: AssetScopeViewer): boolean {
@@ -76,7 +88,8 @@ export function assetVisibleAtLevel(asset: ScopedAsset, level: ProjectAccessLeve
     projectBound: !!asset.projectId,
     level,
     confidential: asset.sensitivity === "confidential",
-    isAuthor: !!viewer.seatKey && asset.authorKey === viewer.seatKey,
+    // 第 26j 輪：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開的「看其他成員的…」只在讀取時算本人
+    isAuthor: readsAsAuthor(asset, viewerAuthor(viewer), isReceiptAsset(asset) ? "receipts" : "uploads"),
     receipt: isReceiptAsset(asset),
   })
 }

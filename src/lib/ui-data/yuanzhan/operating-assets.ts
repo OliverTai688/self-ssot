@@ -292,11 +292,15 @@ export function isAssetReferenceable(status: AssetStatus): boolean {
  * 把規則抽出來，harness 才驗得到它，而不是只能靠讀程式碼確認。
  */
 export function canSeatReadAsset(
-  asset: { workspaceId: string; space: string; authorKey: string | null },
-  viewer: { workspaceId: string; seatKeys: string[] }
+  asset: { workspaceId: string; space: string; authorKey: string | null; authorProfileId?: string | null },
+  viewer: { workspaceId: string; seatKeys: string[]; profileId?: string | null }
 ): boolean {
   if (asset.workspaceId !== viewer.workspaceId) return false
   if (asset.space === 'team') return true
+  // 第 26j 輪（Owner #85）：私人檔的「作者」以上傳者的 Profile 為準；舊列（沒有 Profile）退回席位比對。
+  // 私人檔不在負責人可替成員打開的範圍（AUT-011）。與 src/lib/auth/author-identity.ts 的 isOwnAuthor 同一條
+  // （這個檔案要讓 node 原生 type stripping 直接 import，不能有別名 import，所以寫在這裡）。
+  if (asset.authorProfileId) return Boolean(viewer.profileId) && asset.authorProfileId === viewer.profileId
   return Boolean(asset.authorKey) && viewer.seatKeys.includes(asset.authorKey as string)
 }
 

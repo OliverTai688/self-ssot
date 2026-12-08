@@ -28,7 +28,7 @@ import { randomBytes } from "node:crypto"
 
 import { Pool } from "pg"
 
-import { PROBE_MEMBER_EMAIL, PROBE_OWNER_EMAIL, REPO_ROOT, parseArgs, pointEnvAtDb, resolveDbUrl } from "./probe-env.mjs"
+import { PROBE_MEMBER_EMAIL, PROBE_OWNER_EMAIL, PROBE_PEER_EMAIL, REPO_ROOT, parseArgs, pointEnvAtDb, resolveDbUrl } from "./probe-env.mjs"
 
 const args = parseArgs()
 const dbUrl = resolveDbUrl(args)
@@ -162,6 +162,9 @@ const SCENARIOS: Scenario[] = [
   { id: "drive.folder.patch", label: "drive PATCH 改名／搬移／可見性／刪除資料夾", needs: (i) => `!!pmFolder(${q(fldOf(i))})`, fe: (i) => `pmCanLinkTo(P(${q(i.pid)})) && !pmFolder(${q(fldOf(i))}).isSystem`, change: () => [], server: gate("folderPatch") },
   { id: "drive.file.file", label: "drive PATCH action:file 歸檔到專案資料夾", needs: (i) => `!!pmFolder(${q(fldOf(i))})`, fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: gate("fileInto") },
   { id: "upload.finalize", label: "drive/uploads PATCH 完成自己發起的上傳", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: gate("settleOwn") },
+  // 第 26j 輪（Owner #85）：另一位成員（工作台身分一樣是 lily）的收件。成員的畫面拿不到這一列（store 依交件人 Profile 過濾），
+  // 伺服器也要拒；負責人看得到、改得動（與收件匣「交件人與負責人」同一條）。
+  { id: "intake.edit-peer", label: "改另一位成員（同為 lily）的收件", needs: (i) => `!!DB.intake.find((x) => x.id === ${q(peerIntakeOf(i))})`, fe: (i) => `(() => { const x = DB.intake.find((r) => r.id === ${q(peerIntakeOf(i))}); return !!x && (isOwner() || (x.st === 'draft' && x.who === DB.me)) })()`, change: (i) => [{ collection: "intake", id: peerIntakeOf(i), op: "update", after: { id: peerIntakeOf(i), who: "lily", t: `改別人的收件 ${i.n}`, amt: 1, d: "2026-12-09", p: "", st: "draft" } }] },
   { id: "upload.fail-other", label: "drive/uploads PATCH 把負責人上傳中的檔標成失敗", fe: (i) => `(() => { const p = P(${q(i.pid)}); return !!p && (isOwner() || p.owner === DB.me) })()`, change: () => [], server: gate("settleOther") },
 ]
 
@@ -171,6 +174,8 @@ const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCyc
 function q(s: string) {
   return JSON.stringify(s)
 }
+/** 每個（情境×身分）另一位成員的收件（第 26j 輪）。 */
+const peerIntakeOf = (i: Ids) => `IN-${i.n}-PEER`
 /** 每個（情境×身分）專案裡負責人建的一個團隊資料夾（第 26f 輪）。 */
 const fldOf = (i: Ids) => `FLD-${i.n}-D`
 
@@ -291,6 +296,14 @@ async function main() {
           })).id
         assets.set(i.n, { own: await mk(c.actor, "OWN"), other: await mk("yz", "YZ") })
       }
+    }
+    // 第 26j 輪：另一位成員（同為 lily）的收件，直接寫進資料庫（交件人 Profile＝另一位成員）
+    const peer = await db.profile.upsert({ where: { email: PROBE_PEER_EMAIL }, create: { email: PROBE_PEER_EMAIL, fullName: "Probe Peer", role: "PARTNER" }, update: {}, select: { id: true } })
+    for (const c of CTXS) {
+      const i = idsFor.get(`intake.edit-peer|${c.key}`)!
+      await db.operatingIntakeItem.create({
+        data: { id: resolveWorkbenchRowId("intake", peerIntakeOf(i)), workspaceId, workbenchRef: peerIntakeOf(i), actorKey: "lily", actorProfileId: peer.id, title: `${TAG} 另一位成員的收件 ${i.n}`, amount: 100, status: "draft" },
+      })
     }
     const verdict = (denied: string | null) => ({ applied: !denied, code: denied ? "forbidden" : "", message: denied ?? "" })
     const member = (a: Actor) => ({ profileId: profiles[a].id, workspaceId, seat: a })

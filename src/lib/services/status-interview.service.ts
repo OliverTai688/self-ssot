@@ -282,7 +282,7 @@ async function ensureMilestoneSessions(actor: SitvActor, now: Date) {
   if (!rows.length) return
   const existing = await db.statusInterviewSession.findMany({ where: { workspaceId: actor.workspaceId, seat: actor.seat, kind: "milestone", subjectRef: { in: rows.map((m) => m.id) } }, select: { subjectRef: true } })
   const have = new Set(existing.map((e) => e.subjectRef))
-  const viewer = { workspaceId: actor.workspaceId, profileId: actor.profileId, seatKey: actor.seat, full: false }
+  const viewer = { workspaceId: actor.workspaceId, profileId: actor.profileId, seatKey: actor.seat, full: false, peer: [] }
   for (const m of rows) {
     if (have.has(m.id) || !m.completedAt) continue
     // 參與者才開（負責人沒參與這個專案也不開）

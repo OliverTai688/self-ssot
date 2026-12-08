@@ -8,6 +8,7 @@ import { createHash, randomUUID } from "node:crypto"
 
 import { Prisma } from "@prisma/client"
 
+import { isOwnAuthor } from "@/lib/auth/author-identity"
 import { getYuanzhanSeats, type YuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import type { AuthenticatedUser } from "@/lib/services/auth.service"
@@ -248,8 +249,18 @@ async function ensureOperatingWorkspace(user: AuthenticatedUser): Promise<string
   return created.id
 }
 
-/** v5 用 'yz'／'lily' 指人；資料庫用 Profile uuid。對不到的人就丟掉，不編造。 */
-async function buildActorMap(): Promise<Map<string, string>> {
+/**
+ * v5 用 'yz'／'lily' 指人；資料庫用 Profile uuid。對不到的人就丟掉，不編造。
+ * 第 26j 輪（Owner #85）：同一個工作台身分可能有好幾位成員（或負責人＋共用帳號），表上最後一位會蓋掉前面的。
+ * 送出命令的人若是一般席位（不能切換視角），他自己的身分一律對到他自己的 Profile——
+ * 帶領人判斷、「新專案的負責人只能是自己」、錄節奏的人都以本人為準，不會變成同身分的另一個人。
+ */
+async function buildActorMap(self?: { seat: YuanzhanSeat; profileId: string }): Promise<Map<string, string>> {
+  return (await buildActorContext(self)).actors
+}
+
+/** buildActorMap ＋「只有一位的工作台身分 → 那個人」（soleActors；好幾位同身分就不列，不猜是誰）。 */
+async function buildActorContext(self?: { seat: YuanzhanSeat; profileId: string }): Promise<{ actors: Map<string, string>; soleActors: Map<string, string> }> {
   const seats = getYuanzhanSeats()
   const profiles = await q().profile.findMany({
     where: { email: { in: seats.map((seat) => seat.email) } },
@@ -258,11 +269,20 @@ async function buildActorMap(): Promise<Map<string, string>> {
   const byEmail = new Map(profiles.map((p) => [p.email.toLowerCase(), p.id]))
 
   const map = new Map<string, string>()
+  const people = new Map<string, Set<string>>()
   for (const seat of seats) {
     const profileId = byEmail.get(seat.email.toLowerCase())
     if (profileId) map.set(seat.actor, profileId)
+    // 共用帳號不代表任何一個人（AUT-010 #2），不算進「這個身分是誰」
+    if (profileId && !seat.canSwitchActor) {
+      if (!people.has(seat.actor)) people.set(seat.actor, new Set())
+      people.get(seat.actor)!.add(profileId)
+    }
   }
-  return map
+  if (self && !self.seat.canSwitchActor) map.set(self.seat.actor, self.profileId)
+  const soleActors = new Map<string, string>()
+  for (const [actor, ids] of people) if (ids.size === 1) soleActors.set(actor, [...ids][0])
+  return { actors: map, soleActors }
 }
 
 function toProfileIds(actorIds: unknown, actors: Map<string, string>): string[] {
@@ -379,6 +399,8 @@ type ApplyContext = {
   auditNotes?: string[]
   /** 這一筆是通過復原守門（assertUndoAllowed）的 ⌘Z；議題的重開把它當成明確意圖（第 45 輪）。每一筆命令重新設定。 */
   undoing?: boolean
+  /** 只有一位的工作台身分 → 那個人的 Profile（第 26j 輪；負責人替成員建列時用，好幾位同身分就沒有）。 */
+  soleActors?: Map<string, string>
 }
 
 /** 已結帳月份的交易只能加註、補憑證；金額、日期、歸屬唯讀（RES-032 §5.4 B-3）。 */
@@ -1536,7 +1558,7 @@ const SOURCE_NOT_VISIBLE = "只能對應這個專案裡、你看得到的文件�
 async function canUseSourceAsset(ctx: ApplyContext, projectId: string, lead: boolean, refCode: string) {
   const asset = await q().operatingAsset.findUnique({
     where: { refCode },
-    select: { workspaceId: true, projectId: true, status: true, sensitivity: true, space: true, authorKey: true, deletedAt: true },
+    select: { workspaceId: true, projectId: true, status: true, sensitivity: true, space: true, authorKey: true, authorProfileId: true, deletedAt: true },
   })
   return (
     !!asset &&
@@ -1544,7 +1566,8 @@ async function canUseSourceAsset(ctx: ApplyContext, projectId: string, lead: boo
     asset.workspaceId === ctx.workspaceId &&
     asset.projectId === projectId &&
     asset.status === "ready" &&
-    (asset.space === "team" || asset.authorKey === ctx.actorKey) &&
+    // 私人檔只算上傳者本人（第 26j 輪：以 Profile 為準，舊列退回席位）
+    (asset.space === "team" || isOwnAuthor(asset, { profileId: ctx.profileId, seatKeys: [ctx.actorKey] })) &&
     (asset.sensitivity !== "confidential" || isOwnerActor(ctx) || lead)
   )
 }
@@ -2631,8 +2654,9 @@ const LIBRARY_FILE_AUTHOR_ONLY = "文件庫的檔案只有上傳的人或負責�
  * 伺服器：公司文件庫的檔案＝上傳的人或負責人；私人文件＝只有上傳的人（負責人也不行，與讀取端「私人只本人」一致）。
  * 不能用別人的名義上傳，也不能把上傳者改成別人（改了再刪就繞過這一條）。
  */
-function mayWriteLibraryFile(ctx: ApplyContext, existing: { authorKey: string | null; space: string }): boolean {
-  if (existing.authorKey === ctx.actorKey) return true
+function mayWriteLibraryFile(ctx: ApplyContext, existing: { authorKey: string | null; authorProfileId: string | null; space: string }): boolean {
+  // 第 26j 輪（Owner #85）：上傳的人以 Profile 為準（舊列退回席位）
+  if (existing.authorKey && isOwnAuthor(existing, { profileId: ctx.profileId, seatKeys: [ctx.actorKey] })) return true
   return isOwnerActor(ctx) && existing.space === "team"
 }
 
@@ -2664,6 +2688,8 @@ async function applyLibraryFile(change: RowChange, ctx: ApplyContext): Promise<v
     tags: str(row.tags) ?? "",
     space: str(row.space) ?? "team",
     authorKey: str(row.author),
+    // 上傳的人本人（第 26j 輪）：建立時寫一次，之後沿用資料庫的值（畫面上沒有這一欄）。
+    authorProfileId: existing ? existing.authorProfileId : str(row.author) === ctx.actorKey ? ctx.profileId : (ctx.soleActors?.get(str(row.author) ?? "") ?? null),
     versions: stripFileBytes(row.versions),
   }
   await q().operatingLibraryFile.upsert({ where: { id }, create: { id, ...data }, update: data })
@@ -3137,20 +3163,33 @@ function toAttachments(value: unknown): Attachment[] {
 const INTAKE_STATUSES = new Set(["draft", "unfiled", "posted", "discarded"])
 const INTAKE_FILE_NOT_YOURS = "找不到這個檔案；請重新上傳照片。"
 
-/** 這個 objectKey 是不是這位席位自己上傳、還沒刪掉的檔（資產表；舊 key 沒有那一列＝不是）。 */
+/**
+ * 這個 objectKey 是不是送出命令的人自己上傳、還沒刪掉的檔（資產表；舊 key 沒有那一列＝不是）。
+ * 第 26j 輪（Owner #85）：本人以上傳者的 Profile 為準；舊列（沒有 Profile）退回席位比對。
+ * 負責人打開的「看其他成員的…」只放寬讀取，這裡（寫入）不算。
+ */
 async function ownUploadedAsset(ctx: ApplyContext, objectKey: string): Promise<boolean> {
   const asset = await q().operatingAsset.findFirst({
     where: { workspaceId: ctx.workspaceId, objectKey, deletedAt: null },
-    select: { authorKey: true },
+    select: { authorKey: true, authorProfileId: true },
   })
-  return !!asset && !!asset.authorKey && asset.authorKey === ctx.actorKey
+  return !!asset && !!asset.authorKey && isOwnAuthor(asset, { profileId: ctx.profileId, seatKeys: [ctx.actorKey] })
+}
+
+/**
+ * 新收件的交件人 Profile：自己交的＝送出命令的人；負責人替成員建立（核准代墊）時，那個工作台身分只有一位才對得到人，
+ * 對不到（好幾位成員同一個身分）就留空，退回席位比對（與遷移前一樣），不猜。
+ */
+function intakeAuthorProfile(ctx: ApplyContext, who: string): string | null {
+  if (who === ctx.actorKey) return ctx.profileId
+  return ctx.soleActors?.get(who) ?? null
 }
 
 async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("intake", change.id)
   const existing = await q().operatingIntakeItem.findFirst({ where: { id, workspaceId: ctx.workspaceId } })
-  // 收件是個人的：只有交件人自己與負責人能改或刪。
-  if (existing && existing.actorKey && existing.actorKey !== ctx.actorKey && ctx.actorKey !== OWNER_ACTOR) {
+  // 收件是個人的：只有交件人自己與負責人能改或刪（第 26j 輪：交件人以 Profile 為準，舊列退回席位）。
+  if (existing && existing.actorKey && ctx.actorKey !== OWNER_ACTOR && !isOwnAuthor({ authorKey: existing.actorKey, authorProfileId: existing.actorProfileId }, { profileId: ctx.profileId, seatKeys: [ctx.actorKey] })) {
     throw new ForbiddenChangeError("只有交件人與負責人可以修改這筆收件。")
   }
   if (change.op === "delete") {
@@ -3171,6 +3210,8 @@ async function applyIntakeItem(change: RowChange, ctx: ApplyContext): Promise<vo
     workbenchRef: change.id,
     // 成員只能以自己的名義交件；負責人核准代墊時會替成員建立待歸帳項目。
     actorKey: existing?.actorKey ?? (ctx.actorKey === OWNER_ACTOR ? str(row.who) ?? ctx.actorKey : ctx.actorKey),
+    // 交件人本人（第 26j 輪）：建立時寫一次，之後不因畫面送來的列而改（畫面上沒有這一欄）。
+    actorProfileId: existing ? existing.actorProfileId : intakeAuthorProfile(ctx, ctx.actorKey === OWNER_ACTOR ? str(row.who) ?? ctx.actorKey : ctx.actorKey),
     title: str(row.t) ?? "（未命名收件）",
     amount,
     onDate: toDateOnly(row.d),
@@ -4621,8 +4662,8 @@ export async function applyOperatingCommands(
   if (baseVersion !== current) throw new OperatingConflictError(current)
 
   const workspaceId = await ensureOperatingWorkspace(user)
-  const actors = await buildActorMap()
-  const ctx: ApplyContext = { workspaceId, actors, profileId: user.id, actorKey: seat.actor }
+  const { actors, soleActors } = await buildActorContext({ seat, profileId: user.id })
+  const ctx: ApplyContext = { workspaceId, actors, soleActors, profileId: user.id, actorKey: seat.actor }
 
   const applied: string[] = []
   const rejected: CommandRejection[] = []
@@ -4995,8 +5036,8 @@ export async function restoreOperatingRow(
   }
   const collection = input.collection
   const workspaceId = await ensureOperatingWorkspace(user)
-  const actors = await buildActorMap()
-  const ctx: ApplyContext = { workspaceId, actors, profileId: user.id, actorKey: seat.actor, auditNotes: [] }
+  const { actors, soleActors } = await buildActorContext({ seat, profileId: user.id })
+  const ctx: ApplyContext = { workspaceId, actors, soleActors, profileId: user.id, actorKey: seat.actor, auditNotes: [] }
   const owner = isOwnerActor(ctx)
   const base = await readVersion()
   const clientRefHash = createHash("sha256").update(input.clientRef).digest("hex")
@@ -5112,7 +5153,7 @@ export async function undoRowsOutsideMembership(user: AuthenticatedUser, seat: Y
   if (seat.actor === OWNER_ACTOR) return false
   const workspace = await db.workspace.findUnique({ where: { slug: WORKSPACE_SLUG }, select: { id: true } })
   if (!workspace) return false
-  const ctx: ApplyContext = { workspaceId: workspace.id, actors: await buildActorMap(), profileId: user.id, actorKey: seat.actor }
+  const ctx: ApplyContext = { workspaceId: workspace.id, actors: await buildActorMap({ seat, profileId: user.id }), profileId: user.id, actorKey: seat.actor }
   const rows: RowChange[] = []
   for (const ref of rowRefs.slice(0, 50)) {
     const at = ref.indexOf(":")

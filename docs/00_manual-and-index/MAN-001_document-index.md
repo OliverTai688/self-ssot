@@ -102,6 +102,7 @@
 | [AUT-005_owner-demo-account-boundary.md](../02_architecture-and-rules/AUT-005_owner-demo-account-boundary.md) | Owner, demo account, mock auth, and real Supabase account boundary |
 | [AUT-006_ai-input-source-workflow-rls-audit-storage.md](../02_architecture-and-rules/AUT-006_ai-input-source-workflow-rls-audit-storage.md) | AI Input Source Workflow RLS identity strategy, policy review, audit storage, secret separation, and external-agent DB boundary gate |
 | [AUT-007_ai-input-source-workflow-connector-runtime-approval.md](../02_architecture-and-rules/AUT-007_ai-input-source-workflow-connector-runtime-approval.md) | AI Input Source Workflow connector runtime approval, OAuth/webhook/polling/provider safety, secret storage, replay proof, rollback, and external-agent boundary gate |
+| [AUT-011_member-identity-split-and-peer-access.md](../02_architecture-and-rules/AUT-011_member-identity-split-and-peer-access.md) | 成員身分分開（Owner #85）：以作者為界的檔案與收件改以 Profile 判斷本人、預設可見性矩陣、負責人可開的「看其他成員的…」、migration 與舊資料回填、下一刀 |
 | [DBS-001_database-contract.md](../02_architecture-and-rules/DBS-001_database-contract.md) | Database contract |
 | [DBS-002_source-workflow-schema-contract.md](../02_architecture-and-rules/DBS-002_source-workflow-schema-contract.md) | Source workflow schema contract |
 | [DBS-003_research-db-model-decision.md](../02_architecture-and-rules/DBS-003_research-db-model-decision.md) | Research DB model decision |

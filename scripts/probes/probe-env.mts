@@ -16,8 +16,13 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 
 export const PROBE_OWNER_EMAIL = "probe-owner@example.test"
 export const PROBE_MEMBER_EMAIL = "probe-member@example.test"
-/** 探針自己的席位：負責人 yz、成員 lily。伺服器也必須用同一份（--start 會自動設定）。 */
-export const PROBE_SEATS = `${PROBE_OWNER_EMAIL}:yz,${PROBE_MEMBER_EMAIL}:lily`
+/** 第 26j 輪（Owner #85）：另一位成員，工作台身分一樣是 lily。探針成員不該看到他的收據、收件、上傳、私人檔。 */
+export const PROBE_PEER_EMAIL = "probe-peer@example.test"
+/**
+ * 探針自己的席位：負責人 yz、兩位成員 lily。伺服器也必須用同一份（--start 會自動設定）。
+ * 另一位成員排在探針成員前面：負責人替「lily」建的列（舊的席位對照，後面的蓋前面的）仍對到探針成員，既有對照不變。
+ */
+export const PROBE_SEATS = `${PROBE_OWNER_EMAIL}:yz,${PROBE_PEER_EMAIL}:lily,${PROBE_MEMBER_EMAIL}:lily`
 
 export type Args = Record<string, string | boolean>
 

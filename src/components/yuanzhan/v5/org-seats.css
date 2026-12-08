@@ -92,3 +92,6 @@
   .setrow-v .seg{flex-wrap:wrap}
 }
 .os-diag-v{font-size:13px;color:var(--text-2,#4a4f57);max-width:60%;text-align:right;overflow-wrap:anywhere}
+/* 第 26j 輪：可見範圍（看其他成員的…）的勾選 */
+.os-chk{display:flex;align-items:flex-start;gap:8px;font-size:13.5px;color:var(--text,#1f2328);cursor:pointer}
+.os-chk input{margin-top:3px;accent-color:var(--pri,#2f6fec)}
