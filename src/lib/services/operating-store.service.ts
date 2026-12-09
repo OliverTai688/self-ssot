@@ -11,6 +11,7 @@ import { findSettingField, parseSettingValue } from "@/lib/settings/operating-se
 import { DEFAULT_ORG_KEY } from "@/lib/services/operating-settings.service"
 import { parseCommandRowRef, snapshotCollections } from "@/lib/ui-data/yuanzhan/operating-commands"
 import { normalizeMemberAccess } from "@/lib/services/project-member-access"
+import { financeProjectFolderSet } from "@/lib/services/asset-project-access"
 import { loadConfirmationLayer } from "@/lib/services/confirmation-layer-store"
 
 /**
@@ -360,6 +361,9 @@ export async function loadOperatingStoreWithPrivacy(
   // 那種列直接用主鍵當身分，寫入端的 resolveWorkbenchRowId() 認得它。
   const folderRefById = new Map(folderRows.map((row) => [row.id, row.workbenchRef ?? row.id]))
   const folderRef = (id: string | null | undefined) => (id ? (folderRefById.get(id) ?? "") : "")
+  // 財務類資料夾（26k · Owner #86，安全驗證 B2）：照完整路徑（含已刪、這位檢視者看不到的上層夾）在伺服器算好，
+  // 與下載授權（financeProjectFolderSet）同一條；store 過濾讀 finFolder，不靠 store 裡剛好載到的資料夾樹
+  const financeAssetFolders = await financeProjectFolderSet(assetRows.map((row) => row.folderId))
 
   /**
    * 日誌一定要分作者。
@@ -925,6 +929,7 @@ export async function loadOperatingStoreWithPrivacy(
       // 有 project_id 但對不到工作台專案（專案被刪、沒有編號）：成員一律看不到（operating-store-scope.ts）
       ...(row.projectId && !projectRefById.has(row.projectId) ? { projectOrphan: true } : {}),
       folderId: folderRef(row.folderId),
+      ...(row.folderId && financeAssetFolders.has(row.folderId) ? { finFolder: true } : {}),
       filedAt: row.filedAt ? row.filedAt.getTime() : 0,
       credit: row.creditCategory ?? "",
       // 機密等級（雲端檔才有）：成員的讀取過濾要用（operating-store-scope.ts，機密只給帶領人）

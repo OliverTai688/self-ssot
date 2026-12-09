@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
-import { ArtifactNotFoundError, ArtifactStateError, readArtifactOriginal } from "@/lib/services/operating-artifacts.service"
+import { ArtifactNotFoundError, ArtifactStateError, readArtifactOriginal, readArtifactSeal } from "@/lib/services/operating-artifacts.service"
 import { DOCX_MIME } from "@/lib/services/artifact-vault"
 import { gateFile, withViewerGate } from "@/lib/services/viewer-gate-route"
 
@@ -15,6 +15,7 @@ const error = (status: number, code: string, message: string) => NextResponse.js
 
 /**
  * 確認文件的定稿原檔（第 43 輪 · RES-048 ART-2 carry）：GET ?ref=BS-2026-09-001[&v=2]
+ * 定稿封存（26k · Owner #89）：GET ?ref=…&seal=<sha256>——狀態紀錄裡那一筆「已確認」封進保險庫的檔，只給負責人。
  *
  * 權限同確認文件：負責人每一版都能下載；成員只能下載自己獎金確認值指向的那一份、那一版。
  * 其他一律 404（不透露有沒有這份文件）；預覽模式不提供。
@@ -28,7 +29,9 @@ export const GET = withViewerGate(async function GET(request: NextRequest) {
     const ref = request.nextUrl.searchParams.get("ref") ?? ""
     const vRaw = request.nextUrl.searchParams.get("v")
     const v = vRaw && /^\d{1,4}$/.test(vRaw) ? Number(vRaw) : null
-    const { fileName, bytes } = await readArtifactOriginal({ user, seat }, { ref, v })
+    // 定稿封存（26k · Owner #89）：?ref=&seal=<sha256> 只給負責人
+    const sealSha = request.nextUrl.searchParams.get("seal")
+    const { fileName, bytes } = sealSha ? await readArtifactSeal({ user, seat }, { ref, sha: sealSha }) : await readArtifactOriginal({ user, seat }, { ref, v })
     return gateFile("artifact.file", new Uint8Array(bytes), {
       status: 200,
       headers: {

@@ -8,6 +8,7 @@ import { db } from "@/lib/db"
 
 import { verifyCitations, type Citation } from "@/lib/ai/journal-ai/citations"
 import { hydrateMessages, newHydrateContext } from "@/lib/ai/journal-ai/attachments"
+import { isFinanceAssetForAi, isOwnerSeatKey } from "@/lib/ai/finance-asset"
 import { loadJournalCorpus } from "@/lib/ai/journal-ai/corpus-loader"
 import { loadPrivateDocObjectOwners } from "@/lib/services/operating-store.service"
 import { assetScopeViewerFromSeat, canReadAssetInProjectScope } from "@/lib/services/asset-project-access"
@@ -434,10 +435,12 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
   }
   if (!refs.size) return messages
   const viewer = assetScopeViewerFromSeat(actor.workspaceId, actor.profileId, actor.seatKey)
-  if (viewer.full) return messages
+  // 金流檔（26k · Owner #88）：非負責人連自己對話裡引用過的收據、憑證也換成「看不到的檔案」（可切換身分的帳號也一樣）
+  const hideFinance = !isOwnerSeatKey(actor.seatKey)
+  if (viewer.full && !hideFinance) return messages
   const rows = await db.operatingAsset.findMany({
     where: { workspaceId: actor.workspaceId, refCode: { in: [...refs] } },
-    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, authorProfileId: true, projectId: true, sensitivity: true, deletedAt: true, origin: true, driveParentId: true },
+    select: { refCode: true, displayName: true, workspaceId: true, space: true, authorKey: true, authorProfileId: true, projectId: true, sensitivity: true, deletedAt: true, origin: true, driveParentId: true, folderId: true, creditCategory: true },
   })
   const byRef = new Map(rows.map((r) => [r.refCode, r]))
   const hidden = new Set<string>()
@@ -448,9 +451,11 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
     const ok =
       !!row &&
       !row.deletedAt &&
-      canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey], profileId: actor.profileId }) &&
-      (await canReadAssetInProjectScope(row, viewer)) &&
-      (await canReadDriveAsset(row, viewer))
+      !(hideFinance && isFinanceAssetForAi(row)) &&
+      (viewer.full ||
+        (canSeatReadAsset(row, { workspaceId: actor.workspaceId, seatKeys: [actor.seatKey], profileId: actor.profileId }) &&
+          (await canReadAssetInProjectScope(row, viewer)) &&
+          (await canReadDriveAsset(row, viewer))))
     if (ok) continue
     hidden.add(ref)
     if (row?.displayName) names.add(row.displayName)
@@ -465,6 +470,8 @@ export async function redactUnreadableAssets(messages: AiMessageView[], actor: A
   const scrub = (text: string) => list.reduce((acc, n) => acc.split(n).join(HIDDEN_ASSET_LABEL), text)
   return messages.map((m) => ({
     ...m,
+    // 釘選的檔（26k · Owner #88 畫面驗證）：看不到的換成沒有代號的佔位，畫面顯示「一個你看不到的檔案」
+    pins: m.pins.map((p) => (p.ty === "asset" && hidden.has(p.rid) ? { ty: "hidden", rid: "" } : p)),
     text: scrub(m.text),
     sentRefs: m.sentRefs.map((r) => (isHidden(r.cite) ? { ...r, label: HIDDEN_ASSET_LABEL } : { ...r, label: scrub(r.label) })),
     citations: m.citations.map((c) => (isHidden(c.cite) ? { ...c, label: HIDDEN_ASSET_LABEL } : { ...c, label: scrub(c.label) })),
@@ -895,7 +902,8 @@ export async function prepareTurn(
     if ((error as { code?: string })?.code === "P2002") throw new AiStateError("上一則還在回答中。")
     throw error
   })
-  return { session, user: toMessageView(user), assistantId: assistant.id }
+  // 26k（#88）：回給畫面的提問也過同一道（釘選的收據等金流檔換成「看不到的檔案」）
+  return { session, user: (await redactUnreadableAssets([toMessageView(user)], actor))[0], assistantId: assistant.id }
 }
 
 export function autoTitle(text: string): string {
@@ -1068,7 +1076,8 @@ export async function executeTurn(
     await proposeCandidates(actor, session, input.text, prepared.user.id).catch((error) => console.error("[journal-ai] memory candidates failed", error))
     const view = toMessageView(row)
     await writeAiAudit(actor, session.id, view, pinned.refs, result.usage, session.agent).catch((error) => console.error("[journal-ai] audit failed", error))
-    return view
+    // 稽核記原樣；回給畫面的這一則過讀者那一道（26k · #88：金流檔不帶名稱）
+    return (await redactUnreadableAssets([view], actor))[0]
   } catch (error) {
     console.error("[journal-ai] turn failed", error)
     const row = await db.operatingAiMessage.update({

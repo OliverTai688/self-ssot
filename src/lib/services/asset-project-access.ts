@@ -7,6 +7,7 @@ import { loadProjectAccessLevel } from "@/lib/services/project-access-level"
 import {
   canSeeAsset,
   canSeeProjectFinance,
+  isFinanceFolderKind,
   isReceiptAsset,
   type ProjectAccessLevel,
 } from "@/lib/services/project-member-access"
@@ -65,7 +66,17 @@ export async function projectLevelForViewer(viewer: AssetScopeViewer, projectId:
   return loadProjectAccessLevel({ workspaceId: viewer.workspaceId, profileId: viewer.profileId, seatKey: viewer.seatKey, owner: false }, projectId, { strict: true })
 }
 
-type ScopedAsset = { projectId: string | null; sensitivity: string | null; authorKey: string | null; authorProfileId?: string | null; origin?: string | null }
+type ScopedAsset = {
+  projectId: string | null
+  sensitivity: string | null
+  authorKey: string | null
+  authorProfileId?: string | null
+  origin?: string | null
+  /** 專案硬碟上的位置（26k · Owner #86：財務類資料夾）。canReadAssetInProjectScope 依它查資料庫。 */
+  folderId?: string | null
+  /** 已經算好「在不在財務類資料夾裡」（同步的 assetVisibleAtLevel 用；沒給＝不在）。 */
+  financeFolder?: boolean
+}
 
 /** 給 author-identity 的檢視者形狀。 */
 export function viewerAuthor(viewer: AssetScopeViewer) {
@@ -82,14 +93,44 @@ export function assetVisibleAtLevel(asset: ScopedAsset, level: ProjectAccessLeve
     // 第 26j 輪：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開的「看其他成員的…」只在讀取時算本人
     isAuthor: readsAsAuthor(asset, viewerAuthor(viewer), isReceiptAsset(asset) ? "receipts" : "uploads"),
     receipt: isReceiptAsset(asset),
+    financeFolder: asset.financeFolder === true,
   })
+}
+
+/**
+ * 專案硬碟上的財務類資料夾（26k · Owner #86）：給的資料夾裡，哪些實際是財務類（自己的用途是合約／專案財務，
+ * 或路徑上任何一層是）。路徑是具體化的 `/<rootId>/<id>/`，所以一次查完祖先；被軟刪的祖先照算（收緊不放寬）。
+ *
+ * **唯一的判斷函式**（安全複驗 SEC2）：store 的 finFolder、下載授權、清單與樹、搬檔（fileAssetIntoFolder）、
+ * 搬資料夾（moveProjectFolder、commands 的 applyProjectFolder）、刪除、改用途都呼叫這一個，不各自讀資料夾樹。
+ * 命令管線在交易裡呼叫時傳交易的 client（client），讀到同一個交易裡剛寫的列。
+ */
+export async function financeProjectFolderSet(
+  folderIds: ReadonlyArray<string | null | undefined>,
+  client: { projectFolder: Pick<typeof db.projectFolder, "findMany"> } = db,
+): Promise<Set<string>> {
+  const ids = [...new Set(folderIds.filter((x): x is string => !!x))]
+  if (!ids.length) return new Set()
+  // projectFolder 是自己管軟刪的表（不經 soft-delete 擴充的自動過濾）：已刪的列照樣讀得到，祖先照算
+  const rows = await client.projectFolder.findMany({ where: { id: { in: ids } }, select: { id: true, path: true } })
+  const chain = new Map(rows.map((r) => [r.id, r.path.split("/").filter(Boolean)]))
+  const all = [...new Set([...chain.values()].flat())]
+  const kinds = all.length ? await client.projectFolder.findMany({ where: { id: { in: all } }, select: { id: true, kind: true } }) : []
+  const finance = new Set(kinds.filter((k) => isFinanceFolderKind(k.kind)).map((k) => k.id))
+  const out = new Set<string>()
+  for (const [id, path] of chain) if ([id, ...path].some((x) => finance.has(x))) out.add(id)
+  return out
 }
 
 /** 這個檢視者在專案範圍上讀不讀得到這個檔。space／作者的條件另由 canSeatReadAsset 判斷。 */
 export async function canReadAssetInProjectScope(asset: ScopedAsset, viewer: AssetScopeViewer): Promise<boolean> {
   if (viewer.full) return true
   const level = asset.projectId ? await projectLevelForViewer(viewer, asset.projectId) : "none"
-  return assetVisibleAtLevel(asset, level, viewer)
+  // 財務類資料夾（26k · Owner #86）：只有看不到金額的等級才需要查（看得到金額的人照給，不多一次查詢）
+  const financeFolder =
+    asset.financeFolder === true ||
+    (!!asset.projectId && !!asset.folderId && !canSeeProjectFinance(level) && (await financeProjectFolderSet([asset.folderId])).has(asset.folderId))
+  return assetVisibleAtLevel({ ...asset, financeFolder }, level, viewer)
 }
 
 /**

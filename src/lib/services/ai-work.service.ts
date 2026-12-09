@@ -7,7 +7,7 @@ import type { DriveToolClient, DriveToolFile } from "@/lib/ai/tool-library/tools
 import { getProjectCloudView } from "@/lib/services/drive-cloud.service"
 import { projectDriveAccess } from "@/lib/services/drive-route-actor"
 import { resolveWorkbenchRowId } from "@/lib/services/operating-commands.service"
-import { canSeeAsset, canSeeConfidential, canViewProject } from "@/lib/services/project-member-access"
+import { canSeeAsset, canSeeConfidential, canSeeProjectFinance, canViewProject } from "@/lib/services/project-member-access"
 
 import { AiNotFoundError, AiStateError, monthCloseOf, ownedSession, toSessionView, UNSHAREABLE_AGENTS, visibleSession, type AiActor, type AiSessionView } from "./operating-ai.service"
 
@@ -37,9 +37,10 @@ async function cloudFor(actor: AiActor, projectId: string): Promise<CloudView | 
   if (!seat) return null
   const level = await projectDriveAccess({ profileId: actor.profileId, workspaceId: actor.workspaceId, seat }, projectId).catch(() => "none" as const)
   if (!canViewProject(level)) return null
-  const view = await getProjectCloudView({ workspaceId: actor.workspaceId, projectId, includeConfidential: canSeeConfidential(level) })
-  // 與熱修同一條判定（canSeeAsset）：雲端檔都掛在這個專案上，機密檔只給帶領人以上
-  return { ...view, files: view.files.filter((f) => canSeeAsset({ full: level === "owner", projectBound: true, level, confidential: f.sensitivity === "confidential", isAuthor: false })) }
+  const view = await getProjectCloudView({ workspaceId: actor.workspaceId, projectId, includeConfidential: canSeeConfidential(level), includeFinance: canSeeProjectFinance(level) })
+  // 與熱修同一條判定（canSeeAsset）：雲端檔都掛在這個專案上，機密檔只給帶領人以上；財務類資料夾的檔「檢視」看不到（26k · Owner #86）
+  const finance = new Set(view.folders.filter((f) => f.finance).map((f) => f.id))
+  return { ...view, files: view.files.filter((f) => canSeeAsset({ full: level === "owner", projectBound: true, level, confidential: f.sensitivity === "confidential", isAuthor: false, financeFolder: finance.has(f.folderId) })) }
 }
 
 /** 這個人現在還看不看得到這個專案的雲端資料夾（文件草稿、生成文件每一次都問這一條；與雲端工具同一套）。 */

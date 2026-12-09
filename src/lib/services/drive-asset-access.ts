@@ -2,7 +2,7 @@ import "server-only"
 
 import { db } from "@/lib/db"
 import { projectLevelForViewer, type AssetScopeViewer } from "@/lib/services/asset-project-access"
-import { canSeeAsset } from "@/lib/services/project-member-access"
+import { canSeeAsset, isFinanceCloudFolder } from "@/lib/services/project-member-access"
 
 /**
  * 雲端檔（origin = "drive"）的專案範圍（第 18 輪驗證 B1）。
@@ -20,16 +20,32 @@ import { canSeeAsset } from "@/lib/services/project-member-access"
 
 const MAX_DEPTH = 30
 
-/** 這個資料夾往上的每一層（含自己）。 */
-async function ancestors(workspaceId: string, folderId: string): Promise<string[]> {
-  const out: string[] = []
+type ChainRow = { id: string; name: string; financeLock: boolean | null }
+
+/** 這個資料夾往上的每一層（含自己），附名稱與財務類標記（26k）。 */
+async function ancestorRows(workspaceId: string, folderId: string): Promise<ChainRow[]> {
+  const out: ChainRow[] = []
   let cur: string | null = folderId
-  for (let i = 0; cur && i < MAX_DEPTH && !out.includes(cur); i++) {
-    out.push(cur)
-    const row: { driveParentId: string | null } | null = await db.driveFolder.findFirst({ where: { workspaceId, driveFolderId: cur, removedAt: null }, select: { driveParentId: true } })
+  for (let i = 0; cur && i < MAX_DEPTH && !out.some((r) => r.id === cur); i++) {
+    const row: { driveParentId: string | null; name: string; financeLock: boolean | null } | null = await db.driveFolder.findFirst({ where: { workspaceId, driveFolderId: cur, removedAt: null }, select: { driveParentId: true, name: true, financeLock: true } })
+    out.push({ id: cur, name: row?.name ?? "", financeLock: row?.financeLock ?? null })
     cur = row?.driveParentId ?? null
   }
   return out
+}
+
+async function ancestors(workspaceId: string, folderId: string): Promise<string[]> {
+  return (await ancestorRows(workspaceId, folderId)).map((r) => r.id)
+}
+
+/**
+ * 從檔案所在資料夾往上到這個專案的雲端資料夾（root，含）之間，有沒有任何一層是財務類（26k · Owner #86；
+ * 與 drive-cloud.service 的 cloudFinanceIds 同一條：root 不看名稱、`_封存` 算）。
+ */
+function chainIsFinance(chain: ChainRow[], rootId: string): boolean {
+  const end = chain.findIndex((r) => r.id === rootId)
+  const rows = end < 0 ? chain : chain.slice(0, end + 1)
+  return rows.some((r) => isFinanceCloudFolder(r, { root: r.id === rootId }))
 }
 
 /** 這個雲端資料夾屬於哪些專案（已確認對應的範圍）。 */
@@ -46,10 +62,12 @@ type DriveAsset = { origin: string; driveParentId: string | null; sensitivity: s
 export async function canReadDriveAsset(asset: DriveAsset, viewer: AssetScopeViewer): Promise<boolean> {
   if (asset.origin !== "drive") return true
   if (viewer.full) return true
-  const projects = await projectsOfDriveFolder(viewer.workspaceId, asset.driveParentId)
-  if (!projects.length) return false
-  for (const projectId of projects) {
-    const level = await projectLevelForViewer(viewer, projectId)
+  if (!asset.driveParentId) return false
+  const chain = await ancestorRows(viewer.workspaceId, asset.driveParentId)
+  const links = await db.projectDriveLink.findMany({ where: { workspaceId: viewer.workspaceId, status: "CONFIRMED", driveFolderId: { in: chain.map((r) => r.id) } }, select: { projectId: true, driveFolderId: true } })
+  if (!links.length) return false
+  for (const link of links) {
+    const level = await projectLevelForViewer(viewer, link.projectId)
     const ok = canSeeAsset({
       full: false,
       projectBound: true,
@@ -57,6 +75,7 @@ export async function canReadDriveAsset(asset: DriveAsset, viewer: AssetScopeVie
       confidential: asset.sensitivity === "confidential",
       // 雲端檔沒有上傳者這一層（與 drive/cloud 路由同一條：isAuthor=false）
       isAuthor: false,
+      financeFolder: chainIsFinance(chain, link.driveFolderId),
     })
     if (ok) return true
   }

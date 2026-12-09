@@ -235,7 +235,8 @@ async function main() {
 
       check("(1) AI: A cannot attach B's receipt", (await hydrate(pa.id, "RB")).includes("沒有權限讀"))
       check("(1) AI: A cannot attach B's private file", (await hydrate(pa.id, "PB")).includes("沒有權限讀"))
-      check("(1) AI: A's own receipt passes the gate", !(await hydrate(pa.id, "RA")).includes("沒有權限讀"))
+      // assert-change: Owner #88（第 26k 輪）公司 AI 對非負責人排除收據（含自己的）——A 自己的收據也不換成內容，與「沒有權限」同一句
+      check("(1) AI: A's own receipt is not hydrated either (company AI excludes receipts for members, #88)", (await hydrate(pa.id, "RA")).includes("沒有權限讀"))
 
       const r1 = await run(uA, seatA, `r26j-w1-${T}`, [{ collection: "intake", id: `IN-R26J-IB-${T}`, op: "update", after: { id: `IN-R26J-IB-${T}`, who: "lily", t: "A 改 B 的收件", amt: 1, d: "2026-12-09", p: "", st: "draft", file: { objectKey: keyOf("RB"), name: "RB.jpg", type: "image/jpeg", bytes: 10 } } }])
       check("(1) write: A cannot edit B's intake (same workbench identity) — refused as someone else's intake", !r1.applied && r1.rejected?.code === "forbidden" && String(r1.rejected?.message).includes("交件人"), r1.rejected)

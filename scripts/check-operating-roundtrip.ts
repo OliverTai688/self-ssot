@@ -2010,6 +2010,367 @@ async function main() {
           }
         }
 
+        // 26k（Owner #86）：專案裡的財務類資料夾（用途＝合約與報價／專案財務，或在它底下；雲端資料夾照名稱或明確標記）裡的檔，
+        // 「檢視」成員比照金額：store 不送、下載 404、搜尋與 AI 附件不帶、資料夾清單是空的、雲端資料夾不列；「編輯」照給；
+        // 一般資料夾照舊。拿掉財務標記（改用途、搬出、刪掉還有檔的夾）只有負責人與帶領人。
+        {
+          const KK = `KK-${ts}`
+          const KV = `PRJ-${KK}-V` // lily＝檢視
+          const KE = `PRJ-${KK}-E` // lily＝編輯
+          const { resolveWorkbenchRowId: rowId } = await import("../src/lib/services/operating-commands.service")
+          const fld = (P: string, k: string, parent: string, kind: string, name: string) => ({ collection: "folders" as const, id: `FLD-${KK}-${P.slice(-1)}-${k}`, op: "create" as const, after: { id: `FLD-${KK}-${P.slice(-1)}-${k}`, projectId: P, parentId: parent ? `FLD-${KK}-${P.slice(-1)}-${parent}` : "", kind, name, visibility: "INTERNAL_ONLY", sortOrder: 10, isSystem: kind === "ROOT", space: "team", author: "yz", note: "" } })
+          const mkK = await run("yz", `rt-26k-setup-${ts}`, [
+            { collection: "projects", id: KV, op: "create", after: { ...project(KV, "yz", `26k 檢視 ${KV}`), members: { lily: "view" } } },
+            { collection: "projects", id: KE, op: "create", after: { ...project(KE, "yz", `26k 編輯 ${KE}`), members: { lily: "edit" } } },
+            ...[KV, KE].flatMap((P) => [fld(P, "R", "", "ROOT", "專案硬碟"), fld(P, "C", "R", "CONTRACT", "合約與報價"), fld(P, "CS", "C", "GENERIC", "回簽掃描"), fld(P, "F", "R", "FINANCE", "專案財務"), fld(P, "G", "R", "GENERIC", "會議")]),
+          ])
+          check("26k setup: view and edit projects with a contract folder, a sub-folder under it, a finance folder and a meeting folder", mkK.applied, JSON.stringify(mkK.rejected ?? ""))
+          const pidK = async (r: string) => (await db.operatingProjectProfile.findFirst({ where: { workbenchRef: r }, select: { projectId: true } }))?.projectId ?? ""
+          const [kvId, keId] = [await pidK(KV), await pidK(KE)]
+          const fid = (P: string, k: string) => rowId("folders", `FLD-${KK}-${P.slice(-1)}-${k}`)
+          const kAssets: string[] = []
+          const kKey = (k: string) => `operating/${workspaceId}/asset/rt/${ts}-26k-${k}.pdf`
+          const kRef = (k: string) => ref(`KK-${k}`)
+          const kDrive: string[] = []
+          try {
+            for (const [k, pid, P, f] of [["VQ", kvId, KV, "C"], ["VS", kvId, KV, "CS"], ["VB", kvId, KV, "F"], ["VG", kvId, KV, "G"], ["EQ", keId, KE, "C"]] as const) {
+              kAssets.push((await db.operatingAsset.create({
+                data: { workspaceId, refCode: kRef(k), workbenchRef: kRef(k), kind: "pdf", displayName: `rt 26k ${k}-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey(k), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: pid, folderId: fid(P, f), filedAt: new Date() },
+                select: { id: true },
+              })).id)
+            }
+            const lilyK = (await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>
+            const kSeen = new Set((lilyK.assets ?? []).map((a) => String(a.id)))
+            const kGrant = (k: string) => resolveDownloadGrant({ workspaceId, objectKey: kKey(k), seatKeys: ["lily"], isOwnerSeat: false, profileId: lilyProfile.id }).then(() => "ok", (e) => (e instanceof AssetNotFoundError ? "404" : String(e)))
+            check("26k #86 · view: files in the contract folder, its sub-folder and the finance folder are not in the store", !kSeen.has(kRef("VQ")) && !kSeen.has(kRef("VS")) && !kSeen.has(kRef("VB")))
+            check("26k #86 · view: the meeting folder's file is in the store; the edit project's contract file too", kSeen.has(kRef("VG")) && kSeen.has(kRef("EQ")))
+            check("26k #86 · view: none of the finance-folder file names appears anywhere in the store", !/26k (VQ|VS|VB)-/.test(JSON.stringify(lilyK)))
+            const kg = { VQ: await kGrant("VQ"), VS: await kGrant("VS"), VB: await kGrant("VB"), VG: await kGrant("VG"), EQ: await kGrant("EQ") }
+            check("26k #86 · download: finance-folder files → 404 (same as not existing); meeting file and the edit project's contract file → ok", kg.VQ === "404" && kg.VS === "404" && kg.VB === "404" && kg.VG === "ok" && kg.EQ === "ok", JSON.stringify(kg))
+            const hK = await hydrate("lily", "KK-VQ")
+            check("26k #86 · AI attachment: the quote in the contract folder is not hydrated for a view member", hK.includes("沒有權限讀") && !hK.includes(`26k VQ-${ts}`), hK.slice(0, 200))
+            check("26k #86 · AI attachment: the edit project's contract file passes the gate", !(await hydrate("lily", "KK-EQ")).includes("沒有權限讀"))
+            const { searchProjectLibrary } = await import("../src/lib/services/project-library-search.service")
+            const kFound = JSON.stringify((await searchProjectLibrary({ workspaceId, profileId: lilyProfile.id, q: `rt 26k` })).hits)
+            check("26k #86 · library search: the view member finds the meeting file and the edit project's quote, not the finance-folder files", kFound.includes(`VG-${ts}`) && kFound.includes(`EQ-${ts}`) && !/(VQ|VS|VB)-/.test(kFound.replace(/EQ-/g, "")), kFound.slice(0, 300))
+            const { readableObject: ro } = await import("../src/lib/ai/object-access")
+            const roK = await ro({ profileId: lilyProfile.id, seatKey: "lily", workspaceId }, "asset", kRef("VQ")).then(() => "ok", (e) => String((e as { code?: string }).code ?? e))
+            check("26k #86 · ai/objects: the quote in the contract folder → object_not_visible", roK === "object_not_visible", roK)
+            const drive = await import("../src/lib/services/project-drive.service")
+            const kList = await drive.listFolderContents(lilyProfile.id, fid(KV, "C")).then((c) => c.assets.map((a) => a.refCode), (e) => "err:" + String(e))
+            const gList = await drive.listFolderContents(lilyProfile.id, fid(KV, "G")).then((c) => c.assets.map((a) => a.refCode), (e) => "err:" + String(e))
+            check("26k #86 · drive route: a view member lists the contract folder as empty, the meeting folder normally", (Array.isArray(kList) ? kList.length === 0 : /NotFound|Forbidden|capability/i.test(kList)) && (Array.isArray(gList) ? gList.includes(kRef("VG")) : true), JSON.stringify({ kList, gList }))
+            const flat = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> => nodes.flatMap((n) => [n, ...flat((n.children as Array<Record<string, unknown>>) ?? [])])
+            const kTree = await drive.listProjectFolderTree(lilyProfile.id, kvId).then((t) => flat(t.nodes as never), (e) => "err:" + String(e))
+            const cnt = (id: string) => (Array.isArray(kTree) ? kTree.find((n) => n.id === id) : null) as { fileCount?: number; fileCountDeep?: number } | null
+            check("26k #86 · drive route: the tree counts no files in finance folders for a view member (the meeting folder still counts; or the route refuses the member outright)", (!Array.isArray(kTree) && /Capability|權限|找不到/.test(kTree)) || (Array.isArray(kTree) && cnt(fid(KV, "C"))?.fileCount === 0 && cnt(fid(KV, "CS"))?.fileCount === 0 && cnt(fid(KV, "F"))?.fileCount === 0 && cnt(fid(KV, "G"))?.fileCount === 1), JSON.stringify(Array.isArray(kTree) ? kTree.map((n) => [n.name, n.fileCount]) : kTree))
+            const yzK = new Set((((await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>).assets ?? []).map((a) => String(a.id)))
+            check("26k #86 · owner: sees every file", ["VQ", "VS", "VB", "VG", "EQ"].every((k) => yzK.has(kRef(k))))
+
+            // 拿掉財務標記：lily 在編輯專案是「編輯」——改用途、搬出、刪掉還有檔的夾都被拒；標成財務（收緊）照給
+            const fRow = (k: string, kind: string, parent: string, name: string) => ({ id: `FLD-${KK}-E-${k}`, projectId: KE, parentId: `FLD-${KK}-E-${parent}`, kind, name, visibility: "INTERNAL_ONLY", sortOrder: 10, isSystem: false, space: "team", author: "yz", note: "" })
+            const unmark = await run("lily", `rt-26k-unmark-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-C`, op: "update", after: fRow("C", "GENERIC", "R", "合約與報價") }])
+            const moveOut = await run("lily", `rt-26k-moveout-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-CS`, op: "update", after: fRow("CS", "GENERIC", "R", "回簽掃描") }])
+            const delC = await run("lily", `rt-26k-del-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-C`, op: "delete" }])
+            const cKind = (await db.projectFolder.findUnique({ where: { id: fid(KE, "C") }, select: { kind: true, deletedAt: true } }))
+            check("26k #86 · an edit member cannot unmark a contract folder, move its sub-folder out, or delete it while it has files", !unmark.applied && unmark.rejected?.code === "forbidden" && !moveOut.applied && !delC.applied && cKind?.kind === "CONTRACT" && !cKind.deletedAt, JSON.stringify({ unmark: unmark.rejected, moveOut: moveOut.rejected, delC: delC.rejected }))
+            const mark = await run("lily", `rt-26k-mark-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-G`, op: "update", after: fRow("G", "FINANCE", "R", "會議") }])
+            const yzUnmark = await run("yz", `rt-26k-yz-unmark-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-G`, op: "update", after: fRow("G", "GENERIC", "R", "會議") }])
+            check("26k #86 · marking a folder as finance (tightening) is allowed for an edit member; the owner can unmark it", mark.applied && yzUnmark.applied, JSON.stringify({ mark: mark.rejected, yz: yzUnmark.rejected }))
+
+            // 雲端資料夾：照名稱（「合約 & 報價」）或明確標記；專案資料夾本身不看名稱
+            const CF = (s2: string) => `F-${KK}-${s2}`
+            for (const [id, parent, name] of [[CF("ROOT"), null, "26k 預算系統專案"], [CF("C"), CF("ROOT"), "合約 & 報價"], [CF("CS"), CF("C"), "掃描"], [CF("M"), CF("ROOT"), "會議"]] as const) {
+              await db.driveFolder.create({ data: { workspaceId, driveFolderId: id, driveParentId: parent, name } })
+            }
+            await db.projectDriveLink.create({ data: { workspaceId, projectId: kvId, driveFolderId: CF("ROOT"), role: "MAIN", status: "CONFIRMED", source: "HUMAN" } })
+            const DA = (s2: string) => `DRV-${KK}-${s2}`
+            for (const [r2, parent, name] of [[DA("Q"), CF("C"), "報價單.pdf"], [DA("S"), CF("CS"), "回簽.pdf"], [DA("M"), CF("M"), "會議紀錄.pdf"]] as const) {
+              kDrive.push((await db.operatingAsset.create({ data: { workspaceId, refCode: r2, kind: "pdf", displayName: name, origin: "drive", driveFileId: "G" + r2, driveParentId: parent, driveMimeType: "application/pdf", status: "ready", space: "personal", authorKey: "drive", bucket: "rt", objectKey: `rt/${r2}` }, select: { id: true } })).id)
+            }
+            const cloud = await import("../src/lib/services/drive-cloud.service")
+            const view = await cloud.getProjectCloudView({ workspaceId, projectId: kvId, includeConfidential: false, includeFinance: false })
+            const viewFiles = view.files.map((f) => f.ref).sort().join()
+            check("26k #86 · cloud folder (view): files under「合約 & 報價」and its sub-folder are not listed; the meeting file is", viewFiles === DA("M"), viewFiles)
+            check("26k #86 · cloud folder: the contract folder and its sub-folder are marked finance, the project folder itself is not (its name has「預算」)", view.folders.find((f) => f.id === CF("C"))?.finance === true && view.folders.find((f) => f.id === CF("CS"))?.finance === true && view.folders.find((f) => f.id === CF("ROOT"))?.finance === false)
+            const full = await cloud.getProjectCloudView({ workspaceId, projectId: kvId, includeConfidential: true, includeFinance: true })
+            check("26k #86 · cloud folder (edit／owner): every file is listed", full.files.length === 3)
+            const histQ = await cloud.getCloudFileHistory({ workspaceId, projectId: kvId, fileId: "G" + DA("Q"), includeFinance: false }).then(() => "ok", (e) => String((e as { code?: string }).code ?? e))
+            check("26k #86 · cloud file history of the quote for a view member → not_found", histQ === "not_found", histQ)
+            const { canReadDriveAsset } = await import("../src/lib/services/drive-asset-access")
+            const { assetScopeViewer } = await import("../src/lib/services/asset-project-access")
+            const lilyViewer = await assetScopeViewer(workspaceId, lilyProfile.id)
+            const dq = { origin: "drive", driveParentId: CF("CS"), sensitivity: null, authorKey: "drive" }
+            const dm = { origin: "drive", driveParentId: CF("M"), sensitivity: null, authorKey: "drive" }
+            check("26k #86 · AI drive access: a view member cannot read the scan under the contract folder, can read the meeting file", !(await canReadDriveAsset(dq, lilyViewer)) && (await canReadDriveAsset(dm, lilyViewer)))
+            await cloud.setCloudFinanceLock({ workspaceId, projectId: kvId, seat: "yz", id: CF("C"), mark: false })
+            const unlocked = (await cloud.getProjectCloudView({ workspaceId, projectId: kvId, includeConfidential: false, includeFinance: false })).files.map((f) => f.ref).sort().join()
+            await cloud.setCloudFinanceLock({ workspaceId, projectId: kvId, seat: "yz", id: CF("M"), mark: true })
+            const marked = (await cloud.getProjectCloudView({ workspaceId, projectId: kvId, includeConfidential: false, includeFinance: false })).files.map((f) => f.ref).sort().join()
+            check("26k #86 · explicit mark beats the name: unmarking「合約 & 報價」shows its files, marking「會議」hides its file", unlocked === [DA("M"), DA("Q"), DA("S")].sort().join() && marked === [DA("Q"), DA("S")].sort().join(), JSON.stringify({ unlocked, marked }))
+            const audit = await db.driveAction.count({ where: { workspaceId, kind: "set_finance", targetId: { in: [CF("C"), CF("M")] } } })
+            check("26k #86 · each mark change leaves a drive_actions row (set_finance)", audit === 2, String(audit))
+
+            // 26k（Owner #94）：財務類資料夾裡的檔只有負責人與帶領人能搬出——編輯成員可以放入、在財務夾之間搬，不能搬出。
+            // 專案硬碟（fileAssetIntoFolder，drive PATCH action=file）與雲端（moveCloudItem）都擋；從 _封存 搬回原位不算搬出。
+            await cloud.setCloudFinanceLock({ workspaceId, projectId: kvId, seat: "yz", id: CF("C"), mark: null })
+            await cloud.setCloudFinanceLock({ workspaceId, projectId: kvId, seat: "yz", id: CF("M"), mark: null })
+            const { fileAssetIntoFolder } = await import("../src/lib/services/project-drive.service")
+            const fileTry = (who: string, assetId: string, folderId: string) => fileAssetIntoFolder(who, assetId, folderId).then(() => "ok", (e) => String((e as { code?: string }).code ?? (e as Error).name ?? e))
+            // lily 在編輯專案要有能力層的「編輯」（工作區成員＋專案授權 EDITOR），才走得到財務守門這一層
+            const hadMembership = await db.workspaceMembership.findFirst({ where: { workspaceId, profileId: lilyProfile.id }, select: { id: true, status: true } })
+            const membership = hadMembership ?? (await db.workspaceMembership.create({ data: { workspaceId, profileId: lilyProfile.id, role: "MEMBER", status: "ACTIVE" }, select: { id: true, status: true } }))
+            const statusBefore = membership.status
+            if (statusBefore !== "ACTIVE") await db.workspaceMembership.update({ where: { id: membership.id }, data: { status: "ACTIVE" } })
+            const grant94 = await db.projectAccessGrant.upsert({ where: { projectId_membershipId: { projectId: keId, membershipId: membership.id } }, create: { projectId: keId, membershipId: membership.id, role: "EDITOR", grantedByProfileId: yzProfile.id }, update: { role: "EDITOR", status: "ACTIVE" }, select: { id: true } })
+            const eg = (await db.operatingAsset.create({ data: { workspaceId, refCode: kRef("EG"), workbenchRef: kRef("EG"), kind: "pdf", displayName: `rt 26k EG-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey("EG"), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: keId, folderId: fid(KE, "G"), filedAt: new Date() }, select: { id: true } })).id
+            kAssets.push(eg)
+            const eqId = kAssets[4]
+            try {
+              const out94 = await fileTry(lilyProfile.id, eqId, fid(KE, "G"))
+              const eqAt = (await db.operatingAsset.findUnique({ where: { id: eqId }, select: { folderId: true } }))?.folderId
+              check("26k #94 · drive: an edit member cannot move a quote out of the contract folder (refused, file stays)", out94 === "finance_move_out" && eqAt === fid(KE, "C"), JSON.stringify({ out94, eqAt }))
+              const within = await fileTry(lilyProfile.id, eqId, fid(KE, "CS"))
+              const putIn = await fileTry(lilyProfile.id, eg, fid(KE, "F"))
+              check("26k #94 · drive: an edit member can move between finance folders and put a file into one", within === "ok" && putIn === "ok", JSON.stringify({ within, putIn }))
+              const ownerOut = await fileTry(yzProfile.id, eqId, fid(KE, "G"))
+              check("26k #94 · drive: the owner can move it out", ownerOut === "ok", ownerOut)
+              // 26k 安全驗證第 1 次修正：SEC-T1（drive PATCH move）、SEC-T2（commands 刪財務夾）、SEC-T3（雲端資料夾還原）
+              {
+                const pa = await import("../src/lib/services/asset-project-access")
+                const sc = await import("../src/lib/services/operating-store-scope")
+                // T1：專案硬碟 PATCH action=move（moveProjectFolder）——編輯成員把財務夾底下的一般子夾搬出去
+                const xs = (await db.operatingAsset.create({ data: { workspaceId, refCode: kRef("XS"), workbenchRef: kRef("XS"), kind: "pdf", displayName: `rt 26k XS-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey("XS"), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: keId, folderId: fid(KE, "CS"), filedAt: new Date() }, select: { id: true } })).id
+                kAssets.push(xs)
+                const finBefore = (await pa.financeProjectFolderSet([fid(KE, "CS")])).has(fid(KE, "CS"))
+                const mv = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "CS"), fid(KE, "R")).then(() => "ok", (e) => String((e as { code?: string }).code ?? (e as Error).name ?? e))
+                const finAfter = (await pa.financeProjectFolderSet([fid(KE, "CS")])).has(fid(KE, "CS"))
+                const viewSees = pa.assetVisibleAtLevel({ projectId: keId, sensitivity: null, authorKey: "yz", origin: "library", financeFolder: finAfter }, "view", { workspaceId, profileId: "x", seatKey: "zz", full: false, peer: [] })
+                console.log(`SEC-T1 moveProjectFolder(edit, 合約與報價/回簽掃描 → 根) result=${mv} financeBefore=${finBefore} financeAfter=${finAfter} viewMemberWouldSee=${viewSees}`)
+                check("SEC-T1 · drive PATCH move：編輯成員不能把財務夾底下的子資料夾（含檔）搬出財務夾", mv === "finance_move_out" && finAfter === true, JSON.stringify({ mv, finBefore, finAfter, viewSees }))
+                if (mv === "ok") await drive.moveProjectFolder(yzProfile.id, fid(KE, "CS"), fid(KE, "C")).catch(() => {})
+                // T2：commands 刪除財務夾（夾本身沒檔、子夾有檔）
+                const fx = (k: string, kind: string, parent: string, name: string) => ({ collection: "folders" as const, id: `FLD-${KK}-E-${k}`, op: "create" as const, after: { id: `FLD-${KK}-E-${k}`, projectId: KE, parentId: `FLD-${KK}-E-${parent}`, kind, name, visibility: "INTERNAL_ONLY", sortOrder: 20, isSystem: false, space: "team", author: "lily", note: "" } })
+                const mkX = await run("lily", `rt-sec-mkx-${ts}`, [fx("FX", "FINANCE", "R", "SEC 財務"), fx("FXS", "GENERIC", "FX", "SEC 子夾")])
+                const xf = (await db.operatingAsset.create({ data: { workspaceId, refCode: kRef("XF"), workbenchRef: kRef("XF"), kind: "pdf", displayName: `rt 26k XF-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey("XF"), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: keId, folderId: fid(KE, "FXS"), filedAt: new Date() }, select: { id: true } })).id
+                kAssets.push(xf)
+                const delX = await run("lily", `rt-sec-delx-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-FX`, op: "delete" }])
+                const yzS = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>
+                const fin = sc.storeFinanceFolderIds(yzS as never)
+                const row = (yzS.assets ?? []).find((a) => String(a.id) === kRef("XF")) ?? {}
+                const storeView = sc.memberCanSeeAsset(row, new Map([[KE, "view" as const]]), ["zz"], undefined, fin)
+                const serverFin = (await pa.financeProjectFolderSet([fid(KE, "FXS")])).has(fid(KE, "FXS"))
+                console.log(`SEC-T2 commands delete(edit, 財務夾 FX，子夾 FXS 有檔) mk=${mkX.applied} applied=${delX.applied} rejected=${JSON.stringify(delX.rejected ?? null)} storeFolderId=${String(row.folderId)} storeFinance=${fin.has(String(row.folderId))} storeViewMemberSees=${storeView} serverFinance=${serverFin}`)
+                check("SEC-T2 · commands 刪財務夾：子資料夾裡還有檔時，編輯成員不能刪，store 對檢視成員仍鎖", mkX.applied && !delX.applied && !storeView, JSON.stringify({ applied: delX.applied, storeView, serverFin }))
+                // 帶領人／負責人刪掉有檔的財務夾之後：store（finFolder，照完整路徑）與下載判斷一致，都鎖
+                const delY = await run("yz", `rt-sec-dely-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-FX`, op: "delete" }])
+                const yzS2 = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>
+                const row2 = (yzS2.assets ?? []).find((a) => String(a.id) === kRef("XF")) ?? {}
+                const storeView2 = sc.memberCanSeeAsset(row2, new Map([[KE, "view" as const]]), ["zz"], undefined, sc.storeFinanceFolderIds(yzS2 as never))
+                const serverFin2 = (await pa.financeProjectFolderSet([fid(KE, "FXS")])).has(fid(KE, "FXS"))
+                check("SEC-T2b · 負責人刪掉有檔的財務夾之後，store 與伺服器都還當財務類（檢視成員看不到）", delY.applied && !storeView2 && serverFin2 && row2.finFolder === true, JSON.stringify({ applied: delY.applied, rej: delY.rejected, storeView2, serverFin2, fin: row2.finFolder }))
+                // T3：雲端——編輯成員把封存的一般資料夾還原（unarchive）
+                const T3 = (s2: string) => `F-${KK}-T3${s2}`
+                await db.driveFolder.create({ data: { workspaceId, driveFolderId: T3("G"), driveParentId: CF("ROOT"), name: "SEC 一般" } })
+                const calls3: string[] = []
+                const api3 = { moveItem: async (x: { id: string; addParent: string }) => { calls3.push(`move ${x.id}→${x.addParent}`) }, findChildFolder: async () => null, createFolder: async (name: string) => { calls3.push(`create ${name}`); return { id: T3("ARC") } } } as never
+                const c3 = { workspaceId, projectId: kvId, seat: "lily" as const, api: api3, canUnlockFinance: false }
+                const existingArc = await db.driveFolder.findFirst({ where: { workspaceId, driveParentId: CF("ROOT"), name: "_封存", removedAt: null }, select: { driveFolderId: true } })
+                if (!existingArc) await db.driveFolder.create({ data: { workspaceId, driveFolderId: T3("ARC"), driveParentId: CF("ROOT"), name: "_封存" } })
+                const a3 = await cloud.archiveCloudItem({ ...c3, id: T3("G") }).then(() => "ok", (e) => String((e as { code?: string }).code ?? e))
+                const u3 = await cloud.unarchiveCloudItem({ ...c3, id: T3("G") }).then((o) => "ok:" + o.targetId, (e) => String((e as { code?: string }).code ?? e))
+                console.log(`SEC-T3 cloud archive general folder=${a3} unarchive=${u3}`)
+                check("SEC-T3 · 雲端：編輯成員封存一般資料夾後可以還原（搬回原位不算搬出）", a3 === "ok" && u3.startsWith("ok"), JSON.stringify({ a3, u3 }))
+                // 26k 安全複驗第 2 次：SEC2-T4～T8（驗證 agent 的探測碼）＋變形
+                {
+                  const svcR = await import("../src/lib/services/operating-commands.service")
+                  const err = (e: unknown) => String((e as { code?: string }).code ?? (e as Error).name ?? e)
+                  // T4：已刪的財務上層夾 + drive PATCH move
+                  const mkZ = await run("lily", `rt-sec2-mkz-${ts}`, [fx("FZ", "FINANCE", "R", "SEC2 財務"), fx("FZS", "GENERIC", "FZ", "SEC2 子夾")])
+                  const delZ = await run("lily", `rt-sec2-delz-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-FZ`, op: "delete" }])
+                  const xz = (await db.operatingAsset.create({ data: { workspaceId, refCode: kRef("XZ"), workbenchRef: kRef("XZ"), kind: "pdf", displayName: `rt 26k XZ-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey("XZ"), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: keId, folderId: fid(KE, "FZS"), filedAt: new Date() }, select: { id: true } })).id
+                  kAssets.push(xz)
+                  const zFin0 = (await pa.financeProjectFolderSet([fid(KE, "FZS")])).has(fid(KE, "FZS"))
+                  const mvZ = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "FZS"), fid(KE, "R")).then(() => "ok", err)
+                  const zFin1 = (await pa.financeProjectFolderSet([fid(KE, "FZS")])).has(fid(KE, "FZS"))
+                  const cmdZ = mvZ === "ok" ? null : await run("lily", `rt-sec2-cmdz-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-FZS`, op: "update", after: { ...fx("FZS", "GENERIC", "R", "SEC2 子夾").after } }])
+                  const zFin2 = (await pa.financeProjectFolderSet([fid(KE, "FZS")])).has(fid(KE, "FZS"))
+                  console.log(`SEC2-T4 mk=${mkZ.applied} delFZ(edit,empty)=${delZ.applied} finBefore=${zFin0} driveMove=${mvZ} finAfterDrive=${zFin1} cmdMove=${cmdZ ? (cmdZ.applied ? "applied" : cmdZ.rejected?.code) : "-"} finAfterCmd=${zFin2}`)
+                  check("SEC2-T4 · 上層財務夾已刪：編輯成員用 drive move／commands 都不能把子夾搬出（伺服器仍當財務類）", zFin0 && zFin1 && zFin2 && mvZ !== "ok" && (!cmdZ || !cmdZ.applied), JSON.stringify({ zFin0, mvZ, zFin1, cmd: cmdZ?.rejected, zFin2 }))
+                  // T4 變形（多層、舊資料）：上層財務夾 FY 單獨被軟刪（舊版只刪一層留下的狀態），FYM／FYS 兩層一般夾還活著
+                  const mkY = await run("lily", `rt-sec2-mky-${ts}`, [fx("FY", "FINANCE", "R", "SEC2 財務 Y"), fx("FYM", "GENERIC", "FY", "SEC2 中層"), fx("FYS", "GENERIC", "FYM", "SEC2 底層")])
+                  await db.projectFolder.update({ where: { id: fid(KE, "FY") }, data: { deletedAt: new Date() } })
+                  const xy = (await db.operatingAsset.create({ data: { workspaceId, refCode: kRef("XY"), workbenchRef: kRef("XY"), kind: "pdf", displayName: `rt 26k XY-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey("XY"), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: keId, folderId: fid(KE, "FYS"), filedAt: new Date() }, select: { id: true } })).id
+                  kAssets.push(xy)
+                  const mvY = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "FYS"), fid(KE, "R")).then(() => "ok", err)
+                  const mvYM = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "FYM"), fid(KE, "G")).then(() => "ok", err)
+                  const cmdY = await run("lily", `rt-sec2-cmdy-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-FYS`, op: "update", after: { ...fx("FYS", "GENERIC", "R", "SEC2 底層").after } }])
+                  const fileY = await fileAssetIntoFolder(lilyProfile.id, xy, fid(KE, "G")).then(() => "ok", err)
+                  const yFin = (await pa.financeProjectFolderSet([fid(KE, "FYS")])).has(fid(KE, "FYS"))
+                  console.log(`SEC2-T4b mk=${mkY.applied} moveFYS=${mvY} moveFYM=${mvYM} cmdFYS=${cmdY.applied ? "applied" : cmdY.rejected?.code} fileOut=${fileY} fin=${yFin}`)
+                  check("SEC2-T4b · 多層舊資料（已刪的財務上層＋兩層活著的一般夾）：drive move、commands 搬移、搬檔都被拒，仍當財務類", mkY.applied && mvY === "finance_move_out" && mvYM === "finance_move_out" && !cmdY.applied && fileY === "finance_move_out" && yFin, JSON.stringify({ mvY, mvYM, cmd: cmdY.rejected, fileY, yFin }))
+                  const fzsGone = await db.projectFolder.findUnique({ where: { id: fid(KE, "FZS") }, select: { deletedAt: true } })
+                  check("SEC2-T4c · 刪財務夾連同子樹一起軟刪（不留活著的子夾）", delZ.applied && !!fzsGone?.deletedAt, JSON.stringify({ delZ: delZ.applied, fzs: fzsGone }))
+                  // T7：已刪上層夾還原（lily 還原自己刪的 FZ；負責人還原 FX）後財務判斷
+                  const rZ = await svcR.restoreOperatingRow(lilyUser, lilySeat, { clientRef: `rt-sec2-rz-${ts}`, collection: "folders", id: `FLD-${KK}-E-FZ` }).then(() => "restored", err)
+                  const rX = await svcR.restoreOperatingRow(user, seat, { clientRef: `rt-sec2-rx-${ts}`, collection: "folders", id: `FLD-${KK}-E-FX` }).then(() => "restored", err)
+                  version = await svcR.readOperatingVersion() // 還原走旁路、推進了版本號：之後的命令要對齊
+                  const yzS3 = (await loadOperatingStore(workspaceId, yzProfile.id)) as Record<string, Array<Record<string, unknown>>>
+                  const fin3 = sc.storeFinanceFolderIds(yzS3 as never)
+                  const vis = (r: string) => { const a = (yzS3.assets ?? []).find((x) => String(x.id) === kRef(r)) ?? {}; return { fin: a.finFolder === true, view: sc.memberCanSeeAsset(a, new Map([[KE, "view" as const]]), ["zz"], undefined, fin3), found: !!a.id } }
+                  const vz = vis("XZ"), vx = vis("XF")
+                  const srv = { z: (await pa.financeProjectFolderSet([fid(KE, "FZS")])).has(fid(KE, "FZS")), x: (await pa.financeProjectFolderSet([fid(KE, "FXS")])).has(fid(KE, "FXS")) }
+                  console.log(`SEC2-T7 restore FZ(lily)=${rZ} FX(yz)=${rX} XZ=${JSON.stringify(vz)} XF=${JSON.stringify(vx)} server=${JSON.stringify(srv)}`)
+                  check("SEC2-T7 · 還原已刪的財務夾後，store 與伺服器仍當財務類（檢視成員看不到）", !vz.view && !vx.view && srv.z && srv.x, JSON.stringify({ rZ, rX, vz, vx, srv }))
+                  const rZmsg = await svcR.restoreOperatingRow(lilyUser, lilySeat, { clientRef: `rt-sec2-rz2-${ts}`, collection: "folders", id: `FLD-${KK}-E-FZ` }).then(() => "restored", (e) => `${(e as Error).name}:${(e as Error).message}`)
+                  check("SEC2-T7b · 成員還原自己刪的財務夾：回清楚的拒絕訊息（不是丟錯、不是找不到）", rZ === "RestoreForbiddenError" && rZmsg.startsWith("RestoreForbiddenError:財務類資料夾只有負責人"), JSON.stringify({ rZ, rZmsg }))
+                  // T6：多層——把整個財務夾 C 搬到一般夾 G 底下，再搬 C 底下的子夾 CS 出去；改 C 的名稱
+                  const mvC = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "C"), fid(KE, "G")).then(() => "ok", err)
+                  const mvCS = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "CS"), fid(KE, "G")).then(() => "ok", err)
+                  const mvCSr = await drive.moveProjectFolder(lilyProfile.id, fid(KE, "CS"), fid(KE, "R")).then(() => "ok", err)
+                  const rnC = await drive.renameProjectFolder(lilyProfile.id, fid(KE, "C"), "SEC2 改名").then(() => "ok", err)
+                  const csFin = (await pa.financeProjectFolderSet([fid(KE, "CS")])).has(fid(KE, "CS"))
+                  const gKind = await run("lily", `rt-sec2-gk-${ts}`, [{ collection: "folders", id: `FLD-${KK}-E-G`, op: "update", after: { id: `FLD-${KK}-E-G`, projectId: KE, parentId: `FLD-${KK}-E-R`, kind: "GENERIC", name: "會議 SEC2", visibility: "INTERNAL_ONLY", sortOrder: 10, isSystem: false, space: "team", author: "yz", note: "" } }])
+                  const csFin2 = (await pa.financeProjectFolderSet([fid(KE, "CS")])).has(fid(KE, "CS"))
+                  console.log(`SEC2-T6 moveC→G=${mvC} moveCS→G=${mvCS} moveCS→R=${mvCSr} renameC=${rnC} csFinance=${csFin} renameG(cmd)=${gKind.applied ? "applied" : gKind.rejected?.code} csFinance2=${csFin2}`)
+                  check("SEC2-T6 · 多層：財務夾整個搬進一般夾後，子夾仍不能被編輯成員搬出；改名不影響財務判斷", mvCS !== "ok" && mvCSr !== "ok" && csFin && csFin2, JSON.stringify({ mvC, mvCS, mvCSr, rnC, csFin, csFin2 }))
+                  await drive.moveProjectFolder(yzProfile.id, fid(KE, "C"), fid(KE, "R")).catch(() => {})
+                  // T5：雲端——封存一般資料夾 → 把財務檔搬進「封存中的資料夾」→ 還原資料夾（restoring 不檢查）
+                  const T5 = (s2: string) => `F-${KK}-T5${s2}`
+                  await db.driveFolder.create({ data: { workspaceId, driveFolderId: T5("G"), driveParentId: CF("ROOT"), name: "SEC2 一般" } })
+                  const q5 = (await db.operatingAsset.create({ data: { workspaceId, refCode: `DRV-${KK}-T5Q`, kind: "pdf", displayName: "SEC2 報價.pdf", origin: "drive", driveFileId: `GDRV-${KK}-T5Q`, driveParentId: CF("C"), driveMimeType: "application/pdf", status: "ready", space: "personal", authorKey: "drive", bucket: "rt", objectKey: `rt/T5Q-${ts}` }, select: { id: true } })).id
+                  kDrive.push(q5)
+                  const a5 = await cloud.archiveCloudItem({ ...c3, id: T5("G") }).then(() => "ok", err)
+                  const m5 = await cloud.moveCloudItem({ ...c3, id: `GDRV-${KK}-T5Q`, targetId: T5("G") }).then(() => "ok", err)
+                  const u5 = await cloud.unarchiveCloudItem({ ...c3, id: T5("G") }).then((o) => "ok:" + o.targetId, err)
+                  const v5 = await cloud.getProjectCloudView({ workspaceId, projectId: kvId, includeConfidential: false, includeFinance: false })
+                  const leaked5 = v5.files.some((f) => f.ref === `DRV-${KK}-T5Q`)
+                  const at5 = (await db.operatingAsset.findUnique({ where: { id: q5 }, select: { driveParentId: true } }))?.driveParentId
+                  console.log(`SEC2-T5 archive G=${a5} moveQuote→archived G=${m5} unarchive G=${u5} quoteAt=${at5} viewListsQuote=${leaked5}`)
+                  check("SEC2-T5 · 雲端：財務檔不能藉「搬進封存中的一般資料夾再還原資料夾」洗到一般位置", !leaked5, JSON.stringify({ a5, m5, u5, at5 }))
+                  check("SEC2-T5a · 第一道：編輯成員不能把東西搬進封存中的資料夾", m5 === "not_allowed", m5)
+                  // T5 變形（跨兩次封存）：負責人把報價單搬進封存中的 G2（負責人可以），成員還原 G2 被拒；負責人還原後成員再封存、再還原，仍被拒
+                  const G2 = T5("G2")
+                  await db.driveFolder.create({ data: { workspaceId, driveFolderId: G2, driveParentId: CF("ROOT"), name: "SEC2 一般 2" } })
+                  const q6 = (await db.operatingAsset.create({ data: { workspaceId, refCode: `DRV-${KK}-T6Q`, kind: "pdf", displayName: "SEC2 報價 2.pdf", origin: "drive", driveFileId: `GDRV-${KK}-T6Q`, driveParentId: CF("C"), driveMimeType: "application/pdf", status: "ready", space: "personal", authorKey: "drive", bucket: "rt", objectKey: `rt/T6Q-${ts}` }, select: { id: true } })).id
+                  kDrive.push(q6)
+                  const own3 = { ...c3, seat: "yz" as const, canUnlockFinance: true }
+                  const b1 = await cloud.archiveCloudItem({ ...c3, id: G2 }).then(() => "ok", err)
+                  const b2 = await cloud.moveCloudItem({ ...own3, id: `GDRV-${KK}-T6Q`, targetId: G2 }).then(() => "ok", err)
+                  const b3 = await cloud.unarchiveCloudItem({ ...c3, id: G2 }).then(() => "ok", err)
+                  const b4 = await cloud.unarchiveCloudItem({ ...own3, id: G2 }).then(() => "ok", err)
+                  const b5 = await cloud.archiveCloudItem({ ...c3, id: G2 }).then(() => "ok", err)
+                  const b6 = await cloud.unarchiveCloudItem({ ...c3, id: G2 }).then(() => "ok", err)
+                  console.log(`SEC2-T5b archiveG2=${b1} ownerMoveQuote→G2=${b2} memberRestore=${b3} ownerRestore=${b4} memberArchiveAgain=${b5} memberRestoreAgain=${b6}`)
+                  check("SEC2-T5b · 第二道（跨兩次封存）：資料夾裡有從財務夾搬來的檔，成員還原一律被拒；負責人可以", b1 === "ok" && b2 === "ok" && b3 === "not_allowed" && b4 === "ok" && b5 === "ok" && b6 === "not_allowed", JSON.stringify({ b1, b2, b3, b4, b5, b6 }))
+                  // T8：finFolder 只能由伺服器設——命令管線寫 assets 無效
+                  const t8 = await run("lily", `rt-sec2-t8-${ts}`, [{ collection: "assets" as never, id: kRef("XZ"), op: "update", after: { id: kRef("XZ"), finFolder: false, folderId: "" } as never }]).then((r) => (r.applied ? "applied" : r.rejected?.code ?? "rejected"), err)
+                  const afterT8 = await db.operatingAsset.findUnique({ where: { id: xz }, select: { folderId: true } })
+                  console.log(`SEC2-T8 assets write via commands=${t8} folderIdAfter=${afterT8?.folderId}`)
+                  check("SEC2-T8 · 命令管線寫 assets（finFolder／folderId）不生效", afterT8?.folderId === fid(KE, "FZS"), JSON.stringify({ t8, afterT8 }))
+                }
+
+              }
+
+            } finally {
+              await db.projectAccessGrant.delete({ where: { id: grant94.id } }).catch(() => {})
+              if (!hadMembership) await db.workspaceMembership.delete({ where: { id: membership.id } }).catch(() => {})
+              else if (statusBefore !== "ACTIVE") await db.workspaceMembership.update({ where: { id: membership.id }, data: { status: statusBefore } }).catch(() => {})
+            }
+            // 帶領人（lily 帶的專案）可以搬出
+            const KL = `PRJ-${KK}-L`
+            const mkL = await run("yz", `rt-26k-94-lead-${ts}`, [
+              { collection: "projects", id: KL, op: "create", after: project(KL, "lily", `26k 帶領 ${KL}`) },
+              fld(KL, "R", "", "ROOT", "專案硬碟"), fld(KL, "C", "R", "CONTRACT", "合約與報價"), fld(KL, "G", "R", "GENERIC", "會議"),
+            ])
+            const klId = await pidK(KL)
+            const lq = (await db.operatingAsset.create({ data: { workspaceId, refCode: kRef("LQ"), workbenchRef: kRef("LQ"), kind: "pdf", displayName: `rt 26k LQ-${ts}.pdf`, bucket: "rt-proof", objectKey: kKey("LQ"), mimeType: "application/pdf", sizeBytes: 10, status: "ready", space: "team", authorKey: "yz", origin: "library", projectId: klId, folderId: fid(KL, "C"), filedAt: new Date() }, select: { id: true } })).id
+            kAssets.push(lq)
+            const leadOut = await fileTry(lilyProfile.id, lq, fid(KL, "G"))
+            check("26k #94 · drive: a project lead can move a file out of the contract folder", mkL.applied && leadOut === "ok", JSON.stringify({ leadOut, mk: mkL.rejected }))
+
+            // 雲端：Google 那一端用替身（只記呼叫），範圍與守門是真的
+            const calls: string[] = []
+            const api = {
+              moveItem: async (x: { id: string; addParent: string }) => { calls.push(`move ${x.id}→${x.addParent}`) },
+              findChildFolder: async () => null,
+              createFolder: async (name: string) => { calls.push(`create ${name}`); return { id: CF("ARC") } },
+            } as never
+            const ctxL = { workspaceId, projectId: kvId, seat: "lily" as const, api, canUnlockFinance: false }
+            const cMove = (ctx: typeof ctxL, id: string, targetId: string) => cloud.moveCloudItem({ ...ctx, id, targetId }).then(() => "ok", (e) => String((e as { code?: string }).code ?? e))
+            const out1 = await cMove(ctxL, "G" + DA("Q"), CF("M"))
+            const qAt = (await db.operatingAsset.findFirst({ where: { driveFileId: "G" + DA("Q") }, select: { driveParentId: true } }))?.driveParentId
+            check("26k #94 · cloud: an edit member cannot move the quote out of「合約 & 報價」(refused before calling Google, file stays)", out1 === "not_allowed" && qAt === CF("C") && !calls.some((c) => c.includes(DA("Q"))), JSON.stringify({ out1, qAt, calls }))
+            const in1 = await cMove(ctxL, "G" + DA("Q"), CF("CS"))
+            const in2 = await cMove(ctxL, "G" + DA("M"), CF("C"))
+            check("26k #94 · cloud: moving within finance folders and putting a file in are allowed", in1 === "ok" && in2 === "ok", JSON.stringify({ in1, in2 }))
+            const arc = await cloud.archiveCloudItem({ ...ctxL, id: "G" + DA("S") }).then(() => "ok", (e) => String((e as { code?: string }).code ?? e))
+            const unarc = await cloud.unarchiveCloudItem({ ...ctxL, id: "G" + DA("S") }).then((o) => o.targetId, (e) => String((e as { code?: string }).code ?? e))
+            check("26k #94 · cloud: archiving a finance file and restoring it to where it was are allowed (restore is not moving out)", arc === "ok" && unarc === CF("CS"), JSON.stringify({ arc, unarc }))
+            const leadMove = await cMove({ ...ctxL, canUnlockFinance: true }, "G" + DA("M"), CF("M"))
+            check("26k #94 · cloud: owner／lead (canUnlockFinance) can move it out", leadMove === "ok", leadMove)
+          } finally {
+            if (kAssets.length) await db.operatingAsset.deleteMany({ where: { id: { in: kAssets } } }).catch(() => {})
+            if (kDrive.length) await db.operatingAsset.deleteMany({ where: { id: { in: kDrive } } }).catch(() => {})
+            await db.projectDriveLink.deleteMany({ where: { workspaceId, driveFolderId: { startsWith: `F-${KK}-` } } }).catch(() => {})
+            await db.driveAction.deleteMany({ where: { workspaceId, targetId: { startsWith: `F-${KK}-` } } }).catch(() => {})
+            await db.driveAction.deleteMany({ where: { workspaceId, targetId: { startsWith: `GDRV-${KK}-` } } }).catch(() => {})
+            await db.driveFolder.deleteMany({ where: { workspaceId, driveFolderId: { startsWith: `F-${KK}-` } } }).catch(() => {})
+          }
+        }
+
+        // 26k（Owner #88）：公司 AI 對非負責人排除金流檔（收據照片、交易憑證 origin=cashflow；確認文件原檔 artifact；信用檔案室）——
+        // ai/objects 不能問、語料沒有、附件不換、對話引用換成「看不到的檔案」；負責人照常（共享對話一律不帶）。
+        {
+          const RK = (k: string) => ref(`K88-${k}`)
+          const k88: string[] = []
+          try {
+            for (const [k, origin, author, credit] of [["R", "cashflow", "lily", null], ["C", "library", "yz", "tax"], ["N", "journal", "lily", null]] as const) {
+              k88.push((await db.operatingAsset.create({
+                data: { workspaceId, refCode: RK(k), workbenchRef: RK(k), kind: "image", displayName: `rt 26k88 ${k}-${ts}.jpg`, bucket: "rt-proof", objectKey: `operating/${workspaceId}/asset/rt/${ts}-k88-${k}.jpg`, mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: author, origin, creditCategory: credit },
+                select: { id: true },
+              })).id)
+            }
+            const lilyS = new Set((((await loadOperatingStore(workspaceId, lilyProfile.id)) as Record<string, Array<Record<string, unknown>>>).assets ?? []).map((a) => String(a.id)))
+            check("26k #88 setup: lily's own receipt and the credit file are in her store (the store rule is unchanged)", lilyS.has(RK("R")) && lilyS.has(RK("C")) && lilyS.has(RK("N")))
+            const { readableObject: ro } = await import("../src/lib/ai/object-access")
+            const lilyAi = { profileId: lilyProfile.id, seatKey: "lily", workspaceId }
+            const yzAi = { profileId: yzProfile.id, seatKey: "yz", workspaceId }
+            const code = (p: Promise<unknown>) => p.then((o) => JSON.stringify(o), (e) => String((e as { code?: string }).code ?? e))
+            const rR = await code(ro(lilyAi, "asset", RK("R")))
+            const rC = await code(ro(lilyAi, "asset", RK("C")))
+            const rN = await code(ro(lilyAi, "asset", RK("N")))
+            check("26k #88 · ai/objects: a member asking about her own receipt or a credit file → finance_object_denied; a normal file still works", rR === "finance_object_denied" && rC === "finance_object_denied" && rN.includes(RK("N")), JSON.stringify({ rR, rC, rN: rN.slice(0, 60) }))
+            const yR = await ro(yzAi, "asset", RK("R")).catch((e) => e)
+            const yPin = await code(ro(yzAi, "asset", RK("R"), { wantPin: true }))
+            check("26k #88 · ai/objects: the owner can ask about a receipt (financial, not pinnable, cashflow assistant); pinning is refused", !(yR instanceof Error) && yR.financial === true && yR.pinnable === false && yR.preset === "cashflow" && yPin === "finance_unpinnable", JSON.stringify({ yR, yPin }))
+            const hR = await hydrate("lily", "K88-R")
+            check("26k #88 · AI attachment: the member's receipt is not hydrated (same sentence as no permission)", hR.includes("沒有權限讀") && !hR.includes(`k88 R-${ts}`.replace("k88", "26k88")), hR.slice(0, 160))
+            check("26k #88 · AI attachment: the owner's receipt passes the gate", !(await hydrate("yz", "K88-R")).includes("沒有權限讀"))
+            const { loadJournalCorpus } = await import("../src/lib/ai/journal-ai/corpus-loader")
+            const ids = (c: { objects: Array<{ ty: string; rid: string }> }) => new Set(c.objects.filter((o) => o.ty === "asset").map((o) => o.rid))
+            const cl = ids(await loadJournalCorpus({ workspaceId, viewerProfileId: lilyProfile.id, viewerKey: "lily" }))
+            const cy = ids(await loadJournalCorpus({ workspaceId, viewerProfileId: yzProfile.id, viewerKey: "yz" }))
+            const cs = ids(await loadJournalCorpus({ workspaceId, viewerProfileId: yzProfile.id, viewerKey: "yz", companyOnly: true }))
+            check("26k #88 · corpus: a member's company AI has no receipt and no credit file, but has the normal file", !cl.has(RK("R")) && !cl.has(RK("C")) && cl.has(RK("N")), JSON.stringify([...cl].filter((x) => x.includes("K88"))))
+            check("26k #88 · corpus: the owner's company AI has them; a shared conversation (everyone reads it) never does", cy.has(RK("R")) && cy.has(RK("C")) && !cs.has(RK("R")) && !cs.has(RK("C")))
+            const { redactUnreadableAssets, HIDDEN_ASSET_LABEL } = await import("../src/lib/services/operating-ai.service")
+            const name = `rt 26k88 R-${ts}.jpg`
+            const msg = { id: "m", seq: 1, role: "assistant" as const, text: `收據 ${name} 的金額是…`, pins: [], citations: [{ cite: `asset:${RK("R")}`, label: `檔案 · ${name}` }], steps: [], sentRefs: [], status: "done", error: null, createdAt: "", mock: true, authorKey: "lily", proposals: [], modelLabel: null }
+            const red = (await redactUnreadableAssets([msg as never], { ...lilyAi } as never))[0]
+            const keep = (await redactUnreadableAssets([msg as never], { ...yzAi } as never))[0]
+            check("26k #88 · citations: in a member's conversation the receipt shows as a hidden file (no name); the owner sees it", red.citations[0].label === HIDDEN_ASSET_LABEL && !red.text.includes(name) && keep.citations[0].label.includes(name), JSON.stringify({ red: red.citations, t: red.text }))
+            // 26k 畫面驗證（#88）：釘選的收據（pins）也要遮——伺服器回 { ty:"hidden", rid:"" }，畫面顯示「一個你看不到的檔案」；
+            // 一般檔與負責人照原樣。舊程式只換 sentRefs／citations，pins 原樣帶 rid，畫面用 store 解析出原檔名。
+            const pinMsg = { ...msg, role: "user" as const, text: "這張是什麼？", citations: [], pins: [{ ty: "asset", rid: RK("R") }, { ty: "asset", rid: RK("N") }] }
+            const redP = (await redactUnreadableAssets([pinMsg as never], { ...lilyAi } as never))[0]
+            const keepP = (await redactUnreadableAssets([pinMsg as never], { ...yzAi } as never))[0]
+            check("26k #88 · pins: a member's pinned receipt comes back as a hidden placeholder (no rid); a normal file and the owner keep theirs", JSON.stringify(redP.pins) === JSON.stringify([{ ty: "hidden", rid: "" }, { ty: "asset", rid: RK("N") }]) && JSON.stringify(keepP.pins) === JSON.stringify(pinMsg.pins), JSON.stringify({ red: redP.pins, keep: keepP.pins }))
+          } finally {
+            if (k88.length) await db.operatingAsset.deleteMany({ where: { id: { in: k88 } } }).catch(() => {})
+          }
+        }
+
         // H1：project_id 對不到工作台專案（被刪掉、沒有工作台編號）→ 失效即收緊；store、ai/objects、下載、附件一致
         const { randomUUID } = await import("node:crypto")
         const noRef = await db.project.create({ data: { name: `rt 無編號專案-${ts}`, ownerId: lilyProfile.id, workspaceId }, select: { id: true } })
@@ -3478,6 +3839,63 @@ async function main() {
         const a1 = await db.artifact.findFirst({ where: { workspaceId, refCode: up.refCode } })
         check("R15 · 負責人自核確認 52,000：寫入確認層、標自核、系統試算快照由伺服器算（48,000，不採用送來的 1）", f1.applied && c1?.value === 52000 && c1.selfReviewed && c1.systemValueAtConfirm === 48000 && c1.sourceKind === "artifact" && c1.method === "sdt" && c1.visibility === "subject", JSON.stringify(c1))
         check("R15 · 確認後文件狀態 confirmed、記下確認的版本與人", a1?.status === "confirmed" && a1.confirmedVersionSeq === 1 && a1.confirmedBy === "yz" && a1.selfReviewed, JSON.stringify(a1 && { st: a1.status, v: a1.confirmedVersionSeq }))
+        // 26k（Owner #89）：定稿（全部欄位確認完）的當下把原檔封進只新增的保險庫，key 與雜湊記進狀態紀錄；重複定稿不覆寫。
+        {
+          const sealMod = await import("../src/lib/services/artifact-final-seal")
+          const { artifactObjectKey, artifactVaultStore } = await import("../src/lib/services/artifact-vault")
+          const { createHash } = await import("node:crypto")
+          const shaOf = (b: Buffer) => createHash("sha256").update(b).digest("hex")
+          const sealEntries = (h: unknown) => (Array.isArray(h) ? (h as Array<Record<string, unknown>>) : []).filter((x) => x.status === "confirmed" && x.seal)
+          const seals = sealEntries(a1?.history)
+          const seal = seals[0]?.seal as { key: string; sha256: string; source: string } | undefined
+          check("26k #89 · 定稿當下：狀態紀錄的「已確認」那一筆帶 seal（原檔的 key＝以雜湊命名、sha256＝上傳那一版、source＝original）", seals.length === 1 && !!seal && seal.source === "original" && seal.sha256 === shaOf(v1) && seal.key === artifactObjectKey(workspaceId, shaOf(v1)), JSON.stringify(seals))
+          const vaultBytes = seal ? await artifactVaultStore().get(seal.key) : null
+          check("26k #89 · 保險庫裡真的有那個 key，內容雜湊一致", !!vaultBytes && shaOf(vaultBytes) === seal?.sha256)
+          const vaultFile = seal && process.env.ARTIFACT_VAULT_DIR === undefined ? (await import("node:path")).join((await import("node:os")).tmpdir(), "yz-artifact-vault", seal.key) : null
+          const mtime0 = vaultFile ? (await import("node:fs")).statSync(vaultFile).mtimeMs : 0
+          const again = await sealMod.sealConfirmedArtifact(db, { artifact: a1!, versionSeq: 1, actorKey: "yz" })
+          check("26k #89 · 重複定稿：回傳原本那一筆，保險庫的檔沒有被重寫", again.key === seal?.key && again.sha256 === seal?.sha256 && (!vaultFile || (await import("node:fs")).statSync(vaultFile).mtimeMs === mtime0), JSON.stringify(again))
+          const downYz = await art.readArtifactSeal(yzActor, { ref: up.refCode, sha: seal?.sha256 ?? "" }).catch((e) => e)
+          check("26k #89 · 負責人下載定稿原檔：內容與保險庫一致、檔名標「定稿」", !(downYz instanceof Error) && shaOf(downYz.bytes) === seal?.sha256 && /定稿_v1/.test(downYz.fileName), downYz instanceof Error ? String(downYz) : downYz.fileName)
+          const downLily = await art.readArtifactSeal(lilyActor, { ref: up.refCode, sha: seal?.sha256 ?? "" }).then(() => "ok", (e) => (e instanceof art.ArtifactNotFoundError ? "404" : String(e)))
+          const downBad = await art.readArtifactSeal(yzActor, { ref: up.refCode, sha: "0".repeat(64) }).then(() => "ok", (e) => (e instanceof art.ArtifactNotFoundError ? "404" : String(e)))
+          check("26k #89 · 成員下載定稿封存 → 404；紀錄裡沒有的雜湊 → 404", downLily === "404" && downBad === "404", JSON.stringify({ downLily, downBad }))
+          // 原檔不在保險庫（第 43 輪前只存雜湊）：依確認值重製一份封進去（另一個空的保險庫資料夾模擬）
+          const { mkdtempSync } = await import("node:fs")
+          const emptyVault = mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "r26k-vault-"))
+          const prevDir = process.env.ARTIFACT_VAULT_DIR
+          process.env.ARTIFACT_VAULT_DIR = emptyVault
+          try {
+            const legacy = { ...a1!, history: (a1!.history as unknown[]).filter((h) => !(h as Record<string, unknown>).seal) }
+            const r = await sealMod.sealConfirmedArtifact(db, { artifact: legacy, versionSeq: 1, actorKey: "yz" })
+            const rb = await sealMod.readSealBytes(workspaceId, r as never)
+            const rText = rb ? new PizZip(rb).file("word/document.xml")!.asText() : ""
+            check("26k #89 · 原檔不在保險庫：依這一版確認過的值重製一份封進去（source＝rendered、內容是 52,000、讀回雜湊一致）", r.source === "rendered" && !!rb && shaOf(rb) === r.sha256 && rText.includes("52,000"), JSON.stringify({ src: r.source }))
+            const row = await db.operatingAsset.findFirst({ where: { objectKey: r.key, origin: "artifact", status: "vault" }, select: { id: true, space: true } })
+            check("26k #89 · 重製的封存檔登記成保險庫資產（status=vault、個人空間，不進物件索引）", !!row && row.space === "personal")
+            if (row) await db.operatingAsset.delete({ where: { id: row.id } })
+            // 26k 安全驗證順手（3）：重製用「當時確認的值」——掛在這份文件這一版的人工確認值蓋過讀回值
+            const manual = await db.confirmedFact.create({ data: { workspaceId, subjectRef: PB, seatKey: "lily", period: M, field: "bonus.amount", value: 51234, sourceKind: "manual", sourceId: a1!.id, versionSeq: 1, sourceLabel: "rt 26k 人工", confirmedBy: "yz", confirmedByProfile: yzProfile.id, note: "rt" }, select: { id: true } })
+            try {
+              const other = mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "r26k-vault2-"))
+              process.env.ARTIFACT_VAULT_DIR = other
+              const r2 = await sealMod.sealConfirmedArtifact(db, { artifact: legacy, versionSeq: 1, actorKey: "yz" })
+              const t2 = new PizZip((await sealMod.readSealBytes(workspaceId, r2 as never))!).file("word/document.xml")!.asText()
+              check("26k #97 · 重製檔用確認值（人工確認 51,234 蓋過讀回的 52,000）", r2.source === "rendered" && t2.includes("51,234") && !t2.includes("52,000"), JSON.stringify({ src: r2.source }))
+              await db.operatingAsset.deleteMany({ where: { objectKey: r2.key, origin: "artifact", status: "vault" } })
+              process.env.ARTIFACT_VAULT_DIR = emptyVault
+            } finally {
+              await db.confirmedFact.delete({ where: { id: manual.id } })
+            }
+            // 26k（Owner #96）：寫不進保險庫＝這次沒有定稿（丟錯、交易回滾），訊息就是畫面上那一句
+            const failing = { bucket: "broken", has: async () => false, get: async () => null, put: async () => { throw new Error("disk full") } }
+            const sealErr = await sealMod.sealConfirmedArtifact(db, { artifact: legacy, versionSeq: 1, actorKey: "yz", store: failing }).then(() => "ok", (e) => (e instanceof sealMod.ArtifactSealError ? e.message : String(e)))
+            check("26k #96 · vault write fails → the seal is refused with「原檔沒存進保險庫，這次沒有定稿，請再試一次」", sealErr === "原檔沒存進保險庫，這次沒有定稿，請再試一次。", sealErr)
+          } finally {
+            if (prevDir === undefined) delete process.env.ARTIFACT_VAULT_DIR
+            else process.env.ARTIFACT_VAULT_DIR = prevDir
+          }
+        }
         const fEdit = await run("yz", `rt-r15-f-edit-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "update", after: fact(`CF-${R}-1`, { self: true, value: 1 }) }])
         const fDel = await run("yz", `rt-r15-f-del-${ts}`, [{ collection: "facts", id: `CF-${R}-1`, op: "delete" }])
         check("R15 · 確認值不能改、不能刪（只新增）", !fEdit.applied && !fDel.applied && (await db.confirmedFact.findFirst({ where: { workspaceId, workbenchRef: `CF-${R}-1` } }))?.value === 52000)

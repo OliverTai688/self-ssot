@@ -39,6 +39,15 @@ function pmVisOptions(parent, kind) {
     .map(k => [k, PM_VIS[k].label]);
 }
 const pmNoIndex = folder => pmTrail(folder).some(f => f.visibility === 'RESTRICTED_NO_INDEX');
+/** 財務類資料夾（26k · Owner #86；伺服器 financeFolderIds 同一條）：用途是合約或專案財務，或在這種資料夾底下。
+ *  裡面的檔只給參與者（編輯以上）與負責人，「檢視」成員的 store 本來就沒有這些檔。 */
+const PM_FIN_KINDS = ['CONTRACT', 'FINANCE'];
+const pmIsFinanceFolder = folder => !!folder && pmTrail(folder).some(f => PM_FIN_KINDS.includes(f.kind));
+/** 改用途（含改進／改出財務類）只給負責人與這個專案的帶領人（伺服器拿掉財務標記同一條）。 */
+const pmCanMarkFolder = f => isOwner() || (P(f.projectId) || {}).owner === DB.me;
+/** 26k（Owner #94）：財務類資料夾裡的檔只有負責人與帶領人能搬出；其他人只看得到財務類的目標（伺服器 fileAssetIntoFolder 同一條）。 */
+const pmCanMoveOut = a => { const f = pmFolder(a && a.folderId); return !pmIsFinanceFolder(f) || pmCanMarkFolder(f); };
+const pmMoveTargets = (ids, targets) => targets.filter(t => pmIsFinanceFolder(t) || ids.every(id => pmCanMoveOut(astOf(id))));
 const pmFolderIcon = f => (f.kind === 'INBOX' ? 'inbox' : f.kind === 'ROOT' ? 'layers' : f.kind === 'MEETING' ? 'calendar' : f.kind === 'MILESTONE' ? 'flag' : 'folder');
 const pmPathLabel = f => pmTrail(f).slice(1).map(x => x.name).join(' / ') || f.name;
 /**
@@ -152,10 +161,12 @@ function formPmFolderEdit(id) {
     sub: '改名與可見性。搬移位置請用「搬移」',
     fields: [
       { k: 'name', label: '名稱', req: true },
+      // 26k（Owner #86）：用途是合約或專案財務＝財務類，裡面的檔只給參與者；只有負責人與帶領人能改用途
+      ...(pmCanMarkFolder(f) ? [{ k: 'kind', label: '用途', type: 'select', opts: PM_FOLDER_KINDS.map(k => [k, PM_KIND[k]]), hint: '合約、專案財務：裡面的檔只給參與者（編輯以上）與負責人' }] : []),
       { k: 'visibility', label: '可見性', type: 'chips', req: true, opts: pmVisOptions(parent, f.kind), hint: '調得更嚴時，底下比它寬的資料夾會一起收緊' },
       { k: 'note', label: '備註', type: 'textarea', rows: 2 }
     ],
-    values: { name: f.name, visibility: f.visibility, note: f.note || '' },
+    values: { name: f.name, kind: f.kind, visibility: f.visibility, note: f.note || '' },
     effects: ['檔案本體不會被移動或重新命名', '改成最高敏感後，夾內檔案不再建立全文索引'],
     onDelete: () => pmFolderDelete(f.id),
     onSave: v => {
@@ -164,6 +175,11 @@ function formPmFolderEdit(id) {
       commit('update', '資料夾', v.name.trim(), () => {
         const eff = [];
         if (f.name !== v.name.trim()) { eff.push(`改名為 <b>${esc(v.name.trim())}</b>`); f.name = v.name.trim(); }
+        if (pmCanMarkFolder(f) && v.kind && v.kind !== f.kind && PM_FOLDER_KINDS.includes(v.kind)) {
+          f.kind = v.kind;
+          eff.push(`用途 → <b>${esc(PM_KIND[v.kind] || v.kind)}</b>` + (pmIsFinanceFolder(f) ? '（財務文件：限參與者）' : ''));
+          if (v.visibility === 'CLIENT_VISIBLE' && PM_NO_CLIENT.includes(v.kind)) v.visibility = 'INTERNAL_ONLY';
+        }
         f.note = v.note;
         if (f.visibility !== v.visibility) {
           f.visibility = v.visibility;
@@ -183,8 +199,10 @@ function formPmFolderMove(id) {
   if (!f) return;
   if (f.isSystem) return toast('系統資料夾不能搬移');
   const banned = new Set([f.id, ...pmDescendants(f.id).map(x => x.id)]);
-  const targets = pmFolders(f.projectId).filter(x => !banned.has(x.id) && x.kind !== 'INBOX' && x.id !== f.parentId);
-  if (!targets.length) return toast('沒有可以搬過去的位置');
+  // 26k（安全驗證 B1）：財務類資料夾（含繼承來的）只有負責人與帶領人能搬到財務類以外；其他人只列財務類的目標
+  const lockedOut = pmIsFinanceFolder(f) && !PM_FIN_KINDS.includes(f.kind) && !pmCanMarkFolder(f);
+  const targets = pmFolders(f.projectId).filter(x => !banned.has(x.id) && x.kind !== 'INBOX' && x.id !== f.parentId && (!lockedOut || pmIsFinanceFolder(x)));
+  if (!targets.length) return toast(lockedOut ? '財務類資料夾只有負責人與帶領人能搬出' : '沒有可以搬過去的位置');
   openForm({
     crumb: pmPathLabel(f),
     title: '搬移資料夾',
@@ -441,7 +459,7 @@ function pmAssetDrawer(rid) {
   const a = astOf(rid);
   if (!a) return;
   const here = pmFolder(a.folderId);
-  const targets = pmFolders(a.projectId).filter(f => f.kind !== 'ROOT' && f.id !== a.folderId);
+  const targets = pmMoveTargets([rid], pmFolders(a.projectId).filter(f => f.kind !== 'ROOT' && f.id !== a.folderId));
   // 第 26f 輪：整理（歸檔、搬移）要能整理這個專案（伺服器 drive PATCH action:file 同一條）；只能檢視的人沒有這一段。
   const canFile = pmCanLinkTo(P(a.projectId));
   const noIndex = here ? pmNoIndex(here) : false;
@@ -478,7 +496,8 @@ function pmTreeNode(f, depth, curId, trail) {
   const n = pmAssetsIn(f.id).length;
   const vis = f.visibility === 'CLIENT_VISIBLE'
     ? `<span class="pm-tr-v pri" title="客戶可見">${svg('goto', 10)}</span>`
-    : f.visibility === 'RESTRICTED_NO_INDEX' ? `<span class="pm-tr-v crit" title="最高敏感 · 不建索引">${svg('lock', 10)}</span>` : '';
+    : f.visibility === 'RESTRICTED_NO_INDEX' ? `<span class="pm-tr-v crit" title="最高敏感 · 不建索引">${svg('lock', 10)}</span>`
+    : pmIsFinanceFolder(f) ? `<span class="pm-tr-v" data-pm-fin title="財務文件：限參與者">${svg('lock', 10)}</span>` : '';
   return `<div class="pm-tr-row ${f.id === curId ? 'on' : ''}" style="--d:${depth}">
       ${kids.length
         ? `<button type="button" class="pm-tr-tw ${open ? 'open' : ''}" aria-expanded="${open}" aria-label="展開或收合" onclick="pmTreeToggle('${f.id}',${open})">${svg('chevronRight', 11)}</button>`
@@ -516,6 +535,7 @@ function pmFolderMain(p, f) {
       <h3>${svg(pmFolderIcon(f), 15)}<span>${esc(f.name)}</span></h3>
       <span class="pm-chip">${PM_KIND[f.kind] || f.kind}</span>
       <span class="pm-chip ${vis.tone}">${f.visibility === 'RESTRICTED_NO_INDEX' ? svg('lock', 10) + ' ' : ''}${vis.label}</span>
+      ${pmIsFinanceFolder(f) ? `<span class="pm-chip" data-pm-fin-chip title="報價、合約、預算等財務文件：只給參與者（編輯以上）與負責人">${svg('lock', 10)} 限參與者</span>` : ''}
       <span class="pm-sp"></span>
       <div class="pm-bar tight">${acts.join('')}</div>
     </div>

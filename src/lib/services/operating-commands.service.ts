@@ -19,6 +19,8 @@ import { SOFT_DELETE_RESTORE_DAYS, currentSoftDeleteScope, delegateNameOf, prima
 import { REJECTED_MAX_PER_BATCH, REJECTED_RATE_PER_MIN, auditCollections, auditEntity, auditStub, recordReadBack, rejectedRecently, rejectedValues } from "@/lib/services/operating-audit-values"
 import { canEditProjectFiles, canViewProject, normalizeMemberAccess } from "@/lib/services/project-member-access"
 import { loadProjectAccessLevel } from "@/lib/services/project-access-level"
+import { isFinanceFolderKind } from "@/lib/services/project-member-access"
+import { financeProjectFolderSet } from "@/lib/services/asset-project-access"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
   APPLY_PRIORITY,
@@ -3845,6 +3847,18 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     if (before && !isOwnerActor(ctx)) {
       if (before.isSystem) throw new ForbiddenChangeError("系統資料夾不能刪除。")
       assertFolderWritable(ctx, before.space, before.createdByProfileId, beforeAccess!)
+      // 26k · Owner #86：刪掉還有檔的財務類資料夾＝夾內（含子資料夾，安全驗證 B2）檔案失去財務標記，只有帶領人能做（與拿掉標記同一條）
+      if (!beforeAccess!.lead && (await isFinanceFolderRow(before.id)) && (await subtreeLiveAssetCount(before.projectId, before.path))) {
+        throw new ForbiddenChangeError("財務類資料夾裡還有檔案；先把檔案搬走，或請負責人處理。")
+      }
+    }
+    // 安全複驗 SEC2-T4：財務類資料夾連同整棵子樹一起軟刪，不留下「上層財務夾已刪、底下一般夾還活著」的狀態
+    // （那種子夾在只看沒刪的列的地方會被當成一般夾）。還原時同一個刪除者、30 天內的子樹一起回來。
+    if (before && (await isFinanceFolderRow(before.id))) {
+      await q().projectFolder.updateMany({
+        where: { workspaceId: ctx.workspaceId, projectId: before.projectId, path: { startsWith: before.path }, id: { not: id }, deletedAt: null },
+        data: { deletedAt: new Date() },
+      })
     }
     await q().projectFolder.updateMany({
       where: { id, workspaceId: ctx.workspaceId },
@@ -3933,6 +3947,11 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
       if (data.visibility === "CLIENT_VISIBLE" && before?.visibility !== "CLIENT_VISIBLE" && !access.lead) {
         throw new ForbiddenChangeError("只有專案負責人可以把資料夾設成客戶可見。")
       }
+      // 財務類資料夾（26k · Owner #86）：拿掉財務標記（用途改出合約／專案財務、或搬出財務類資料夾）等於把報價、合約、
+      // 預算開給「檢視」成員，只有負責人與帶領人能做；標成財務類（收緊）照一般整理權限。
+      if (before && !access.lead && (await isFinanceFolderRow(before.id)) && !(isFinanceFolderKind(data.kind) || (!!data.parentId && (await isFinanceFolderRow(data.parentId))))) {
+        throw new ForbiddenChangeError("財務類資料夾（合約、專案財務）的標記只有負責人與帶領人能拿掉。")
+      }
     }
   }
 
@@ -3952,6 +3971,18 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
          AND path LIKE ${existing.path + "%"}
     `)
   }
+}
+
+/** 這個資料夾整棵子樹（含自己、含已刪的子夾）裡還在的檔數。路徑是 `/<rootId>/…/<id>/`，子孫都以它開頭。 */
+async function subtreeLiveAssetCount(projectId: string, path: string): Promise<number> {
+  const folders = await q().projectFolder.findMany({ where: { projectId, path: { startsWith: path } }, select: { id: true } })
+  if (!folders.length) return 0
+  return q().operatingAsset.count({ where: { folderId: { in: folders.map((f) => f.id) }, deletedAt: null } })
+}
+
+/** 這個資料夾（含已刪的上層夾）是不是財務類：唯一的判斷函式 financeProjectFolderSet，在命令的交易裡讀（26k · SEC2）。 */
+async function isFinanceFolderRow(folderId: string): Promise<boolean> {
+  return (await financeProjectFolderSet([folderId], q())).has(folderId)
 }
 
 /** 個人空間的資料夾只有作者能動；團隊空間要參與這個專案（專案負責人或有負責的工作）。 */
@@ -4325,6 +4356,8 @@ async function markArtifactKeys(artifactId: string, versionSeq: number, keys: st
   const complete = allFieldsConfirmed(fieldKeys, done)
   const at = new Date()
   const status = complete ? "confirmed" : "partial"
+  // 定稿封存（26k · Owner #89）：全部欄位確認完的當下，把這一版原檔封進只新增的保險庫，key 與雜湊記進狀態紀錄
+  const seal = complete ? await sealOrRefuse(artifact, versionSeq, ctx.actorKey) : null
   if (complete) {
     // F-25（第 34 輪）：同一對象同一期間只會有一份「已確認」——另一份確認過的改標被新版取代
     const others = await q().artifact.findMany({
@@ -4348,9 +4381,20 @@ async function markArtifactKeys(artifactId: string, versionSeq: number, keys: st
       status,
       ...(complete ? { confirmedVersionSeq: versionSeq, confirmedBy: ctx.actorKey, confirmedAt: at } : {}),
       selfReviewed: artifact.selfReviewed || selfReviewed,
-      history: [...history, { at: at.toISOString(), by: ctx.actorKey, status, versionSeq, keys: fresh, note: `${note}${complete ? "" : `（${done.length}/${fieldKeys.length} 欄）`}${selfReviewed ? " · 自核" : ""}` }] as Prisma.InputJsonValue,
+      history: [...history, { at: at.toISOString(), by: ctx.actorKey, status, versionSeq, keys: fresh, note: `${note}${complete ? "" : `（${done.length}/${fieldKeys.length} 欄）`}${selfReviewed ? " · 自核" : ""}`, ...(seal ? { seal } : {}) }] as Prisma.InputJsonValue,
     },
   })
+}
+
+/** 定稿封存（artifact-final-seal.ts）；寫不進保險庫時說清楚原因（不是「請重試」的通用失敗），這次確認整筆不成立。 */
+async function sealOrRefuse(artifact: Parameters<typeof import("@/lib/services/artifact-final-seal").sealConfirmedArtifact>[1]["artifact"], versionSeq: number, actorKey: string) {
+  const { sealConfirmedArtifact, ArtifactSealError } = await import("@/lib/services/artifact-final-seal")
+  try {
+    return await sealConfirmedArtifact(q(), { artifact, versionSeq, actorKey })
+  } catch (error) {
+    if (error instanceof ArtifactSealError) throw new ForbiddenChangeError(error.message)
+    throw error
+  }
 }
 
 async function applyArtifactRow(change: RowChange, ctx: ApplyContext): Promise<void> {
@@ -4961,6 +5005,11 @@ export async function runOperatingSideCommand<T>(
 /* ------------------------------------------------------------------ */
 
 export class RestoreNotFoundError extends Error {}
+/** 規則上不能還原、而且可以說清楚原因的（只有自己刪的那一列才會走到這裡，不透露別人的列）。 */
+export class RestoreForbiddenError extends Error {
+  name = "RestoreForbiddenError"
+}
+const FINANCE_FOLDER_RESTORE = "財務類資料夾只有負責人與這個專案的帶領人能還原；請負責人處理。"
 export class RestoreConflictError extends Error {}
 
 const RESTORE_NOT_FOUND = "找不到可以還原的資料：可能已超過 30 天、已經還原，或不是你刪的。"
@@ -5069,6 +5118,15 @@ export async function restoreOperatingRow(
   const owner = isOwnerActor(ctx)
   const base = await readVersion()
   const clientRefHash = createHash("sha256").update(input.clientRef).digest("hex")
+
+  // 26k（安全複驗 SEC2-T7 · 主 agent 確認）：財務類資料夾的還原只給負責人與帶領人。自己刪的那一列才回說清楚的原因，
+  // 其他情況照舊回「找不到」（不透露別人刪的列存不存在）。
+  if (collection === "folders" && !owner) {
+    const folder = await db.projectFolder.findUnique({ where: { id: resolveWorkbenchRowId("folders", input.id) }, select: { id: true, workspaceId: true, deletedById: true, deletedAt: true, project: { select: { ownerId: true } } } })
+    if (folder && folder.workspaceId === workspaceId && folder.deletedAt && folder.deletedById === user.id && folder.project.ownerId !== user.id && (await financeProjectFolderSet([folder.id])).has(folder.id)) {
+      throw new RestoreForbiddenError(FINANCE_FOLDER_RESTORE)
+    }
+  }
 
   let restored = 0
   try {

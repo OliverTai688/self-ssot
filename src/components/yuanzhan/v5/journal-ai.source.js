@@ -446,7 +446,8 @@ function jaStarters() {
   if (docs[0]) out.push('「' + docObjectName(docs[0]) + '」的重點是什麼？');
   out.push('這一週我在日誌裡做了哪些事？');
   if ((DB.docObjects || []).some(d => d.type === 'agenda')) out.push('還沒結案的議題有哪些？');
-  const asset = (DB.assets || [])[0];
+  // 26k（#88）：非負責人的起手問題不拿金流檔（收據等）當例子
+  const asset = (DB.assets || []).find(a => !aiHidesAssetRid(a.id));
   if (asset) out.push('「' + (asset.name || asset.id) + '」是在哪一天、為了什麼上傳的？');
   return out.slice(0, 3);
 }
@@ -973,7 +974,8 @@ function jaPinChips(pins) {
     const l = jaLinePin(p), t = jaLineText(l);
     return `<button type="button" class="ja-cite" title="回到那一行" onclick="jaJumpLine('${esc(l.day)}','${esc(l.author)}','${esc(l.bid)}')">${svg('journal', 11)}<span>${esc(jaDayLabel(l.day))} 日誌</span>${t ? `<span class="ja-cite-l">${esc(t)}</span>` : ''}</button>`;
   }).join('');
-  const objChips = objs.map(o => objFind(o.ty, o.rid) ? objRefChip(o) : `<span class="ja-noacc">${svg('lock', 10)} 無法存取</span>`).join('');
+  // 伺服器把看不到的檔換成 { ty:'hidden' }；本機剛送出、還沒讀回的那一則也照同一條（26k · #88）
+  const objChips = objs.map(o => (o.ty === 'hidden' || (o.ty === 'asset' && aiHidesAssetRid(o.rid))) ? `<span class="ja-noacc" data-ja-hidden>${svg('lock', 10)} 一個你看不到的檔案</span>` : objFind(o.ty, o.rid) ? objRefChip(o) : `<span class="ja-noacc">${svg('lock', 10)} 無法存取</span>`).join('');
   return (chips || objChips ? `<div class="obj-refs">${chips}${objChips}</div>` : '');
 }
 
@@ -983,7 +985,7 @@ function jaAsk(lines, objs) {
   saveJournalDraft();
   JA.active = null; JA.fresh = true; JA.draft = ''; JA.files = []; JA.lines = (lines || []).slice(0, 20); JA.drawer = false;
   orClear(JA_KEY);
-  if (objs && objs.length) orRefs.set(JA_KEY, objs.slice(0, 10).map(o => ({ ty: o.ty, rid: o.rid })));
+  if (objs && objs.length) orRefs.set(JA_KEY, objs.filter(o => !(o.ty === 'asset' && aiHidesAssetRid(o.rid))).slice(0, 10).map(o => ({ ty: o.ty, rid: o.rid })));
   JA_SEL.ids = [];
   jaPaintSelAsk();
   jaFocusSoon();

@@ -522,6 +522,12 @@ function fcfCf(a) {
 }
 function fcfSysOf(a, f) { return flSysOf(a, f); }
 /** 逐欄確認：欄位｜文件值｜系統試算｜讀法；AI 讀的欄 hover 看頁碼與原文。 */
+/** 這份文件最近一次確認被伺服器拒絕，原因是定稿原檔沒存進保險庫（26k · Owner #96，伺服器 artifact-final-seal 同一句）。 */
+function fcfSealFailed(a) {
+  // 被拒的那一筆若帶到這份文件（confirmReq）就只標這一份；只有確認值（facts）時標還沒定稿的那幾份
+  if (typeof GS === 'undefined' || (a.st !== 'extracted' && a.st !== 'partial')) return false;
+  return (GS.rejected || []).some(x => /沒存進保險庫/.test(String(x.reason || '')) && ((x.rows || []).some(r => r.id === a.id) || !(x.rows || []).some(r => r.c === 'artifacts')));
+}
 function fcfConfirmPanel(a, opts) {
   const o = opts || {};
   const cf = fcfCf(a);
@@ -563,7 +569,7 @@ function fcfConfirmPanel(a, opts) {
       <button type="button" class="btn sm" data-fcf-return ${bind('click', (event, el) => fcfReturnPop(el, a))}>退回修改</button>${why || need ? `<span class="fl-cmp-s" id="${whyId}"${why ? ' data-fcf-why' : ''}>${[why ? esc(why) : '', need ? `還有 ${need} 欄沒勾（勾幾欄確認幾欄）` : ''].filter(Boolean).join(' · ')}</span>` : ''}</div>` : '';
   return `<div class="fcf-cf" data-fl-confirm="${esc(a.id)}">${o.noTitle ? '' : `<h4 class="fl-it">${esc(a.file ? a.file.name : a.title)}</h4>`}
     <div class="fl-is">${o.noTitle && a.file ? esc(a.file.name) + ' · ' : ''}${esc(by)}抽出 ${fields.length} 欄${a.file && a.file.sha ? ' · 雜湊已鎖' : ''} · ${esc(a.id)} v${a.v}</div>
-    ${status ? `<div class="fl-note">${esc(status)}</div>` : ''}
+    ${status ? `<div class="fl-note">${esc(status)}</div>` : ''}${fcfSealFailed(a) ? `<div class="fl-note" role="alert" data-fcf-seal-fail>${svg('warn', 12)} 原檔沒存進保險庫，這次沒有定稿，請再試一次。</div>` : ''}
     <table class="fcf-cft" aria-label="逐欄確認"><thead><tr><th></th><th>欄位</th><th class="num">文件值</th><th class="num">系統試算</th><th>讀法</th></tr></thead><tbody>${rows}</tbody></table>
     ${offs.length ? `<div class="fcf-off" data-fcf-offnote>${offs.map(fx => `${esc(fx.label)}與試算不同：文件 ${nt(fx.value)}、試算 ${nt(fcfSysOf(a, flFactOf(a.kind, fx.key)))}`).join('；')}</div>` : ''}
     <div class="fl-note">確認後：人事、專案金流、月結異常改讀確認值；系統試算保留在旁邊供比對，差額不同步改寫。</div>
@@ -611,15 +617,19 @@ function fcfVersionsPanel(a) {
   const has = new Set(a.files || []);
   const vh = x => (has.has(x.v) ? `<button type="button" class="link" data-fcf-orig="${esc(String(x.v))}" title="下載 v${x.v} 定稿原檔" ${bind('click', () => fcfOriginal(a, x.v))}>v${x.v} ${svg('download', 11)}</button>` : 'v' + x.v);
   const cmp = cur ? `<table class="fcf-cft fcf-cmp" aria-label="版本比較"><thead><tr><th>欄位</th>${prev ? `<th class="num">${vh(prev)}</th>` : ''}<th class="num">${vh(cur)}</th></tr></thead><tbody>${keys.map(([k, lb]) => { const a1 = prev ? val(prev, k) : null, b1 = val(cur, k); return `<tr class="${prev && a1 !== b1 ? 'off' : ''}"><td>${esc(lb)}</td>${prev ? `<td class="num ssot-dim">${esc(a1)}</td>` : ''}<td class="num"><b>${esc(b1)}</b></td></tr>`; }).join('')}</tbody></table>` : '<div class="ssot-empty">還沒有讀回的版本</div>';
-  const hist = (a.history || []).slice().reverse().map(h => `<div class="fl-hr"><span>${esc(fcfName(h.by))}</span><small>${fcfMd(h.at)} · v${esc(String(h.versionSeq))}</small><p>${esc((FCF_HIST[h.status] || h.status) + (h.note ? '：' + h.note : ''))}</p></div>`).join('');
+  // 定稿封存（26k · Owner #89）：「已確認」那一筆封進保險庫的原檔，負責人可下載（重製＝原檔不在保險庫時依確認值重製）
+  const sealBtn = h => ((h.status === 'confirmed' || h.status === 'sealed') && h.seal && /^[a-f0-9]{64}$/.test(String(h.seal.sha256 || '')) && isOwner()
+    ? ` <button type="button" class="link" data-fcf-seal="${esc(String(h.versionSeq))}" title="sha256 ${esc(String(h.seal.sha256).slice(0, 12))}" ${bind('click', () => fcfOriginal(a, 0, h.seal.sha256))}>${svg('download', 11)} 下載定稿原檔${h.seal.source === 'rendered' ? '（重製）' : ''}</button>` : '');
+  const hist = (a.history || []).slice().reverse().map(h => `<div class="fl-hr"><span>${esc(fcfName(h.by))}</span><small>${fcfMd(h.at)} · v${esc(String(h.versionSeq))}</small><p>${esc((FCF_HIST[h.status] || h.status) + (h.note ? '：' + h.note : ''))}${sealBtn(h)}</p></div>`).join('');
   return `<h4 class="fl-it">${esc(a.title)}</h4><div class="fl-is">${esc(a.id)} · ${vs.length} 版讀回${prev ? ` · 比較 v${prev.v} 與 v${cur.v}` : ''}</div>${cmp}
     ${hist ? `<h4 class="fl-h4">狀態紀錄（只追加）</h4><div class="fl-hist">${hist}</div>` : ''}${factHistoryHtml(a)}`;
 }
 /** 下載定稿原檔（保險庫）：負責人每一版；成員只有自己獎金那一份（伺服器再擋，其他一律 404）。 */
-async function fcfOriginal(a, v) {
+async function fcfOriginal(a, v, seal) {
   if (!OP_LIVE) return toast('預覽模式沒有定稿原檔；資料庫模式可下載每一版上傳的原檔');
   const q = new URLSearchParams({ ref: a.id || a });
   if (v) q.set('v', String(v));
+  if (seal) q.set('seal', String(seal));
   try {
     const res = await fetch('/api/company/operating/artifacts/file?' + q.toString());
     if (!res.ok) { const j = await res.json().catch(() => ({})); return toast(esc(j.error || '找不到這份文件')); }
@@ -634,7 +644,7 @@ async function fcfOriginal(a, v) {
     toast(`已下載 ${esc(name)}`);
   } catch { toast('下載失敗，請重試'); }
 }
-const FCF_HIST = { partial: '部分確認', extracted: '已抽出', confirmed: '已確認', returned: '退回修改', voided: '作廢', superseded: '被新版取代', in_review: '審閱中（AI 草稿送來）' };
+const FCF_HIST = { sealed: '補封存定稿原檔', partial: '部分確認', extracted: '已抽出', confirmed: '已確認', returned: '退回修改', voided: '作廢', superseded: '被新版取代', in_review: '審閱中（AI 草稿送來）' };
 function fcfDocsSide(row) {
   const seg = fcfSeg('dSide', [['cf', '逐欄確認'], ['ver', '版本']], '右側面板');
   if (!row) return fcfSide('逐欄確認', 'cf', `${seg}<div class="ssot-empty">選一份文件逐欄確認。</div>`);

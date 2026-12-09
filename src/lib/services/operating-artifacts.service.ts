@@ -497,6 +497,27 @@ export async function readArtifactOriginal(actor: ArtifactActor, input: { ref: s
   return { fileName: asset.displayName, bytes }
 }
 
+/**
+ * 定稿封存的原檔（26k · Owner #89）：只有負責人。sha＝狀態紀錄裡那一筆 seal 的雜湊；紀錄裡沒有這一筆、保險庫讀不到、
+ * 雜湊對不上，一律當作不存在。成員一律 404（不透露有沒有這份文件）。
+ */
+export async function readArtifactSeal(actor: ArtifactActor, input: { ref: string; sha: string }): Promise<{ fileName: string; bytes: Buffer }> {
+  if (actor.seat.actor !== OPERATING_OWNER_ACTOR) throw new ArtifactNotFoundError()
+  if (!ARTIFACT_REF_RE.test(input.ref) || !/^[a-f0-9]{64}$/.test(input.sha)) throw new ArtifactNotFoundError()
+  const workspaceId = await workspaceIdOrThrow()
+  const artifact = await db.artifact.findFirst({ where: { workspaceId, refCode: input.ref }, select: { title: true, history: true } })
+  if (!artifact) throw new ArtifactNotFoundError()
+  const { readSealBytes } = await import("@/lib/services/artifact-final-seal")
+  const entry = (Array.isArray(artifact.history) ? (artifact.history as Array<Record<string, unknown>>) : []).find(
+    (h) => h && (h.status === "confirmed" || h.status === "sealed") && h.seal && typeof h.seal === "object" && (h.seal as Record<string, unknown>).sha256 === input.sha,
+  )
+  if (!entry) throw new ArtifactNotFoundError()
+  const seal = entry.seal as { key: string; sha256: string; source: "original" | "rendered" }
+  const bytes = await readSealBytes(workspaceId, seal)
+  if (!bytes) throw new ArtifactNotFoundError()
+  return { fileName: `${safeName(artifact.title)}_定稿_v${String(entry.versionSeq ?? "")}${seal.source === "rendered" ? "_重製" : ""}.docx`, bytes }
+}
+
 /** 系統預設範本登記一次（ArtifactTemplate，欄位 schema 有版本）。 */
 async function ensureTemplate(tx: Prisma.TransactionClient, workspaceId: string, kind: ArtifactKind): Promise<string> {
   const def = ARTIFACT_KINDS[kind]

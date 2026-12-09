@@ -67,6 +67,7 @@ function pmfDemoCloud(p) {
     F('shared', 'root', '[共用] 共用資料夾', { shared: true }),
     F('pre', 'root', '開案前'),
     F('start', 'root', '專案啟動［正式資料］'),
+    F('contract', 'start', '合約與報價'),
     F('ms', 'root', '里程碑交付'),
     F('m01', 'ms', '20260815_M01_帳號盤點'),
     F('m02', 'ms', '20260905_M02_全員導入'),
@@ -101,6 +102,7 @@ function pmfDemoCloud(p) {
     file('pre', '提案簡報 v2', 'proposal_v2.pdf', 'PDF', 'internal', '2026-07-25', '戴宇星', ok('2026-07-25')),
     file('pre', '報價試算', 'quote_calc.xlsx', '試算表', 'confidential', '2026-07-26', '戴宇星', ok('2026-07-26')),
     file('start', '專案啟動簡報', 'kickoff.pdf', 'PDF', 'general', '2026-08-06', '戴宇星', ok('2026-08-06')),
+    file('contract', '20260801-ai-01 報價單 - 系統建置', 'quote_0801.pdf', 'PDF', 'internal', '2026-08-01', '戴宇星', ok('2026-08-01')),
     file('start', '聯絡窗口', 'contacts.docx', '文件', 'internal', '2026-08-06', 'Lily', ok('2026-08-06')),
     file('meet', '0806 啟動會議紀錄', 'meeting_0806.docx', '文件', 'general', '2026-08-06', 'Lily', ok('2026-08-06')),
     file('meet', '0908 驗收前確認摘要', 'meeting_0908.md', '文字', 'general', '2026-09-08', 'Lily', ok('2026-09-08')),
@@ -111,10 +113,36 @@ function pmfDemoCloud(p) {
     file('arc', '照片_重複', 'IMG_4470.jpg', '圖片', 'general', '2026-09-05', 'Lily', ok('2026-09-05'), { from: 'GD-ms' })
   ];
   const access = isOwner() || p.owner === DB.me ? 'lead' : pmfLinkLevel(p);
-  // 機密檔只給負責人與帶領人（伺服器 includeConfidential 同一條），示範資料照做。
-  const seen = access === 'owner' || access === 'lead' ? files : files.filter(f => f.sensitivity !== 'confidential');
+  // 財務類資料夾（26k · Owner #86；伺服器 cloudFinanceIds 同一條）：名稱是報價、合約、預算…或在它底下，_封存 也算
+  pmfFinanceMark(folders, ['GD-root']);
+  const finance = new Set(folders.filter(f => f.finance).map(f => f.id));
+  // 機密檔只給負責人與帶領人（伺服器 includeConfidential 同一條）；財務類資料夾的檔「檢視」看不到（includeFinance），示範資料照做。
+  const seen = (access === 'owner' || access === 'lead' ? files : files.filter(f => f.sensitivity !== 'confidential')).filter(f => access !== 'view' || !finance.has(f.folderId));
   folders.forEach(f => (f.files = seen.filter(x => x.folderId === f.id).length));
   return { demo: true, roots: ['GD-root'], syncedAt: new Date(Date.now() - 3 * 60000).toISOString(), syncError: null, folders, files: seen, access };
+}
+/** 示範資料的財務類標記（與伺服器 isFinanceCloudFolder＋financeFolderIds 同一條；mark 蓋過名稱，專案資料夾本身不看名稱）。 */
+const PMF_FIN_RE = /報價|合約|契約|預算|請款|發票|收據|獎金|確認單|財務|帳務|經費|報帳|估價|付款|會計|[$＄]{3}|contract|quot(?:e|ation)|budget|invoice|financ|billing|payment/i;
+function pmfFinanceMark(folders, roots) {
+  const by = new Map(folders.map(f => [f.id, f]));
+  const own = f => (typeof f.mark === 'boolean' ? f.mark : !roots.includes(f.id) && (f.archive || PMF_FIN_RE.test(f.name)));
+  const fin = (f, n) => !!f && n < 30 && (own(f) || (!roots.includes(f.id) && fin(by.get(f.parentId), n + 1)));
+  folders.forEach(f => (f.finance = fin(f, 0)));
+}
+/** 檔數的說法（26k 畫面驗證）：看不到財務檔的人不顯示「0 個檔案」（與實際不符），改寫「限參與者」。 */
+const pmfCountText = (locked, n, prefix) => (locked ? (prefix || '') + '限參與者' : (prefix || '') + n + ' 個檔案');
+/** 專案硬碟（系統上傳）的財務夾對這位檢視者是不是鎖著。 */
+const pmfSysLocked = (p, f) => !!f && pmIsFinanceFolder(f) && !pmSeesFinance(p);
+/** 財務類資料夾（26k · Owner #86）：裡面的檔只給參與者（編輯以上）與負責人；看不到的人畫面寫「限參與者」。 */
+const pmfFinLocked = (p, f) => !!(f && f.finance) && !pmfSeesFinanceCloud(p);
+function pmfSeesFinanceCloud(p) {
+  const a = PMC[p.id] && PMC[p.id].data && PMC[p.id].data.access;
+  return a ? a === 'owner' || a === 'lead' || a === 'edit' : isOwner() || (typeof pmSeesFinance === 'function' && pmSeesFinance(p));
+}
+/** 改財務類標記（只有負責人與帶領人；伺服器 set_finance 同一條）。mark：true／false／null（照名稱）。 */
+function pmfSetFinance(p, f, mark) {
+  if (!pmfCanSeeLevel(p.id) && !(PMC[p.id] && PMC[p.id].data && PMC[p.id].data.demo && (isOwner() || p.owner === DB.me))) return deny();
+  pmfAct(p, { action: 'set_finance', id: f.id, mark }, () => (mark === null ? '改回照名稱判斷' : mark ? '標成財務文件：裡面的檔只給參與者' : '取消財務標記'));
 }
 /** 示範站的參與層級：沿用專案成員設定（pmMemberLevel），沒列就照推導。 */
 function pmfLinkLevel(p) {
@@ -168,7 +196,7 @@ async function pmfAct(p, body, done) {
   const item = d.files.find(f => f.id === body.id) || folder(body.id);
   const parentOf = x => (x ? x.folderId || x.parentId : '');
   const touched = [body.parentId, body.targetId, parentOf(item)].filter(Boolean);
-  if (body.action !== 'set_sensitivity' && touched.some(id => (folder(id) || {}).shared)) {
+  if (body.action !== 'set_sensitivity' && body.action !== 'set_finance' && touched.some(id => (folder(id) || {}).shared)) {
     const ok = await pmcConfirm('客戶看得到這裡', '這是對客戶共用的資料夾，變更會出現在客戶的雲端。確定要繼續？', '繼續');
     if (!ok) return toast('已取消');
   }
@@ -185,6 +213,8 @@ async function pmfAct(p, body, done) {
     move(item, arc.id);
   } else if (body.action === 'unarchive' && item) move(item, item.from && folder(item.from) ? item.from : d.roots[0]);
   else if (body.action === 'set_sensitivity' && item) item.sensitivity = body.level;
+  else if (body.action === 'set_finance' && item) item.mark = body.mark;
+  pmfFinanceMark(d.folders, d.roots);
   d.folders.forEach(f => (f.files = d.files.filter(x => x.folderId === f.id).length));
   render();
   if (done) toast(done({ name: body.name }) + '　<span style="color:var(--text-3)">· 示範站不保存</span>');
@@ -208,10 +238,10 @@ function pmfRename(p, id) {
     }
   });
 }
-function pmfMove(p, ids) {
+/** 搬移可以去的資料夾（26k · Owner #94：財務類資料夾裡的東西只有負責人與帶領人能搬出——其他人只列財務類的目標，伺服器同一條）。 */
+function pmfMoveOpts(p, ids) {
   const c = pmcState(p.id);
-  const items = ids.map(id => c.data.files.find(f => f.id === id) || pmcFolder(c, id)).filter(Boolean);
-  if (!items.length) return;
+  const items = c.data ? ids.map(id => c.data.files.find(f => f.id === id) || pmcFolder(c, id)).filter(Boolean) : [];
   const banned = new Set();
   items.forEach(x => {
     if (x.folderId !== undefined) return;
@@ -222,8 +252,16 @@ function pmfMove(p, ids) {
     walk(x.id);
   });
   const from = new Set(items.map(x => x.folderId || x.parentId));
-  const opts = c.data.folders.filter(f => !banned.has(f.id) && !(from.size === 1 && from.has(f.id))).map(f => [f.id, pmcPath(c, f.id) + (f.shared ? '　（客戶看得到）' : '')]);
-  if (!opts.length) return toast('沒有其他資料夾可以搬');
+  const lockedOut = !!c.data && !pmfCanSeeLevel(p.id) && !(c.data.demo && (isOwner() || p.owner === DB.me)) && items.some(x => (x.folderId !== undefined ? (pmcFolder(c, x.folderId) || {}).finance : x.finance));
+  const opts = items.length ? c.data.folders.filter(f => !banned.has(f.id) && !(from.size === 1 && from.has(f.id)) && (!lockedOut || f.finance)).map(f => [f.id, pmcPath(c, f.id) + (f.shared ? '　（客戶看得到）' : '')]) : [];
+  return { c, items, lockedOut, opts };
+}
+/** 畫面要不要給「搬移」：沒有可以去的地方（例如不能搬出財務夾、也沒有別的財務夾）就不給。 */
+const pmfCanMove = (p, ids) => pmfMoveOpts(p, ids).opts.length > 0;
+function pmfMove(p, ids) {
+  const { c, items, lockedOut, opts } = pmfMoveOpts(p, ids);
+  if (!items.length) return;
+  if (!opts.length) return toast(lockedOut ? '財務資料夾裡的檔只有負責人與帶領人能搬出' : '沒有其他資料夾可以搬');
   openForm({
     crumb: pmcPath(c, items[0].folderId || items[0].parentId),
     title: items.length > 1 ? '搬移 ' + items.length + ' 個項目' : '搬移「' + items[0].name + '」',
@@ -306,7 +344,7 @@ function pmfMore(p, el, x) {
   const archived = pmfInArchive(c, x);
   const options = archived
     ? [{ v: 'unarchive', label: '從封存搬回', tone: 'pri' }, { v: 'rename', label: '改名', tone: 'muted' }]
-    : [{ v: 'rename', label: '改名', tone: 'muted' }, { v: 'move', label: '搬移', tone: 'muted' }, { v: 'archive', label: '封存', tone: 'muted' }];
+    : [{ v: 'rename', label: '改名', tone: 'muted' }, ...(pmfCanMove(p, [x.id]) ? [{ v: 'move', label: '搬移', tone: 'muted' }] : []), { v: 'archive', label: '封存', tone: 'muted' }];
   ssotStatusPop(el, {
     title: x.name,
     options,
@@ -339,7 +377,7 @@ function pmfTree(p) {
         .map(f => {
           const open = trail.has(f.id);
           return (
-            item(f.name, f.files, cloudOn && c.folder === f.id, () => pmfPickCloud(p, f.id), `data-pmf-folder="${esc(f.id)}"`, depth, f.archive ? 'archive' : f.shared ? 'users' : '') +
+            item(f.name, f.files, cloudOn && c.folder === f.id, () => pmfPickCloud(p, f.id), `data-pmf-folder="${esc(f.id)}"${f.finance ? ' data-pmf-fin' : ''}`, depth, f.archive ? 'archive' : f.shared ? 'users' : f.finance ? 'lock' : '') +
             (open ? walk(f.id, depth + 1) : '')
           );
         })
@@ -359,7 +397,7 @@ function pmfTree(p) {
         .filter(f => f.kind === 'INBOX' || sysOn)
         .map(f => {
           const n = pmAssetsIn(f.id).length;
-          return item(f.name, n, sysOn && sysCur && sysCur.id === f.id, () => pmfPickSys(p, f.id), `data-pmf-sys="${esc(f.id)}"`, depth, '', f.kind === 'INBOX') + (trail.has(f.id) ? walk(f.id, depth + 1) : '');
+          return item(f.name, n, sysOn && sysCur && sysCur.id === f.id, () => pmfPickSys(p, f.id), `data-pmf-sys="${esc(f.id)}"`, depth, pmIsFinanceFolder(f) ? 'lock' : '', f.kind === 'INBOX') + (trail.has(f.id) ? walk(f.id, depth + 1) : '');
         })
         .join('');
     sys += walk(top.id, 1);
@@ -466,8 +504,8 @@ function pmfCloudCols(p, c) {
       label: '名稱',
       type: 'html',
       get: x =>
-        `<div class="pmf-name">${svg(x.isFile ? pmfFileIc(x) : x.archive ? 'archive' : 'folder', 15)}<div><b>${esc(x.name)}</b>${x.shared && !x.isFile ? `<span class="pmc-shared" title="客戶看得到">${svg('users', 12)}</span>` : ''}<small>${esc(
-          x.isFile ? (x.original ? '原始：' + x.original : x.google ? 'Google ' + x.kind : S.pmf.q ? pmcPath(c, x.folderId) : '') : '資料夾 · ' + (x.files || 0) + ' 個檔案'
+        `<div class="pmf-name">${svg(x.isFile ? pmfFileIc(x) : x.archive ? 'archive' : x.finance ? 'lock' : 'folder', 15)}<div><b>${esc(x.name)}</b>${x.shared && !x.isFile ? `<span class="pmc-shared" title="客戶看得到">${svg('users', 12)}</span>` : ''}<small>${esc(
+          x.isFile ? (x.original ? '原始：' + x.original : x.google ? 'Google ' + x.kind : S.pmf.q ? pmcPath(c, x.folderId) : '') : pmfCountText(pmfFinLocked(p, x), x.files || 0, '資料夾 · ')
         )}</small></div></div>`
     },
     { k: 'kind', label: '類型', type: 'html', w: '84px', opt: true, get: x => esc(x.kind || '—') },
@@ -528,11 +566,11 @@ function pmfCloudMain(p, c, cur) {
     ? `<span class="ssot-danger-t">同步失敗：${esc(pmCut(c.data.syncError, 40))}</span>`
     : esc(pmcSince(c.data.syncedAt));
   const trail = pmcTrail(c, cur.id).map(x => x.name).join(' › ');
-  const head = `<div class="om-head pmf-head"><div><h3 class="om-title">${esc(cur.name)}${cur.shared ? `<span class="pm-chip pri pmf-shared">${svg('users', 11)} 客戶看得到</span>` : ''}</h3>
+  const head = `<div class="om-head pmf-head"><div><h3 class="om-title">${esc(cur.name)}${cur.shared ? `<span class="pm-chip pri pmf-shared">${svg('users', 11)} 客戶看得到</span>` : ''}${cur.finance ? `<span class="pm-chip pmf-fin" data-pmf-fin-chip title="報價、合約、預算等財務文件：只給參與者（編輯以上）與負責人">${svg('lock', 11)} 限參與者</span>` : ''}</h3>
       <div class="ssot-cap pmf-sub">${esc(trail)} · Google 雲端 · ${sync}　${pmfBtn(`${svg('refresh', 12)} 重新整理`, () => (OP_LIVE ? pmcLoad(p.id) : toast('示範資料不會同步')), 'pm-link pmf-sync')}</div></div>
       <span class="pm-mt-acts">${edit ? pmfBtn('新增資料夾', () => pmfNewFolder(p, cur.id), 'btn') + pmfBtn(`${svg('upload', 13)} 上傳`, () => pmcUploadPick(p.id, cur.id), 'btn pri') : ''}</span></div>`;
   const batch = pickKeys.length
-    ? `<div class="pmf-batch" data-pmf-batch><b>已選 ${pickKeys.length} 個</b><span class="pmd-sp"></span>${pmfBtn('搬移…', () => pmfMove(p, pickKeys.map(k => k.slice(2))), 'btn sm')}${pmfBtn(
+    ? `<div class="pmf-batch" data-pmf-batch><b>已選 ${pickKeys.length} 個</b><span class="pmd-sp"></span>${pmfCanMove(p, pickKeys.map(k => k.slice(2))) ? pmfBtn('搬移…', () => pmfMove(p, pickKeys.map(k => k.slice(2))), 'btn sm') : ''}${pmfBtn(
         '封存',
         () => pmfArchive(p, pickKeys.map(k => k.slice(2))),
         'btn sm'
@@ -552,9 +590,9 @@ function pmfCloudMain(p, c, cur) {
       ? `<div class="pmf-grid">${rows
           .map(
             x => `<button type="button" class="pmf-tile${selected === x.key ? ' on' : ''}" data-pmf-tile="${esc(x.id)}" ${bind('click', () => open(x))}><span class="pmf-tile-ic">${svg(
-              x.isFile ? pmfFileIc(x) : x.archive ? 'archive' : 'folder',
+              x.isFile ? pmfFileIc(x) : x.archive ? 'archive' : x.finance ? 'lock' : 'folder',
               26
-            )}</span><b>${esc(x.name)}</b><small>${esc(x.isFile ? pmfBackup(x).label : (x.files || 0) + ' 個檔案')}</small></button>`
+            )}</span><b>${esc(x.name)}</b><small>${esc(x.isFile ? pmfBackup(x).label : pmfCountText(pmfFinLocked(p, x), x.files || 0))}</small></button>`
           )
           .join('')}</div>`
       : `<div class="ssot-empty">${st.q ? '找不到符合的檔案' : '這個資料夾是空的'}</div>`;
@@ -587,7 +625,7 @@ function pmfCloudMain(p, c, cur) {
       selected,
       pick,
       compact: false,
-      empty: st.q ? '找不到符合「' + st.q.trim() + '」的檔案' : st.chip !== 'all' ? '這個資料夾沒有這一類的檔案' : '這個資料夾是空的',
+      empty: st.q ? '找不到符合「' + st.q.trim() + '」的檔案' : st.chip !== 'all' ? '這個資料夾沒有這一類的檔案' : pmfFinLocked(p, cur) ? '財務文件限參與者查看' : '這個資料夾是空的',
       onRow: (x, how) => (how && how.via !== 'click' && !how.open ? x.isFile && ((c.file = x.id), render()) : open(x))
     });
   }
@@ -648,7 +686,7 @@ function pmfCloudFilePanel(p, c, f) {
     ${S.pmf.hist ? `<ul class="pmf-hist">${events.map(e => `<li><span class="mono ssot-dim">${esc(pmfMd(e.at))}</span>${esc(e.text)}</li>`).join('') || '<li class="ssot-dim">沒有紀錄</li>'}</ul>` : ''}
     <div class="pm-tk-acts pmf-acts-row">
       ${f.link ? `<a class="btn sm pri" href="${esc(f.link)}" target="_blank" rel="noopener">在雲端開啟</a>` : pmfBtn('在雲端開啟', () => toast('示範檔案沒有雲端連結'), 'btn sm pri')}
-      ${edit ? (archived ? pmfBtn('從封存搬回', () => pmfUnarchive(p, f.id), 'btn sm', 'data-pmf-unarchive') : pmfBtn('改名', () => pmfRename(p, f.id)) + pmfBtn('搬移', () => pmfMove(p, [f.id])) + pmfBtn('封存', () => pmfArchive(p, [f.id]), 'btn sm', 'data-pmf-archive')) : ''}
+      ${edit ? (archived ? pmfBtn('從封存搬回', () => pmfUnarchive(p, f.id), 'btn sm', 'data-pmf-unarchive') : pmfBtn('改名', () => pmfRename(p, f.id)) + (pmfCanMove(p, [f.id]) ? pmfBtn('搬移', () => pmfMove(p, [f.id]), 'btn sm', 'data-pmf-move') : '') + pmfBtn('封存', () => pmfArchive(p, [f.id]), 'btn sm', 'data-pmf-archive')) : ''}
     </div>
     <div class="ssot-dim pmf-foot">沒有刪除：封存＝搬到這個專案的 _封存</div>`;
 }
@@ -658,16 +696,17 @@ function pmfCloudFolderPanel(p, c, cur) {
   const root = c.data.roots.includes(cur.id);
   const parent = cur.parentId ? pmcFolder(c, cur.parentId) : null;
   const archived = !!(parent && parent.archive);
-  return `<div class="pmf-thumb flat">${svg(cur.archive ? 'archive' : 'folder', 30)}<span class="pmf-thumb-l">資料夾 · ${cur.files || 0} 個檔案</span></div>
+  return `<div class="pmf-thumb flat">${svg(cur.archive ? 'archive' : 'folder', 30)}<span class="pmf-thumb-l">${esc(pmfCountText(pmfFinLocked(p, cur), cur.files || 0, '資料夾 · '))}</span></div>
     <h4 class="pmf-h4">${esc(cur.name)}</h4>
     <dl class="ssot-kv pmf-kv">
       ${pmfKv('位置', esc(pmcPath(c, cur.id) || cur.name))}
       ${pmfKv('子資料夾', String(pmcKids(c, cur.id).length))}
       ${pmfKv('客戶看得到', cur.shared ? '<span class="pm-chip pri">是</span>' : '否')}
+      ${pmfKv('財務文件', `${cur.finance ? `<span class="pm-chip" data-pmf-fin-kv>${svg('lock', 10)} 限參與者</span>` : '否'}${pmfCanSeeLevel(p.id) || (c.data.demo && (isOwner() || p.owner === DB.me)) ? ` ${pmfBtn(cur.finance ? '改為一般' : '標成財務', () => pmfSetFinance(p, cur, !cur.finance), 'pm-link', 'data-pmf-fin-set')}${typeof cur.mark === 'boolean' ? pmfBtn('照名稱', () => pmfSetFinance(p, cur, null), 'pm-link', 'data-pmf-fin-auto') : ''}` : ''}`)}
     </dl>
     <div class="pm-tk-acts pmf-acts-row">
       ${cur.link ? `<a class="btn sm pri" href="${esc(cur.link)}" target="_blank" rel="noopener">在雲端開啟</a>` : ''}
-      ${edit && !root && !cur.archive ? (archived ? pmfBtn('從封存搬回', () => pmfUnarchive(p, cur.id), 'btn sm', 'data-pmf-unarchive') : pmfBtn('改名', () => pmfRename(p, cur.id)) + pmfBtn('搬移', () => pmfMove(p, [cur.id])) + pmfBtn('封存', () => pmfArchive(p, [cur.id]), 'btn sm', 'data-pmf-archive')) : ''}
+      ${edit && !root && !cur.archive ? (archived ? pmfBtn('從封存搬回', () => pmfUnarchive(p, cur.id), 'btn sm', 'data-pmf-unarchive') : pmfBtn('改名', () => pmfRename(p, cur.id)) + (pmfCanMove(p, [cur.id]) ? pmfBtn('搬移', () => pmfMove(p, [cur.id]), 'btn sm', 'data-pmf-move') : '') + pmfBtn('封存', () => pmfArchive(p, [cur.id]), 'btn sm', 'data-pmf-archive')) : ''}
     </div>
     <div class="ssot-dim pmf-foot">${root ? '專案資料夾本身不能在這裡改名或搬移' : '沒有刪除：封存＝搬到這個專案的 _封存'}</div>`;
 }
@@ -901,7 +940,8 @@ function pmfGoSource(p, src) {
   pmJump('chat', null, '檔案', src.ch ? { channel: src.ch.id } : null);
 }
 function pmfTargetPop(p, el, ids) {
-  const targets = pmFolders(p.id).filter(f => f.kind !== 'ROOT' && f.kind !== 'INBOX');
+  const targets = pmMoveTargets(ids, pmFolders(p.id).filter(f => f.kind !== 'ROOT' && f.kind !== 'INBOX'));
+  if (!targets.length) return toast('財務資料夾裡的檔只有負責人與帶領人能搬出');
   ssotStatusPop(el, {
     title: ids.length > 1 ? '把 ' + ids.length + ' 個檔案歸檔到' : '歸檔到',
     options: pmFilingOptions(targets).map(([v, label]) => ({ v, label, tone: pmIsClientFolder(pmFolder(v)) ? 'pri' : 'muted' })),
@@ -1075,7 +1115,7 @@ function pmfSysFolderMain(p, f) {
         k: 'name',
         label: '名稱',
         type: 'html',
-        get: x => (x.isFolder ? `<div class="pmf-name">${svg('folder', 15)}<div><b>${esc(x.f.name)}</b><small>資料夾 · ${pmAssetsIn(x.f.id).length} 個檔案</small></div></div>` : `<div class="pmf-name">${svg('file', 15)}<div><b>${esc(pmfSysName(x.a))}</b><small>${esc(x.a.name)}</small></div></div>`)
+        get: x => (x.isFolder ? `<div class="pmf-name">${svg(pmIsFinanceFolder(x.f) ? 'lock' : 'folder', 15)}<div><b>${esc(x.f.name)}</b><small>${esc(pmfCountText(pmfSysLocked(p, x.f), pmAssetsIn(x.f.id).length, '資料夾 · '))}</small></div></div>` : `<div class="pmf-name">${svg('file', 15)}<div><b>${esc(pmfSysName(x.a))}</b><small>${esc(x.a.name)}</small></div></div>`)
       },
       { k: 'kind', label: '類型', type: 'html', w: '80px', get: x => esc(x.isFolder ? PM_KIND[x.f.kind] || '資料夾' : AST_LABELS[x.a.kind] || x.a.kind || '—') },
       { k: 'size', label: '大小', type: 'html', w: '80px', get: x => `<span class="mono">${x.isFolder ? '—' : esc(astSize(x.a.bytes))}</span>` },
@@ -1084,7 +1124,8 @@ function pmfSysFolderMain(p, f) {
     ],
     rows: [...kids, ...files],
     selected: st.prev || st.isel,
-    empty: '這個資料夾還沒有檔案',
+    // 26k（Owner #86）：財務類資料夾對「檢視」成員是空的——說清楚是權限，不是真的沒有檔
+    empty: pmIsFinanceFolder(f) && !pmSeesFinance(p) ? '財務文件限參與者查看' : '這個資料夾還沒有檔案',
     onRow: x => {
       if (x.isFolder) return pmfPickSys(p, x.f.id);
       st.isel = x.a.id;
@@ -1092,8 +1133,8 @@ function pmfSysFolderMain(p, f) {
       render();
     }
   });
-  const head = `<div class="om-head pmf-head"><div><h3 class="om-title">${esc(f.kind === 'ROOT' ? '系統上傳' : f.name)}<span class="pm-chip ${vis.tone} pmf-cnt">${esc(vis.label)}</span></h3>
-      <div class="ssot-cap pmf-sub">系統上傳（R2）· ${esc(PM_KIND[f.kind] || '資料夾')} · ${files.length} 個檔案</div></div>
+  const head = `<div class="om-head pmf-head"><div><h3 class="om-title">${esc(f.kind === 'ROOT' ? '系統上傳' : f.name)}<span class="pm-chip ${vis.tone} pmf-cnt">${esc(vis.label)}</span>${pmIsFinanceFolder(f) ? `<span class="pm-chip pmf-fin" data-pmf-fin-chip title="報價、合約、預算等財務文件：只給參與者（編輯以上）與負責人">${svg('lock', 11)} 限參與者</span>` : ''}</h3>
+      <div class="ssot-cap pmf-sub">系統上傳（R2）· ${esc(PM_KIND[f.kind] || '資料夾')} · ${esc(pmfCountText(pmfSysLocked(p, f), files.length))}</div></div>
       <span class="pm-mt-acts">${pmCanLinkTo(p) ? pmfBtn('新增資料夾', () => formPmFolder(f.id), 'btn', 'data-pmf-sys-newfolder') + pmfBtn(`${svg('upload', 13)} 上傳`, () => pmUploadPick(f.id), 'btn pri', 'data-pmf-sys-up') : ''}</span></div>`;
   const notes = pmNoIndex(f) ? `<p class="pm-hint crit">${svg('lock', 12)}<span>這裡的檔案不建立全文索引</span></p>` : '';
   return head + notes + table + '<div class="pm-up" id="pmUpState" role="status" aria-live="polite" hidden></div>';
@@ -1120,11 +1161,15 @@ function pmfSysFilePanel(p, a) {
 }
 /** 歸檔到：建議（AI 或規則，hover 看理由）可點改；按鈕歸檔這一個。看得到但不能整理的人沒有這一段。 */
 function pmfSysFiling(p, a) {
-  const t = pmfTarget(p, a);
+  const t0 = pmfTarget(p, a);
+  // 26k（Owner #94）：不能搬出財務夾的人，不給非財務夾的建議
+  const t = t0 && !pmCanMoveOut(a) && !pmIsFinanceFolder(pmFolder(t0.folderId)) ? null : t0;
   const tf = t ? pmFolder(t.folderId) : null;
   const unfiled = pmUnfiled(p.id).includes(a);
   const can = pmCanLinkTo(p);
   if (!can) return '';
+  // 26k（Owner #94）：不能搬出財務夾、也沒有別的財務夾可去：不給整理這一段
+  if (!pmMoveTargets([a.id], pmFolders(p.id).filter(f => f.kind !== 'ROOT' && f.kind !== 'INBOX' && f.id !== a.folderId)).length) return '';
   const sug = `<button type="button" class="pmf-to${t && t.source === 'ai' ? ' ai' : ''}" data-pmf-to ${can ? bind('click', (event, element) => pmfTargetPop(p, element, [a.id])) : 'disabled'} title="${esc(t ? t.reason : '')}">${
     t && t.source === 'ai' ? svg('sparkles', 13) : svg('folder', 13)
   }<span>${esc(tf ? pmfShortPath(tf) : '選資料夾…')}${t && t.source === 'ai' ? '（AI 建議）' : t && t.source === 'rule' ? '（建議）' : ''}</span></button>`;
@@ -1134,11 +1179,12 @@ function pmfSysFiling(p, a) {
 function pmfSysFolderPanel(p, f) {
   const vis = PM_VIS[f.visibility] || PM_VIS.INTERNAL_ONLY;
   const can = pmCanLinkTo(p);
-  return `<div class="pmf-thumb flat">${svg('folder', 30)}<span class="pmf-thumb-l">${esc(PM_KIND[f.kind] || '資料夾')} · ${pmAssetsIn(f.id).length} 個檔案</span></div>
+  return `<div class="pmf-thumb flat">${svg('folder', 30)}<span class="pmf-thumb-l">${esc(PM_KIND[f.kind] || '資料夾')} · ${esc(pmfCountText(pmfSysLocked(p, f), pmAssetsIn(f.id).length))}</span></div>
     <h4 class="pmf-h4">${esc(f.name)}</h4>
     <dl class="ssot-kv pmf-kv">
       ${pmfKv('位置', esc(pmPathLabel(f)))}
       ${pmfKv('可見性', `<span class="pm-chip ${vis.tone}">${esc(vis.label)}</span>`)}
+      ${pmfKv('財務文件', pmIsFinanceFolder(f) ? `<span class="pm-chip" data-pmf-fin-kv>${svg('lock', 10)} 限參與者</span>` : '否')}
       ${pmfKv('子資料夾', String(pmChildren(f.id).length))}
     </dl>
     ${can && !f.isSystem ? `<div class="pm-tk-acts">${pmfBtn('編輯', () => formPmFolderEdit(f.id), 'btn sm', 'data-pmf-fedit')}${pmfBtn('搬移', () => formPmFolderMove(f.id), 'btn sm')}${pmfBtn('刪除', () => pmFolderDelete(f.id), 'btn sm', 'data-pmf-fdel')}</div>` : ''}

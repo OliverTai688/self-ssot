@@ -21,6 +21,7 @@
  *   - 財務節奏（F-01）的規則與每期紀錄：不給（Owner #24：節奏規則不開放成員；整頁成員看不到）。
  *   - 檔案物件（assets）：掛在專案上的只給這個專案的參與者（projectAccessLevel 不是 none），
  *     機密檔（sensitivity=confidential）只給帶領人（canSeeConfidential）；自己上傳的非機密檔照給；
+ *     財務類資料夾（合約與報價、專案財務；26k · Owner #86）裡的檔比照金額：「檢視」成員不給；
  *     不屬於任何專案的照資料庫讀取規則（團隊的、自己的私人檔），但機密檔只給負責人。
  *     物件索引、⌘K、AI 語料、在物件上問 AI（object-access.ts）讀的都是這一份。
  *
@@ -32,7 +33,7 @@
 
 import { isOwnAuthor, readsAsAuthor, type PeerAccessKind } from "@/lib/auth/author-identity"
 import { findingScopeFor } from "@/lib/services/operating-findings-scope"
-import { canSeeAsset, canSeeProjectFinance, isReceiptAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
+import { canSeeAsset, canSeeProjectFinance, financeFolderIds, isFinanceFolderKind, isReceiptAsset, projectAccessLevel, type MemberLevel, type ProjectAccessLevel } from "./project-member-access"
 import { KEYED_COLLECTIONS, PERSISTED_COLLECTIONS, identifyRow, snapshotCollections, type CollectionSnapshot, type PersistedCollection } from "@/lib/ui-data/yuanzhan/operating-commands"
 
 type Row = Record<string, unknown>
@@ -128,8 +129,14 @@ export function memberProjectLevels(store: Record<string, unknown>, seatKeys: st
   return levels
 }
 
-/** 這個檔案物件成員看不看得到（full 的檢視者不經過這裡）。規則在 project-member-access.ts 的 canSeeAsset。 */
-export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessLevel>, seatKeys: string[], scope?: StoreViewerScope): boolean {
+/** 專案硬碟上的財務類資料夾（26k · Owner #86）：用途是合約／專案財務，或在這種資料夾底下。store 的 folders 列。 */
+export function storeFinanceFolderIds(store: Record<string, unknown>): Set<string> {
+  return financeFolderIds(arr(store.folders).map((f) => ({ id: str(f.id), parentId: str(f.parentId) || null, own: isFinanceFolderKind(f.kind) })))
+}
+
+/** 這個檔案物件成員看不看得到（full 的檢視者不經過這裡）。規則在 project-member-access.ts 的 canSeeAsset。
+ *  financeFolders：storeFinanceFolderIds（沒給＝只看伺服器算好的 finFolder 旗標）。 */
+export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessLevel>, seatKeys: string[], scope?: StoreViewerScope, financeFolders?: Set<string>): boolean {
   const projectId = str(asset.projectId)
   // projectOrphan：資料庫有 project_id，但對不到工作台的專案（被刪掉、沒有編號）→ 當成沒參與
   const projectBound = !!projectId || asset.projectOrphan === true
@@ -141,6 +148,8 @@ export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessL
     // 第 26j 輪（Owner #85）：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開的「看其他成員的…」只放寬讀取
     isAuthor: scopeReadsAsAuthor(scope, seatKeys, str(asset.author), scope?.authors?.assets.get(str(asset.id)), isReceiptAsset(asset) ? "receipts" : "uploads"),
     receipt: isReceiptAsset(asset),
+    // finFolder：伺服器照完整路徑（含已刪、看不到的上層夾）算好的旗標（安全驗證 B2：寧可多鎖，與下載判斷一致）
+    financeFolder: asset.finFolder === true || (!!financeFolders && !!str(asset.folderId) && financeFolders.has(str(asset.folderId))),
   })
 }
 
@@ -223,10 +232,12 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
   // 檔案物件：別的專案的檔（含檔名、objectKey、抽出的文字）不給，機密檔只給帶領人
   if ("assets" in store) {
     const levels = memberProjectLevels(store, scope.seatKeys)
+    // 財務類資料夾裡的檔（報價、合約、預算；26k · Owner #86）：「檢視」成員比照金額不給（peer 放寬不放寬財務）
+    const financeFolders = storeFinanceFolderIds(store)
     out.assets = arr(store.assets)
-      .filter((a) => memberCanSeeAsset(a, levels, scope.seatKeys, scope))
+      .filter((a) => memberCanSeeAsset(a, levels, scope.seatKeys, scope, financeFolders))
       // 只有「因為打開了才看得到」的別人的檔才標 peer；本來就看得到的團隊檔照原樣（作者照顯示）
-      .map((a) => (scope.peer?.length && !memberCanSeeAsset(a, levels, scope.seatKeys, { ...scope, peer: [] }) ? asPeerRow(a, "author", scope, scope.authors?.assets.get(str(a.id))) : a))
+      .map((a) => (scope.peer?.length && !memberCanSeeAsset(a, levels, scope.seatKeys, { ...scope, peer: [] }, financeFolders) ? asPeerRow(a, "author", scope, scope.authors?.assets.get(str(a.id))) : a))
   }
   // 第 42 輪安全驗證 B2：系統寫的變更備註（kind=change）若提到這位成員看不到的檔案名稱（舊版畫面寫過
   // 「需求書出處：＜檔名＞ 第 N 段」），讀回時把檔名換掉；現在的畫面已經不寫檔名，這一層擋舊資料與舊分頁。

@@ -482,6 +482,17 @@ root.addEventListener('dblclick', e => {
  */
 
 const orRefs = new Map(), orPick = new Map(), orCfg = new Map();
+/**
+ * 26k（Owner #88）：公司 AI 對非負責人不讀金流檔——收據照片、交易憑證（origin cashflow）、確認文件原檔（artifact）、
+ * 有入帳分類的信用檔案（與伺服器 finance-asset.ts 的 isFinanceAssetForAi 同一條）。AI 的引用挑選、起手問題、釘選晶片都不列。
+ */
+const aiFinanceAsset = a => !!a && (a.origin === 'cashflow' || a.origin === 'artifact' || !!String(a.credit || '').trim());
+const aiHidesAssetRid = rid => !isOwner() && aiFinanceAsset((DB.assets || []).find(x => x.id === rid));
+/** 引用選單的候選：AI 的輸入框（key＝'ja'）對非負責人拿掉金流檔，其他書寫面照舊。 */
+function orHits(key, q) {
+  const hits = objRefHits(q);
+  return key === 'ja' ? hits.filter(h => !(h.ty === 'asset' && aiHidesAssetRid(h.rid))) : hits;
+}
 const OR_AT = /(?:^|\s)[@＠]([^\s@＠]{0,20})$/;
 
 /* 選單與膠囊一律「就地換掉托盤那一塊」，從不重畫輸入框：
@@ -522,7 +533,7 @@ function orKey(e, key) {
   if (e.isComposing) return false;
   const st = orPick.get(key);
   if (!st) return false;
-  if (e.key === 'Enter') { const h = objRefHits(st.q)[0]; e.preventDefault(); e.stopPropagation(); if (h) orAdd(key, h.ty, h.rid); return true; }
+  if (e.key === 'Enter') { const h = orHits(key, st.q)[0]; e.preventDefault(); e.stopPropagation(); if (h) orAdd(key, h.ty, h.rid); return true; }
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); orPick.delete(key); orPaintTray(key); return true; }
   return false;
 }
@@ -536,7 +547,7 @@ function orSearch(key, v) { orPick.set(key, { q: v, at: false }); orPaintList(ke
 function orSearchKey(e, key) {
   e.stopPropagation();
   if (e.isComposing) return;
-  if (e.key === 'Enter') { e.preventDefault(); const h = objRefHits((orPick.get(key) || {}).q)[0]; if (h) orAdd(key, h.ty, h.rid); }
+  if (e.key === 'Enter') { e.preventDefault(); const h = orHits(key, (orPick.get(key) || {}).q)[0]; if (h) orAdd(key, h.ty, h.rid); }
   if (e.key === 'Escape') { e.preventDefault(); orToggle(key); }
 }
 function orAdd(key, ty, rid) {
@@ -560,7 +571,7 @@ function orButton(key) {
   return `<button type="button" class="btn sm" title="引用截圖、聲音、影片、檔案、議題、任務…" onmousedown="event.preventDefault()" onclick="event.stopPropagation();orToggle('${key}')">${svg('at', 12)} 引用</button>`;
 }
 function orList(key) {
-  const hits = objRefHits((orPick.get(key) || {}).q || '');
+  const hits = orHits(key, (orPick.get(key) || {}).q || '');
   if (!hits.length) return '<div class="rq-empty">找不到符合的物件</div>';
   return hits.map(h => `<button type="button" class="rq-refpick-it" onmousedown="event.preventDefault()" onclick="event.stopPropagation();orAdd('${key}','${esc(h.ty)}','${esc(h.rid)}')">${svg(objRefIcon(h.ty, h.rid), 12)}<span class="k">${esc(objRefLabel(h.ty, h.rid))}</span><span class="n">${esc(objRefName(h.ty, h.rid))}</span><span class="d">${esc(h.ds || '')}</span></button>`).join('');
 }

@@ -9,8 +9,10 @@ import {
   assetScopeViewer,
   assetVisibleAtLevel,
   canReadAssetInProjectScope,
+  financeProjectFolderSet,
   projectLevelForViewer,
 } from "@/lib/services/asset-project-access"
+import { canSeeProjectFinance, isFinanceFolderKind } from "@/lib/services/project-member-access"
 import {
   assertProjectCapability,
 } from "@/lib/services/project-capability.service"
@@ -859,6 +861,12 @@ export async function listProjectFolderTree(
   const root = rows.find((row) => row.kind === "ROOT") ?? null
   const inbox = rows.find((row) => row.kind === "INBOX") ?? null
 
+  // 財務類資料夾（26k · Owner #86）：看不到金額的人連「裡面有幾個檔」都不給
+  const viewer = await assetScopeViewer(workspaceId, profileId)
+  if (!viewer.full && !canSeeProjectFinance(await projectLevelForViewer(viewer, projectId))) {
+    for (const id of await financeProjectFolderSet(rows.map((row) => row.id))) delete counts[id]
+  }
+
   return {
     projectId,
     workspaceId,
@@ -1137,6 +1145,19 @@ export async function moveProjectFolder(
 
   const plan = planFolderMove({ folder, newParent, subtree, siblings, newAncestors })
   if (!plan.ok) throw new ProjectDriveRuleError(plan.code, plan.error)
+  // 26k · Owner #86／#94（安全驗證 B1）：與 commands 的 applyProjectFolder 同一條——舊位置是財務類（自己或任一祖先的用途是
+  // 合約／專案財務）、新位置不是，等於把夾內報價、合約開給「檢視」成員，只有負責人與帶領人能做
+  // 唯一的判斷函式（含已刪的上層夾，安全複驗 SEC2-T4）：不用 rows（只有沒刪的列）推
+  const finance = await financeProjectFolderSet([folder.id, newParent.id])
+  const wasFinance = finance.has(folder.id)
+  const nowFinance = isFinanceFolderKind(folder.kind) || finance.has(newParent.id)
+  if (wasFinance && !nowFinance) {
+    const viewer = await assetScopeViewer(folder.workspaceId, profileId)
+    const level = viewer.full ? "owner" : await projectLevelForViewer(viewer, folder.projectId)
+    if (level !== "owner" && level !== "lead") {
+      throw new ProjectDriveRuleError("finance_move_out", "財務類資料夾只有負責人與帶領人能搬出。")
+    }
+  }
 
   await db.$transaction(async (tx) => {
     await tx.$executeRaw(
@@ -1332,9 +1353,20 @@ export async function fileAssetIntoFolder(
   if (
     !canSeatReadAsset(asset, { workspaceId: folder.workspaceId, seatKeys, profileId }) ||
     !(await canReadAssetInProjectScope(asset, viewer)) ||
-    !assetVisibleAtLevel({ ...asset, projectId: folder.projectId }, targetLevel, viewer)
+    // 目標是財務類資料夾（26k · Owner #86）：歸進去之後自己也得看得到
+    !assetVisibleAtLevel({ ...asset, projectId: folder.projectId, financeFolder: (await financeProjectFolderSet([folder.id])).has(folder.id) }, targetLevel, viewer)
   ) {
     throw new ProjectDriveNotFoundError("找不到這個檔案。")
+  }
+  // 26k · Owner #94：財務類資料夾裡的檔只有負責人與帶領人能搬出（編輯成員可以放入、在財務夾之間搬，不能搬出）
+  if (asset.folderId && !viewer.full) {
+    const fin = await financeProjectFolderSet([asset.folderId, folder.id])
+    if (fin.has(asset.folderId) && !fin.has(folder.id)) {
+      const sourceLevel = asset.projectId === folder.projectId ? targetLevel : asset.projectId ? await projectLevelForViewer(viewer, asset.projectId) : "none"
+      if (sourceLevel !== "owner" && sourceLevel !== "lead") {
+        throw new ProjectDriveRuleError("finance_move_out", "財務資料夾裡的檔只有負責人與帶領人能搬出。")
+      }
+    }
   }
 
   const rows = await loadProjectFolders(folder.projectId)
@@ -1633,7 +1665,7 @@ export async function resolveProjectDriveDownloadUrl(
   const workspaceId = await resolveProjectWorkspaceId(profileId, projectId)
   const asset = await db.operatingAsset.findFirst({
     where: { workspaceId, projectId, objectKey, deletedAt: null },
-    select: { bucket: true, objectKey: true, workspaceId: true, space: true, authorKey: true, authorProfileId: true, projectId: true, sensitivity: true, origin: true },
+    select: { bucket: true, objectKey: true, workspaceId: true, space: true, authorKey: true, authorProfileId: true, projectId: true, sensitivity: true, origin: true, folderId: true },
   })
   if (!asset) throw new ProjectDriveNotFoundError("找不到這個檔案。")
   // 專案範圍（熱修 B3）：沒參與這個專案、或不是帶領人卻要機密檔 → 與「不存在」同一個回應，不簽網址
@@ -1697,8 +1729,10 @@ export async function listFolderContents(
   const viewer = await assetScopeViewer(folder.workspaceId, profileId)
   const level = viewer.full ? "owner" : await projectLevelForViewer(viewer, folder.projectId)
   const seatKeys = viewer.seatKey ? [viewer.seatKey] : []
+  // 財務類資料夾（26k · Owner #86）：「檢視」成員看到的是空夾（與不存在相同）
+  const financeFolder = !canSeeProjectFinance(level) && (await financeProjectFolderSet([folder.id])).has(folder.id)
   const assets = rawAssets
-    .filter((a) => canSeatReadAsset(a, { workspaceId: a.workspaceId, seatKeys, profileId }) && assetVisibleAtLevel(a, level, viewer))
+    .filter((a) => canSeatReadAsset(a, { workspaceId: a.workspaceId, seatKeys, profileId }) && assetVisibleAtLevel({ ...a, financeFolder }, level, viewer))
     .map(({ workspaceId: _w, space: _s, authorKey: _a, authorProfileId: _ap, projectId: _p, sensitivity: _x, origin: _o, ...rest }) => rest)
   return {
     folderId: folder.id,

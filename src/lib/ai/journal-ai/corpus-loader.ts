@@ -7,6 +7,7 @@ import { financeDataFromStore } from "@/lib/ai/tool-library/toolsets/finance"
 import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.service"
 import { companyCommonStore } from "@/lib/services/operating-private-objects"
 import { corpusObjectsFromStore } from "@/lib/ai/object-registry"
+import { isFinanceAssetForAi } from "@/lib/ai/finance-asset"
 
 import { linesFromJournalRows, type ActivityEvent, type JournalCorpus } from "./corpus"
 
@@ -20,6 +21,7 @@ import { linesFromJournalRows, type ActivityEvent, type JournalCorpus } from "./
  * 給 AI 讀會漏行。查詢條件與 store 一字不差（company，或作者本人）。
  *
  * 刻意不載入（RES-037 D2）：薪資（payroll）、銀行對帳（bank）、報帳、收件匣。
+ * 非負責人（與共享對話）另外拿掉金流檔（26k · Owner #88，finance-asset.ts）。
  */
 
 type Row = Record<string, unknown>
@@ -61,8 +63,13 @@ export async function loadJournalCorpus(params: {
 
   const { lines, dayTitles } = linesFromJournalRows(journalRows, (id) => seatByProfile.get(id) ?? (id === viewerProfileId ? viewerKey : "member"))
 
+  // 金流檔（收據照片、交易憑證、確認文件原檔、信用檔案室；26k · Owner #88）：非負責人的公司 AI 不帶，與個人 AI 一致；
+  // 共享對話的答案每個席位都讀得到，負責人問也不帶
+  const ownerSeat = seats.some((s) => s.actor === viewerKey && s.role === "owner")
+  const aiStore =
+    ownerSeat && !companyOnly ? store : { ...store, assets: list(store, "assets").filter((a) => !isFinanceAssetForAi(a)) }
   // 物件型別與「共享對話能不能帶」都在物件登錄（RES-046 ECO-2）；store 已依 viewer 過濾
-  const objects = corpusObjectsFromStore(store, { companyOnly })
+  const objects = corpusObjectsFromStore(aiStore, { companyOnly })
 
   const activity: ActivityEvent[] = list(store, "dayLogs").map((e) => ({ day: str(e.day), at: str(e.t), who: str(e.w), text: str(e.text) }))
 

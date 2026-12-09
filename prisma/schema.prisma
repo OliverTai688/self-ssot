@@ -2858,6 +2858,8 @@ model DriveFolder {
   webViewLink    String?   @map("web_view_link")
   driveModifiedAt DateTime? @map("drive_modified_at")
   removedAt      DateTime? @map("removed_at")
+  /// 26k（Owner #86）財務類標記：null＝照名稱判斷（isFinanceCloudFolder）；true／false＝負責人或帶領人明確標記
+  financeLock    Boolean?  @map("finance_lock")
   lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")

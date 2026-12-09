@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import {
   assetScopeViewer,
   assetVisibleAtLevel,
+  financeProjectFolderSet,
   projectLevelForViewer,
   type AssetScopeViewer,
 } from "@/lib/services/asset-project-access"
@@ -132,7 +133,10 @@ export async function searchProjectLibrary(input: {
     return levels.get(projectId) as ProjectAccessLevel
   }
   const visible: (typeof page)[number][] = []
-  for (const row of page) {
+  // 財務類資料夾（26k · Owner #86）：與 store、下載同一條，「檢視」成員搜不到
+  const financeFolders = viewer.full ? new Set<string>() : await financeProjectFolderSet(page.map((r) => r.folderId))
+  for (const raw of page) {
+    const row = { ...raw, financeFolder: !!raw.folderId && financeFolders.has(raw.folderId) }
     if (!canSeatReadAsset(row, { workspaceId: input.workspaceId, seatKeys, profileId: viewer.profileId })) continue
     const level: ProjectAccessLevel = viewer.full ? "owner" : row.projectId ? await levelOf(row.projectId) : "none"
     if (!assetVisibleAtLevel(row, level, viewer)) continue

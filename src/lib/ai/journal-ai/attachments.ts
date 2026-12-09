@@ -2,6 +2,7 @@ import "server-only"
 
 import type Anthropic from "@anthropic-ai/sdk"
 
+import { companyAiHidesAsset } from "@/lib/ai/finance-asset"
 import { db } from "@/lib/db"
 import { assetScopeViewerFromSeat, canReadAssetInProjectScope, type AssetScopeViewer } from "@/lib/services/asset-project-access"
 import { canReadDriveAsset } from "@/lib/services/drive-asset-access"
@@ -77,6 +78,8 @@ async function load(ref: string, title: string, ctx: HydrateContext): Promise<{ 
   if (!(await canReadAssetInProjectScope(asset, ctx.viewer))) return gone
   // 雲端檔的 project_id 是 null：改依所在資料夾歸屬的專案判定（第 18 輪 B1，只會更嚴）
   if (!(await canReadDriveAsset(asset, ctx.viewer))) return gone
+  // 金流檔（收據照片、交易憑證、確認文件原檔、信用檔案室；26k · Owner #88）：非負責人不換成內容，與「沒有權限」同一句
+  if (companyAiHidesAsset(asset, ctx.seatKeys[0])) return gone
   const name = asset.displayName || title
   const mime = (asset.mimeType ?? "").toLowerCase()
   const ext = extOf(name) || extOf(asset.objectKey)

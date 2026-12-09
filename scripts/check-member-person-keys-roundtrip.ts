@@ -261,7 +261,8 @@ async function main() {
     const lb = await levels(pb.id, KB)
     check("(3) A: P1 edit (explicit), P2 none, P3 edit (own task) — the same on every server path", JSON.stringify(la) === JSON.stringify({ P1: ["edit", "edit", "edit"], P2: ["none", "none", "none"], P3: ["edit", "edit", "edit"] }), la)
     check("(3) B: P1 none (the owner set A, not B), P2 lead, P3 none", JSON.stringify(lb) === JSON.stringify({ P1: ["none", "none", "none"], P2: ["lead", "lead", "lead"], P3: ["none", "none", "none"] }), lb)
-    const storeLevels = (s: Row, key: string) => Object.fromEntries([...memberProjectLevels(s, [key])].filter(([id]) => [P1, P2, P3].includes(id)).map(([id, l]) => [id.slice(-2), l]))
+    // 依專案代號排序再比：store 的專案列沒有固定順序（資料庫裡更新過的列會換位置），比的是每個專案的等級
+    const storeLevels = (s: Row, key: string) => Object.fromEntries([...memberProjectLevels(s, [key])].filter(([id]) => [P1, P2, P3].includes(id)).map(([id, l]) => [id.slice(-2), l] as const).sort(([x], [y]) => x.localeCompare(y)))
     check("(3) the store computes the same levels as the server for A and B", JSON.stringify(storeLevels(sA, KA)) === JSON.stringify({ "-1": "edit", "-2": "none", "-3": "edit" }) && JSON.stringify(storeLevels(sB, KB)) === JSON.stringify({ "-1": "none", "-2": "lead", "-3": "none" }), { a: storeLevels(sA, KA), b: storeLevels(sB, KB) })
     const budgetOf = (s: Row, id: string) => arr(s.projects).find((p) => p.id === id)?.budget
     check("(3) store: A sees P1's budget (edit), B does not", budgetOf(sA, P1) === 1000 && budgetOf(sB, P1) === undefined, { a: budgetOf(sA, P1), b: budgetOf(sB, P1) })

@@ -1,6 +1,7 @@
 import "server-only"
 
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
+import { isFinanceAssetForAi } from "@/lib/ai/finance-asset"
 import { OBJECT_REGISTRY, type RegistryType, type WorkbenchModule } from "@/lib/ai/object-registry"
 import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.service"
 
@@ -11,6 +12,7 @@ import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.se
  *   1. 型別不在物件登錄 → unsupported_object_type
  *   2. 金流物件：成員一律拒絕（不能問、不能當上下文） → finance_object_denied；
  *      任何人要「釘」金流物件 → finance_unpinnable（負責人可以問，但對話不釘在物件上，且走不能分享的金流助理）
+ *      金流檔（收據照片、交易憑證、確認文件原檔、信用檔案室；26k · Owner #88）讀到列之後比照同一條
  *   3. 用 viewer 的權限載入 store（畫面上那一份，operating-store-scope.ts），找不到那一列 → object_not_visible。
  *      「不存在」與「你看不到」回同一個代碼、同一句話。
  *      檔案物件（asset）也是同一份範圍：別的專案的檔、非帶領人的機密檔不在成員的 store 裡
@@ -118,6 +120,13 @@ export async function readableObject(
   const rows = (store as unknown as Record<string, unknown>)[def.storeKey]
   const row = Array.isArray(rows) ? (rows as Row[]).find((r) => r && String(r.id ?? "") === id) : undefined
   if (!row) throw new AiObjectError("object_not_visible")
+  // 金流檔（收據照片、交易憑證、確認文件原檔、信用檔案室；26k · Owner #88）：與金流物件同一條——成員不能問，
+  // 負責人可以問但不釘（走不能分享的金流助理）
+  const financeAsset = def.type === "asset" && isFinanceAssetForAi(row)
+  if (financeAsset) {
+    if (!isOwnerSeat(actor.seatKey)) throw new AiObjectError("finance_object_denied")
+    if (opts.wantPin) throw new AiObjectError("finance_unpinnable")
+  }
   let label = id
   try {
     const entry = (def.toCorpus as (r: Row) => { name?: string })(row)
@@ -125,6 +134,6 @@ export async function readableObject(
   } catch {
     /* 名稱取不到就用代號 */
   }
-  const financial = isFinanceObjectType(type)
-  return { type: def.type, id, label, module: def.module, financial, pinnable: !financial, preset: presetForObjectType(type) }
+  const financial = isFinanceObjectType(type) || financeAsset
+  return { type: def.type, id, label, module: def.module, financial, pinnable: !financial, preset: financeAsset ? "cashflow" : presetForObjectType(type) }
 }

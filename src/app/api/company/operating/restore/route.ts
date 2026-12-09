@@ -9,6 +9,7 @@ import {
   ForbiddenChangeError,
   PeriodClosedError,
   RestoreConflictError,
+  RestoreForbiddenError,
   RestoreNotFoundError,
   restoreOperatingRow,
 } from "@/lib/services/operating-commands.service"
@@ -63,6 +64,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === "Unauthorized") return errorResponse(401, "unauthenticated", "請先登入。")
+    if (error instanceof RestoreForbiddenError) return errorResponse(403, "forbidden", error.message)
     if (error instanceof RestoreNotFoundError) return errorResponse(404, "not_found", error.message)
     if (error instanceof RestoreConflictError) return errorResponse(409, "conflict", error.message)
     if (error instanceof PeriodClosedError) return errorResponse(409, "period_closed", error.message)

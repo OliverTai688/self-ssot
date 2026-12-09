@@ -215,6 +215,47 @@ async function main() {
   const vText = JSON.stringify(v)
   check('#84 檢視：store 裡沒有任何一個檢視專案的金額', ['7084001', '7084002', '7084003', '7084004', '7084005', '7084006', '7084007'].every((n) => !vText.includes(n)))
 
+  // 26k（Owner #86）：財務類資料夾（用途合約／專案財務，或在它底下）裡的檔比照金額——「檢視」不給、「編輯」照給；
+  // 一般資料夾照舊。舊程式（沒有 financeFolder 這一條）會把檢視專案「合約與報價」裡的報價單送出去。
+  const FIN: Record<string, unknown> = {
+    projects: [{ id: 'PRJ-V', t: '檢視專案', owner: 'yz', members: { lily: 'view' } }, { id: 'PRJ-E', t: '編輯專案', owner: 'yz', members: { lily: 'edit' } }],
+    folders: [
+      { id: 'FLD-VR', projectId: 'PRJ-V', parentId: '', kind: 'ROOT', name: '專案硬碟' },
+      { id: 'FLD-VC', projectId: 'PRJ-V', parentId: 'FLD-VR', kind: 'CONTRACT', name: '合約與報價' },
+      { id: 'FLD-VCS', projectId: 'PRJ-V', parentId: 'FLD-VC', kind: 'GENERIC', name: '回簽掃描' },
+      { id: 'FLD-VF', projectId: 'PRJ-V', parentId: 'FLD-VR', kind: 'FINANCE', name: '專案財務' },
+      { id: 'FLD-VG', projectId: 'PRJ-V', parentId: 'FLD-VR', kind: 'GENERIC', name: '會議' },
+      { id: 'FLD-ER', projectId: 'PRJ-E', parentId: '', kind: 'ROOT', name: '專案硬碟' },
+      { id: 'FLD-EC', projectId: 'PRJ-E', parentId: 'FLD-ER', kind: 'CONTRACT', name: '合約與報價' },
+    ],
+    assets: [
+      { id: 'A-VQ', name: '報價單-7086001.pdf', projectId: 'PRJ-V', folderId: 'FLD-VC', origin: 'library', author: 'yz' },
+      { id: 'A-VS', name: '回簽-7086002.pdf', projectId: 'PRJ-V', folderId: 'FLD-VCS', origin: 'library', author: 'yz' },
+      { id: 'A-VB', name: '預算-7086003.xlsx', projectId: 'PRJ-V', folderId: 'FLD-VF', origin: 'library', author: 'yz' },
+      { id: 'A-VG', name: '會議紀錄.docx', projectId: 'PRJ-V', folderId: 'FLD-VG', origin: 'library', author: 'yz' },
+      { id: 'A-VM', name: '自己傳的報價.pdf', projectId: 'PRJ-V', folderId: 'FLD-VC', origin: 'library', author: 'lily' },
+      { id: 'A-EQ', name: '編輯專案報價單.pdf', projectId: 'PRJ-E', folderId: 'FLD-EC', origin: 'library', author: 'yz' },
+    ],
+  }
+  const fv = scopeOperatingStore(FIN, { full: false, seatKeys: ['lily'] }) as Record<string, unknown>
+  const fIds = ((fv.assets || []) as Row[]).map((r) => String(r.id))
+  check('#86 檢視：合約與報價、其子資料夾、專案財務裡的檔都不給', !fIds.includes('A-VQ') && !fIds.includes('A-VS') && !fIds.includes('A-VB'), fIds.join(','))
+  check('#86 檢視：一般資料夾照給；自己上傳的照給（與收據同一條）', fIds.includes('A-VG') && fIds.includes('A-VM'), fIds.join(','))
+  check('#86 編輯：合約與報價裡的檔照給', fIds.includes('A-EQ'), fIds.join(','))
+  check('#86 檢視：store 裡沒有財務資料夾檔的名稱', !/7086001|7086002|7086003/.test(JSON.stringify(fv)))
+  check('#86 資料夾本身照給（畫面標「限參與者」）', ((fv.folders || []) as Row[]).some((f) => f.id === 'FLD-VC'))
+  const fo = scopeOperatingStore(FIN, { full: true, seatKeys: ['yz'] }) as Record<string, unknown>
+  check('#86 負責人照全部', ((fo.assets || []) as Row[]).length === 6)
+  const { financeFolderIds, isFinanceCloudFolder } = await import('../src/lib/services/project-member-access')
+  const tree = financeFolderIds([{ id: 'a', parentId: null, own: false }, { id: 'b', parentId: 'a', own: true }, { id: 'c', parentId: 'b', own: false }, { id: 'd', parentId: 'c', own: false }, { id: 'x', parentId: 'y', own: false }, { id: 'y', parentId: 'x', own: false }])
+  check('#86 財務類往下繼承（孫子也算），上層不受影響，環不會卡住', [...tree].sort().join() === 'b,c,d', [...tree].join())
+  check('#86 雲端資料夾：名稱判斷、明確標記優先、專案資料夾本身不看名稱、_封存 算',
+    isFinanceCloudFolder({ name: '合約 & 報價' }) && isFinanceCloudFolder({ name: '2026 預算' }) && !isFinanceCloudFolder({ name: '會議紀錄' }) &&
+    !isFinanceCloudFolder({ name: '合約', financeLock: false }) && isFinanceCloudFolder({ name: '會議', financeLock: true }) &&
+    !isFinanceCloudFolder({ name: '預算系統專案' }, { root: true }) && isFinanceCloudFolder({ name: '_封存' }))
+  check('#86 雲端資料夾名稱：英文（不分大小寫）與經費、報帳、估價、付款、會計也算財務類',
+    ['Contract', 'Quotes', 'QUOTATION', 'budget 2026', 'Invoices', 'Finance', 'financial', 'Billing', 'payment records', '經費', '報帳', '估價單', '付款', '會計'].every((n) => isFinanceCloudFolder({ name: n })) && !isFinanceCloudFolder({ name: 'Meeting notes' }) && !isFinanceCloudFolder({ name: 'Design' }))
+
   // 成員用過濾後的資料開工作台：每個模組的每個分頁都要畫得出來、不丟錯
   const member = await mount(MEMBER, JSON.parse(JSON.stringify(m)))
   const errors: string[] = []
@@ -247,6 +288,43 @@ async function main() {
   console.error = vOrig
   check('#84 檢視成員逐一打開專案與金流分頁，沒有錯誤、沒有 NaN', vErrors.length === 0 && vNaN.length === 0, [...vErrors.slice(0, 3), ...vNaN].join(' | '))
   viewer.wb.destroy()
+
+  // 26k 畫面驗證（Owner #88）：帶領人 Lily 的 store 看得到歸進專案的收據；公司 AI 的「引用」選單、起手問題、
+  // 釘選晶片都不能列這個檔（伺服器也不讀）。負責人照常。舊程式會把「收據照片_L.jpg」列進引用選單與起手問題。
+  for (const [who, seat] of [['lily', MEMBER], ['yz', OWNER]] as const) {
+    const AI: Record<string, unknown> = {
+      projects: [{ id: 'PRJ-L', t: 'Lily 帶的專案', owner: 'lily' }],
+      assets: [
+        { id: 'AST-RCPT-L', name: '收據照片_L.jpg', kind: 'image', projectId: 'PRJ-L', origin: 'cashflow', author: 'lily', status: 'ready', day: d(2), bornAt: 2 },
+        { id: 'AST-CRED-1', name: '營業登記_信用.pdf', kind: 'pdf', origin: 'library', credit: 'company', author: 'yz', status: 'ready', day: d(2), bornAt: 3 },
+        { id: 'AST-NORM-1', name: '會議紀錄_一般.pdf', kind: 'pdf', origin: 'journal', author: 'lily', status: 'ready', day: d(2), bornAt: 1 },
+      ],
+    }
+    const v = await mount(seat, JSON.parse(JSON.stringify(AI)))
+    try { v.wb.navigate('ai', 0) } catch { /* 沒有 AI 分頁也繼續 */ }
+    await tick(50)
+    try { v.wb.navigate('ai', 0) } catch { /* 對話清單讀完再畫一次 */ }
+    await tick(50)
+    // 起手問題在日誌右側的 AI 分頁（journal-assist）
+    v.wb.navigate('journal', 0); await tick(50)
+    const aiTab = v.all('[data-jd-stab="ai"]')
+    for (const b of aiTab) { b.click(); await tick(50); if (v.all('.ja-q').length) break }
+    const starters = v.all('.ja-q').map((b) => b.textContent || '').join(' | ')
+    v.wb.navigate('ai', 0); await tick(50)
+    const refBtn = v.all('button').find((b) => /^引用截圖/.test(b.getAttribute('title') || '') && !!b.closest('.ja, [class*="ja-"], #jaInput, form, div'))
+    refBtn?.click()
+    await tick(20)
+    const picks = v.all('.rq-refpick-it').map((b) => (b.textContent || '').replace(/\s+/g, ' '))
+    const mine = picks.join(' | ')
+    if (who === 'lily') {
+      check('#88 帶領人（非負責人）的公司 AI 引用選單：有一般檔、沒有收據與信用檔案', !!refBtn && picks.some((t) => t.includes('會議紀錄_一般')) && !/收據照片_L|營業登記_信用/.test(mine), mine.slice(0, 200) || 'no ref button')
+      check('#88 帶領人的起手問題不拿收據當例子（改拿一般檔）', /會議紀錄_一般/.test(starters) && !/收據照片_L/.test(starters), starters.slice(0, 160))
+    } else {
+      check('#88 負責人的公司 AI 引用選單照常列出收據', !!refBtn && /收據照片_L/.test(mine), mine.slice(0, 200) || 'no ref button')
+      check('#88 負責人的起手問題照常（第一個檔）', /收據照片_L/.test(starters), starters.slice(0, 160))
+    }
+    v.wb.destroy()
+  }
 
   console.log(`\n${checks - failed}/${checks} passed`)
   if (failed) process.exit(1)

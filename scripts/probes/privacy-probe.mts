@@ -129,6 +129,11 @@ const KINDS: Record<string, string> = {
   PEERRMD: "另一位成員自己的提醒（26l）",
   PEERAI: "另一位成員沒分享的 AI 對話標題（26l）",
   PEERLINK: "另一位成員的私人連結（26l）",
+  // 26k（Owner #86）：「檢視」專案的財務類資料夾（合約與報價；雲端「合約 & 報價」）裡的檔
+  PVQUOTE: "「檢視」專案硬碟「合約與報價」資料夾裡的報價單（26k · Owner #86）",
+  PVDRVQ: "「檢視」專案雲端資料夾「合約 & 報價」裡的檔（26k · Owner #86）",
+  // 26k（Owner #88）：成員自己的收據照片——store 照給（收件匣），但公司 AI 的語料不能有
+  AIRCPT: "成員自己的收據照片進了公司 AI 語料（26k · Owner #88）",
 }
 
 /**
@@ -413,6 +418,28 @@ async function main() {
   } catch (error) {
     seedErrors.push(`peer rows: ${(error as Error).message.split("\n").slice(-1)[0]}`)
   }
+  // 26k（Owner #86）：「檢視」專案的專案硬碟——根、合約與報價（財務類）；合約與報價裡的報價單是標記
+  await seed("pvfolders", [
+    { collection: "folders", id: `FLD-${TAG}-PVR`, op: "create", after: { id: `FLD-${TAG}-PVR`, projectId: PV, parentId: "", kind: "ROOT", name: "專案硬碟", visibility: "INTERNAL_ONLY", sortOrder: 0, isSystem: true, space: "team", author: "yz", note: "" } },
+    { collection: "folders", id: `FLD-${TAG}-PVC`, op: "create", after: { id: `FLD-${TAG}-PVC`, projectId: PV, parentId: `FLD-${TAG}-PVR`, kind: "CONTRACT", name: "合約與報價", visibility: "INTERNAL_ONLY", sortOrder: 10, isSystem: false, space: "team", author: "yz", note: "" } },
+  ])
+  const pvContract = await db.projectFolder.findFirst({ where: { workbenchRef: `FLD-${TAG}-PVC` }, select: { id: true } })
+  if (!pvContract) seedErrors.push("26k：合約與報價資料夾沒有寫進資料庫")
+  await asset("PVQUOTE", MARK("PVQUOTE"), { projectId: pvId, folderId: pvContract?.id ?? null, filedAt: new Date() })
+  // 26k（Owner #86）：「檢視」專案的雲端資料夾——「合約 & 報價」裡的檔是標記，「會議」裡的檔是對照
+  try {
+    const gd = (k: string) => `GD-${TAG}-${k}`
+    for (const [id, parent, name] of [[gd("R"), null, `${TAG} 檢視專案雲端`], [gd("C"), gd("R"), "合約 & 報價"], [gd("M"), gd("R"), "會議"]] as const) {
+      await db.driveFolder.create({ data: { workspaceId, driveFolderId: id, driveParentId: parent, name } })
+    }
+    if (pvId) await db.projectDriveLink.create({ data: { workspaceId, projectId: pvId, driveFolderId: gd("R"), role: "MAIN", status: "CONFIRMED", source: "HUMAN" } })
+    for (const [k, parent, name] of [["DQ", gd("C"), MARK("PVDRVQ")], ["DM", gd("M"), CTRL("PVDRVM")]] as const) {
+      await db.operatingAsset.create({ data: { workspaceId, refCode: `AST-DRV-${TAG}-${k}`, kind: "pdf", displayName: name, origin: "drive", driveFileId: `G-${TAG}-${k}`, driveParentId: parent, driveMimeType: "application/pdf", status: "ready", space: "personal", authorKey: "drive", bucket: "probe", objectKey: `probe/${TAG}/drive-${k}.pdf` } })
+    }
+  } catch (error) {
+    seedErrors.push(`26k cloud: ${(error as Error).message.split("\n").slice(-1)[0]}`)
+  }
+  // 26k（Owner #88）：成員自己的收據照片＝上面的 MYRCPT（store 照給、是對照）；公司 AI 語料不能有它（AIRCPT 另外檢查）
 
   const sessions: string[] = []
   const drafts: string[] = []
@@ -640,6 +667,17 @@ async function main() {
     leaks.push({ kind, label: KINDS[kind] ?? kind, route: "ai:shared-corpus", url: "loadJournalCorpus(companyOnly)", status: 0, paths: ["corpus"] })
   }
   if (sharedCorpus.includes(CTRL("TASK"))) controlsSeen.add("SHAREDTASK")
+  // 26k（Owner #88）：成員自己的公司 AI 語料不能有自己的收據照片（個人 AI 本來就排除）；共享語料也不能有
+  try {
+    const { loadJournalCorpus } = await import("../../src/lib/ai/journal-ai/corpus-loader")
+    const memberCorpus = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: memberProfile.id, viewerKey: "lily", companyOnly: false, today: new Date().toISOString().slice(0, 10) }))
+    for (const [where, text] of [["ai:member-company-corpus", memberCorpus], ["ai:shared-corpus", sharedCorpus]] as const) {
+      if (text.includes(CTRL("MYRCPT"))) leaks.push({ kind: "AIRCPT", label: KINDS.AIRCPT, route: where, url: "loadJournalCorpus", status: 0, paths: ["corpus"] })
+    }
+    if (memberCorpus.includes(CTRL("PVFILE"))) controlsSeen.add("MEMBERCORPUS")
+  } catch (error) {
+    console.error(`成員的公司 AI 語料組不起來（探針需要更新）：${(error as Error).message.split("\n")[0]}`)
+  }
   // 個人 AI 的私人資料不進公司 AI（第 35 輪）：連負責人自己的公司 AI 語料與這一輪的記憶上下文都不能有
   if (personalLive) {
     try {
@@ -781,7 +819,7 @@ async function main() {
     }
 
     // ---- 報表 ----
-    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "PVTASK", "PVFILE", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", "MYRCPT", ...(personalLive ? ["PAIMINE"] : [])]
+    const expectedControls = ["AGCLOSEDMINE", "TASK", "REMINDER", "PAFILE", "PVTASK", "PVFILE", "PVDRVM", "MEMBERCORPUS", "AISHARED", "SITVMINE", "SITVSUGMINE", "MEDIAMINE", "REVIEW", "THREAD", "SHAREDTASK", "CMTDOC", "MSSHAPE", "MYRCPT", ...(personalLive ? ["PAIMINE"] : [])]
     const blind = expectedControls.filter((c) => !controlsSeen.has(c))
     console.log(`\n隱私探針  本次代號 ${RUN}  路由 ${routes.length}（略過 ${skipped.length}）  請求 ${requests}`)
     for (const s of skipped) console.log(`  略過 ${s.path}：${s.reason}`)
