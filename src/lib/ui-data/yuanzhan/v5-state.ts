@@ -40,7 +40,8 @@ export function operatingToday(now: Date = new Date()): string {
 /** 誰在看這個工作台。由登入身分決定，序列化後交給 v5 runtime。 */
 export interface V5Viewer {
   email: string
-  actor: 'yz' | 'lily'
+  /** 工作台身分（第 26l 輪：每位成員各自一個，負責人是 'yz'）。 */
+  actor: string
   /** 工作台裡的顯示名稱（個人設定可覆寫，否則用 fixtures 的 people）。 */
   name: string
   /** fixtures 裡的原始名稱：個人設定清空時要還原成這個。 */
@@ -92,6 +93,13 @@ export function createV5State(
   /** database 模式下由 operating-store.service 讀回來的實際資料。 */
   store?: Record<string, unknown> | null,
   storeVersion?: number,
+  /**
+   * 第 26l 輪（Owner #90）：目前有效的席位（工作台身分＋顯示名稱）。database 模式用它重建 DB.people——
+   * 每位成員一個人，指派、專案成員、出勤與配置的人名都從這裡來；沒給就沿用原型的兩個人。
+   */
+  people?: ReadonlyArray<{ key: string; name?: string | null; role: 'owner' | 'member' }> | null,
+  /** 已停用的成員（第 26l 輪）：只用來把代號顯示成名字（DB.peopleOff），不進 DB.people、不出現在指派選單。 */
+  peopleOff?: ReadonlyArray<{ key: string; name: string }> | null,
 ): V5State {
   parseUiDataMode(mode)
   // 三軌在清空迴圈之前掛上，empty 模式才會一併被清成空陣列（ARC-040）。
@@ -116,6 +124,25 @@ export function createV5State(
   // fixture 的 2026-09-12 只對 prototype／showcase 有意義；接了資料庫就得用真的今天。
   if (dataSource === 'database') data.today = operatingToday()
 
+  if (dataSource === 'database' && people && people.length) {
+    // 負責人沿用原型的名字與色票（個人設定可覆寫）；成員一人一個，名字用席位表的顯示名稱。
+    const seed = data.people as Record<string, { n: string; s: string; role: string; cls: string }>
+    const next: Record<string, { n: string; s: string; role: string; cls: string }> = { yz: seed.yz }
+    for (const p of people) {
+      if (p.key === 'yz' || p.role === 'owner' || next[p.key]) continue
+      const n = (p.name ?? '').trim() || seed[p.key]?.n || p.key
+      next[p.key] = { n, s: Array.from(n)[0]?.toUpperCase() ?? 'M', role: 'member', cls: 'av-lily' }
+    }
+    ;(data as unknown as Record<string, unknown>).people = next
+    const off: Record<string, { n: string; s: string; role: string; cls: string }> = {}
+    for (const p of peopleOff ?? []) {
+      if (next[p.key] || p.key === 'yz') continue
+      // 只放名字（簡稱取名字後兩字，例如今日脈絡；加「已停用」字樣會被簡稱切成「用）」）
+      off[p.key] = { n: p.name, s: Array.from(p.name)[0]?.toUpperCase() ?? 'M', role: 'member', cls: 'av-lily' }
+    }
+    ;(data as unknown as Record<string, unknown>).peopleOff = off
+  }
+
   if (dataSource === 'database' && store) {
     Object.assign(data as unknown as Record<string, unknown>, store)
     // capacity／timesheet 以人為 key，會被資料庫的 map 整包換掉；還沒有資料列的人就變成 undefined，
@@ -134,8 +161,8 @@ export function createV5State(
       ? (settings.personal['profile.displayName'] as string).trim()
       : ''
     // 身分在伺服器就決定好：runtime 讀到的 DB.me 已經是登入者本人。
-    data.me = seat.actor
-    const seedPerson = data.people[seat.actor]
+    data.me = seat.actor as typeof data.me
+    const seedPerson = (data.people as Record<string, { n: string; s: string; role: string; cls: string } | undefined>)[seat.actor]
     const defaultName = seedPerson?.n ?? seat.email
     if (preferredName && seedPerson) seedPerson.n = preferredName
 

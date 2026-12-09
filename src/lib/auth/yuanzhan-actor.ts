@@ -15,11 +15,58 @@ import { cache } from "react"
 
 import type { PeerAccessKind } from "@/lib/auth/author-identity"
 
+/** 席位表 actor 欄的「角色」：'yz'＝負責人、'lily'＝成員。 */
 export type YuanzhanActorId = "yz" | "lily"
+
+/**
+ * 工作台身分（第 26l 輪 · Owner #90；AUT-011 §2）：一個人一個代號，資料上的 who／owner／memberAccess／
+ * 出勤與配置的 key 都用它。負責人（與共用帳號）是 'yz'；成員各自不同——第一位（遷移時的現任成員）沿用 'lily'，
+ * 之後新增的成員是 'm' 加上席位 id 的前 10 碼。角色另看 role，不從代號猜。
+ */
+export type YuanzhanPersonKey = string
+
+export const MEMBER_ROLE_ACTOR = "lily"
+export const LEGACY_MEMBER_KEY = "lily"
+const PERSON_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/
+
+/**
+ * 成員席位沒有存代號時的代號：'m'＋席位 id 前 10 碼（穩定）。full＝'m'＋前 31 碼（32 字元，格式上限）：前 10 碼跟別人撞號時用
+ * （新增席位與 migration 回填都會先查有沒有人用了）。
+ */
+export function derivedMemberKey(seatId: string, full = false): string {
+  const hex = seatId.replace(/[^0-9a-f]/gi, "").toLowerCase()
+  return "m" + hex.slice(0, full ? MEMBER_KEY_LONG_HEX : MEMBER_KEY_SHORT_HEX)
+}
+
+/** 代號長度（第 26l 輪安全修正）：短＝10 碼；撞號時的長代號＝31 碼，'m'＋31＝32 字元，剛好是工作台身分格式的上限。
+ *  migration（20261209130000）的 substr 用同樣的 10／31。 */
+export const MEMBER_KEY_SHORT_HEX = 10
+export const MEMBER_KEY_LONG_HEX = 31
+
+/** 存在席位表的成員代號是否可用（不能是負責人的 'yz'、要合 memberAccess 的格式）。 */
+export function isValidMemberKey(value: unknown): value is string {
+  return typeof value === "string" && value !== "yz" && PERSON_KEY_PATTERN.test(value)
+}
+
+/**
+ * 席位表一列 → 工作台身分。負責人與共用帳號用 actor 本身；成員用存的 member_key，沒有就用 derivedMemberKey。
+ */
+export function seatPersonKey(row: { id: string; actor: string | null; canSwitchActor: boolean; memberKey?: string | null }): YuanzhanPersonKey | null {
+  if (row.actor !== "yz" && row.actor !== "lily") return null
+  // 第 26l 輪安全修正：可切換視角的共用帳號一律當負責人（'yz'）。它本來就拿完整資料；若照 actor 給 'lily'，
+  // 會跟持有 'lily' 的成員撞成同一個工作台身分（成員被當成共用帳號、或共用帳號被當成那位成員）。
+  if (row.actor === "yz" || row.canSwitchActor) return "yz"
+  if (row.memberKey == null || row.memberKey === "") return derivedMemberKey(row.id)
+  // 存了卻不合格式的代號：不靜默退回短代號（可能跟別人撞成同一個身分），當作沒有席位（拒絕）
+  return isValidMemberKey(row.memberKey) ? row.memberKey : null
+}
 
 export type YuanzhanSeat = {
   email: string
-  actor: YuanzhanActorId
+  /** 工作台身分（每人一個，見 YuanzhanPersonKey）。負責人是 'yz'。 */
+  actor: YuanzhanPersonKey
+  /** 席位表上的顯示名稱（成員名單、畫面上的人名）。環境變數的席位沒有。 */
+  name?: string | null
   /** owner 由 actor 推導（與 runtime 的 isOwner() 同一個定義），不獨立設定以免兩邊不一致。 */
   role: "owner" | "member"
   /** 共用帳號才為 true：可在介面上切換公司／員工視角。 */
@@ -40,11 +87,12 @@ function isActorId(value: string): value is YuanzhanActorId {
   return (ACTOR_IDS as string[]).includes(value)
 }
 
-function toSeat(entry: { email: string; actor: YuanzhanActorId; canSwitchActor: boolean }): YuanzhanSeat {
+function toSeat(entry: { email: string; actor: YuanzhanActorId; canSwitchActor: boolean }, key: YuanzhanPersonKey = entry.canSwitchActor ? "yz" : entry.actor): YuanzhanSeat {
   return {
     email: entry.email,
-    actor: entry.actor,
-    role: entry.actor === "yz" ? "owner" : "member",
+    actor: key,
+    // 角色跟著工作台身分：負責人與可切換視角的共用帳號（一律 'yz'）是 owner
+    role: key === "yz" ? "owner" : "member",
     canSwitchActor: entry.canSwitchActor,
     // 環境變數的席位沒有「看其他成員的…」（只有席位表能設）；形狀與表裡的席位一致
     peerAccess: [],
@@ -53,6 +101,7 @@ function toSeat(entry: { email: string; actor: YuanzhanActorId; canSwitchActor: 
 
 /**
  * 解析 `YUANZHAN_SEATS`：`email:actor[:switch]`，以逗號分隔。
+ * 第 26l 輪：好幾位成員（actor lily、非共用帳號）時，第一位是 'lily'，之後依序 'lily2'、'lily3'…（環境變數沒有席位 id）。
  * 例：`taioliver688@gmail.com:yz,lilyzuo405@gmail.com:lily,team.yzedtech@gmail.com:yz:switch`
  * 格式錯誤不丟例外——席位設定壞掉不應該讓整個工作台打不開，而是退回預設名單。
  */
@@ -60,19 +109,16 @@ export function parseYuanzhanSeatsEnv(raw: string | undefined | null): YuanzhanS
   if (!raw) return []
 
   const seats: YuanzhanSeat[] = []
+  let members = 0
   for (const entry of raw.split(",")) {
     const [email, actor, flag] = entry.trim().split(":").map((part) => part.trim())
     if (!email || !email.includes("@") || !actor || !isActorId(actor)) {
       console.warn(`[yuanzhan] 略過無法解析的席位設定："${entry.trim()}"`)
       continue
     }
-    seats.push(
-      toSeat({
-        email: email.toLowerCase(),
-        actor,
-        canSwitchActor: (flag ?? "").toLowerCase() === "switch",
-      }),
-    )
+    const canSwitchActor = (flag ?? "").toLowerCase() === "switch"
+    const key = canSwitchActor ? "yz" : actor === "lily" ? (++members === 1 ? LEGACY_MEMBER_KEY : `${LEGACY_MEMBER_KEY}${members}`) : actor
+    seats.push(toSeat({ email: email.toLowerCase(), actor, canSwitchActor }, key))
   }
   return seats
 }
@@ -80,7 +126,7 @@ export function parseYuanzhanSeatsEnv(raw: string | undefined | null): YuanzhanS
 /** 環境變數（或預設名單）裡的席位。只給 bootstrap 與「表仍為空」的後備用。 */
 export function getYuanzhanSeatsFromEnv(): YuanzhanSeat[] {
   const configured = parseYuanzhanSeatsEnv(process.env.YUANZHAN_SEATS)
-  return configured.length > 0 ? configured : DEFAULT_SEATS.map(toSeat)
+  return configured.length > 0 ? configured : DEFAULT_SEATS.map((entry) => toSeat(entry))
 }
 
 /* ── 席位快取（第 32 輪，Owner #30、#46；安全驗證第一次修正）──────────────────────
@@ -211,6 +257,20 @@ export function getYuanzhanSeats(): YuanzhanSeat[] {
   return getYuanzhanSeatsFromEnv()
 }
 
+/**
+ * 工作台身分 → 顯示名稱（與工作台 DB.people 同一份來源，第 26l 輪）。負責人沿用原型的名字；
+ * 成員用席位表的顯示名稱，沒有就用代號（舊的 'lily' 是「Lily」）。共用帳號不代表任何人，不列。
+ */
+export function seatDisplayNames(): Map<string, string> {
+  const names = new Map<string, string>([["yz", "戴宇星"], [LEGACY_MEMBER_KEY, "Lily"]])
+  for (const seat of getYuanzhanSeats()) {
+    if (seat.canSwitchActor || seat.role === "owner") continue
+    if (seat.name?.trim()) names.set(seat.actor, seat.name.trim())
+    else if (!names.has(seat.actor)) names.set(seat.actor, seat.actor)
+  }
+  return names
+}
+
 /** 沒有席位就是 null：可以登入 Personal OS，但進不了公司營運工作台。 */
 export function resolveYuanzhanSeat(email: string | null | undefined): YuanzhanSeat | null {
   if (!email) return null
@@ -223,7 +283,10 @@ export type YuanzhanSeatView = {
   id: string | null
   email: string
   displayName: string | null
+  /** 席位表的角色欄（'yz'｜'lily'）。 */
   actor: YuanzhanActorId
+  /** 工作台身分（第 26l 輪）：成員各自不同。 */
+  key: YuanzhanPersonKey
   role: "owner" | "member"
   canSwitchActor: boolean
   status: "ACTIVE" | "DISABLED"

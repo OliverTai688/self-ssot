@@ -117,7 +117,7 @@ function ownerLabel(email: string | null): string {
   const lower = email.toLowerCase()
   if (lower === DEFAULT_DRIVE_ACCOUNT_EMAIL) return "團隊"
   const seat = getYuanzhanSeats().find((s) => s.email === lower)
-  if (seat) return seat.actor === "lily" ? "Lily" : "Owner"
+  if (seat) return seat.role === "owner" ? "Owner" : seat.name || "成員"
   return "外部"
 }
 
@@ -243,7 +243,13 @@ export async function getCloudFileHistory(input: { workspaceId: string; projectI
 /* 寫                                                                   */
 /* ------------------------------------------------------------------ */
 
-type WriteContext = { workspaceId: string; projectId: string; seat: "yz" | "lily"; api: DriveOrganizerApi; confirmShared?: boolean }
+type WriteContext = { workspaceId: string; projectId: string; seat: string; api: DriveOrganizerApi; confirmShared?: boolean }
+
+/** 操作者的稱呼（第 26l 輪：成員各自有名字，不再一律寫 Lily）。 */
+function seatLabel(seat: string): string {
+  if (seat === "yz") return "Owner"
+  return getYuanzhanSeats().find((s) => s.actor === seat)?.name || "成員"
+}
 
 function requireShared(scope: CloudScope, folderIds: string[], confirmed: boolean | undefined) {
   if (!confirmed && folderIds.some((id) => scope.shared.has(id))) {
@@ -272,7 +278,7 @@ async function audit(ctx: WriteContext, row: { kind: string; targetId: string; t
           fileCount: 1,
           status: "done",
           doneAt: new Date(),
-          checkNote: `${ctx.seat === "yz" ? "Owner" : "Lily"} 在專案頁操作`,
+          checkNote: `${seatLabel(ctx.seat)} 在專案頁操作`,
         },
       })
       return
@@ -414,7 +420,7 @@ export async function setCloudSensitivity(ctx: WriteContext & { id: string; leve
   if (from === ctx.level) return { id: ctx.id, level: ctx.level }
   await db.operatingAsset.update({
     where: { id: asset.id },
-    data: { sensitivity: ctx.level, sensitivitySource: "human", sensitivityReason: `${ctx.seat === "yz" ? "Owner" : "Lily"} 在專案頁改為${SENSITIVITY_LABEL[ctx.level]}` },
+    data: { sensitivity: ctx.level, sensitivitySource: "human", sensitivityReason: `${seatLabel(ctx.seat)} 在專案頁改為${SENSITIVITY_LABEL[ctx.level]}` },
   })
   await audit(ctx, { kind: "set_sensitivity", targetId: ctx.id, toPath: pathOf(scope, asset.driveParentId as string), fromParentId: asset.driveParentId, toParentId: asset.driveParentId, oldName: from, newName: ctx.level })
   return { id: ctx.id, level: ctx.level }

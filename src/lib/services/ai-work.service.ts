@@ -1,5 +1,7 @@
 import "server-only"
 
+import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
+
 import { db } from "@/lib/db"
 import type { DriveToolClient, DriveToolFile } from "@/lib/ai/tool-library/toolsets/drive"
 import { getProjectCloudView } from "@/lib/services/drive-cloud.service"
@@ -24,10 +26,9 @@ import { AiNotFoundError, AiStateError, monthCloseOf, ownedSession, toSessionVie
 
 type CloudView = Awaited<ReturnType<typeof getProjectCloudView>>
 
-const DRIVE_SEATS = new Set(["yz", "lily"])
-
-function driveSeat(actor: AiActor): "yz" | "lily" | null {
-  return DRIVE_SEATS.has(actor.seatKey) ? (actor.seatKey as "yz" | "lily") : null
+/** 有席位的人（負責人或成員）才看得到雲端資料夾。第 26l 輪：成員的工作台身分各自不同，從席位表查，不比固定代號。 */
+function driveSeat(actor: AiActor): string | null {
+  return getYuanzhanSeats().some((s) => s.actor === actor.seatKey && (s.role === "owner" || s.role === "member")) ? actor.seatKey : null
 }
 
 /** 這個人在這個專案的雲端資料夾（看不到回 null；不分「不存在」與「沒權限」）。 */

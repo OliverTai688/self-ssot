@@ -2,7 +2,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { resolveCurrentUser } from "@/lib/services/auth.service"
 import { createLoginPath } from "@/lib/auth/redirect"
-import { resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
+import { getYuanzhanSeats, resolveYuanzhanSeat } from "@/lib/auth/yuanzhan-actor"
 import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { findOperatingWorkspaceId, loadOperatingStore } from "@/lib/services/operating-store.service"
 import { wasPresented } from "@/lib/services/viewer-gate"
@@ -11,6 +11,7 @@ import { readUiDataMode } from "@/lib/config/ui-data-mode"
 import { operatingSettingsCatalog, loadOperatingSettings } from "@/lib/services/operating-settings.service"
 import { parseUiDataMode } from "@/lib/ui-data/yuanzhan/mode"
 import { createV5State } from "@/lib/ui-data/yuanzhan/v5-state"
+import { listInactiveMemberPeople } from "@/lib/services/yuanzhan-seat.service"
 import { V5Desktop } from "@/components/yuanzhan/v5/desktop"
 
 export const dynamic = "force-dynamic"
@@ -88,6 +89,10 @@ export default async function OperatingPage() {
         dataSource,
         store,
         storeVersion,
+        // 第 26l 輪（Owner #90）：每位有效成員一個人（共用帳號不代表任何人，不列）
+        getYuanzhanSeats().filter((s) => !s.canSwitchActor).map((s) => ({ key: s.actor, name: s.name ?? null, role: s.role })),
+        // 已停用成員：只把代號顯示成名字，不進指派選單
+        dataSource === "database" ? await listInactiveMemberPeople() : [],
       )}
     />
   )

@@ -230,3 +230,6 @@
 .fb-amthist>div{display:flex;align-items:center;gap:6px}
 .fb-loglist{margin:4px 0 0;padding-left:18px;color:var(--text-2,#99a2af)}
 .fb-loglist b{font-weight:500;color:var(--text,#e9ecf1)}
+/* 第 26l 輪：「其他成員」唯讀表在手機寬度不要把日期與交件人折成兩行；項目欄可以折 */
+.fb-peer td:nth-child(1),.fb-peer td:nth-child(3),.fb-peer td:nth-child(4){white-space:nowrap}
+.fb-peer td:nth-child(2){overflow-wrap:anywhere}

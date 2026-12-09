@@ -37,6 +37,7 @@ import {
   PROBE_OWNER_EMAIL,
   PROBE_PEER_EMAIL,
   PROBE_SEATS,
+  PROBE_PEER_KEY,
   REPO_ROOT,
   parseArgs,
   pointEnvAtDb,
@@ -121,6 +122,13 @@ const KINDS: Record<string, string> = {
   PEERPRIV: "另一位成員私人空間的檔案（26j）",
   PEERINTAKE: "另一位成員的收件（26j）",
   PEERLIB: "另一位成員的私人文件庫檔案（26j）",
+  // 26l（Owner #90 同時多位有效成員）：另一位成員以人為界的集合
+  PEERREIMB: "另一位成員的報帳（26l · Owner #90）",
+  PEERTS: "另一位成員的出勤（26l）",
+  PEERCAP: "另一位成員的週配置（26l）",
+  PEERRMD: "另一位成員自己的提醒（26l）",
+  PEERAI: "另一位成員沒分享的 AI 對話標題（26l）",
+  PEERLINK: "另一位成員的私人連結（26l）",
 }
 
 /**
@@ -137,6 +145,8 @@ const NUM_KINDS: Record<string, { label: string; value: number }> = {
   PVCYCLE: { label: "「檢視」專案的期預算（26h）", value: 1_700_000_000 + Math.floor(Math.random() * 99_999_999) },
   PVCTTOTAL: { label: "「檢視」專案的合約總額（26h）", value: 1_800_000_000 + Math.floor(Math.random() * 99_999_999) },
   PVTXNAMT: { label: "「檢視」專案的交易金額（26h）", value: 1_900_000_000 + Math.floor(Math.random() * 99_999_999) },
+  // 26l（Owner #90）：另一位成員的薪資試算底薪
+  PEERPAY: { label: "另一位成員的薪資試算（26l）", value: 2_000_000_000 + Math.floor(Math.random() * 99_999_999) },
 }
 for (const [k, v] of Object.entries(NUM_KINDS)) KINDS[k] = v.label
 const numHit = (body: string, n: number) => new RegExp(`(?<![0-9])${n}(?![0-9])`).test(body)
@@ -206,9 +216,18 @@ async function main() {
   const periodId = `2032-${String(1 + Math.floor(Math.random() * 12)).padStart(2, "0")}`
   const chId = `CH-${TAG}`
 
+  // 第 26l 輪：另一位成員的 Profile 先建好（專案的成員設定與共享語料的交集要認得到他；乾淨庫上晚建會讓 SHAREDTASK 對照失明）
+  const peerProfile = await db.profile.upsert({
+    where: { email: PROBE_PEER_EMAIL },
+    create: { email: PROBE_PEER_EMAIL, fullName: "Probe Peer", role: "PARTNER" },
+    update: {},
+    select: { id: true },
+  })
   await seed("projects", [
     { collection: "projects", id: PX, op: "create", after: project(PX, `${TAG} 不參與專案`) },
-    { collection: "projects", id: PA, op: "create", after: project(PA, `${TAG} 參與專案`) },
+    // 26l（Owner #90）：AI 共享對話的語料是所有成員可見範圍的交集；另一位成員也加進參與專案（檢視），
+    // 共享語料的對照（SHAREDTASK）才有交集可看——否則兩位成員各自的專案沒有交集，共享語料本來就該是空的
+    { collection: "projects", id: PA, op: "create", after: { ...project(PA, `${TAG} 參與專案`), members: { [PROBE_PEER_KEY]: "view" } } },
     { collection: "projects", id: PV, op: "create", after: { ...project(PV, `${TAG} 檢視專案`), members: { lily: "view" }, budget: NUM_KINDS.PVBUDGET.value } },
   ])
   // 26h：「檢視」專案——任務與期照給（對照），期的預算、交易、合約不給（標記）
@@ -372,21 +391,25 @@ async function main() {
   // 26h：歸進「檢視」專案的收據照片（標記）；同一個專案的一般文件（對照，檢視成員照看）
   await asset("PVRCPT", MARK("PVRCPT"), { origin: "cashflow", kind: "image", mimeType: "image/jpeg", projectId: pvId })
   await asset("PVFILE", CTRL("PVFILE"), { projectId: pvId })
-  // 26j（Owner #85）：另一位成員（同樣是 lily 席位）的東西＝標記；探針成員自己的收據＝對照
-  const peerProfile = await db.profile.upsert({
-    where: { email: PROBE_PEER_EMAIL },
-    create: { email: PROBE_PEER_EMAIL, fullName: "Probe Peer", role: "PARTNER" },
-    update: {},
-    select: { id: true },
-  })
-  const peer = { authorKey: "lily", authorProfileId: peerProfile.id }
+  // 26j（Owner #85）：另一位成員的東西＝標記；探針成員自己的收據＝對照（另一位成員的 Profile 在建專案之前就建好，見上方）
+  // 第 26l 輪：另一位成員有自己的工作台身分（PROBE_PEER_KEY）；作者 Profile 也是他的
+  const peer = { authorKey: PROBE_PEER_KEY, authorProfileId: peerProfile.id }
   await asset("PEERRCPT", MARK("PEERRCPT"), { ...peer, origin: "cashflow", kind: "image", mimeType: "image/jpeg" })
   await asset("PEERUPLD", MARK("PEERUPLD"), { ...peer, projectId: pxId })
   await asset("PEERPRIV", MARK("PEERPRIV"), { ...peer, space: "personal" })
   await asset("MYRCPT", CTRL("MYRCPT"), { authorKey: "lily", authorProfileId: memberProfile.id, origin: "cashflow", kind: "image", mimeType: "image/jpeg" })
   try {
-    await db.operatingIntakeItem.create({ data: { workspaceId, workbenchRef: `IN-${MARK("PEERINTAKE")}`, actorKey: "lily", actorProfileId: peerProfile.id, title: MARK("PEERINTAKE"), amount: 120, status: "draft" } })
-    await db.operatingLibraryFile.create({ data: { workspaceId, workbenchRef: `LIB-${MARK("PEERLIB")}`, name: MARK("PEERLIB"), space: "personal", authorKey: "lily", authorProfileId: peerProfile.id, tags: MARK("PEERLIB"), versions: [] } })
+    await db.operatingIntakeItem.create({ data: { workspaceId, workbenchRef: `IN-${MARK("PEERINTAKE")}`, actorKey: PROBE_PEER_KEY, actorProfileId: peerProfile.id, title: MARK("PEERINTAKE"), amount: 120, status: "draft" } })
+    await db.operatingLibraryFile.create({ data: { workspaceId, workbenchRef: `LIB-${MARK("PEERLIB")}`, name: MARK("PEERLIB"), space: "personal", authorKey: PROBE_PEER_KEY, authorProfileId: peerProfile.id, tags: MARK("PEERLIB"), versions: [] } })
+    // 26l（Owner #90）：另一位成員的報帳、薪資試算、出勤、週配置、自己的提醒、沒分享的 AI 對話、私人連結
+    await db.operatingReimbursement.create({ data: { workspaceId, workbenchRef: `RMB-${MARK("PEERREIMB")}`, actorKey: PROBE_PEER_KEY, title: MARK("PEERREIMB"), amount: 77, status: "已送" } })
+    // 薪資試算一人一列、沒有文字欄（清除時掃不到代號）：用 upsert，重跑時換成這次的數字
+    await db.operatingPayrollDraft.upsert({ where: { workspaceId_actorKey: { workspaceId, actorKey: PROBE_PEER_KEY } }, create: { workspaceId, actorKey: PROBE_PEER_KEY, baseAmount: NUM_KINDS.PEERPAY.value }, update: { baseAmount: NUM_KINDS.PEERPAY.value, deletedAt: null } })
+    await db.operatingTimesheet.create({ data: { workspaceId, actorKey: PROBE_PEER_KEY, weeks: [{ wk: MARK("PEERTS"), from: "2026-12-07", days: [], est: 0, st: "draft" }] } })
+    await db.operatingCapacityPlan.create({ data: { workspaceId, actorKey: PROBE_PEER_KEY, allocations: [[MARK("PEERCAP"), 50, null]] } })
+    await db.operatingReminder.create({ data: { workspaceId, workbenchRef: `RMD-${MARK("PEERRMD")}`, targetKey: PROBE_PEER_KEY, setByKey: PROBE_PEER_KEY, text: MARK("PEERRMD"), status: "scheduled", remindAt: new Date(Date.now() + 86400e3) } })
+    await db.operatingAiSession.create({ data: { workspaceId, ownerId: peerProfile.id, ownerKey: PROBE_PEER_KEY, title: MARK("PEERAI"), titleAuto: false, model: "probe", agent: "journal", lastMessageAt: new Date() } })
+    await db.operatingDocObject.create({ data: { workspaceId, workbenchRef: `LNK-${MARK("PEERLINK")}`, kind: "link", title: MARK("PEERLINK"), authorKey: PROBE_PEER_KEY, payload: { url: `https://example.test/${MARK("PEERLINK")}`, space: "personal" } } })
   } catch (error) {
     seedErrors.push(`peer rows: ${(error as Error).message.split("\n").slice(-1)[0]}`)
   }

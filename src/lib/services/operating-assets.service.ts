@@ -153,6 +153,16 @@ export type FinalizeResult =
   | { ok: false; code: "missing" | "size_mismatch"; error: string }
 
 /**
+ * 上傳的完成、重試、標失敗只給「發起這次上傳的人」與負責人（第 26l 輪 · 26j 安全驗證 NB1）。
+ * 讀得到不等於能動它：團隊空間的檔全員看得到，但別人還在傳的檔不該被別人重開、完成或標成失敗。
+ * 本人以上傳者的 Profile 為準（舊列沒有 Profile 退回工作台身分，author-identity.ts）。
+ */
+function canSettleUpload(asset: { authorKey: string | null; authorProfileId?: string | null }, who: { seatKeys: string[]; profileId?: string | null; isOwnerSeat?: boolean }): boolean {
+  if (who.isOwnerSeat) return true
+  return isOwnAuthor({ authorKey: asset.authorKey, authorProfileId: asset.authorProfileId ?? null }, { profileId: who.profileId ?? null, seatKeys: who.seatKeys })
+}
+
+/**
  * 只有 HeadObject 對得起來，狀態才會變 ready。
  *
  * 大小對不上就是 failed：截斷的檔案比沒有檔案更糟 —— 後者看得出來，前者會被當成好的。
@@ -162,6 +172,7 @@ export async function finalizeAsset(params: {
   assetId: string
   seatKeys: string[]
   profileId?: string | null
+  isOwnerSeat?: boolean
 }): Promise<FinalizeResult> {
   const asset = await db.operatingAsset.findFirst({
     where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null },
@@ -170,6 +181,7 @@ export async function finalizeAsset(params: {
   if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys, profileId: params.profileId })) {
     throw new AssetForbiddenError()
   }
+  if (!canSettleUpload(asset, params)) throw new AssetForbiddenError("只有上傳的人或負責人可以完成這次上傳。")
   if (asset.status === "ready") {
     // 重送 finalize 不是錯誤：網路重試會造成這件事。回報現狀即可。
     return { ok: true, asset }
@@ -217,6 +229,7 @@ export async function reopenAssetUpload(params: {
   assetId: string
   seatKeys: string[]
   profileId?: string | null
+  isOwnerSeat?: boolean
 }) {
   const asset = await db.operatingAsset.findFirst({
     where: { id: params.assetId, workspaceId: params.workspaceId, deletedAt: null },
@@ -225,6 +238,7 @@ export async function reopenAssetUpload(params: {
   if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys, profileId: params.profileId })) {
     throw new AssetForbiddenError()
   }
+  if (!canSettleUpload(asset, params)) throw new AssetForbiddenError("只有上傳的人或負責人可以重新上傳這個檔。")
   // 還停在 uploading 也收：分頁被關掉、連 failed 都來不及回報時就是這個狀態。
   if (asset.status === "ready") throw new AssetStateError("這個檔案已經上傳完成。")
   if (asset.status === "failed" && !canTransitionAsset("failed", "uploading")) throw new AssetStateError()
@@ -301,9 +315,17 @@ export async function setAssetCreditCategory(params: {
   return { ok: true as const, asset: updated }
 }
 
-export async function failAsset(params: { workspaceId: string; assetId: string }) {
+export async function failAsset(params: { workspaceId: string; assetId: string; seatKeys: string[]; profileId?: string | null; isOwnerSeat?: boolean }) {
+  // 第 26l 輪：只有上傳的人與負責人能把它標成失敗；找不到、看不到、別人的一律當作沒這回事（不透露存在與否）
+  const asset = await db.operatingAsset.findFirst({
+    where: { id: params.assetId, workspaceId: params.workspaceId, status: "uploading", deletedAt: null },
+    select: { id: true, workspaceId: true, space: true, authorKey: true, authorProfileId: true },
+  })
+  if (!asset) return
+  if (!canSeatReadAsset(asset, { workspaceId: params.workspaceId, seatKeys: params.seatKeys, profileId: params.profileId })) return
+  if (!canSettleUpload(asset, params)) throw new AssetForbiddenError("只有上傳的人或負責人可以取消這次上傳。")
   await db.operatingAsset.updateMany({
-    where: { id: params.assetId, workspaceId: params.workspaceId, status: "uploading" },
+    where: { id: asset.id, workspaceId: params.workspaceId, status: "uploading" },
     data: { status: "failed" },
   })
 }

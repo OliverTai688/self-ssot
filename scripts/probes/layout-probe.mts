@@ -18,7 +18,7 @@
  * 用法：
  *   pnpm ops:probes:layout -- --url http://127.0.0.1:3013/company/operating
  *        [--widths 1440,1180] [--modules 日誌,金流] [--json <檔>] [--write-baseline] [--strict] [--shots <目錄>]
- *        [--actor lily]   ← 共用帳號的示範站：每次載入後用帳號選單「用 Lily 的視角看」切成成員再量（26i fix3）
+ *        [--actor member]  ← 共用帳號的示範站：每次載入後用帳號選單「用 X 的視角看」切成成員再量（26i fix3；26l 起不比名字，lily 同義；給名字則另外比對）
  * Playwright 快取的瀏覽器不在時自動改用系統 Chrome。
  */
 import fs from "node:fs"
@@ -173,14 +173,19 @@ async function settle(page: Page) {
   }
 }
 
-/** 共用帳號切成某個人的視角（帳號選單「用 X 的視角看」）；找不到就中止，免得用錯身分量出假的 PASS。 */
+/**
+ * 共用帳號切成成員的視角（帳號選單「用 X 的視角看」）；找不到就中止，免得用錯身分量出假的 PASS。
+ * 第 26l 輪：成員改用席位的顯示名稱，不再一律叫「Lily」——`--actor lily`／`--actor member` 不比名字，
+ * 直接按帳號選單裡唯一的切換鈕，切完以角色（右下帳號鈕顯示「員工」）確認；給其他值時另外要求按鈕上有那個名字。
+ */
 async function switchActor(page: Page) {
-  const name = ACTOR === "lily" ? "Lily" : ACTOR
+  const byName = ACTOR !== "lily" && ACTOR !== "member" ? ACTOR : ""
   await inRoot(page, "r.querySelector('#userBtn')?.click()")
   await page.waitForTimeout(250)
-  const ok = await inRoot<boolean>(page, "const b = [...r.querySelectorAll('.acct-i')].find((x) => (x.textContent || '').includes('用 ' + a + ' 的視角看')); if (!b) return false; b.click(); return true", name)
-  if (!ok && !(await inRoot<boolean>(page, "return (r.querySelector('#userBtn')?.textContent || '').includes(a)", name))) throw new Error(`切不到「${name}」的視角（--actor 要對共用帳號的示範站跑）`)
+  await inRoot<boolean>(page, "const b = [...r.querySelectorAll('.acct-i')].find((x) => /用 .+ 的視角看/.test(x.textContent || '') && (!a || (x.textContent || '').includes(a))); if (!b) return false; b.click(); return true", byName)
   await settle(page)
+  const ok = await inRoot<boolean>(page, "const t = r.querySelector('#userBtn')?.textContent || ''; return /員工|成員/.test(t) && (!a || t.includes(a))", byName)
+  if (!ok) throw new Error(`切不到成員視角${byName ? "「" + byName + "」" : ""}（--actor 要對共用帳號的示範站跑）`)
 }
 
 async function main() {

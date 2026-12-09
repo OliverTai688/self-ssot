@@ -11,7 +11,6 @@ import { db } from "@/lib/db"
 import type { AuthenticatedUser } from "@/lib/services/auth.service"
 import { restoreOperatingRow } from "@/lib/services/operating-commands.service"
 import { maskFinanceNumbers, FINANCE_MASK } from "@/lib/ai/journal-ai/finance-mask"
-import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { PRIVATE_AUDIT_COLLECTIONS, type AuditRowValues, type AuditValues } from "@/lib/services/operating-audit-values"
 import { memberProjectLevels } from "@/lib/services/operating-store-scope"
 import { presentStoreForViewer, type GateViewer } from "@/lib/services/viewer-gate"
@@ -122,10 +121,11 @@ export async function readContextFor(viewer: AuditViewer, workspace: string): Pr
   if (viewer.owner) return { viewer, full: true, gate: null, visible: null }
   try {
     const { loadOperatingStoreWithPrivacy } = await import("@/lib/services/operating-store.service")
-    const visible = (await loadOperatingStoreWithPrivacy(workspace, viewer.profileId)).store as Record<string, unknown>
-    const seatKeys = [viewer.actorKey]
-    const ownerSeats = [...new Set(getYuanzhanSeats().filter((seat) => seat.role === "owner").map((seat) => seat.actor))]
-    return { viewer, full: false, gate: { full: false, seatKeys, ownerSeats, org: null, levels: memberProjectLevels(visible, seatKeys) }, visible }
+    // 第 26l 輪（26j NB4）：關卡情境用 store 同一份（作者 Profile、打開的「看其他成員的…」、組織設定），不另外拼一個少了作者資訊的
+    const loaded = await loadOperatingStoreWithPrivacy(workspace, viewer.profileId)
+    const visible = loaded.store as Record<string, unknown>
+    const seatKeys = loaded.viewerSeatKeys.length ? loaded.viewerSeatKeys : [viewer.actorKey]
+    return { viewer, full: false, gate: { ...loaded.viewer, full: false, seatKeys, levels: memberProjectLevels(visible, seatKeys) }, visible }
   } catch (error) {
     console.warn("[audit-trail] viewer store unavailable", error)
     return { viewer, full: false, gate: null, visible: null }

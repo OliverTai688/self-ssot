@@ -310,6 +310,41 @@ function fbSentTable() {
     return `<tr><td>${esc(fbDay(x.d))}</td><td>${esc(x.t)}</td><td class="num">${x.amt != null ? nt(x.amt) : '—'}</td><td><span class="ssot-st ${st.tone}" title="${esc(fbStepsTip(r))}">${esc(st.label)}</span></td><td class="num ssot-dim">${paid || (days != null ? days + ' 天' : '')}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
+/* 收件匣「其他成員」唯讀分頁（第 26l 輪 · Owner #92；AUT-011 §3）：只有負責人替這位成員打開「看其他成員的收據與收件」
+   （store.viewerPeer 有 receipts）才出現；列的是伺服器標 peer 的收件（交件人只給顯示名稱、作者欄清空），只能看、不能改。
+   沒權限時伺服器根本不送這些列，分頁也不畫。 */
+const fbPeerOn = () => !isOwner() && Array.isArray(DB.viewerPeer) && DB.viewerPeer.includes('receipts');
+const fbPeerRows = () => (DB.intake || []).filter(x => x && x.peer && x.st !== 'discarded').sort((a, b) => (b.at || 0) - (a.at || 0));
+const FB_PEER_ST = { draft: '待補', posted: '已入帳' };
+function fbPeerSeg() {
+  const on = !!S.fc.peer, n = fbPeerRows().length;
+  const seg = (peer, label) => `<button type="button" class="${on === peer ? 'on' : ''}" aria-pressed="${on === peer}" data-fb-peer-tab="${peer ? 'peer' : 'mine'}" ${bind('click', () => { S.fc.peer = peer; S.fc.sheet = ''; render(); })}>${label}</button>`;
+  return `<span class="cf-seg fb-peer-seg" role="group" aria-label="誰的收件">${seg(false, '我的')}${seg(true, '其他成員' + (n ? ' ' + n : ''))}</span>`;
+}
+function fbPeerTable() {
+  const rows = fbPeerRows();
+  if (!rows.length) return '<div class="fb-peer-empty" data-fb-peer-empty>其他成員還沒有交件。</div>';
+  return `<table class="fb-mini fb-peer" data-fb-peer><thead><tr><th>日期</th><th>項目</th><th>交件人</th><th class="num">金額</th><th>狀態</th><th></th></tr></thead><tbody>${rows.map(x => `<tr data-fb-peer-row="${esc(x.id)}"><td>${esc(fbDay(x.d) || '—')}</td><td>${esc(x.t || '（未命名）')}</td><td>${esc(x.peerName || '其他成員')}</td><td class="num">${x.amt != null ? nt(x.amt) : '—'}</td><td><span class="ssot-st muted">${esc(FB_PEER_ST[x.st] || '已送出')}</span></td><td class="num">${x.file ? `<button type="button" class="btn sm" ${bind('click', () => cfOpenIntakeFile(x.id))}>${svg('eye', 12)} 收據</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
+}
+const fbBaseInboxBar = cfInboxBar;
+cfInboxBar = function () {
+  if (!fbPeerOn()) { S.fc.peer = false; return fbBaseInboxBar(); }
+  if (S.fc.peer) return `<div class="cf-deck-h"><span class="cf-deck-t">其他成員的收件</span><span class="ssot-st muted" data-fb-readonly>${svg('lock', 11)} 唯讀</span><span class="sp"></span>${fbPeerSeg()}</div>`;
+  return fbBaseInboxBar().replace('<span class="sp"></span>', '<span class="sp"></span>' + fbPeerSeg());
+};
+/* 手機（375）的收件匣是「拍照首頁」，沒有標題列；被打開權限的成員在「我的收單」上方也看得到同一組切換（與 820 一致）。 */
+const fbBaseFcHome = fcHome;
+fcHome = function () {
+  const html = fbBaseFcHome();
+  if (!fbPeerOn()) return html;
+  return html.replace('<div class="fc-sec-h">我的收單', `<div class="fc-sec-h fb-peer-home" data-fb-peer-home>${fbPeerSeg()}</div><div class="fc-sec-h">我的收單`);
+};
+const fbBaseInboxView = cfInboxView;
+cfInboxView = function () {
+  if (fbPeerOn() && S.fc.peer) return cfDeck(cfInboxBar(), fbPeerTable());
+  return fbBaseInboxView();
+};
+
 /* 退回補件的原因：成員在卡片（與清單的檢查器）最上面看到。 */
 const fbBaseFields = fcFields;
 fcFields = function (x, onEnter) {

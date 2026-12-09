@@ -1,8 +1,9 @@
 /**
  * 成員身分分開（第 26j 輪 · Owner #85；設計 AUT-011）。
  *
- * 工作台身分（authorKey／actorKey：'yz'｜'lily'）是「角色」，所有成員都是 'lily'。
- * 以作者為界的東西（收據照片、上傳的檔、收件、私人文件）改以「上傳者的 Profile.id」判斷本人：
+ * 工作台身分（authorKey／actorKey）：26j 時所有成員都是 'lily'；第 26l 輪（Owner #90）起每位成員有自己的代號
+ * （yuanzhan-actor.ts 的 seatPersonKey）。以作者為界的東西（收據照片、上傳的檔、收件、私人文件）仍以
+ * 「上傳者的 Profile.id」為最後判準：
  *
  *   - 列上有 Profile.id：只有那個 Profile 是本人。
  *   - 列上沒有（舊列；遷移時對不到唯一的成員）：退回工作台身分比對——與遷移前完全一樣，

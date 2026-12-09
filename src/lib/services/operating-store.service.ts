@@ -2,7 +2,7 @@ import "server-only"
 
 import { storedSource } from "@/lib/services/milestone-source"
 import { ownAuthorWhere, peerMemberWhere } from "@/lib/auth/author-identity"
-import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
+import { getYuanzhanSeats, seatDisplayNames } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { blockIds, classifyPrivateDocObjects, classifyRequestScope, docObjectBlockIds, docRefFloor, hideOthersPersonalRequests, hidePrivateDocObjects, redactCommentLineOrigins, redactRequestOrigins } from "@/lib/services/operating-private-objects"
 import { editorRowIds } from "@/lib/services/operating-store-scope"
@@ -168,7 +168,7 @@ export async function loadOperatingStore(workspaceId: string, viewerProfileId: s
 export async function loadOperatingStoreWithPrivacy(
   workspaceId: string,
   viewerProfileId: string,
-): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string>; editorRows: () => Record<string, Set<string>>; viewerSeatKeys: string[]; commonViewer: () => GateViewer }> {
+): Promise<{ store: OperatingStore; privateDocOwners: Map<string, string>; editorRows: () => Record<string, Set<string>>; viewerSeatKeys: string[]; commonViewer: () => GateViewer; viewer: GateViewer }> {
   const seats = getYuanzhanSeats()
   const profiles = await db.profile.findMany({
     where: { email: { in: seats.map((seat) => seat.email) } },
@@ -177,7 +177,6 @@ export async function loadOperatingStoreWithPrivacy(
   const seatByProfile = seatKeyMap(profiles)
   const viewerSeatKeys = [seatByProfile.get(viewerProfileId)].filter((key): key is string => Boolean(key))
   // 負責人或可切換身分的共用帳號拿完整資料；其他人只拿自己該看的（operating-store-scope.ts）
-  const viewerSeats = seats.filter((seat) => viewerSeatKeys.includes(seat.actor))
   const ownerSeats = [...new Set(seats.filter((seat) => seat.role === "owner").map((seat) => seat.actor))]
   // 第 26j 輪（Owner #85）：同一個工作台身分可能有好幾位成員——「這位檢視者」的席位以 email 找，不用 actor 找
   const viewerEmail = profiles.find((p) => p.id === viewerProfileId)?.email.toLowerCase() ?? ""
@@ -186,7 +185,8 @@ export async function loadOperatingStoreWithPrivacy(
   const ownAuthor = ownAuthorWhere({ profileId: viewerProfileId, seatKeys: viewerSeatKeys })
   const ownIntake = ownAuthorWhere({ profileId: viewerProfileId, seatKeys: viewerSeatKeys }, { key: "actorKey", pid: "actorProfileId" })
   const viewerScope: GateViewer = {
-    full: viewerSeats.some((seat) => seat.role === "owner" || seat.canSwitchActor),
+    // 第 26l 輪安全修正：完整資料只看「這位檢視者自己的席位」（以 email 找），不看同代號的其他席位
+    full: !!viewerOwnSeat && (viewerOwnSeat.role === "owner" || viewerOwnSeat.canSwitchActor),
     seatKeys: viewerSeatKeys,
     profileId: viewerProfileId,
     peer: viewerPeer,
@@ -372,18 +372,36 @@ export async function loadOperatingStoreWithPrivacy(
    * 也不會被送回伺服器。
    */
   const journal: Record<string, unknown> = {}
-  const journalPeer: Record<string, unknown> = {}
+  /**
+   * 第 26l 輪（Owner #90）：別人的日誌依作者分本——`journalPeers[作者的工作台身分][日期]`。
+   * 之前只有一本 `journalPeer`（以日期當鍵），好幾位成員同一天都寫時會互相蓋掉，負責人右欄標頭是 A、內容卻是 C。
+   * 範圍：負責人（與共用帳號）拿每一位的公司日誌；成員只拿負責人那幾本（右欄只有負責人那一篇，維持原本的畫面）。
+   * 對不到工作台身分的作者（停用、沒有席位）不送。
+   */
+  const journalPeers: Record<string, Record<string, unknown>> = {}
   // 個人空間的那一本：查詢已經只取得到自己的 private 列，這裡再擋一次，別人的不可能進來。
   const privateJournal: Record<string, unknown> = {}
+  const viewerKey = viewerSeatKeys[0] ?? ""
   for (const row of journalRows) {
     const entry = { title: row.title ?? iso(row.onDate), blocks: row.blocks }
     if (row.visibility === "private") {
       if (row.authorId === viewerProfileId) privateJournal[iso(row.onDate)] = entry
       continue
     }
-    if (row.authorId === viewerProfileId) journal[iso(row.onDate)] = entry
-    else journalPeer[iso(row.onDate)] = entry
+    if (row.authorId === viewerProfileId) {
+      journal[iso(row.onDate)] = entry
+      continue
+    }
+    const key = seatByProfile.get(row.authorId)
+    if (!key || key === viewerKey) continue
+    if (!viewerScope.full && !ownerSeats.includes(key)) continue
+    ;(journalPeers[key] ??= {})[iso(row.onDate)] = entry
   }
+  // 舊形狀（還沒換新的工作台分頁）：右欄那一位的那一本——與舊畫面的 jPeerKey 同一位（DB.people 裡第一位不是自己的人：
+  // 負責人看到的是第一位成員、成員看到的是負責人）。只有一位成員時與之前完全一樣。
+  const peerOrder = [...ownerSeats, ...seats.filter((seat) => seat.role !== "owner" && !seat.canSwitchActor).map((seat) => seat.actor)]
+  const legacyPeerKey = peerOrder.find((key) => key !== viewerKey) ?? ""
+  const journalPeer: Record<string, unknown> = journalPeers[legacyPeerKey] ?? {}
 
   const repos: Record<string, unknown> = {}
   for (const row of repoRows) {
@@ -1026,6 +1044,7 @@ export async function loadOperatingStoreWithPrivacy(
 
     journal,
     journalPeer,
+    journalPeers,
     privateJournal,
     repos,
     capacity,
@@ -1099,6 +1118,8 @@ export async function loadOperatingStoreWithPrivacy(
     assets: new Map(assetRows.map((row) => [row.refCode, row.authorProfileId ?? null])),
     intake: new Map(intakeRows.filter((row) => row.workbenchRef).map((row) => [row.workbenchRef as string, row.actorProfileId ?? null])),
   }
+  // 第 26l 輪（Owner #92）：「只能看」的別人的列寫交件人的名字
+  viewerScope.names = seatDisplayNames()
   // 過濾前的快照（字串）：editors 只給過濾前後一字不差的列（editorRowIds，第 33 輪 E33）
   const rawRows = snapshotCollections(store)
   const visible = stripOthersClosedNotices(redactCommentLineOrigins(redactRequestOrigins(
@@ -1111,7 +1132,8 @@ export async function loadOperatingStoreWithPrivacy(
   // AI 共享對話：所有非負責人席位可見集合的交集（viewer-gate.ts commonViewerFor）
   const memberSeats = [...new Set(seats.filter((seat) => seat.role !== "owner").map((seat) => seat.actor))]
   const commonViewer = () => commonViewerFor(scoped as Record<string, unknown>, memberSeats, { org: viewerScope.org, ownerSeats })
-  return { store: scoped, privateDocOwners, editorRows: () => editorRowIds(rawRows, scoped as Record<string, unknown>, viewerScope), viewerSeatKeys, commonViewer }
+  // viewer：這位檢視者的關卡情境（含作者 Profile、打開的「看其他成員的…」、名字）。稽核讀取用同一份（第 26l 輪 · 26j NB4）
+  return { store: scoped, privateDocOwners, editorRows: () => editorRowIds(rawRows, scoped as Record<string, unknown>, viewerScope), viewerSeatKeys, commonViewer, viewer: viewerScope }
 }
 
 /**

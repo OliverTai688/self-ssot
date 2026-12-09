@@ -17,7 +17,8 @@ import { removeSpine, syncMilestone, syncOccasion, syncSession } from "@/lib/ser
 import { mergeRequestPayload } from "@/lib/services/operating-request-merge"
 import { SOFT_DELETE_RESTORE_DAYS, currentSoftDeleteScope, delegateNameOf, primaryKeyOf, withSoftDeleteScope, type SoftDeleteScope } from "@/lib/soft-delete"
 import { REJECTED_MAX_PER_BATCH, REJECTED_RATE_PER_MIN, auditCollections, auditEntity, auditStub, recordReadBack, rejectedRecently, rejectedValues } from "@/lib/services/operating-audit-values"
-import { canEditProjectFiles, canViewProject, normalizeMemberAccess, participatingTaskWhere, projectAccessLevel } from "@/lib/services/project-member-access"
+import { canEditProjectFiles, canViewProject, normalizeMemberAccess } from "@/lib/services/project-member-access"
+import { loadProjectAccessLevel } from "@/lib/services/project-access-level"
 import { UNDO_MESSAGES, UndoRefusedError, assertUndoAllowed } from "@/lib/services/operating-undo.service"
 import {
   APPLY_PRIORITY,
@@ -507,9 +508,8 @@ async function projectAccess(ctx: ApplyContext, projectId: string): Promise<Proj
   if (isOwnerActor(ctx)) return { inWorkspace: true, lead: true, participant: true, viewer: true }
   const lead = project.ownerId === actorProfileId(ctx)
   // 參與＝可以整理（PROJ-03）：負責人明確設成「檢視」的人不能寫；沒設定的照舊看有沒有自己負責的工作。
-  const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[ctx.actorKey] ?? null
-  const hasTask = !lead && !explicit && !!(await q().projectTask.findFirst({ where: participatingTaskWhere(projectId, ctx.actorKey), select: { id: true } }))
-  const level = projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
+  // 第 26l 輪：等級由 project-access-level.ts 算（與雲端資料夾、下載授權同一個函式；同一筆命令的交易裡讀）
+  const level = await loadProjectAccessLevel({ workspaceId: ctx.workspaceId, profileId: actorProfileId(ctx), seatKey: ctx.actorKey, owner: false }, projectId, { client: q() })
   const participant = canEditProjectFiles(level)
   // 看得到這個專案（含負責人設成「檢視」的人）：專案備註串（P-18）用這一條。
   return { inWorkspace: true, lead, participant, viewer: canViewProject(level) }
@@ -1127,7 +1127,9 @@ async function applyProject(change: RowChange, ctx: ApplyContext): Promise<void>
   }
   // 參與者與權限（PROJ-03）：只有負責人寫得進去；成員送來的一律不理，列裡沒帶就不動。
   const access: { memberAccess?: Prisma.InputJsonValue } = {}
-  if (isOwnerActor(ctx) && "members" in row) access.memberAccess = normalizeMemberAccess(row.members, [...ctx.actors.keys()])
+  // 第 26l 輪：白名單是有效席位的工作台身分（含還沒登入、還沒有 Profile 的新成員），不再只認有 Profile 的人——
+  // 否則負責人替剛加入的成員設的專案權限會被靜默丟掉。共用帳號（yz）本來就不需要設。
+  if (isOwnerActor(ctx) && "members" in row) access.memberAccess = normalizeMemberAccess(row.members, [...new Set([...ctx.actors.keys(), ...getYuanzhanSeats().filter((seat) => !seat.canSwitchActor).map((seat) => seat.actor)])])
   const profile = { ...profileCore, ...money, ...access }
 
   await q().operatingProjectProfile.upsert({
@@ -2493,10 +2495,12 @@ async function applyComment(change: RowChange, ctx: ApplyContext): Promise<void>
     if (unchanged) return
     throw new ForbiddenChangeError("只能修改自己的留言。")
   }
+  // 第 26l 輪：既有留言的作者沿用資料庫值（本人改內容時也不能把作者換成別人）
+  const keptAuthor = existingComment ? existingComment.authorKey : authorKey
   const data = {
     workspaceId: ctx.workspaceId,
-    authorId: (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
-    authorKey,
+    authorId: (keptAuthor ? ctx.actors.get(keptAuthor) : undefined) ?? null,
+    authorKey: keptAuthor,
     workbenchRef: change.id,
     targetType,
     targetRef: str(row.parent) ?? str(row.blockId) ?? "",
@@ -2560,6 +2564,8 @@ async function applyRequest(change: RowChange, ctx: ApplyContext): Promise<void>
       throw new ForbiddenChangeError("只有發問的人與被問的人可以更新這個請求。")
     }
     if (questionChanged && existingReq.fromKey !== ctx.actorKey) throw new ForbiddenChangeError("問題本身只有發問的人能改。")
+    // 第 26l 輪：發問的人是誰不能改（發問的人自己也不能把問題轉成別人的名義）
+    if (existingReq.fromKey !== fromKey) throw new ForbiddenChangeError("發問的人不能更改。")
   }
 
   // 合併而不是覆蓋（規則見 operating-request-merge.ts）。這一列雙方都會整列寫回來，
@@ -2867,7 +2873,8 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
     title: str(row.title) ?? "（未命名）",
     titleAuto: row.titleAuto !== false,
     onDate: toDateOnly(row.day),
-    authorKey: str(row.author),
+    // 第 26l 輪：既有物件的作者沿用資料庫值（作者本人也不能把物件轉成別人的名義）
+    authorKey: existingDoc ? existingDoc.authorKey : str(row.author),
     payload: toJson(
       { collapsed: row.collapsed === true, secs: row.secs ?? [], ...(agenda ? { agenda } : {}) },
       {},
@@ -2876,7 +2883,7 @@ async function applyDocObject(change: RowChange, ctx: ApplyContext): Promise<voi
   // 可見度（CAI-PRIV-2）：召喚時所在的日誌空間。舊版工作台不帶 space，那就不動（空值由讀取端推導）。
   // 建立時照帶；之後只有作者自己送的才改 —— 別人改不了，免得把作者的公司物件藏起來。
   const visibility = row.space === "personal" ? "private" : row.space === "team" ? "company" : undefined
-  const mayChange = visibility !== undefined && str(row.author) === ctx.actorKey
+  const mayChange = visibility !== undefined && (existingDoc ? existingDoc.authorKey : str(row.author)) === ctx.actorKey
   await q().operatingDocObject.upsert({
     where: { id },
     create: { id, ...data, ...(visibility ? { visibility } : {}) },
@@ -3010,14 +3017,30 @@ function toHttpUrl(value: unknown): URL | null {
  */
 async function applyLinkObject(change: RowChange, ctx: ApplyContext): Promise<void> {
   const id = rowUuid("links", change.id)
+  // 第 26l 輪安全修正（比照 applyDocObject）：作者由伺服器認定，不收工作台送來的 author。
+  //   - 新建：只能用自己的名義（送來別人的 author 一律拒）。
+  //   - 改、刪：作者本人；團隊連結另外負責人可以（與畫面 formLink 的「作者或負責人」一致）；
+  //     私人連結只有作者本人，負責人也不行（讀取端本來就只給作者）。沒有作者的舊團隊連結照畫面規則誰都能整理。
+  //   - 作者不能改；別人（負責人）整理團隊連結時不能改它的空間（不能把別人的連結藏進私人）。
+  //   - 刪除經 db 的軟刪除（operating_doc_objects 有 deleted_at，30 天內可還原）。
+  const existing = await q().operatingDocObject.findFirst({ where: { id, workspaceId: ctx.workspaceId, kind: LINK_KIND }, select: { authorKey: true, payload: true } })
+  const existingSpace = existing && ((existing.payload ?? {}) as Record<string, unknown>).space === "personal" ? "personal" : "team"
+  const mine = !!existing && !!existing.authorKey && existing.authorKey === ctx.actorKey
+  if (existing && !mine) {
+    if (existingSpace === "personal") throw new ForbiddenChangeError("這是別人的私人連結，只有建立的人能修改或刪除。")
+    if (existing.authorKey && !isOwnerActor(ctx)) throw new ForbiddenChangeError("只有建立的人或負責人可以修改或刪除這個連結。")
+  }
   if (change.op === "delete") {
     await q().operatingDocObject.deleteMany({ where: { id, workspaceId: ctx.workspaceId, kind: LINK_KIND } })
     return
   }
 
   const row = (change.after ?? {}) as Record<string, unknown>
+  if (!existing && str(row.author) !== ctx.actorKey) throw new ForbiddenChangeError("連結只能用自己的名義建立。")
   const url = toHttpUrl(row.url)
   if (!url) throw new Error(`link ${change.id} has no usable http(s) url`)
+  const authorKey = existing ? existing.authorKey : ctx.actorKey
+  const space = existing && !mine ? existingSpace : row.space === "personal" ? "personal" : "team"
 
   const data = {
     workspaceId: ctx.workspaceId,
@@ -3027,13 +3050,13 @@ async function applyLinkObject(change: RowChange, ctx: ApplyContext): Promise<vo
     title: (str(row.title) ?? url.host).slice(0, 300),
     titleAuto: row.titleAuto !== false,
     onDate: toDateOnly(row.day),
-    authorKey: str(row.author),
+    authorKey,
     payload: toJson(
       {
         url: url.toString(),
         note: str(row.note) ?? "",
         // 私人日誌裡貼的連結只有作者讀得到，與檔案物件同一條規則。
-        space: row.space === "personal" ? "personal" : "team",
+        space,
         bornAt: typeof row.bornAt === "number" && Number.isFinite(row.bornAt) ? row.bornAt : Date.now(),
       },
       {},
@@ -3066,11 +3089,12 @@ async function applyDayLog(change: RowChange, ctx: ApplyContext): Promise<void> 
   const onDate = toDateOnly(row.day)
   if (!onDate) throw new Error(`day log ${change.id} has no usable day`)
 
-  const actorKey = str(row.w)
   // JRN-12：脈絡只記自己做的事。別人的列跟著送回來就略過。
   const existingLog = await q().operatingDayLog.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { actorKey: true } })
   if (existingLog && existingLog.actorKey !== ctx.actorKey) return
-  if (!existingLog && actorKey !== ctx.actorKey) throw new ForbiddenChangeError("今日脈絡只能記自己的事。")
+  if (!existingLog && str(row.w) !== ctx.actorKey) throw new ForbiddenChangeError("今日脈絡只能記自己的事。")
+  // 第 26l 輪：作者由伺服器認定（新列＝送出的人、既有列沿用），不收送來的 w
+  const actorKey = existingLog ? existingLog.actorKey : ctx.actorKey
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -3112,7 +3136,8 @@ async function applyTodayIssue(change: RowChange, ctx: ApplyContext): Promise<vo
   const onDate = toDateOnly(row.day)
   if (!onDate) throw new Error(`today issue ${change.id} has no usable day`)
 
-  const authorKey = str(row.author)
+  // 第 26l 輪：作者由伺服器認定（新列＝送出的人、既有列沿用），標的人不能把議題轉成別人的名義
+  const authorKey = existingIssue ? existingIssue.authorKey : ctx.actorKey
   const data = {
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
@@ -3177,8 +3202,8 @@ async function ownUploadedAsset(ctx: ApplyContext, objectKey: string): Promise<b
 }
 
 /**
- * 新收件的交件人 Profile：自己交的＝送出命令的人；負責人替成員建立（核准代墊）時，那個工作台身分只有一位才對得到人，
- * 對不到（好幾位成員同一個身分）就留空，退回席位比對（與遷移前一樣），不猜。
+ * 新收件的交件人 Profile：自己交的＝送出命令的人；負責人替成員建立（核准代墊）時，依那筆報帳的工作台身分找人。
+ * 第 26l 輪（Owner #90）起每位成員有自己的工作台身分，所以這裡對得到是哪一位；對不到（停用、共用帳號）就留空、不猜。
  */
 function intakeAuthorProfile(ctx: ApplyContext, who: string): string | null {
   if (who === ctx.actorKey) return ctx.profileId
@@ -3882,7 +3907,8 @@ async function applyProjectFolder(change: RowChange, ctx: ApplyContext): Promise
     // ROOT 與 INBOX 永遠是系統資料夾，無論前端怎麼送。
     isSystem: row.isSystem === true || kind === "ROOT" || kind === "INBOX",
     space: str(row.space) === "personal" ? "personal" : "team",
-    createdByProfileId: (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
+    // 第 26l 輪：既有資料夾的建立者沿用資料庫值（私人資料夾的「本人」靠它判斷，不能被改成別人）
+    createdByProfileId: before ? before.createdByProfileId : (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
     note: str(row.note),
     // 重新出現在工作台的 store 裡＝使用者把它救回來了。
     deletedAt: null,
@@ -4168,7 +4194,8 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
     throw new ForbiddenChangeError("這個頻道是唯讀的鏡射，站內不能往裡面發訊息。")
   }
 
-  const authorKey = str(row.w) ?? str(row.author)
+  // 第 26l 輪：既有訊息的作者沿用資料庫值（自己的訊息改內容時也不能換成別人的名義）
+  const authorKey = existing ? existing.authorKey : str(row.w) ?? str(row.author)
   const replyRef = str(row.replyTo)
 
   const data = {
@@ -4176,7 +4203,7 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
     projectId: channel.projectId,
     workspaceId: ctx.workspaceId,
     workbenchRef: change.id,
-    authorProfileId: (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
+    authorProfileId: existing ? existing.authorProfileId : (authorKey ? ctx.actors.get(authorKey) : undefined) ?? null,
     authorKey,
     authorExternalRef: str(row.externalAuthor),
     authorDisplayName: str(row.authorName),
@@ -4197,7 +4224,8 @@ async function applyChatMessage(change: RowChange, ctx: ApplyContext): Promise<v
 
   await guardRevive("ProjectChatMessage", existing, id, ctx)
   if (!isOwnerActor(ctx)) {
-    if (!existing && data.authorKey && data.authorKey !== ctx.actorKey) {
+    // 第 26l 輪：新訊息一定要是自己的名義（不收沒有作者的訊息）
+    if (!existing && data.authorKey !== ctx.actorKey) {
       throw new ForbiddenChangeError("訊息只能用自己的名義送出。")
     }
     if (!mine) {

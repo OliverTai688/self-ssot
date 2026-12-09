@@ -69,10 +69,19 @@ function objRefChip(ref, bid, i) {
 }
 
 /** 引用選單的候選：沿用 @ 引用的同一份清單（mentionHits），只留物件、不留人。 */
+/* 引用選單（AI 對話、請求、議題的「引用」）：第 26l 輪（26j 畫面驗收 NB）沒打字時每類最多 5 筆、整體 10 筆，
+ * 檔案先列自己的、再列團隊的，負責人打開「看其他成員的…」才看得到的別人的檔排最後（不再擠掉自己的）。 */
+const OBJ_REF_MAX = 10;
 function objRefHits(q) {
   return (typeof mentionHits === 'function' ? mentionHits(q || '') : [])
     .filter(h => h && h.ty && h.rid && h.ty !== 'person')
-    .slice(0, 8);
+    .slice(0, OBJ_REF_MAX);
+}
+/** 檔案的排序層：0 自己的、1 團隊的、2 只能看的別人的（peer） */
+function objMentionOwnRank(h) {
+  if (h.ty !== 'asset') return 1;
+  const a = (DB.assets || []).find(x => x.id === h.rid) || {};
+  return a.peer ? 2 : a.author === DB.me ? 0 : 1;
 }
 
 /* ---------- 一之二、日誌正文的 @ 選單：物件不能被帳本擠掉 ----------
@@ -110,7 +119,7 @@ mentionHits = function (q) {
   const out = [];
   keys.forEach(k => {
     const list = groups.get(k);
-    if (OBJ_MENTION_RECENT[k]) list.sort((a, b) => objMentionAt(b) - objMentionAt(a));
+    if (OBJ_MENTION_RECENT[k]) list.sort((a, b) => objMentionOwnRank(a) - objMentionOwnRank(b) || objMentionAt(b) - objMentionAt(a));
     out.push(...list.slice(0, per));
   });
   return out.slice(0, OBJ_MENTION_MAX);

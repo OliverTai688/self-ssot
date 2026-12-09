@@ -8,7 +8,8 @@ import { readOperatingDataSource } from "@/lib/config/operating-data-source"
 import { requireUser } from "@/lib/services/auth.service"
 import { OPERATING_WORKSPACE_SLUG } from "@/lib/services/operating-commands.service"
 import { findOperatingWorkspaceId } from "@/lib/services/operating-store.service"
-import { canEditProjectFiles, normalizeMemberAccess, participatingTaskWhere, projectAccessLevel, type ProjectAccessLevel } from "@/lib/services/project-member-access"
+import { loadProjectAccessLevel } from "@/lib/services/project-access-level"
+import { canEditProjectFiles, type ProjectAccessLevel } from "@/lib/services/project-member-access"
 import { db } from "@/lib/db"
 
 export const noStoreHeaders = { "Cache-Control": "private, no-store, max-age=0" }
@@ -43,7 +44,8 @@ export async function resolveDriveOwner(): Promise<DriveOwnerActor | NextRespons
   return { profileId: user.id, workspaceId }
 }
 
-export type DriveMemberActor = { profileId: string; workspaceId: string; seat: "yz" | "lily" }
+/** seat：工作台身分（第 26l 輪：每位成員各自一個；負責人是 'yz'）。 */
+export type DriveMemberActor = { profileId: string; workspaceId: string; seat: string }
 
 /**
  * 專案頁的雲端資料夾（RES-047 D5）：Owner 與 Lily 兩個席位可以看與管理。
@@ -58,7 +60,8 @@ export async function resolveDriveMember(): Promise<DriveMemberActor | NextRespo
   }
   const seat = resolveYuanzhanSeat(user.email)
   if (!seat) return driveErrorResponse(403, "no_seat", "這個帳號沒有營運工作台席位。")
-  if (seat.actor !== "yz" && seat.actor !== "lily") return driveErrorResponse(403, "not_allowed", "這個席位不能管理雲端資料夾。")
+  // 角色看 role，不看代號（第 26l 輪：成員的工作台身分各自不同）
+  if (seat.role !== "owner" && seat.role !== "member") return driveErrorResponse(403, "not_allowed", "這個席位不能管理雲端資料夾。")
   if (readOperatingDataSource() !== "database") {
     return driveErrorResponse(403, "source_not_database", "這個環境是預覽模式，看不到公司雲端。")
   }
@@ -73,17 +76,8 @@ export async function resolveDriveMember(): Promise<DriveMemberActor | NextRespo
  * 負責人在專案頁「成員」設定的照設定；沒設定但有自己負責的工作＝可以整理；其餘看不到。
  */
 export async function projectDriveAccess(actor: DriveMemberActor, projectId: string): Promise<ProjectAccessLevel> {
-  if (actor.seat === "yz") return "owner"
-  const project = await db.project.findUnique({
-    where: { id: projectId },
-    select: { ownerId: true, workspaceId: true, operatingProfile: { select: { memberAccess: true } } },
-  })
-  if (!project || (project.workspaceId && project.workspaceId !== actor.workspaceId)) return "none"
-  const lead = project.ownerId === actor.profileId
-  const explicit = normalizeMemberAccess(project.operatingProfile?.memberAccess)[actor.seat] ?? null
-  const hasTask =
-    !lead && !explicit && !!(await db.projectTask.findFirst({ where: participatingTaskWhere(projectId, actor.seat), select: { id: true } }))
-  return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
+  // 第 26l 輪：與寫入守門、下載授權同一個函式（project-access-level.ts）
+  return loadProjectAccessLevel({ workspaceId: actor.workspaceId, profileId: actor.profileId, seatKey: actor.seat, owner: actor.seat === "yz" }, projectId)
 }
 
 /**

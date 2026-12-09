@@ -71,7 +71,7 @@ import {
 } from "@/lib/ai/note-commands/session-draft"
 import { expandRule } from "@/lib/ui-data/yuanzhan/operating-spine"
 import { taipeiClock, taipeiDay } from "@/lib/ai/daily-notes/daily-notes"
-import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
+import { getYuanzhanSeats, seatDisplayNames } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { AiNotFoundError, AiStateError, assertAiBudget, type AiActor } from "@/lib/services/operating-ai.service"
 import { loadOperatingStoreWithPrivacy } from "@/lib/services/operating-store.service"
@@ -179,7 +179,7 @@ function mayUseCommitment(actor: AiActor, store: Row, id: string): boolean {
   return memberProjectIds(store, [actor.seatKey]).has(str(c.projectId))
 }
 
-const NAME = (key: string) => SEAT_NAMES[key] ?? key
+const NAME = (key: string) => seatDisplayNames().get(key) ?? key
 
 /** 每個指令要讀哪些日誌行（都只讀圓展空間日誌）。/待決 只讀活動參與者、/落後原因 只讀承諾負責人。 */
 async function commandLines(actor: AiActor, store: Row, command: NoteCommand, target: NoteCommandTarget, now: Date): Promise<{ lines: NoteCommandLine[]; extra: string }> {
@@ -297,7 +297,6 @@ async function structured(
 
 const mockUsage = (actor: AiActor): Usage => ({ costMicroUsd: 0, model: "mock", mock: true, at: new Date().toISOString(), by: actor.seatKey })
 
-const SEAT_NAMES: Record<string, string> = { yz: "戴宇星", lily: "Lily" }
 const HEADING = new Set(["h1", "h2", "h3"])
 
 /**
@@ -335,7 +334,7 @@ async function companyLines(workspaceId: string, opts: { from: Date; to?: Date; 
       }
       if (b.t === "divider" || b.t === "obj" || !text) return
       n += 1
-      out.push({ day, author, authorName: SEAT_NAMES[author] ?? author, line: i + 1, blockId: b.id, text, ...(section ? { section, sectionLine: n } : {}) })
+      out.push({ day, author, authorName: NAME(author), line: i + 1, blockId: b.id, text, ...(section ? { section, sectionLine: n } : {}) })
     })
   }
   return out

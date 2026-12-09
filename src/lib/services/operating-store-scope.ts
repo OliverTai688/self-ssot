@@ -51,6 +51,11 @@ export type StoreViewerScope = {
    * 沒給（檢查腳本、AI 共享對話的交集檢視者）＝只比對席位，與遷移前一樣。
    */
   authors?: { assets: Map<string, string | null>; intake: Map<string, string | null> }
+  /**
+   * 工作台身分 → 顯示名稱（第 26l 輪 · Owner #92）。「只能看」的別人的列作者欄會清空，畫面靠這個寫出交件人的名字。
+   * 沒給＝寫「其他成員」。
+   */
+  names?: Map<string, string>
 }
 
 /**
@@ -61,7 +66,8 @@ function asPeerRow(row: Row, field: "author" | "who", scope: StoreViewerScope, a
   const key = str(row[field])
   if (!key || !scope.authors) return row
   if (isOwnAuthor({ authorKey: key, authorProfileId: authorProfileId ?? null }, { profileId: scope.profileId ?? null, seatKeys: scope.seatKeys })) return row
-  return { ...row, [field]: "", peer: true }
+  // 第 26l 輪（Owner #92）：交件人／上傳者只給顯示名稱（不給工作台身分），唯讀分頁與檢查器寫得出是誰的
+  return { ...row, [field]: "", peer: true, peerName: scope.names?.get(key) ?? "其他成員" }
 }
 
 /** 一列以作者為界的東西，這位檢視者讀起來算不算本人（第 26j 輪；規則在 author-identity.ts）。 */
@@ -313,6 +319,9 @@ export function scopeOperatingStore<T extends Record<string, unknown>>(input: T,
 
   // 系統發現的範圍（S-12；第 17 輪從瀏覽器移到伺服器）：工作台只照這一份過濾成員看得到的系統發現。
   out.findingScope = findingScopeFor(store, scope.seatKeys, projects)
+  // 負責人替這位成員打開的「看其他成員的…」（第 26l 輪 · Owner #92）：畫面只用來決定要不要畫「其他成員」唯讀分頁；
+  // 列本身由上面的過濾決定（沒打開就不送），所以這個旗標放寬不了任何東西。
+  out.viewerPeer = [...(scope.peer ?? [])]
 
   return out as T
 }

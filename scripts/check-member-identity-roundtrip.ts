@@ -1,7 +1,8 @@
 /**
  * 成員身分分開的資料庫實測（第 26j 輪 · Owner #85；設計 AUT-011）。由 ops:roundtrip 最後跑。
  *
- * 兩位成員 A、B（工作台身分都是 lily）＋負責人：
+ * 兩位成員 A、B＋負責人。第 26l 輪起每位成員有自己的工作台身分：A（遷移時的現任成員）沿用 'lily'，B 是自己的代號
+ * （derivedMemberKey）；作者 Profile（26j）與工作台身分兩條都要把兩人分開：
  *   (1) 預設：A 看不到 B 的收據照片、收件、上傳的檔、私人檔——store、下載、搜尋、AI 換檔都查不到；各自看得到自己的。
  *       寫入：A 改不了 B 的收件、不能把 B 的收據放進自己的收件、不能改 B 的檔名；A 建的專案負責人是 A 自己（不是 B）。
  *   (2) 負責人替 A 打開「看其他成員的收據與收件、上傳的檔」：A 看得到 B 的（store、下載、搜尋），仍然改不了；
@@ -99,23 +100,30 @@ async function main() {
   const uO = user(po, "OWNER")
   const uA = user(pa, "PARTNER")
   const uB = user(pb, "PARTNER")
-  const seatO = { email: OWNER, actor: "yz" as const, role: "owner" as const, canSwitchActor: false }
-  const seatA = { email: A, actor: "lily" as const, role: "member" as const, canSwitchActor: false }
-  const seatB = { email: B, actor: "lily" as const, role: "member" as const, canSwitchActor: false }
+  const seatO = { email: OWNER, actor: "yz", role: "owner" as const, canSwitchActor: false }
+  let seatA = { email: A, actor: "lily", role: "member" as const, canSwitchActor: false }
+  let seatB = { email: B, actor: "lily", role: "member" as const, canSwitchActor: false }
+  let KB = "lily"
+  const keyOfProfile = (pid: string) => (pid === pb.id ? KB : pid === po.id ? "yz" : "lily")
 
   try {
     await db.operatingSeat.deleteMany({})
     await db.operatingSeat.createMany({
       data: [
         { orgKey: "yzedtech", email: OWNER, displayName: "Owner", actor: "yz", canSwitchActor: false, profileRole: "OWNER", loginAllowed: true, status: "ACTIVE", source: "ui", position: 0 },
-        { orgKey: "yzedtech", email: A, displayName: "成員 A", actor: "lily", canSwitchActor: false, profileRole: "PARTNER", loginAllowed: true, status: "ACTIVE", source: "ui", position: 1 },
+        { orgKey: "yzedtech", email: A, displayName: "成員 A", actor: "lily", memberKey: "lily", canSwitchActor: false, profileRole: "PARTNER", loginAllowed: true, status: "ACTIVE", source: "ui", position: 1 },
         { orgKey: "yzedtech", email: B, displayName: "成員 B", actor: "lily", canSwitchActor: false, profileRole: "PARTNER", loginAllowed: true, status: "ACTIVE", source: "ui", position: 2 },
       ],
     })
     const seatRow = async (email: string) => (await db.operatingSeat.findFirst({ where: { email }, select: { id: true } }))!.id
     const refresh = () => seats.loadYuanzhanSeatSnapshot()
     await refresh()
-    check("seats: A and B are separate seats with the same workbench identity", actor.resolveYuanzhanSeat(A)?.actor === "lily" && actor.resolveYuanzhanSeat(B)?.actor === "lily")
+    // assert-change: 第 26l 輪（Owner #90）每位成員有自己的工作台身分，A、B 不再共用 'lily'；改驗「各自不同」
+    // 第 26l 輪：B 沒存代號 → derivedMemberKey；A 是 'lily'（舊資料的主人）
+    seatA = actor.resolveYuanzhanSeat(A) as typeof seatA
+    seatB = actor.resolveYuanzhanSeat(B) as typeof seatB
+    KB = seatB?.actor ?? ""
+    check("seats: A keeps the legacy 'lily' identity, B has its own workbench identity", seatA?.actor === "lily" && KB === actor.derivedMemberKey(await seatRow(B)) && KB !== "lily", { a: seatA?.actor, b: KB })
 
     // ---- 寫入：A、B 各建一個專案（負責人＝本人，不是同身分的另一位）；負責人建一個兩人都沒參與的專案 ----
     let version = await cmd.readOperatingVersion()
@@ -131,7 +139,7 @@ async function main() {
     const mk = await run(uO, seatO, `r26j-px-${T}`, [{ collection: "projects", id: PX, op: "create", after: project(PX, "yz") }])
     check("setup: the owner creates a project neither member joins", mk.applied, mk.rejected)
     const mkA = await run(uA, seatA, `r26j-pa-${T}`, [{ collection: "projects", id: PA, op: "create", after: project(PA, "lily") }])
-    const mkB = await run(uB, seatB, `r26j-pb-${T}`, [{ collection: "projects", id: PB, op: "create", after: project(PB, "lily") }])
+    const mkB = await run(uB, seatB, `r26j-pb-${T}`, [{ collection: "projects", id: PB, op: "create", after: project(PB, KB) }])
     check("write: each member can create a project led by themselves", mkA.applied && mkB.applied, [mkA.rejected, mkB.rejected])
     const ownerOf = async (ref: string) => (await db.operatingProjectProfile.findFirst({ where: { workbenchRef: ref }, select: { project: { select: { ownerId: true, id: true } } } }))?.project
     const prA = await ownerOf(PA)
@@ -142,17 +150,17 @@ async function main() {
     check("setup: workspace exists", !!workspaceId)
 
     // ---- 植入：每位成員的收據照片、上傳的檔、私人檔、收件、私人文件庫檔 ----
-    type Spec = { k: string; author: "yz" | "lily"; pid: string | null; origin: string; space?: string; projectId?: string | null }
+    type Spec = { k: string; author: string; pid: string | null; origin: string; space?: string; projectId?: string | null }
     const keyOf = (k: string) => `operating/${workspaceId}/asset/r26j/${T}-${k.toLowerCase()}.jpg`
     const refOf = (k: string) => `AST-R26J-${k}-${T}`
     const specs: Spec[] = [
       { k: "RA", author: "lily", pid: pa.id, origin: "cashflow" }, // A 的收據
-      { k: "RB", author: "lily", pid: pb.id, origin: "cashflow" }, // B 的收據
+      { k: "RB", author: KB, pid: pb.id, origin: "cashflow" }, // B 的收據
       { k: "RL", author: "lily", pid: null, origin: "cashflow" }, // 舊列（遷移時對不到人）
       { k: "RO", author: "yz", pid: po.id, origin: "cashflow" }, // 負責人的收據
       { k: "UA", author: "lily", pid: pa.id, origin: "library", projectId: prX!.id }, // A 在沒參與的專案上傳
-      { k: "UB", author: "lily", pid: pb.id, origin: "library", projectId: prX!.id }, // B 在沒參與的專案上傳
-      { k: "PB", author: "lily", pid: pb.id, origin: "journal", space: "personal" }, // B 的私人檔
+      { k: "UB", author: KB, pid: pb.id, origin: "library", projectId: prX!.id }, // B 在沒參與的專案上傳
+      { k: "PB", author: KB, pid: pb.id, origin: "journal", space: "personal" }, // B 的私人檔
       { k: "PA", author: "lily", pid: pa.id, origin: "journal", space: "personal" }, // A 的私人檔
     ]
     for (const s of specs) {
@@ -169,7 +177,7 @@ async function main() {
     const intakeRow = async (k: string, pid: string, fileKey: string) => {
       // 主鍵與命令處理器同一條（resolveWorkbenchRowId），命令才找得到這一列（否則會被當成新建）
       const row = await db.operatingIntakeItem.create({
-        data: { id: cmd.resolveWorkbenchRowId("intake", `IN-R26J-${k}-${T}`), workspaceId, workbenchRef: `IN-R26J-${k}-${T}`, actorKey: "lily", actorProfileId: pid, title: MARK(k), amount: 100, status: "draft", file: { objectKey: fileKey, name: `${k}.jpg`, type: "image/jpeg", bytes: 10 } },
+        data: { id: cmd.resolveWorkbenchRowId("intake", `IN-R26J-${k}-${T}`), workspaceId, workbenchRef: `IN-R26J-${k}-${T}`, actorKey: keyOfProfile(pid), actorProfileId: pid, title: MARK(k), amount: 100, status: "draft", file: { objectKey: fileKey, name: `${k}.jpg`, type: "image/jpeg", bytes: 10 } },
         select: { id: true },
       })
       createdIntake.push(row.id)
@@ -180,7 +188,7 @@ async function main() {
     const LEGACY_B = `operating/intake/r26j-${T}/b-legacy.jpg`
     await intakeRow("IBL", pb.id, LEGACY_B)
     const lib = await db.operatingLibraryFile.create({
-      data: { workspaceId, workbenchRef: `FILE-R26J-${T}`, name: MARK("LB"), space: "personal", authorKey: "lily", authorProfileId: pb.id, versions: [] },
+      data: { workspaceId, workbenchRef: `FILE-R26J-${T}`, name: MARK("LB"), space: "personal", authorKey: KB, authorProfileId: pb.id, versions: [] },
       select: { id: true },
     })
     createdFiles.push(lib.id)
@@ -188,7 +196,7 @@ async function main() {
     const storeText = async (pid: string) => JSON.stringify((await loadOperatingStoreWithPrivacy(workspaceId, pid)).store)
     const grant = async (pid: string, key: string) => {
       try {
-        await assets.resolveDownloadGrant({ workspaceId, objectKey: key, seatKeys: ["lily"], isOwnerSeat: false, profileId: pid })
+        await assets.resolveDownloadGrant({ workspaceId, objectKey: key, seatKeys: [keyOfProfile(pid)], isOwnerSeat: false, profileId: pid })
         return "ok"
       } catch (error) {
         return error instanceof assets.AssetNotFoundError ? "404" : error instanceof assets.AssetForbiddenError ? "403" : `err:${(error as Error).message}`
@@ -196,7 +204,7 @@ async function main() {
     }
     const searchNames = async (pid: string) => JSON.stringify((await searchProjectLibrary({ workspaceId, profileId: pid, q: "R26JMARK" })).hits)
     const hydrate = async (pid: string, k: string) =>
-      JSON.stringify(await att.hydrateMessages([{ role: "user", content: [att.assetRef(refOf(k), "附件")] } as never], att.newHydrateContext(workspaceId, ["lily"], pid)))
+      JSON.stringify(await att.hydrateMessages([{ role: "user", content: [att.assetRef(refOf(k), "附件")] } as never], att.newHydrateContext(workspaceId, [keyOfProfile(pid)], pid)))
 
     /* (1) 預設：各自只看得到自己的 ------------------------------------------ */
     {
@@ -207,7 +215,8 @@ async function main() {
       check("(1) store B: own receipt, intake, upload, private file and private library file are there", ["RB", "IB", "UB", "PB", "LB"].every((k) => sB.includes(MARK(k))))
       check("(1) store B: A's receipt, intake, upload and private file are not", ["RA", "IA", "UA", "PA"].every((k) => !sB.includes(MARK(k))))
       check("(1) store: the owner's receipt stays with the owner", !sA.includes(MARK("RO")) && !sB.includes(MARK("RO")))
-      check("(1) store: an unattributed legacy lily receipt still reaches the lily seat (same as before the migration)", sA.includes(MARK("RL")) && sB.includes(MARK("RL")))
+      // assert-change: 第 26l 輪 舊的 'lily' 資料只屬於持有 'lily' 的現任成員（Owner #91），另一位成員看不到（收緊）
+      check("(1) store: an unattributed legacy lily receipt reaches only the holder of 'lily' (A), not the new member B", sA.includes(MARK("RL")) && !sB.includes(MARK("RL")))
       check("(1) store: no profile id goes to the browser", !sA.includes(pb.id) && !sB.includes(pa.id))
       const sO = await storeText(po.id)
       check("(1) store owner: sees every member's receipt and intake", ["RA", "RB", "IA", "IB", "UA", "UB"].every((k) => sO.includes(MARK(k))))

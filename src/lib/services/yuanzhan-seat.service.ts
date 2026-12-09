@@ -12,6 +12,9 @@ import {
   getYuanzhanSeatsFromEnv,
   isActorIdValue,
   isOwnerSeatEntry,
+  LEGACY_MEMBER_KEY,
+  derivedMemberKey,
+  seatPersonKey,
   setYuanzhanSeatSnapshot,
 } from "@/lib/auth/yuanzhan-actor"
 import { type PeerAccessKind, normalizePeerAccess } from "@/lib/auth/author-identity"
@@ -32,6 +35,8 @@ import { db } from "@/lib/db"
  *   - 表裡沒有任何有效的負責人席位時，把環境變數裡的負責人當負責人（工作台、成員與席位頁、登入白名單都放行），
  *     讓負責人能進來修正。
  *   - 第一版只能新增「成員」（actor lily）；負責人席位畫面上不能停用、降級、改 email。
+ *   - 第 26l 輪（Owner #90）：每位成員有自己的工作台身分（member_key），可以同時有好幾位有效成員。
+ *     第一位拿 'lily'（舊的 lily 資料是他的），之後的人拿 derivedMemberKey；停用再恢復沿用原本的代號。
  *   - 移除＝停用，資料保留；停用的人下一次請求就解析不到席位，resolveCurrentUser 也不再認得他（seat_disabled）。
  *   - 每一筆變更（含 bootstrap）寫 operating_org_events（只能新增，資料庫擋改、刪、TRUNCATE）；組織設定的變更也寫在同一張。
  * 授權在這一層：呼叫端無法指定「我是負責人」，一律用登入者的 email 重新從表裡查。
@@ -57,6 +62,7 @@ type SeatRow = {
   position: number
   lastSeenAt: Date | null
   peerAccess: string[]
+  memberKey: string | null
 }
 
 const SEAT_SELECT = {
@@ -71,6 +77,7 @@ const SEAT_SELECT = {
   position: true,
   lastSeenAt: true,
   peerAccess: true,
+  memberKey: true,
 } as const
 
 export class SeatManagementError extends Error {
@@ -175,11 +182,14 @@ async function loadSeatState(): Promise<SeatState> {
 }
 
 function activeSeat(row: SeatRow): YuanzhanSeat | null {
-  if (row.status !== "ACTIVE" || !isActorIdValue(row.actor)) return null
+  const key = seatPersonKey(row)
+  if (row.status !== "ACTIVE" || !isActorIdValue(row.actor) || !key) return null
   return {
     email: row.email.toLowerCase(),
-    actor: row.actor,
-    role: row.actor === "yz" ? "owner" : "member",
+    actor: key,
+    name: row.displayName,
+    // 角色跟著工作台身分（第 26l 輪：可切換視角的共用帳號一律 'yz'＝owner）
+    role: key === "yz" ? "owner" : "member",
     canSwitchActor: row.canSwitchActor,
     peerAccess: memberPeerAccess(row),
   }
@@ -326,12 +336,15 @@ export async function findLoginAllowlistEntry(email: string | null | undefined):
 /* ------------------------------------------------------------------ */
 
 function toView(row: SeatRow): YuanzhanSeatView | null {
+  // 代號不合格式的席位仍列出來（負責人才看得到、才能停用），但工作台身分是空的，登入也進不了工作台（activeSeat 回 null）
+  const key = seatPersonKey(row) ?? ""
   if (!isActorIdValue(row.actor)) return null
   return {
     id: row.id,
     email: row.email,
     displayName: row.displayName,
     actor: row.actor,
+    key,
     role: row.actor === "yz" ? "owner" : "member",
     canSwitchActor: row.canSwitchActor,
     status: row.status === "DISABLED" ? "DISABLED" : "ACTIVE",
@@ -345,8 +358,9 @@ function seatOnlyView(seat: YuanzhanSeat): YuanzhanSeatView {
   return {
     id: null,
     email: seat.email,
-    displayName: null,
-    actor: seat.actor,
+    displayName: seat.name ?? null,
+    actor: seat.role === "owner" ? "yz" : "lily",
+    key: seat.actor,
     role: seat.role,
     canSwitchActor: seat.canSwitchActor,
     status: "ACTIVE",
@@ -363,6 +377,23 @@ export async function listSeatViews(): Promise<YuanzhanSeatView[]> {
     ...state.rows.map(toView).filter((view): view is YuanzhanSeatView => Boolean(view)),
     ...fallbackOwners(state).map(seatOnlyView),
   ]
+}
+
+/**
+ * 已停用成員的工作台身分與名字（第 26l 輪）：他們以前寫的今日脈絡、任務、報帳在畫面上要顯示名字而不是代號，
+ * 但不能出現在指派選單（DB.people 只放有效席位）。讀表失敗或表還沒建立＝空（失效即收緊：顯示代號）。
+ * 只有代號與顯示名稱，沒有 email。
+ */
+export async function listInactiveMemberPeople(): Promise<Array<{ key: string; name: string }>> {
+  try {
+    const rows = await readSeatRows()
+    return rows
+      .filter((row) => row.status !== "ACTIVE" && row.actor === MEMBER_ACTOR && !row.canSwitchActor)
+      .map((row) => ({ key: seatPersonKey(row), name: (row.displayName ?? "").trim() }))
+      .filter((p): p is { key: string; name: string } => !!p.key && !!p.name)
+  } catch {
+    return []
+  }
 }
 
 /** 「誰改過」的一列：組織設定或席位的變更。只給負責人席位讀。 */
@@ -506,20 +537,21 @@ export async function addMemberSeat(
             existing.status === "DISABLED" && existing.actor ? "這個 email 的席位已停用，按「恢復」就好。" : "這個 email 已經在名單上。",
           )
         }
-        const holder = rows.find((row) => row.actor === MEMBER_ACTOR && !row.canSwitchActor && row.status === "ACTIVE")
-        if (holder) {
-          throw new SeatManagementError(
-            "member_seat_taken",
-            409,
-            `成員席位目前由 ${holder.displayName || holder.email} 使用；兩個人不能共用一個工作台身分，先停用再新增。`,
-          )
-        }
+        // 第 26l 輪（Owner #90）：可以同時有好幾位有效成員，每位成員一個工作台身分。
+        // 還沒有人持有 'lily'（舊的共用資料）時第一位拿它；否則用自己的代號，看不到別人的東西（#85）。
+        const id = randomUUID()
+        const taken = new Set(rows.flatMap((row) => [seatPersonKey(row), row.memberKey]).filter((key): key is string => !!key))
+        // 'm'＋id 前 10 碼萬一跟別人撞號，改用 'm'＋前 31 碼（32 字元，格式上限）；連那個都撞（實務上不會）就拒絕這次新增
+        const memberKey = !taken.has(LEGACY_MEMBER_KEY) ? LEGACY_MEMBER_KEY : !taken.has(derivedMemberKey(id)) ? derivedMemberKey(id) : derivedMemberKey(id, true)
+        if (taken.has(memberKey)) throw new SeatManagementError("unavailable", 409, "成員代號撞號，請再試一次。")
         const created = await tx.operatingSeat.create({
           data: {
+            id,
             orgKey: ORG_KEY,
             email,
             displayName,
             actor: MEMBER_ACTOR,
+            memberKey,
             canSwitchActor: false,
             profileRole: "PARTNER",
             loginAllowed: true,
@@ -540,7 +572,7 @@ export async function addMemberSeat(
             targetRef: created.id,
             targetDisplay: email,
             before: null,
-            after: { email, displayName, actor: MEMBER_ACTOR, status: "ACTIVE" },
+            after: { email, displayName, actor: MEMBER_ACTOR, memberKey, status: "ACTIVE" },
           }),
         })
         return toView(created) as YuanzhanSeatView
@@ -584,19 +616,17 @@ export async function setSeatStatus(
           throw new SeatManagementError("confirm_shared_required", 409, "這是共用帳號（可以切換視角），請再確認一次。")
         }
         if (target.status === status) return toView(target) as YuanzhanSeatView
-        if (status === "ACTIVE" && target.actor === MEMBER_ACTOR && !target.canSwitchActor) {
-          const holder = rows.find((row) => row.id !== target.id && row.actor === MEMBER_ACTOR && !row.canSwitchActor && row.status === "ACTIVE")
-          if (holder) {
-            throw new SeatManagementError(
-              "member_seat_taken",
-              409,
-              `成員席位目前由 ${holder.displayName || holder.email} 使用；先停用再恢復這一位。`,
-            )
-          }
-        }
+        // 第 26l 輪（Owner #90）：不再限制「同時只能一位有效成員」。恢復時沿用他原本的工作台身分；
+        // 舊列沒存代號的，把現在算出的代號存下來（之後不會因為名單變動而換人）。
+        const otherKeys = new Set(rows.filter((row) => row.id !== target.id).flatMap((row) => [seatPersonKey(row), row.memberKey]).filter((key): key is string => !!key))
+        const derivedKey = seatPersonKey(target)
+        const keepKey = target.actor === MEMBER_ACTOR && !target.canSwitchActor && !target.memberKey
+          ? (derivedKey && otherKeys.has(derivedKey) ? derivedMemberKey(target.id, true) : derivedKey)
+          : null
+        if (keepKey && otherKeys.has(keepKey)) throw new SeatManagementError("unavailable", 409, "成員代號撞號，請再試一次。")
         const updated = await tx.operatingSeat.update({
           where: { id: target.id },
-          data: { status, disabledAt: status === "DISABLED" ? new Date() : null, updatedById: user.id },
+          data: { status, disabledAt: status === "DISABLED" ? new Date() : null, updatedById: user.id, ...(keepKey ? { memberKey: keepKey } : {}) },
           select: SEAT_SELECT,
         })
         await tx.operatingOrgEvent.create({

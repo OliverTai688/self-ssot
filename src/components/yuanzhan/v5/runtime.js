@@ -375,7 +375,7 @@ const ISS = id => DB.issues.find(x => x.id === id);
 const TX = id => DB.txns.find(x => x.id === id);
 const EVT = id => DB.events.find(x => x.id === id);
 const CMT = id => DB.commitments.find(x => x.id === id);
-const person = k => (DB.people[k] || {
+const person = k => (DB.people[k] || (DB.peopleOff || {})[k] || {
   n: k
 }).n;
 const nt = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -5608,7 +5608,7 @@ function adoptBank(bid) {
    ================================================================== */
 VIEWS.capacity = tab => {
   if (tab === 0) {
-    return guide('<b>週配置是百分比，不是工時。</b>兩人公司排不出人天，但排得出注意力比例。淺色直線是契約 §2.4 的約定方向，色塊是實際 —— 差距本身就是月營運會議的議題。') + `<div class="g g2">${['yz', 'lily'].map(k => panel('Weekly Capacity · ' + person(k), k === 'lily' ? '對照契約 §2.4' : '負責人無工時上限', vAlloc(k) + `<div class="note" style="margin-top:8px">${k === 'lily' ? `本月工時 <b>${hoursUsed()} / 130 h</b>　·　WIP <b>${wip()} / 3</b>　·　距 143h（110%）警戒線尚遠` : 'Management 若長期超過 10%，代表交付工作沒有真的移交出去。'}</div>`, `<button class="btn sm" ${bind("click", (event, element) => {
+    return guide('<b>週配置是百分比，不是工時。</b>兩人公司排不出人天，但排得出注意力比例。淺色直線是契約 §2.4 的約定方向，色塊是實際 —— 差距本身就是月營運會議的議題。') + `<div class="g g2">${Object.keys(DB.people).map(k => panel('Weekly Capacity · ' + person(k), k !== 'yz' ? '對照契約 §2.4' : '負責人無工時上限', vAlloc(k) + `<div class="note" style="margin-top:8px">${k === 'lily' ? `本月工時 <b>${hoursUsed()} / 130 h</b>　·　WIP <b>${wip()} / 3</b>　·　距 143h（110%）警戒線尚遠` : 'Management 若長期超過 10%，代表交付工作沒有真的移交出去。'}</div>`, `<button class="btn sm" ${bind("click", (event, element) => {
       formAlloc(k);
     })}>${svg('pen')} 調整</button>`)).join('')}</div>
       <div style="height:12px"></div>
@@ -6362,11 +6362,15 @@ function demoInjectAllowed() {
    寫死 yz 的話，Lily 登入時她自己的日誌會被放進宇星的欄位，她的編輯區是空的，
    一打字就等於用空白覆蓋掉她原本那一天。DB.journalPeer 是對方的（唯讀，不參與比對）。 */
 const jPeerKey = Object.keys(DB.people).find(w => w !== DB.me) || 'lily';
+/* 第 26l 輪（Owner #90）：別人的日誌依作者分本（DB.journalPeers[作者][日期]），右欄、換人、日期切換、⌘K 都依所選的人取；
+   好幾位成員同一天都寫也不會互相蓋掉。伺服器沒給新形狀（舊資料、示範站）就沿用舊的單一本 DB.journalPeer。自己的那一本永遠放最後蓋上。 */
+const jPeerBooks = DB.journalPeers && typeof DB.journalPeers === 'object' && !Array.isArray(DB.journalPeers) ? DB.journalPeers : {
+  [jPeerKey]: DB.journalPeer || {}
+};
 const journals = {
-  team: {
-    [DB.me]: DB.journal,
-    [jPeerKey]: DB.journalPeer || {}
-  },
+  team: Object.assign({}, jPeerBooks, {
+    [DB.me]: DB.journal
+  }),
   personal: {
     yz: {},
     lily: {},
@@ -7916,7 +7920,7 @@ const allocationForm = formAlloc;
 formAlloc = who => {
   if (DB.capacity[who].length) return allocationForm(who);
   if (who !== DB.me) return deny();
-  const categories = who === 'lily' ? ['Client Delivery', 'Marketing 方法資產', 'Internal 試驗', 'Buffer'] : ['Client Delivery', 'Product', 'Research', 'Management', 'Buffer'];
+  const categories = who !== 'yz' ? ['Client Delivery', 'Marketing 方法資產', 'Internal 試驗', 'Buffer'] : ['Client Delivery', 'Product', 'Research', 'Management', 'Buffer'];
   openForm({
     crumb: '週容量',
     title: 'Weekly Capacity · ' + person(who),
@@ -29498,8 +29502,17 @@ function objRefChip(ref, bid, i) {
 }
 
 /** 引用選單的候選：沿用 @ 引用的同一份清單（mentionHits），只留物件、不留人。 */
+/* 引用選單（AI 對話、請求、議題的「引用」）：第 26l 輪（26j 畫面驗收 NB）沒打字時每類最多 5 筆、整體 10 筆，
+ * 檔案先列自己的、再列團隊的，負責人打開「看其他成員的…」才看得到的別人的檔排最後（不再擠掉自己的）。 */
+const OBJ_REF_MAX = 10;
 function objRefHits(q) {
-  return (typeof mentionHits === 'function' ? mentionHits(q || '') : []).filter(h => h && h.ty && h.rid && h.ty !== 'person').slice(0, 8);
+  return (typeof mentionHits === 'function' ? mentionHits(q || '') : []).filter(h => h && h.ty && h.rid && h.ty !== 'person').slice(0, OBJ_REF_MAX);
+}
+/** 檔案的排序層：0 自己的、1 團隊的、2 只能看的別人的（peer） */
+function objMentionOwnRank(h) {
+  if (h.ty !== 'asset') return 1;
+  const a = (DB.assets || []).find(x => x.id === h.rid) || {};
+  return a.peer ? 2 : a.author === DB.me ? 0 : 1;
 }
 
 /* ---------- 一之二、日誌正文的 @ 選單：物件不能被帳本擠掉 ----------
@@ -29540,7 +29553,7 @@ mentionHits = function (q) {
   const out = [];
   keys.forEach(k => {
     const list = groups.get(k);
-    if (OBJ_MENTION_RECENT[k]) list.sort((a, b) => objMentionAt(b) - objMentionAt(a));
+    if (OBJ_MENTION_RECENT[k]) list.sort((a, b) => objMentionOwnRank(a) - objMentionOwnRank(b) || objMentionAt(b) - objMentionAt(a));
     out.push(...list.slice(0, per));
   });
   return out.slice(0, OBJ_MENTION_MAX);
@@ -54517,6 +54530,52 @@ function fbSentTable() {
     return `<tr><td>${esc(fbDay(x.d))}</td><td>${esc(x.t)}</td><td class="num">${x.amt != null ? nt(x.amt) : '—'}</td><td><span class="ssot-st ${st.tone}" title="${esc(fbStepsTip(r))}">${esc(st.label)}</span></td><td class="num ssot-dim">${paid || (days != null ? days + ' 天' : '')}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
+/* 收件匣「其他成員」唯讀分頁（第 26l 輪 · Owner #92；AUT-011 §3）：只有負責人替這位成員打開「看其他成員的收據與收件」
+   （store.viewerPeer 有 receipts）才出現；列的是伺服器標 peer 的收件（交件人只給顯示名稱、作者欄清空），只能看、不能改。
+   沒權限時伺服器根本不送這些列，分頁也不畫。 */
+const fbPeerOn = () => !isOwner() && Array.isArray(DB.viewerPeer) && DB.viewerPeer.includes('receipts');
+const fbPeerRows = () => (DB.intake || []).filter(x => x && x.peer && x.st !== 'discarded').sort((a, b) => (b.at || 0) - (a.at || 0));
+const FB_PEER_ST = {
+  draft: '待補',
+  posted: '已入帳'
+};
+function fbPeerSeg() {
+  const on = !!S.fc.peer,
+    n = fbPeerRows().length;
+  const seg = (peer, label) => `<button type="button" class="${on === peer ? 'on' : ''}" aria-pressed="${on === peer}" data-fb-peer-tab="${peer ? 'peer' : 'mine'}" ${bind('click', () => {
+    S.fc.peer = peer;
+    S.fc.sheet = '';
+    render();
+  })}>${label}</button>`;
+  return `<span class="cf-seg fb-peer-seg" role="group" aria-label="誰的收件">${seg(false, '我的')}${seg(true, '其他成員' + (n ? ' ' + n : ''))}</span>`;
+}
+function fbPeerTable() {
+  const rows = fbPeerRows();
+  if (!rows.length) return '<div class="fb-peer-empty" data-fb-peer-empty>其他成員還沒有交件。</div>';
+  return `<table class="fb-mini fb-peer" data-fb-peer><thead><tr><th>日期</th><th>項目</th><th>交件人</th><th class="num">金額</th><th>狀態</th><th></th></tr></thead><tbody>${rows.map(x => `<tr data-fb-peer-row="${esc(x.id)}"><td>${esc(fbDay(x.d) || '—')}</td><td>${esc(x.t || '（未命名）')}</td><td>${esc(x.peerName || '其他成員')}</td><td class="num">${x.amt != null ? nt(x.amt) : '—'}</td><td><span class="ssot-st muted">${esc(FB_PEER_ST[x.st] || '已送出')}</span></td><td class="num">${x.file ? `<button type="button" class="btn sm" ${bind('click', () => cfOpenIntakeFile(x.id))}>${svg('eye', 12)} 收據</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
+}
+const fbBaseInboxBar = cfInboxBar;
+cfInboxBar = function () {
+  if (!fbPeerOn()) {
+    S.fc.peer = false;
+    return fbBaseInboxBar();
+  }
+  if (S.fc.peer) return `<div class="cf-deck-h"><span class="cf-deck-t">其他成員的收件</span><span class="ssot-st muted" data-fb-readonly>${svg('lock', 11)} 唯讀</span><span class="sp"></span>${fbPeerSeg()}</div>`;
+  return fbBaseInboxBar().replace('<span class="sp"></span>', '<span class="sp"></span>' + fbPeerSeg());
+};
+/* 手機（375）的收件匣是「拍照首頁」，沒有標題列；被打開權限的成員在「我的收單」上方也看得到同一組切換（與 820 一致）。 */
+const fbBaseFcHome = fcHome;
+fcHome = function () {
+  const html = fbBaseFcHome();
+  if (!fbPeerOn()) return html;
+  return html.replace('<div class="fc-sec-h">我的收單', `<div class="fc-sec-h fb-peer-home" data-fb-peer-home>${fbPeerSeg()}</div><div class="fc-sec-h">我的收單`);
+};
+const fbBaseInboxView = cfInboxView;
+cfInboxView = function () {
+  if (fbPeerOn() && S.fc.peer) return cfDeck(cfInboxBar(), fbPeerTable());
+  return fbBaseInboxView();
+};
+
 /* 退回補件的原因：成員在卡片（與清單的檢查器）最上面看到。 */
 const fbBaseFields = fcFields;
 fcFields = function (x, onEnter) {
@@ -66143,7 +66202,8 @@ function pmrLibView() {
     type: 'html',
     get: r => {
       const orig = r.a.original || r.a.originalName || '';
-      const sub = r.hit && r.hit.field === 'content' && r.hit.snippet ? '內容：' + r.hit.snippet : orig && orig !== r.a.name ? '原始：' + orig : r.type === '確認文件' ? '確認文件' : r.a.day || '';
+      // 第 26l 輪：負責人打開「看其他成員的…」才看得到的別人的檔，標「唯讀」與上傳者
+      const sub = r.a.peer ? '唯讀 · ' + (r.a.peerName || '其他成員') + ' 上傳' : r.hit && r.hit.field === 'content' && r.hit.snippet ? '內容：' + r.hit.snippet : orig && orig !== r.a.name ? '原始：' + orig : r.type === '確認文件' ? '確認文件' : r.a.day || '';
       return `<span class="pmr-lib-n" title="${esc(orig || r.a.name)}">${svg(kindIc(r.a), 14)}<span><b>${esc(r.a.name)}</b><em class="${r.hit && r.hit.field === 'content' ? 'hit' : ''}">${esc(sub)}</em></span></span>`;
     }
   }, {
@@ -66219,7 +66279,7 @@ function pmrLibSide(r) {
   const level = a.sensitivity === 'confidential' ? ['機密', 'danger'] : a.sensitivity === 'general' ? ['一般', 'muted'] : ['內部', 'warn'];
   const info = `<dl class="ssot-kv pmd-kv" data-pmr-lib-info>${pmdKv('AI 名稱', esc(a.name))}${pmdKv('原始檔名', `<span class="ssot-dim">${esc(orig)}</span>`)}${pmdKv('等級', `<span class="ssot-st ${level[1]}">${level[0]}</span>`)}${pmdKv('備份', a.objectKey ? `<span class="ok-t">R2 已備份 ${esc(pmrMd(a.day || '') || '')}</span>` : '<span class="ssot-dim">只在雲端</span>')}${pmdKv('專案', esc(a.projectId ? pmdShort(P(a.projectId) || {
     t: ''
-  }) : '公司'))}${pmdKv('參考碼', `<span class="mono">${esc(a.id)}</span>`)}</dl>`;
+  }) : '公司'))}${a.peer ? pmdKv('權限', `<span class="ssot-st muted" data-pmr-lib-ro>${svg('lock', 11)} 唯讀 · ${esc(a.peerName || '其他成員')} 上傳</span>`) : ''}${pmdKv('參考碼', `<span class="mono">${esc(a.id)}</span>`)}</dl>`;
   const actions = `<div class="pmr-lib-acts">${a.link ? `<a class="btn sm" href="${esc(a.link)}" target="_blank" rel="noopener">在雲端開啟</a>` : ''}${pmrBtn('下載', () => typeof astDownload === 'function' ? astDownload(a.id) : pmAssetOpen(a.id), 'pmd-link', 'data-pmr-lib-dl')}${pmrBtn('複製參考碼', () => pmAssetCopy(a.id), 'pmd-link', 'data-pmr-lib-copy')}</div>`;
   if (typeof pmfPreviewPanel === 'function' && typeof pmfSysPreviewData === 'function') {
     if (S.pmf.ptab === 'notes' || !S.pmf.ptab) S.pmf.ptab = 'preview';
@@ -70697,6 +70757,18 @@ function osPerson(actor) {
     cls: ''
   };
 }
+/* 工作台身分欄（第 26l 輪）：每位成員有自己的工作台身分（seat.key），名字用席位的顯示名稱，不再一律顯示 Lily。 */
+function osIdentity(seat) {
+  const key = seat.key || seat.actor;
+  const base = osPerson(key);
+  if (seat.role === 'owner' || !seat.displayName) return base;
+  const n = String(seat.displayName);
+  return {
+    n,
+    s: (Array.from(n)[0] || '?').toUpperCase(),
+    cls: base.cls || 'av-lily'
+  };
+}
 function osLogin(s) {
   if (!s.email) return s.role === 'owner' ? '負責人席位' : '成員席位';
   return s.email;
@@ -70876,7 +70948,7 @@ function osAskRow(seat) {
   })}>取消</button></div>`;
 }
 function osRow(seat, editable) {
-  const p = osPerson(seat.actor);
+  const p = osIdentity(seat);
   const off = seat.status === 'DISABLED';
   const owner = seat.role === 'owner';
   let act = '';
@@ -70944,7 +71016,7 @@ function osSeatTable(manage) {
   return `<div class="tbl-wrap os-wrap"><table class="tbl os-tbl os-stack${manage ? ' os-manage' : ' os-sum'}"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${manage ? 6 : 4}">尚無席位</td></tr>`}</tbody></table></div>${askSeat && typeof ifConfirm !== 'function' ? osAskRow(askSeat) : ''}`;
 }
 function osSummaryRow(seat) {
-  const p = osPerson(seat.actor),
+  const p = osIdentity(seat),
     owner = seat.role === 'owner';
   return `<tr data-seat-sum="${esc(seat.id || seat.actor)}"><td class="k">${esc(osLogin(seat))}</td><td><span class="av rq-av ${p.cls}">${p.s}</span> ${esc(p.n)}</td><td><span class="chip ${owner ? 'c-p' : 'c-i'}">${owner ? '負責人' : '成員'}</span></td><td>${seat.canSwitchActor ? '<span class="chip c-n">共用帳號</span>' : '<span class="os-dim">不可</span>'}</td></tr>`;
 }
@@ -71054,7 +71126,7 @@ function osOrgRow(field) {
 function osWho(email) {
   if (!email) return '系統';
   const seat = (SETTINGS && SETTINGS.seats || []).find(x => x.email === email);
-  return seat ? person(seat.actor) : email;
+  return seat ? osIdentity(seat).n : email;
 }
 function osFmt(field, v) {
   if (v == null) return '—';
@@ -71087,7 +71159,7 @@ function osChanges(limit) {
   return `<ol class="os-chg">${list.map(c => {
     const who = osWho(c.by),
       seat = (SETTINGS.seats || []).find(x => x.email === c.by),
-      p = seat ? osPerson(seat.actor) : null;
+      p = seat ? osIdentity(seat) : null;
     return `<li data-os-change="${esc(c.action)}">${p ? `<span class="av rq-av ${p.cls}">${p.s}</span>` : `<span class="av rq-av rq-av-x">${svg('clock', 10)}</span>`}<div><span class="os-dim">${esc(osWhen(c.at))} · ${esc(who)}</span><b>${esc(osChangeText(c))}</b></div></li>`;
   }).join('')}</ol>`;
 }

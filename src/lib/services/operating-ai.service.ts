@@ -689,7 +689,8 @@ async function agentShare(actor: AiActor, since: Date): Promise<Array<{ agent: s
       role: "assistant",
       createdAt: { gte: since },
       session: { workspaceId: actor.workspaceId },
-      OR: [{ authorKey: actor.seatKey }, { authorKey: null, session: { ownerKey: actor.seatKey } }],
+      // 第 26l 輪：有 author_id 的以本人 Profile 為準；舊列看 authorKey，再舊的＝建立者
+      OR: [{ authorId: actor.profileId }, { authorId: null, authorKey: actor.seatKey }, { authorId: null, authorKey: null, session: { ownerId: actor.profileId } }],
     },
     select: { session: { select: { agent: true } } },
     take: 5000,
@@ -914,8 +915,12 @@ function needsCompaction(rows: MessageRow[]): boolean {
   return (Number(u.input) || 0) + (Number(u.cacheRead) || 0) + (Number(u.cacheWrite) || 0) > COMPACT_AFTER_TOKENS
 }
 
-/** 這一列是不是這個人問的。舊列沒有 authorKey＝建立者。 */
+/**
+ * 這一列是不是這個人問的。第 26l 輪（Owner #90）：有 author_id（Profile）就以它為準——同一個人不會因為工作台身分換了而認不得、
+ * 不同成員也不會因為代號相同被當成同一人；沒有的舊列看 authorKey；再沒有＝建立者。
+ */
 function isOwnRow(row: MessageRow, actor: AiActor, session: SessionRow): boolean {
+  if (row.authorId) return row.authorId === actor.profileId
   return row.authorKey ? row.authorKey === actor.seatKey : session.ownerId === actor.profileId
 }
 

@@ -89,12 +89,16 @@ export const STORE_GATE = {
   periods: "pass:scopeOperatingStore",
   timesheet: "pass:scopeOperatingStore",
   findingScope: "pass:scopeOperatingStore",
+  // 第 26l 輪：這位成員被打開的「看其他成員的…」類別（只決定畫面要不要畫唯讀分頁）
+  viewerPeer: "pass:scopeOperatingStore",
   // 確認層（第 15 輪）：確認文件成員拿不到；確認值只有自己的獎金與參與專案的預算
   artifacts: "pass:scopeOperatingStore",
   facts: "pass:scopeOperatingStore",
   // ---- 日誌與文件：隱私層（operating-private-objects.ts）已依作者過濾 ----
   journal: "pass:privacy",
   journalPeer: "pass:privacy",
+  // 第 26l 輪：別人的日誌依作者分本（成員只有負責人那幾本，store 讀取時就篩好）
+  journalPeers: "pass:privacy",
   privateJournal: "pass:privacy",
   dayLogs: "pass:privacy",
   todayIssues: "pass:privacy",

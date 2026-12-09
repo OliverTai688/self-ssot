@@ -111,6 +111,7 @@ export async function POST(request: NextRequest) {
         assetId: retryOf,
         seatKeys: actor.seatKeys,
         profileId: actor.profileId,
+        isOwnerSeat: actor.isOwnerSeat,
       })
       const retryType = resolveAssetContentType({
         name: asset.displayName,
@@ -242,7 +243,8 @@ export async function PATCH(request: NextRequest) {
 
     // 使用者取消或前端自己就知道傳壞了：直接標 failed，不必浪費一次 HeadObject。
     if (body?.outcome === "failed") {
-      await failAsset({ workspaceId: actor.workspaceId, assetId })
+      // 第 26l 輪：只有上傳的人與負責人（服務層再驗一次）
+      await failAsset({ workspaceId: actor.workspaceId, assetId, seatKeys: actor.seatKeys, profileId: actor.profileId, isOwnerSeat: actor.isOwnerSeat })
       return NextResponse.json({ status: "failed" }, { headers: noStoreHeaders })
     }
 
@@ -251,6 +253,7 @@ export async function PATCH(request: NextRequest) {
       assetId,
       seatKeys: actor.seatKeys,
       profileId: actor.profileId,
+      isOwnerSeat: actor.isOwnerSeat,
     })
     if (!result.ok) return errorResponse(422, result.code, result.error)
 

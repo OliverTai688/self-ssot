@@ -9,7 +9,10 @@ function demoInjectAllowed(){return initialState.mode==='showcase'&&(initialStat
    寫死 yz 的話，Lily 登入時她自己的日誌會被放進宇星的欄位，她的編輯區是空的，
    一打字就等於用空白覆蓋掉她原本那一天。DB.journalPeer 是對方的（唯讀，不參與比對）。 */
 const jPeerKey=Object.keys(DB.people).find(w=>w!==DB.me)||'lily';
-const journals={team:{[DB.me]:DB.journal,[jPeerKey]:DB.journalPeer||{}},personal:{yz:{},lily:{},[DB.me]:DB.privateJournal||{}}};
+/* 第 26l 輪（Owner #90）：別人的日誌依作者分本（DB.journalPeers[作者][日期]），右欄、換人、日期切換、⌘K 都依所選的人取；
+   好幾位成員同一天都寫也不會互相蓋掉。伺服器沒給新形狀（舊資料、示範站）就沿用舊的單一本 DB.journalPeer。自己的那一本永遠放最後蓋上。 */
+const jPeerBooks=DB.journalPeers&&typeof DB.journalPeers==='object'&&!Array.isArray(DB.journalPeers)?DB.journalPeers:{[jPeerKey]:DB.journalPeer||{}};
+const journals={team:Object.assign({},jPeerBooks,{[DB.me]:DB.journal}),personal:{yz:{},lily:{},[DB.me]:DB.privateJournal||{}}};
 DB.journalBooks=journals;
 /* 讀回來的內容不能被無條件蓋掉。這三個集合都有存進資料庫，但載入後又被指派成空陣列，
    於是留言與檔案「重新整理就消失」——其實是存進去了、只是被清掉沒顯示出來。
@@ -308,7 +311,7 @@ const openedDrawer=openDrawer,closedDrawer=closeDrawer;
 openDrawer=(...args)=>{$('#drawer').inert=false;openedDrawer(...args)};closeDrawer=(...args)=>{closedDrawer(...args);$('#drawer').inert=true};
 $('#drawer').inert=true;
 const allocationForm=formAlloc;
-formAlloc=who=>{if(DB.capacity[who].length)return allocationForm(who);if(who!==DB.me)return deny();const categories=who==='lily'?['Client Delivery','Marketing 方法資產','Internal 試驗','Buffer']:['Client Delivery','Product','Research','Management','Buffer'];openForm({crumb:'週容量',title:'Weekly Capacity · '+person(who),fields:categories.map((c,i)=>({k:'a'+i,label:c+' %',type:'number',req:true})),values:Object.fromEntries(categories.map((c,i)=>['a'+i,0])),onSave:v=>{const values=categories.map((c,i)=>+v['a'+i]);if(values.some(n=>n<0||n>100)||values.reduce((a,b)=>a+b,0)!==100)throw Error('每項 0–100%，合計須為 100%');commit('create','週配置',person(who),()=>{DB.capacity[who]=categories.map((c,i)=>[c,values[i],null]);return['週配置合計 100%']})}})};
+formAlloc=who=>{if(DB.capacity[who].length)return allocationForm(who);if(who!==DB.me)return deny();const categories=who!=='yz'?['Client Delivery','Marketing 方法資產','Internal 試驗','Buffer']:['Client Delivery','Product','Research','Management','Buffer'];openForm({crumb:'週容量',title:'Weekly Capacity · '+person(who),fields:categories.map((c,i)=>({k:'a'+i,label:c+' %',type:'number',req:true})),values:Object.fromEntries(categories.map((c,i)=>['a'+i,0])),onSave:v=>{const values=categories.map((c,i)=>+v['a'+i]);if(values.some(n=>n<0||n>100)||values.reduce((a,b)=>a+b,0)!==100)throw Error('每項 0–100%，合計須為 100%');commit('create','週配置',person(who),()=>{DB.capacity[who]=categories.map((c,i)=>[c,values[i],null]);return['週配置合計 100%']})}})};
 const spaceSwitch=switchSpace;switchSpace=next=>{spaceSwitch(next);$('#toasts').replaceChildren()};
 const originalStamp=stampAuthors;
 stampAuthors=function(){originalStamp();DB.txns.forEach(t=>{t.quantity??=1;t.unitPrice??=t.amt})};stampAuthors();

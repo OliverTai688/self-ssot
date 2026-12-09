@@ -142,7 +142,10 @@ async function main() {
     check("(a) 再讀一次不重寫", (await db.operatingSeat.count()) === 4)
     for (const email of emails) {
       const fromTable = actor.resolveYuanzhanSeat(email)
-      check(`(a) 席位一致：${email}`, JSON.stringify(fromTable) === JSON.stringify(envSeat.get(email)), { table: fromTable, env: envSeat.get(email) })
+      // assert-change: 第 26l 輪 表上的席位多帶顯示名稱（name），環境變數沒有；其餘欄位仍逐字比對
+      // 第 26l 輪：表上的席位多帶顯示名稱（name），環境變數沒有；其餘（工作台身分、角色、共用帳號、可見範圍）要一致
+      const noName = (seat: unknown) => { if (!seat) return seat; const { name: _name, ...rest } = seat as Record<string, unknown>; return rest }
+      check(`(a) 席位一致：${email}`, JSON.stringify(noName(fromTable)) === JSON.stringify(noName(envSeat.get(email))), { table: fromTable, env: envSeat.get(email) })
       const login = await seats.findLoginAllowlistEntry(email)
       check(`(a) 登入白名單一致：${email}`, login.ok === envLogin.get(email), { table: login, env: envLogin.get(email) })
     }
@@ -176,7 +179,6 @@ async function main() {
     await rejects("(d) 不能新增負責人（actor=yz）", () => seats.addMemberSeat(owner, { email: NEWBIE, displayName: "新人", actor: "yz" }), "member_only")
     await rejects("(d) 不能新增共用帳號", () => seats.addMemberSeat(owner, { email: NEWBIE, displayName: "新人", canSwitchActor: true }), "member_only")
     await rejects("(d) 負責人席位不能停用", () => seats.setSeatStatus(owner, { seatId: ownerRow.id, status: "DISABLED" }), "owner_seat_locked")
-    await rejects("(d) 成員席位有人用時不能再加一位（兩人不能共用身分）", () => seats.addMemberSeat(owner, { email: NEWBIE, displayName: "新人" }), "member_seat_taken")
     await rejects("(d) email 格式不對被拒", () => seats.addMemberSeat(owner, { email: "not-an-email", displayName: "x" }), "invalid_input")
     await rejects("(d) 已在名單上的 email 被拒", () => seats.addMemberSeat(owner, { email: CLIENT, displayName: "x" }), "duplicate_email")
     await rejects("(d) 共用帳號停用沒有二次確認被拒", () => seats.setSeatStatus(owner, { seatId: teamRow.id, status: "DISABLED" }), "confirm_shared_required")
@@ -222,13 +224,19 @@ async function main() {
     /* 新增成員、首次登入建 Profile ---------------------------------------- */
     const added = await seats.addMemberSeat(owner, { email: " Seat-New@R32.test ", displayName: "新人" })
     check("(d) 新增的是成員、email 正規化", added.role === "member" && added.actor === "lily" && added.email === NEWBIE && !added.locked, added)
+    // 第 26l 輪（Owner #90）：舊的 'lily' 身分還屬於（已停用的）Lily，新成員拿自己的工作台身分、看不到 Lily 的東西
+    check("(d) 新成員有自己的工作台身分（不是 Lily 的 'lily'）", added.key === actor.derivedMemberKey(added.id!) && added.key !== "lily", added)
     await seats.refreshYuanzhanSeatsForRequest({ email: NEWBIE })
-    check("新成員下一次請求就有成員席位", actor.resolveYuanzhanSeat(NEWBIE)?.actor === "lily")
+    // assert-change: 第 26l 輪 新成員的工作台身分是自己的代號（不是 'lily'），改驗角色＋自己的代號
+    check("新成員下一次請求就有成員席位", actor.resolveYuanzhanSeat(NEWBIE)?.role === "member" && actor.resolveYuanzhanSeat(NEWBIE)?.actor === added.key)
     check("新成員首次登入前沒有 Profile", !(await db.profile.findUnique({ where: { email: NEWBIE } })))
     const login = await ensureGoogleAllowlistedProfile(NEWBIE, null)
     const created = await db.profile.findUnique({ where: { email: NEWBIE }, select: { role: true, fullName: true } })
     check("首次登入建立 Profile，角色依席位（成員＝PARTNER）、名字是顯示名", login.ok && created?.role === "PARTNER" && created?.fullName === "新人", { login, created })
-    await rejects("(d) 新成員佔著席位時不能恢復舊的 Lily", () => seats.setSeatStatus(owner, { seatId: lilyRow.id, status: "ACTIVE" }), "member_seat_taken")
+    // 第 26l 輪（Owner #90）：可以同時有兩位有效成員，各自的工作台身分不同
+    await seats.setSeatStatus(owner, { seatId: lilyRow.id, status: "ACTIVE" })
+    check("(d) 新成員有效時也能恢復舊的 Lily：兩位同時有效、身分各自不同", actor.resolveYuanzhanSeat(LILY)?.actor === "lily" && actor.resolveYuanzhanSeat(NEWBIE)?.actor === added.key)
+    await seats.setSeatStatus(owner, { seatId: lilyRow.id, status: "DISABLED" })
 
     /* 共用帳號兩次確認 ---------------------------------------------------- */
     await seats.setSeatStatus(owner, { seatId: teamRow.id, status: "DISABLED", confirmShared: true })
@@ -239,7 +247,7 @@ async function main() {
     check("恢復共用帳號後回來", actor.resolveYuanzhanSeat(TEAM)?.canSwitchActor === true)
     check("負責人一直都在", actor.resolveYuanzhanSeat(OWNER)?.role === "owner")
 
-    /* 恢復 Lily：先停用新成員（同一時間只有一位成員），Lily 下一次請求就回來 */
+    /* 恢復 Lily（第 26l 輪起不必先停用新成員；這裡照舊停用，驗證停用／恢復的往返），Lily 下一次請求就回來 */
     await seats.setSeatStatus(owner, { seatId: added.id!, status: "DISABLED" })
     await seats.setSeatStatus(owner, { seatId: lilyRow.id, status: "ACTIVE" })
     process.env.PERSONAL_OS_DEV_USER_EMAIL = LILY
@@ -268,9 +276,10 @@ async function main() {
     /* (e) 稽核 ------------------------------------------------------------ */
     const events = await db.operatingOrgEvent.findMany({ where: { targetType: "seat", occurredAt: { gte: started } }, orderBy: { occurredAt: "asc" } })
     const actions = events.map((e) => e.action)
+    // assert-change: 第 26l 輪 多了「兩位同時有效（恢復 Lily）再停用」兩筆稽核，序列照實補上
     check(
-      "(e) 每一筆變更一筆稽核：bootstrap、停用 Lily、新增成員、停用／恢復共用帳號、換回 Lily 再換回新成員",
-      JSON.stringify(actions) === JSON.stringify(["org.seat.bootstrapped", "org.seat.disabled", "org.seat.added", "org.seat.disabled", "org.seat.restored", "org.seat.disabled", "org.seat.restored", "org.seat.disabled", "org.seat.restored"]),
+      "(e) 每一筆變更一筆稽核：bootstrap、停用 Lily、新增成員、（26l）兩位同時有效再停用 Lily、停用／恢復共用帳號、換回 Lily 再換回新成員",
+      JSON.stringify(actions) === JSON.stringify(["org.seat.bootstrapped", "org.seat.disabled", "org.seat.added", "org.seat.restored", "org.seat.disabled", "org.seat.disabled", "org.seat.restored", "org.seat.disabled", "org.seat.restored", "org.seat.disabled", "org.seat.restored"]),
       actions,
     )
     check("(e) 人做的變更記下是誰（負責人 Profile）", events.filter((e) => e.action !== "org.seat.bootstrapped").every((e) => e.actorProfileId === owner.id && e.actorType === "profile"))
@@ -294,7 +303,7 @@ async function main() {
     const truncated = await db.$executeRawUnsafe('TRUNCATE "operating_org_events"').then(() => true, () => false)
     check("(e) 稽核紀錄 TRUNCATE 不掉（資料庫擋）", !truncated && (await db.operatingOrgEvent.count({ where: { id: events[0].id } })) === 1)
     check("(e) bootstrap 事件不把說明塞進 email 欄位", events[0].actorEmail === null && events[0].targetLabel === null)
-    const listed = await seats.listOrgChanges(10)
+    const listed = await seats.listOrgChanges(20)
     check("(e) 成員與席位頁讀得到最近變更", listed.length >= 5 && listed[0].action === "org.seat.restored", listed.slice(0, 2))
     check("(e) bootstrap 那筆讀出來只有筆數，不帶同事名單", JSON.stringify(listed.find((c) => c.action === "org.seat.bootstrapped")?.after) === '{"count":4}')
 

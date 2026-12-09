@@ -1093,7 +1093,8 @@ function pmrLibView() {
       type: 'html',
       get: r => {
         const orig = r.a.original || r.a.originalName || '';
-        const sub = r.hit && r.hit.field === 'content' && r.hit.snippet ? '內容：' + r.hit.snippet : orig && orig !== r.a.name ? '原始：' + orig : r.type === '確認文件' ? '確認文件' : r.a.day || '';
+        // 第 26l 輪：負責人打開「看其他成員的…」才看得到的別人的檔，標「唯讀」與上傳者
+        const sub = r.a.peer ? '唯讀 · ' + (r.a.peerName || '其他成員') + ' 上傳' : r.hit && r.hit.field === 'content' && r.hit.snippet ? '內容：' + r.hit.snippet : orig && orig !== r.a.name ? '原始：' + orig : r.type === '確認文件' ? '確認文件' : r.a.day || '';
         return `<span class="pmr-lib-n" title="${esc(orig || r.a.name)}">${svg(kindIc(r.a), 14)}<span><b>${esc(r.a.name)}</b><em class="${r.hit && r.hit.field === 'content' ? 'hit' : ''}">${esc(sub)}</em></span></span>`;
       }
     },
@@ -1142,7 +1143,7 @@ function pmrLibSide(r) {
   const info = `<dl class="ssot-kv pmd-kv" data-pmr-lib-info>${pmdKv('AI 名稱', esc(a.name))}${pmdKv('原始檔名', `<span class="ssot-dim">${esc(orig)}</span>`)}${pmdKv('等級', `<span class="ssot-st ${level[1]}">${level[0]}</span>`)}${pmdKv(
     '備份',
     a.objectKey ? `<span class="ok-t">R2 已備份 ${esc(pmrMd(a.day || '') || '')}</span>` : '<span class="ssot-dim">只在雲端</span>'
-  )}${pmdKv('專案', esc(a.projectId ? pmdShort(P(a.projectId) || { t: '' }) : '公司'))}${pmdKv('參考碼', `<span class="mono">${esc(a.id)}</span>`)}</dl>`;
+  )}${pmdKv('專案', esc(a.projectId ? pmdShort(P(a.projectId) || { t: '' }) : '公司'))}${a.peer ? pmdKv('權限', `<span class="ssot-st muted" data-pmr-lib-ro>${svg('lock', 11)} 唯讀 · ${esc(a.peerName || '其他成員')} 上傳</span>`) : ''}${pmdKv('參考碼', `<span class="mono">${esc(a.id)}</span>`)}</dl>`;
   const actions = `<div class="pmr-lib-acts">${a.link ? `<a class="btn sm" href="${esc(a.link)}" target="_blank" rel="noopener">在雲端開啟</a>` : ''}${pmrBtn('下載', () => (typeof astDownload === 'function' ? astDownload(a.id) : pmAssetOpen(a.id)), 'pmd-link', 'data-pmr-lib-dl')}${pmrBtn('複製參考碼', () => pmAssetCopy(a.id), 'pmd-link', 'data-pmr-lib-copy')}</div>`;
   if (typeof pmfPreviewPanel === 'function' && typeof pmfSysPreviewData === 'function') {
     if (S.pmf.ptab === 'notes' || !S.pmf.ptab) S.pmf.ptab = 'preview';

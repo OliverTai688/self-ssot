@@ -4209,12 +4209,17 @@ model OperatingSeat {
   // 第 26j 輪（Owner #85）：負責人替這位成員打開的「看其他成員的…」（receipts＝收據照片與收件；uploads＝上傳的檔）。
   // 只放寬讀取，不放寬寫入；預設空陣列＝只看得到自己的。
   peerAccess     String[]  @default([]) @map("peer_access")
+  // 第 26l 輪（Owner #90）：成員的工作台身分（資料上的 who／owner／memberAccess 的 key）。每位成員不同；
+  // 遷移時的現任成員沿用 'lily'（舊資料都是 'lily'，Owner #91 歸給他），之後新增的成員是 'm'＋席位 id 前 10 碼。
+  // 負責人與共用帳號留空（用 actor）。設定後不改。
+  memberKey      String?   @map("member_key")
   createdById    String?   @map("created_by_id") @db.Uuid
   updatedById    String?   @map("updated_by_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
   @@unique([orgKey, email], map: "operating_seats_org_email_key")
+  @@unique([orgKey, memberKey], map: "operating_seats_org_member_key")
   @@index([orgKey, status], map: "operating_seats_org_status_idx")
   @@map("operating_seats")
 }

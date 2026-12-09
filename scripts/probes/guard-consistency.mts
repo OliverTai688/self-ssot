@@ -28,7 +28,7 @@ import { randomBytes } from "node:crypto"
 
 import { Pool } from "pg"
 
-import { PROBE_MEMBER_EMAIL, PROBE_OWNER_EMAIL, PROBE_PEER_EMAIL, REPO_ROOT, parseArgs, pointEnvAtDb, resolveDbUrl } from "./probe-env.mjs"
+import { PROBE_MEMBER_EMAIL, PROBE_OWNER_EMAIL, PROBE_PEER_EMAIL, PROBE_PEER_KEY, REPO_ROOT, parseArgs, pointEnvAtDb, resolveDbUrl } from "./probe-env.mjs"
 
 const args = parseArgs()
 const dbUrl = resolveDbUrl(args)
@@ -164,18 +164,30 @@ const SCENARIOS: Scenario[] = [
   { id: "upload.finalize", label: "drive/uploads PATCH 完成自己發起的上傳", fe: (i) => `pmCanLinkTo(P(${q(i.pid)}))`, change: () => [], server: gate("settleOwn") },
   // 第 26j 輪（Owner #85）：另一位成員（工作台身分一樣是 lily）的收件。成員的畫面拿不到這一列（store 依交件人 Profile 過濾），
   // 伺服器也要拒；負責人看得到、改得動（與收件匣「交件人與負責人」同一條）。
-  { id: "intake.edit-peer", label: "改另一位成員（同為 lily）的收件", needs: (i) => `!!DB.intake.find((x) => x.id === ${q(peerIntakeOf(i))})`, fe: (i) => `(() => { const x = DB.intake.find((r) => r.id === ${q(peerIntakeOf(i))}); return !!x && (isOwner() || (x.st === 'draft' && x.who === DB.me)) })()`, change: (i) => [{ collection: "intake", id: peerIntakeOf(i), op: "update", after: { id: peerIntakeOf(i), who: "lily", t: `改別人的收件 ${i.n}`, amt: 1, d: "2026-12-09", p: "", st: "draft" } }] },
+  { id: "intake.edit-peer", label: "改另一位成員的收件", needs: (i) => `!!DB.intake.find((x) => x.id === ${q(peerIntakeOf(i))})`, fe: (i) => `(() => { const x = DB.intake.find((r) => r.id === ${q(peerIntakeOf(i))}); return !!x && (isOwner() || (x.st === 'draft' && x.who === DB.me)) })()`, change: (i) => [{ collection: "intake", id: peerIntakeOf(i), op: "update", after: { id: peerIntakeOf(i), who: PROBE_PEER_KEY, t: `改別人的收件 ${i.n}`, amt: 1, d: "2026-12-09", p: "", st: "draft" } }] },
+  // 第 26l 輪（Owner #90）：另一位成員（自己的工作台身分）的報帳。成員的畫面拿不到這一列（store 只給自己的），伺服器也要拒；
+  // 負責人看得到、改得動（核准前的內容）。
+  { id: "reimb.edit-peer", label: "改另一位成員的報帳", needs: (i) => `!!DB.reimb.find((x) => x.id === ${q(peerReimbOf(i))})`, fe: (i) => `(() => { const r = DB.reimb.find((x) => x.id === ${q(peerReimbOf(i))}); return !!r && (isOwner() || r.who === DB.me) })()`, change: (i) => [{ collection: "reimb", id: peerReimbOf(i), op: "update", after: { id: peerReimbOf(i), who: PROBE_PEER_KEY, t: `改別人的報帳 ${i.n}`, amt: 1, st: "待送", d: "2026-12-09" } }] },
+  // 第 26l 輪安全修正：連結（links）。另一位成員的私人連結誰都看不到（負責人也不行）、伺服器誰都不收；
+  // 另一位成員的團隊連結：畫面 formLink 是「作者或負責人」才能改，伺服器同一條。
+  { id: "link.edit-peer-private", label: "改另一位成員的私人連結", needs: (i) => `!!(DB.links || []).find((x) => x.id === ${q(peerLinkOf(i, "P"))})`, fe: (i) => `(() => { const e = (DB.links || []).find((x) => x.id === ${q(peerLinkOf(i, "P"))}); return !!e && (!e.author || e.author === DB.me || isOwner()) })()`, change: (i) => [{ collection: "links", id: peerLinkOf(i, "P"), op: "update", after: linkRow(peerLinkOf(i, "P"), "personal", `改別人的私人連結 ${i.n}`) }] },
+  { id: "link.edit-peer-team", label: "改另一位成員的團隊連結", needs: (i) => `!!(DB.links || []).find((x) => x.id === ${q(peerLinkOf(i, "T"))})`, fe: (i) => `(() => { const e = (DB.links || []).find((x) => x.id === ${q(peerLinkOf(i, "T"))}); return !!e && (!e.author || e.author === DB.me || isOwner()) })()`, change: (i) => [{ collection: "links", id: peerLinkOf(i, "T"), op: "update", after: linkRow(peerLinkOf(i, "T"), "team", `改別人的團隊連結 ${i.n}`) }] },
   { id: "upload.fail-other", label: "drive/uploads PATCH 把負責人上傳中的檔標成失敗", fe: (i) => `(() => { const p = P(${q(i.pid)}); return !!p && (isOwner() || p.owner === DB.me) })()`, change: () => [], server: gate("settleOther") },
 ]
 
 /** 情境表沒有對照到、需要人工查的寫入（命令集合）。 */
-const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects", "threads", "occasions", "intake"])
+const COVERED = new Set(["projects", "issues", "milestones", "phases", "phaseCycles", "folders", "objectComments", "chatMessages", "txns", "periods", "rhythms", "commitments", "docs", "repos", "chatChannels", "docObjects", "threads", "occasions", "intake", "reimb", "links"])
 
 function q(s: string) {
   return JSON.stringify(s)
 }
 /** 每個（情境×身分）另一位成員的收件（第 26j 輪）。 */
 const peerIntakeOf = (i: Ids) => `IN-${i.n}-PEER`
+/** 每個（情境×身分）另一位成員的連結（第 26l 輪安全修正）：P＝私人、T＝團隊。 */
+const peerLinkOf = (i: Ids, k: "P" | "T") => `LNK-${i.n}-PEER${k}`
+const linkRow = (id: string, space: string, title: string) => ({ id, url: `https://example.test/${id.toLowerCase()}`, title, titleAuto: false, day: "2026-12-09", author: PROBE_PEER_KEY, note: "", space, bornAt: 1765200000000 })
+/** 每個（情境×身分）另一位成員的報帳（第 26l 輪）。 */
+const peerReimbOf = (i: Ids) => `RMB-${i.n}-PEER`
 /** 每個（情境×身分）專案裡負責人建的一個團隊資料夾（第 26f 輪）。 */
 const fldOf = (i: Ids) => `FLD-${i.n}-D`
 
@@ -297,12 +309,24 @@ async function main() {
         assets.set(i.n, { own: await mk(c.actor, "OWN"), other: await mk("yz", "YZ") })
       }
     }
-    // 第 26j 輪：另一位成員（同為 lily）的收件，直接寫進資料庫（交件人 Profile＝另一位成員）
+    // 第 26j 輪：另一位成員的收件，直接寫進資料庫（交件人 Profile＝另一位成員；第 26l 輪起工作台身分也是他自己的）
     const peer = await db.profile.upsert({ where: { email: PROBE_PEER_EMAIL }, create: { email: PROBE_PEER_EMAIL, fullName: "Probe Peer", role: "PARTNER" }, update: {}, select: { id: true } })
     for (const c of CTXS) {
       const i = idsFor.get(`intake.edit-peer|${c.key}`)!
       await db.operatingIntakeItem.create({
-        data: { id: resolveWorkbenchRowId("intake", peerIntakeOf(i)), workspaceId, workbenchRef: peerIntakeOf(i), actorKey: "lily", actorProfileId: peer.id, title: `${TAG} 另一位成員的收件 ${i.n}`, amount: 100, status: "draft" },
+        data: { id: resolveWorkbenchRowId("intake", peerIntakeOf(i)), workspaceId, workbenchRef: peerIntakeOf(i), actorKey: PROBE_PEER_KEY, actorProfileId: peer.id, title: `${TAG} 另一位成員的收件 ${i.n}`, amount: 100, status: "draft" },
+      })
+      // 第 26l 輪安全修正：另一位成員的私人連結與團隊連結
+      for (const [sid, k, space] of [["link.edit-peer-private", "P", "personal"], ["link.edit-peer-team", "T", "team"]] as const) {
+        const li = idsFor.get(`${sid}|${c.key}`)!
+        await db.operatingDocObject.create({
+          data: { id: resolveWorkbenchRowId("links", peerLinkOf(li, k)), workspaceId, workbenchRef: peerLinkOf(li, k), kind: "link", title: `${TAG} 另一位成員的連結 ${li.n}`, authorKey: PROBE_PEER_KEY, payload: { url: `https://example.test/${peerLinkOf(li, k).toLowerCase()}`, note: "", space, bornAt: 1765200000000 } },
+        })
+      }
+      // 第 26l 輪：另一位成員的報帳（待送）
+      const r = idsFor.get(`reimb.edit-peer|${c.key}`)!
+      await db.operatingReimbursement.create({
+        data: { id: resolveWorkbenchRowId("reimb", peerReimbOf(r)), workspaceId, workbenchRef: peerReimbOf(r), actorKey: PROBE_PEER_KEY, title: `${TAG} 另一位成員的報帳 ${r.n}`, amount: 100, status: "待送" },
       })
     }
     const verdict = (denied: string | null) => ({ applied: !denied, code: denied ? "forbidden" : "", message: denied ?? "" })

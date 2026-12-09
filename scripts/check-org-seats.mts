@@ -45,7 +45,8 @@ const text = (el: Element | null | undefined) => (el?.textContent || '').replace
   const team = parseTeamProfilesEnv('owner@x.test:OWNER:宇星,lily@x.test:PARTNER:Lily,team@x.test:OWNER:Team,client@x.test:CLIENT:客戶')
   const rows = buildSeatBootstrapRows(seats, team)
   const by = (email: string) => rows.find((row) => row.email === email)
-  check('S1 每個席位都在、工作台身分與可切換一致', seats.every((s) => by(s.email)?.actor === s.actor && by(s.email)?.canSwitchActor === s.canSwitchActor), rows)
+  // assert-change: 第 26l 輪（Owner #90）列的 actor 欄是角色，成員各自的工作台身分存 member_key（第二位成員是 lily2）；比對「member_key 或 actor」＝席位的工作台身分
+  check('S1 每個席位都在、工作台身分與可切換一致', seats.every((s) => (by(s.email)?.memberKey ?? by(s.email)?.actor) === s.actor && by(s.email)?.actor === (s.role === 'owner' ? 'yz' : 'lily') && by(s.email)?.canSwitchActor === s.canSwitchActor), rows)
   check('S1 只在登入名單上的 email：沒有工作台身分、可以登入', by('client@x.test')?.actor === null && by('client@x.test')?.loginAllowed === true && by('client@x.test')?.profileRole === 'CLIENT', by('client@x.test'))
   check('S1 有席位但不在登入名單上的 email：跟現在一樣登入不了', by('seatonly@x.test')?.loginAllowed === false, by('seatonly@x.test'))
   check('S1 登入角色與顯示名沿用 PERSONAL_OS_TEAM_PROFILES', by('lily@x.test')?.profileRole === 'PARTNER' && by('lily@x.test')?.displayName === 'Lily' && by('owner@x.test')?.profileRole === 'OWNER')

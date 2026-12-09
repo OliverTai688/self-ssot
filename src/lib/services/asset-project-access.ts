@@ -3,13 +3,11 @@ import "server-only"
 import { type PeerAccessKind, readsAsAuthor } from "@/lib/auth/author-identity"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
+import { loadProjectAccessLevel } from "@/lib/services/project-access-level"
 import {
   canSeeAsset,
   canSeeProjectFinance,
   isReceiptAsset,
-  participatingTaskWhere,
-  normalizeMemberAccess,
-  projectAccessLevel,
   type ProjectAccessLevel,
 } from "@/lib/services/project-member-access"
 
@@ -51,27 +49,20 @@ export async function assetScopeViewer(workspaceId: string, profileId: string): 
 }
 
 /**
- * 席位代號推出檢視者（AI 附件換檔只有席位與 profileId）。同一個工作台身分可能有好幾位成員，
- * 從代號推不出是哪一位，所以「看其他成員的…」在這裡一律不給（第 26j 輪：失效即收緊；AI 讀不到別的成員的檔）。
+ * 由工作台身分推出檢視者（AI 附件換檔、共享對話遮名只有工作台身分與 profileId）。
+ * 第 26l 輪（Owner #90）：每位成員有自己的工作台身分，從代號就找得到是哪一位成員，所以負責人替他打開的
+ * 「看其他成員的…」在這裡也算——AI 讀得到、挑得到的檔與文件庫、下載同一條（AUT-011 §4）。
+ * 找不到席位（停用、代號不認得）＝沒有權限可放寬（失效即收緊）。
  */
 export function assetScopeViewerFromSeat(workspaceId: string, profileId: string, seatKey: string): AssetScopeViewer {
-  const seat = getYuanzhanSeats().find((s) => s.actor === seatKey) ?? null
-  return { workspaceId, profileId, seatKey: seat?.actor ?? null, full: !!seat && (seat.role === "owner" || seat.canSwitchActor), peer: [] }
+  const seats = getYuanzhanSeats().filter((s) => s.actor === seatKey)
+  const seat = seats.find((s) => !s.canSwitchActor) ?? seats[0] ?? null
+  return { workspaceId, profileId, seatKey: seat?.actor ?? null, full: !!seat && (seat.role === "owner" || seat.canSwitchActor), peer: seat?.peerAccess ?? [] }
 }
 
 export async function projectLevelForViewer(viewer: AssetScopeViewer, projectId: string): Promise<ProjectAccessLevel> {
-  const project = await db.project.findUnique({
-    where: { id: projectId },
-    select: { ownerId: true, workspaceId: true, operatingProfile: { select: { memberAccess: true, workbenchRef: true } } },
-  })
-  // 與 store 同一條：對不到這個工作區裡、有工作台編號的專案 ＝ none（失效即收緊）
-  if (!project || project.workspaceId !== viewer.workspaceId || !project.operatingProfile?.workbenchRef) return "none"
-  const lead = project.ownerId === viewer.profileId
-  const explicit = viewer.seatKey ? normalizeMemberAccess(project.operatingProfile.memberAccess)[viewer.seatKey] ?? null : null
-  const hasTask =
-    !lead && !explicit && !!viewer.seatKey &&
-    !!(await db.projectTask.findFirst({ where: participatingTaskWhere(projectId, viewer.seatKey), select: { id: true } }))
-  return projectAccessLevel({ isOwner: false, lead, hasTask, explicit })
+  // 與 store 同一條：對不到這個工作區裡、有工作台編號的專案 ＝ none（失效即收緊）。第 26l 輪：與寫入守門、雲端資料夾同一個函式
+  return loadProjectAccessLevel({ workspaceId: viewer.workspaceId, profileId: viewer.profileId, seatKey: viewer.seatKey, owner: false }, projectId, { strict: true })
 }
 
 type ScopedAsset = { projectId: string | null; sensitivity: string | null; authorKey: string | null; authorProfileId?: string | null; origin?: string | null }

@@ -345,7 +345,8 @@ export type StoreCoverage = KitStoreCoverage<RegistryType, WorkbenchModule, "jou
 export const STORE_COVERAGE: Record<string, StoreCoverage> = {
   // 日誌
   journal: { use: "toolset", module: "日誌", toolset: "journal", note: "日誌行由 corpus-loader 另查資料庫（同 store 條件），journal.search／read_day" },
-  journalPeer: { use: "toolset", module: "日誌", toolset: "journal", note: "同上；store 的 peer 會互相蓋掉，AI 不用這一格" },
+  journalPeer: { use: "toolset", module: "日誌", toolset: "journal", note: "同上；舊形狀（右欄那一位），AI 不用這一格" },
+  journalPeers: { use: "toolset", module: "日誌", toolset: "journal", note: "同上；第 26l 輪依作者分本給右欄，AI 仍由 corpus-loader 另查" },
   privateJournal: { use: "toolset", module: "日誌", toolset: "journal", note: "同上；只有作者本人的私人日誌" },
   docObjects: { use: "object", module: "日誌", type: "doc_object", note: "私人日誌誕生的只有作者看得到（CAI-PRIV-1）" },
   links: { use: "object", module: "日誌", type: "link" },

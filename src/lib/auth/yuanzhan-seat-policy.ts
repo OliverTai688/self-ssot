@@ -12,6 +12,8 @@ export type SeatBootstrapRow = {
   email: string
   displayName: string | null
   actor: string | null
+  /** 第 26l 輪：成員的工作台身分（負責人、共用帳號、只在登入名單的人＝null）。 */
+  memberKey: string | null
   canSwitchActor: boolean
   profileRole: UserRole
   loginAllowed: boolean
@@ -36,9 +38,11 @@ export function buildSeatBootstrapRows(seats: YuanzhanSeat[], teamProfiles: Team
     rows.push({
       email,
       displayName: entry?.fullName ?? null,
-      actor: seat.actor,
+      // 席位表的 actor 欄是角色（yz／lily）；成員各自的工作台身分（lily、lily2…）另存 member_key
+      actor: seat.role === "owner" ? "yz" : "lily",
+      memberKey: seat.role === "member" && !seat.canSwitchActor ? seat.actor : null,
       canSwitchActor: seat.canSwitchActor,
-      profileRole: entry?.role ?? (seat.actor === "yz" ? "OWNER" : "PARTNER"),
+      profileRole: entry?.role ?? (seat.role === "owner" ? "OWNER" : "PARTNER"),
       loginAllowed: Boolean(entry),
       position: rows.length,
     })
@@ -51,6 +55,7 @@ export function buildSeatBootstrapRows(seats: YuanzhanSeat[], teamProfiles: Team
       email,
       displayName: entry.fullName,
       actor: null,
+      memberKey: null,
       canSwitchActor: false,
       profileRole: entry.role,
       loginAllowed: true,

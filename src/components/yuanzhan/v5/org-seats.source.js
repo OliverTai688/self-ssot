@@ -22,6 +22,14 @@ function osWhen(iso) {
   return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 function osPerson(actor) { return DB.people[actor] || { n: actor, s: '?', cls: '' }; }
+/* 工作台身分欄（第 26l 輪）：每位成員有自己的工作台身分（seat.key），名字用席位的顯示名稱，不再一律顯示 Lily。 */
+function osIdentity(seat) {
+  const key = seat.key || seat.actor;
+  const base = osPerson(key);
+  if (seat.role === 'owner' || !seat.displayName) return base;
+  const n = String(seat.displayName);
+  return { n, s: (Array.from(n)[0] || '?').toUpperCase(), cls: base.cls || 'av-lily' };
+}
 function osLogin(s) {
   if (!s.email) return s.role === 'owner' ? '負責人席位' : '成員席位';
   return s.email;
@@ -143,7 +151,7 @@ function osAskRow(seat) {
 }
 
 function osRow(seat, editable) {
-  const p = osPerson(seat.actor);
+  const p = osIdentity(seat);
   const off = seat.status === 'DISABLED';
   const owner = seat.role === 'owner';
   let act = '';
@@ -204,7 +212,7 @@ function osSeatTable(manage) {
   return `<div class="tbl-wrap os-wrap"><table class="tbl os-tbl os-stack${manage ? ' os-manage' : ' os-sum'}"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${manage ? 6 : 4}">尚無席位</td></tr>`}</tbody></table></div>${askSeat && typeof ifConfirm !== 'function' ? osAskRow(askSeat) : ''}`;
 }
 function osSummaryRow(seat) {
-  const p = osPerson(seat.actor), owner = seat.role === 'owner';
+  const p = osIdentity(seat), owner = seat.role === 'owner';
   return `<tr data-seat-sum="${esc(seat.id || seat.actor)}"><td class="k">${esc(osLogin(seat))}</td><td><span class="av rq-av ${p.cls}">${p.s}</span> ${esc(p.n)}</td><td><span class="chip ${owner ? 'c-p' : 'c-i'}">${owner ? '負責人' : '成員'}</span></td><td>${seat.canSwitchActor ? '<span class="chip c-n">共用帳號</span>' : '<span class="os-dim">不可</span>'}</td></tr>`;
 }
 function osSeatCount() { return osSeats().filter(x => x.status !== 'DISABLED').length; }
@@ -275,7 +283,7 @@ function osOrgRow(field) {
 function osWho(email) {
   if (!email) return '系統';
   const seat = (SETTINGS && SETTINGS.seats || []).find(x => x.email === email);
-  return seat ? person(seat.actor) : email;
+  return seat ? osIdentity(seat).n : email;
 }
 function osFmt(field, v) {
   if (v == null) return '—';
@@ -303,7 +311,7 @@ function osChanges(limit) {
   const list = (SETTINGS && SETTINGS.orgChanges || []).slice(0, limit);
   if (!list.length) return '<div class="os-dim">還沒有人改過組織設定。</div>';
   return `<ol class="os-chg">${list.map(c => {
-    const who = osWho(c.by), seat = (SETTINGS.seats || []).find(x => x.email === c.by), p = seat ? osPerson(seat.actor) : null;
+    const who = osWho(c.by), seat = (SETTINGS.seats || []).find(x => x.email === c.by), p = seat ? osIdentity(seat) : null;
     return `<li data-os-change="${esc(c.action)}">${p ? `<span class="av rq-av ${p.cls}">${p.s}</span>` : `<span class="av rq-av rq-av-x">${svg('clock', 10)}</span>`}<div><span class="os-dim">${esc(osWhen(c.at))} · ${esc(who)}</span><b>${esc(osChangeText(c))}</b></div></li>`;
   }).join('')}</ol>`;
 }

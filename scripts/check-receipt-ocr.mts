@@ -386,7 +386,9 @@ check('C 手機（≤820）可點範圍至少 --tap-min', /@media\(max-width:820
   // 26e 安全修正 NB-d：伺服器「以工作判參與」只有一個寫法（participatingTaskWhere），與 store 一樣排除無工作台編號的工作
   const pma = read('src/lib/services/project-member-access.ts')
   const taskSites = ['src/lib/services/asset-project-access.ts', 'src/lib/services/drive-route-actor.ts', 'src/lib/services/operating-commands.service.ts'].map((f) => read(f))
-  check('D 以工作判參與：共用 participatingTaskWhere（任務與專案都要有工作台編號），三個伺服器入口都用它、沒有各寫一套', /workbenchRef: \{ not: null \},\n\s*project: \{ operatingProfile: \{ is: \{ workbenchRef: \{ not: null \} \} \} \}/.test(pma) && taskSites.every((src) => /projectTask\.findFirst\(\{ where: participatingTaskWhere\(/.test(src) && !/projectTask\.findFirst\(\{ where: \{ projectId, ownerKey/.test(src)))
+  // assert-change: 第 26l 輪 三個伺服器入口改呼叫同一個等級函式 loadProjectAccessLevel（project-access-level.ts），participatingTaskWhere 只在那裡用一次；規則更嚴（同源）
+  const levelSrc = read('src/lib/services/project-access-level.ts')
+  check('D 以工作判參與：共用 participatingTaskWhere（任務與專案都要有工作台編號），三個伺服器入口都經同一個等級函式、沒有各寫一套', /workbenchRef: \{ not: null \},\n\s*project: \{ operatingProfile: \{ is: \{ workbenchRef: \{ not: null \} \} \} \}/.test(pma) && /projectTask\.findFirst\(\{ where: participatingTaskWhere\(/.test(levelSrc) && taskSites.every((src) => /loadProjectAccessLevel\(/.test(src) && !/participatingTaskWhere\(/.test(src) && !/projectTask\.findFirst\(\{ where: \{ projectId, ownerKey/.test(src)))
 }
 
 console.log(`\n${pass}/${pass + fail} passed`)

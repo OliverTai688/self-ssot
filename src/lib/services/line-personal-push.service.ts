@@ -1,5 +1,6 @@
 import "server-only"
 
+import { seatDisplayNames } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { createLineApi, readLineConfig, type LineApi } from "@/lib/line/line-api"
 import {
@@ -120,7 +121,7 @@ export async function dispatchPersonalPushes(options: { api?: LineApi; now?: Dat
     already: new Set(pushRows.map((r) => `${r.actorKey}|${r.kind}|${r.ref}`)),
     sentToday,
     // 席位的顯示名（與工作台 DB.people 相同）；對不到就用席位字串。
-    names: new Map([["yz", "戴宇星"], ["lily", "Lily"]]),
+    names: seatDisplayNames(),
   })
 
   const counts = { people: people.length, line: 0, failed: 0, skipped: plan.skipped.length }

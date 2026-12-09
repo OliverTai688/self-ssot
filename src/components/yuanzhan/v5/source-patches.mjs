@@ -179,5 +179,9 @@ export function patchSource(source) {
   "{k:'t',label:'標題',req:true,ph:'這件事要完成什麼'},\n      {k:'p',label:'專案',type:'select',opts:DB.projects.filter(p=>isOwner()||(e&&p.id===e.p)||typeof pmCanLinkTo!=='function'||pmCanLinkTo(p)).map(p=>[p.id,p.t]),req:true,half:true},");
  rep("}else{\n        const it={id:nid('ISS'),t:v.t,p:v.p,owner:v.owner,",
   "}else{\n        if(!isOwner()&&typeof pmCanLinkTo==='function'&&!pmCanLinkTo(P(v.p)))throw Error('你在這個專案只能檢視，不能新增任務；請選你可以整理的專案');\n        const it={id:nid('ISS'),t:v.t,p:v.p,owner:v.owner,");
+ // 第 26l 輪（Owner #90）：可以同時有好幾位成員，週配置總覽列出每一個人（DB.people），不再寫死負責人＋Lily 兩格。
+ rep("${['yz','lily'].map(k=>panel('Weekly Capacity · '+person(k),\n          k==='lily'?'對照契約 §2.4'", "${Object.keys(DB.people).map(k=>panel('Weekly Capacity · '+person(k),\n          k!=='yz'?'對照契約 §2.4'");
+ // 第 26l 輪：已停用成員以前寫的東西顯示名字（DB.peopleOff，伺服器給），不顯示代號；他們不在 DB.people，指派選單不會出現
+ rep("const person=k=>(DB.people[k]||{n:k}).n;", "const person=k=>(DB.people[k]||(DB.peopleOff||{})[k]||{n:k}).n;");
  return source;
 }

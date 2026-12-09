@@ -1,5 +1,6 @@
 import "server-only"
 
+import { seatDisplayNames } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { createLineApi, readLineConfig, type LineApi } from "@/lib/line/line-api"
 import { listPushRecipients } from "@/lib/services/line-identity.service"
@@ -43,7 +44,7 @@ export async function dispatchDueReminders(options: { api?: LineApi; now?: Date;
     { config: { ...config, enabled: !!api }, recipients, sentToday, now },
   )
   // 席位的顯示名（與工作台 DB.people 相同）；對不到就用席位字串。
-  const names = new Map<string, string>([["yz", "戴宇星"], ["lily", "Lily"]])
+  const names = seatDisplayNames()
   const counts = { checked: due.length, line: 0, site: 0, failed: 0 }
   for (const step of plan) {
     const row = due.find((r) => r.id === step.id)
