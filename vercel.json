@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
   "installCommand": "pnpm install --frozen-lockfile --ignore-scripts",
   "buildCommand": "pnpm prisma generate && if [ \"$VERCEL_ENV\" = \"production\" ]; then pnpm prisma migrate deploy; else echo \"preview build: skip prisma migrate deploy\"; fi && pnpm build",
   "crons": [

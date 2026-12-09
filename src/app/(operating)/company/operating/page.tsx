@@ -49,7 +49,38 @@ export default async function OperatingPage() {
     )
   }
 
-  const settings = await loadOperatingSettings(auth.user, seat)
+  const user = auth.user
+  // 資料來源與資料模式是兩件事：mode 決定畫面上有沒有範例，dataSource 決定輸入的東西會不會留下。
+  const dataSource = readOperatingDataSource()
+
+  // database 模式才讀資料庫。讀取不建立 workspace —— 打開頁面不該在資料庫留下東西；
+  // 還沒有 workspace 就是第一次使用，那時的空白是真的空白。
+  // 第 26m 輪（載入優化）：設定、store、已停用成員三條互不相依，同時讀；每一次依序往返資料庫都直接加在開頁時間上。
+  // store 這條內部仍是「版本先讀、資料後讀」（版本與 workspace 查詢彼此無關，一起送）。
+  const loadStore = async (): Promise<{ store: Awaited<ReturnType<typeof loadOperatingStore>> | null; storeVersion: number | undefined }> => {
+    if (dataSource !== "database") return { store: null, storeVersion: undefined }
+    try {
+      // 版本先讀、資料後讀：之後的寫入一定比這個版本新，工作台會把它併進來。
+      const [storeVersion, workspaceId] = await Promise.all([
+        readOperatingVersion(),
+        findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG),
+      ])
+      const store = workspaceId ? await loadOperatingStore(workspaceId, user.id) : null
+      // 可見性集中關卡（第 39 輪）：送進瀏覽器的 store 一定要走過 presentStoreForViewer
+      if (store && !wasPresented(store)) throw new Error("store 沒有經過可見性關卡。")
+      return { store, storeVersion }
+    } catch (error) {
+      // 不退回 showcase／empty：靜默降級會讓人以為資料是空的，而不是讀取失敗了。
+      console.error("[operating] failed to load the operating store", error)
+      throw new Error("營運資料讀取失敗，請重新整理；若持續發生請檢查資料庫連線。")
+    }
+  }
+  const [settings, { store, storeVersion }, inactivePeople] = await Promise.all([
+    loadOperatingSettings(user, seat),
+    loadStore(),
+    // 已停用成員：只把代號顯示成名字，不進指派選單
+    dataSource === "database" ? listInactiveMemberPeople() : Promise.resolve([]),
+  ])
   // 組織設定可以覆寫環境變數決定的資料來源；inherit 就沿用 PERSONAL_OS_UI_DATA_MODE。
   const configuredMode = settings.org["org.dataMode"]
   const mode =
@@ -57,31 +88,9 @@ export default async function OperatingPage() {
       ? parseUiDataMode(configuredMode)
       : readUiDataMode()
 
-  // 資料來源與資料模式是兩件事：mode 決定畫面上有沒有範例，dataSource 決定輸入的東西會不會留下。
-  const dataSource = readOperatingDataSource()
-
-  // database 模式才讀資料庫。讀取不建立 workspace —— 打開頁面不該在資料庫留下東西；
-  // 還沒有 workspace 就是第一次使用，那時的空白是真的空白。
-  let store = null
-  let storeVersion: number | undefined
-  if (dataSource === "database") {
-    try {
-      // 版本先讀、資料後讀：之後的寫入一定比這個版本新，工作台會把它併進來。
-      storeVersion = await readOperatingVersion()
-      const workspaceId = await findOperatingWorkspaceId(OPERATING_WORKSPACE_SLUG)
-      store = workspaceId ? await loadOperatingStore(workspaceId, auth.user.id) : null
-      // 可見性集中關卡（第 39 輪）：送進瀏覽器的 store 一定要走過 presentStoreForViewer
-      if (store && !wasPresented(store)) throw new Error("store 沒有經過可見性關卡。")
-    } catch (error) {
-      // 不退回 showcase／empty：靜默降級會讓人以為資料是空的，而不是讀取失敗了。
-      console.error("[operating] failed to load the operating store", error)
-      throw new Error("營運資料讀取失敗，請重新整理；若持續發生請檢查資料庫連線。")
-    }
-  }
-
   return (
     <V5Desktop
-      key={`${auth.user.id}:${seat.actor}:${mode}:${dataSource}`}
+      key={`${user.id}:${seat.actor}:${mode}:${dataSource}`}
       initialState={createV5State(
         mode,
         seat,
@@ -91,8 +100,7 @@ export default async function OperatingPage() {
         storeVersion,
         // 第 26l 輪（Owner #90）：每位有效成員一個人（共用帳號不代表任何人，不列）
         getYuanzhanSeats().filter((s) => !s.canSwitchActor).map((s) => ({ key: s.actor, name: s.name ?? null, role: s.role })),
-        // 已停用成員：只把代號顯示成名字，不進指派選單
-        dataSource === "database" ? await listInactiveMemberPeople() : [],
+        inactivePeople,
       )}
     />
   )
