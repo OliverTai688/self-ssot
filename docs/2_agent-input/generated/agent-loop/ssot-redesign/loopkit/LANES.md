@@ -97,3 +97,7 @@
 - 新資料目錄 ~/.cache/ssot-pg5546（不受 /private/tmp 清理影響），同樣 port 5546、socket /tmp/pgs-ss、trust auth。
 - 範本庫 ssot_fix 以 main 44c7441631 跑 prisma migrate deploy（55 個 migration）重建；ssot_fix_b～f、ssot_fix_h、ssot_probe 由 ssot_fix 複製。舊範本裡的累積測試資料不再存在（例如 ssot_fix_b 的 R15DB 殘留）。
 - 恢復原規則：可在 5546 上 createdb -T ssot_fix_x，用完 dropdb；不得停止 5546。
+
+## 2026-12-10 事故：驗證 agent 的 prisma 指令連上正式庫
+- 在主 checkout（self-stucture-v1）當工作目錄跑 `prisma migrate deploy/status`，prisma.config.ts 讀到 .env.local 的正式庫 URL。回報未套用任何 migration（主 checkout 的 migrations 較舊），但確實連上並取了 advisory lock。
+- **規則：任何 prisma／psql／腳本一律在 worktree 目錄下執行，且明確設定 DATABASE_URL、DIRECT_URL、DIRECT_DATABASE_URL 三個都指向 5546 拋棄式庫；不得以主 checkout 為工作目錄執行任何會連資料庫的指令。**
