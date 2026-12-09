@@ -2,6 +2,10 @@
 
 ## 2026-12-05
 
+### LOOP-26l 同時多位有效成員（#90、#92）— 2026-12-10
+- 結果：member_key 一人一代號、各集合隔離、專案參與同源、其他成員唯讀分頁、作者欄伺服器認定、journalPeers。
+- 驗證：安全第 3 次 PASS；畫面第 2 次 PASS；CI PASS。設計 AUT-011。
+
 ### LOOP-26j 成員身分分開（#85）— 2026-12-09
 - 結果：作者以 Profile 判斷、peer_access 只放寬讀取、migration 回填舊 lily 資料給目前成員（#91）、設定可見範圍。
 - 驗證：安全 PASS；畫面 PASS；CI PASS。設計 AUT-011。
