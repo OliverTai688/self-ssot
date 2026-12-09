@@ -442,6 +442,7 @@ Path note: rows written before `DOC-002` may contain historical pre-migration do
 | LOOP-49 | 刪除確認收斂、跨模組即時同步、佐證上傳與訪談膠囊、日誌動作接進共用選單 | DONE | 安全驗證 PASS；畫面第一次 FAIL（備註數字截、macOS 右鍵選字），修正後 PASS；CI PASS。 | docx 第 7 章 G-01～G-23, J, P, F, S, O, A |
 | LOOP-51 | 安全補強 H2：議題串與討論只能新增、會議／任務／文件庫守門、並行還原、舊列對應 | DONE | 安全驗證多次 FAIL（印記清空、未指派任務、兩步繞法、冒名提案）各修正後，Owner 准許破例一次，最後複驗 PASS；畫面修正一次後 PASS；CI PASS。 | docx 第 7 章 H2 |
 | LOOP-26 | 第 26 輪：全站驗收、補缺 26a～26i、docx 實作後截圖 | DONE | 全站最終驗收 V01～V36：PASS 28／PARTIAL 8／FAIL 0（第一段 19／14／3）；補缺 26a～26i 全部雙驗證 PASS 上線；docx 第 7 章 134 介面實作後截圖完成（一致 52／小差異 81／依 #62 未實作 1）。 | docx 第 7 章 V01～V36 |
+| LOOP-26n | 熱修 26n：多位成員反向連結與視角切換 | DONE | 畫面驗證 PASS（三視角三寬度 pageerror 0）；CI PASS；只改畫面端程式。 | docx 第 7 章 V01～V36 |
 | LOOP-26k | 第 26 輪補缺 26k：財務資料夾、公司 AI 排除金流、定稿封存（#86 #88 #89 #94～#97） | DONE | 安全驗證 FAIL 四次（搬資料夾與刪子樹、已刪祖先與封存洗檔、合併後 peer 放寬財務夾）各修正後第 5 次 PASS（Owner 准許破例）；畫面 FAIL（AI 引用清單見收據）破例修正後 26k 項目 PASS（剩餘 pageerror 屬 26l，另由 26n 熱修）；CI PASS。 | docx 第 7 章 V01～V36 |
 | LOOP-26l | 第 26 輪補缺 26l：同時多位有效成員（#90、#92） | DONE | 安全驗證兩次 FAIL（私人連結寫入、撞號長代號超格式）各修正後第 3 次 PASS；畫面 FAIL（負責人日誌右欄看錯人）修正後 PASS；CI PASS。 | docx 第 7 章 V01～V36 |
 | LOOP-26j | 第 26 輪補缺 26j：成員身分分開（#85） | DONE | 安全驗證 PASS（migration 8 情境冪等、44 路由隔離、權限開關與繞法）；畫面驗證 PASS；CI PASS。 | docx 第 7 章 V01～V36 |

@@ -947,6 +947,14 @@
             "定稿保險庫 R2 實機寫入未驗（需正式環境）",
             "scripts/seal-legacy-artifacts.mts 對正式環境執行由 Owner 觸發"
           ]
+        },
+        {
+          "part": "26n",
+          "result": "畫面驗證 PASS（三視角三寬度 pageerror 0）；CI PASS；只改畫面端程式。",
+          "carry": [
+            "日誌頁作者切換在 DB 模式未於畫面實點（由切視角與 jsdom 檢查覆蓋）",
+            "日誌/今天 jd-start 起手鈕 @820／375 截字（既有）"
+          ]
         }
       ],
       "result": "全站最終驗收 V01～V36：PASS 28／PARTIAL 8／FAIL 0（第一段 19／14／3）；補缺 26a～26i 全部雙驗證 PASS 上線；docx 第 7 章 134 介面實作後截圖完成（一致 52／小差異 81／依 #62 未實作 1）。",
@@ -1481,6 +1489,11 @@
     {
       "round": "26k",
       "at": "2026-12-09T19:58",
+      "verdict": "PASS"
+    },
+    {
+      "round": "26n",
+      "at": "2026-12-09T20:56",
       "verdict": "PASS"
     }
   ]
