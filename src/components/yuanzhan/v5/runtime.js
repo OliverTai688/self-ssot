@@ -6498,6 +6498,8 @@ function switchJournalAuthor(who) {
   render();
 }
 const originalSwitchUser = switchUser;
+/* 第 26n 輪：26l 起伺服器只給寫過日誌的人那一本（DB.journalPeers），切到的成員可能還沒有日誌本；自己的那一本一定要在（空本），
+   否則 DB.journal 是 undefined，日誌、反向連結、檢查器重畫都會在 Object.keys(DB.journal) 上炸掉。 */
 switchUser = function () {
   saveJournalDraft();
   closeDrawer(true);
@@ -6507,6 +6509,8 @@ switchUser = function () {
   UNDO = [];
   REDO = [];
   DB.me = DB.me === 'yz' ? 'lily' : 'yz';
+  journals.team[DB.me] ??= {};
+  journals.personal[DB.me] ??= {};
   journalAuthor = DB.me;
   S.proj = myProjects()[0] || DB.projects[0]?.id || '';
   paintUser();
@@ -8101,6 +8105,18 @@ enhanceDrawer = function () {
   });
 };
 // Team backlinks include both authors while private backlinks stay inside the private journal.
+/* 第 26n 輪：26l 起 DB.people 可以有多位成員，沒寫過日誌（伺服器沒給那一本）的人 journals.team[who] 不存在，
+   DB.journal 取到 undefined，原始 backlinks 的 Object.keys(DB.journal) 就炸了（專案檢查器 pageerror）。沒有日誌本的作者略過；
+   負責人（yz）那一輪同時帶出討論串的反向連結，所以負責人沒有日誌本時改用空本只取討論串。有日誌本的作者結果不變。 */
+function threadBacklinks(type, id) {
+  const book = journals.team.yz;
+  journals.team.yz = {};
+  try {
+    return authorBacklinks(type, id).filter(b => b.kind === 'thread');
+  } finally {
+    if (book === undefined) delete journals.team.yz;else journals.team.yz = book;
+  }
+}
 const authorBacklinks = backlinks;
 backlinks = function (type, id) {
   const originalAuthor = journalAuthor;
@@ -8108,8 +8124,9 @@ backlinks = function (type, id) {
   const out = [];
   try {
     for (const who of Object.keys(DB.people)) {
+      if (!journals.team[who] && who !== 'yz') continue;
       journalAuthor = who;
-      const links = authorBacklinks(type, id);
+      const links = journals.team[who] ? authorBacklinks(type, id) : threadBacklinks(type, id);
       out.push(...links.filter(b => b.kind === 'journal').map(b => ({
         ...b,
         jump: () => {
