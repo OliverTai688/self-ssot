@@ -308,6 +308,59 @@ async function main() {
       check("(2) write: B's intake is untouched", ibRow?.title === MARK("IB"), ibRow)
     }
 
+    // 26k 安全複驗 SEC4-PEER（驗證 agent 的探測碼）：peer 開啟＋財務夾；A＝檢視、B＝編輯。peer 是「看得到其他成員的收據／上傳」，不是「看得到專案金額」
+      {
+        const PF = `PRJ-R26J${T}-F`
+        const F = (k: string) => `FLD-R26JF${T}-${k}`
+        const fd = (k: string, parent: string, kind: string, name: string, author = "yz") => ({ collection: "folders", id: F(k), op: "create", after: { id: F(k), projectId: PF, parentId: parent ? F(parent) : "", kind, name, visibility: "INTERNAL_ONLY", sortOrder: 10, isSystem: kind === "ROOT", space: "team", author, note: "" } })
+        const mkF = await run(uO, seatO, `r26k4-pf-${T}`, [
+          { collection: "projects", id: PF, op: "create", after: { ...project(PF, "yz"), members: { lily: "view", [KB]: "edit" } } },
+          fd("R", "", "ROOT", "專案硬碟"), fd("C", "R", "CONTRACT", "合約與報價"), fd("G", "R", "GENERIC", "會議"),
+        ])
+        const prF = await ownerOf(PF)
+        const fid = (k: string) => cmd.resolveWorkbenchRowId("folders", F(k))
+        const mkAsset = async (k: string, author: string, pid: string, folder: string) => {
+          const row = await db.operatingAsset.create({ data: { workspaceId, refCode: refOf(k), workbenchRef: refOf(k), kind: "image", displayName: `${MARK(k)}.jpg`, bucket: "rt-r26j", objectKey: keyOf(k), mimeType: "image/jpeg", sizeBytes: 10, status: "ready", space: "team", authorKey: author, authorProfileId: pid, origin: "library", extractedText: MARK(k), projectId: prF!.id, folderId: fid(folder), filedAt: new Date() }, select: { id: true } })
+          createdAssets.push(row.id)
+        }
+        await mkAsset("FB", KB, pb.id, "C") // B（編輯）放進合約與報價
+        await mkAsset("FO", "yz", po.id, "C") // 負責人放進合約與報價
+        await mkAsset("GB", KB, pb.id, "G") // B 放進會議（對照：檢視看得到）
+        const sA = await storeText(pa.id)
+        const sB = await storeText(pb.id)
+        const qA2 = await searchNames(pa.id)
+        const gA = { FB: await grant(pa.id, keyOf("FB")), FO: await grant(pa.id, keyOf("FO")), GB: await grant(pa.id, keyOf("GB")) }
+        const gB = { FB: await grant(pb.id, keyOf("FB")), FO: await grant(pb.id, keyOf("FO")) }
+        const drive = await import("../src/lib/services/project-drive.service")
+        const flat = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> => nodes.flatMap((n) => [n, ...flat((n.children as Array<Record<string, unknown>>) ?? [])])
+        const tA = await drive.listProjectFolderTree(pa.id, prF!.id).then((t) => flat(t.nodes as never).map((n) => [n.name, n.fileCount, n.fileCountDeep]), (e) => "err:" + String((e as Error).name))
+        const lA = await drive.listFolderContents(pa.id, fid("C")).then((c) => c.assets.map((a) => a.displayName), (e) => "err:" + String((e as Error).name))
+        const hA = await hydrate(pa.id, "FB")
+        console.log(`SEC4-PEER mk=${mkF.applied} storeA(FB,FO,GB)=${[sA.includes(MARK("FB")), sA.includes(MARK("FO")), sA.includes(MARK("GB"))]} storeB(FB,FO)=${[sB.includes(MARK("FB")), sB.includes(MARK("FO"))]} searchA(FB)=${qA2.includes(MARK("FB"))} grantA=${JSON.stringify(gA)} grantB=${JSON.stringify(gB)} treeA=${JSON.stringify(tA)} listA=${JSON.stringify(lA)} hydrateA(FB) denied=${hA.includes("沒有權限讀")}`)
+        check("SEC4-PEER · peer 開啟的檢視成員 A：store 看不到別人（B、負責人）放在財務夾的檔", mkF.applied && !sA.includes(MARK("FB")) && !sA.includes(MARK("FO")) && sA.includes(MARK("GB")), mkF.rejected)
+        check("SEC4-PEER · peer 開啟的檢視成員 A：下載、搜尋、AI 附件都拿不到 B 放在財務夾的檔", gA.FB === "404" && gA.FO === "404" && !qA2.includes(MARK("FB")) && hA.includes("沒有權限讀"), JSON.stringify({ gA, s: qA2.includes(MARK("FB")) }))
+        check("SEC4-PEER 對照 · 同專案財務夾外的一般檔（會議）A 照常：store、下載、搜尋、AI 附件都拿得到", sA.includes(MARK("GB")) && gA.GB === "ok" && qA2.includes(MARK("GB")) && !(await hydrate(pa.id, "GB")).includes("沒有權限讀"), JSON.stringify({ g: gA.GB, s: qA2.includes(MARK("GB")) }))
+        // 專案硬碟路由對沒有工作區專案授權的成員直接拒絕（ProjectCapabilityError），那更嚴；有授權時清單空、樹不帶檔數
+        const refusedOutright = (x: unknown) => typeof x === "string" && x.includes("ProjectCapabilityError")
+        check("SEC4-PEER · peer 開啟的檢視成員 A：資料夾清單與樹不帶財務夾的檔與檔數（或路由整個拒絕）", (refusedOutright(lA) || (Array.isArray(lA) && lA.length === 0)) && (refusedOutright(tA) || (JSON.stringify(tA).indexOf("合約與報價") >= 0 && !(Array.isArray(tA) && tA.some((n) => n[0] === "合約與報價" && (Number(n[1]) > 0 || Number(n[2]) > 0))))), JSON.stringify({ lA, tA }))
+        check("SEC4-PEER · 編輯成員 B 看得到財務夾的檔（自己的與負責人的）", sB.includes(MARK("FB")) && sB.includes(MARK("FO")) && gB.FB === "ok" && gB.FO === "ok", JSON.stringify(gB))
+        // 26l projectAccess × 財務守門：B（編輯）不能改用途／搬出／刪（有檔）；負責人可以
+        const upd = (k: string, parent: string, kind: string, name: string) => ({ collection: "folders", id: F(k), op: "update", after: { id: F(k), projectId: PF, parentId: F(parent), kind, name, visibility: "INTERNAL_ONLY", sortOrder: 10, isSystem: false, space: "team", author: "yz", note: "" } })
+        const bUnmark = await run(uB, seatB, `r26k4-bun-${T}`, [upd("C", "R", "GENERIC", "合約與報價")])
+        const bMoveC = await run(uB, seatB, `r26k4-bmv-${T}`, [fd("CS", "C", "GENERIC", "子夾", KB)])
+        const bMoveOut = bMoveC.applied ? await run(uB, seatB, `r26k4-bmo-${T}`, [upd("CS", "R", "GENERIC", "子夾")]) : { applied: false, rejected: { code: "skip" } }
+        const bDel = await run(uB, seatB, `r26k4-bdel-${T}`, [{ collection: "folders", id: F("C"), op: "delete" }])
+        const aDel = await run(uA, seatA, `r26k4-adel-${T}`, [{ collection: "folders", id: F("C"), op: "delete" }])
+        console.log(`SEC4-26L bUnmark=${bUnmark.applied ? "applied" : bUnmark.rejected?.code} bCreateSub=${bMoveC.applied} bMoveSubOut=${bMoveOut.applied ? "applied" : (bMoveOut.rejected as { code?: string })?.code} bDel=${bDel.applied ? "applied" : bDel.rejected?.code} aDel=${aDel.applied ? "applied" : aDel.rejected?.code}`)
+        check("SEC4-26L · 編輯成員 B 不能拿掉財務標記、不能把子夾搬出、不能刪有檔的財務夾；檢視成員 A 也不能刪", !bUnmark.applied && bMoveC.applied && !bMoveOut.applied && !bDel.applied && !aDel.applied, JSON.stringify({ bUnmark: bUnmark.rejected, bMoveOut: bMoveOut.rejected, bDel: bDel.rejected, aDel: aDel.rejected }))
+        // #88：peer 打開時，A 的公司 AI 語料仍沒有任何收據（自己的、B 的）
+        const { loadJournalCorpus } = await import("../src/lib/ai/journal-ai/corpus-loader")
+        const cA = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: pa.id, viewerKey: seatA.actor }))
+        const cO = JSON.stringify(await loadJournalCorpus({ workspaceId, viewerProfileId: po.id, viewerKey: "yz" }))
+        console.log(`SEC4-88 corpusA(RA,RB)=${[cA.includes(MARK("RA")), cA.includes(MARK("RB"))]} corpusOwner(RA,RB)=${[cO.includes(MARK("RA")), cO.includes(MARK("RB"))]} hydrateA(RB)denied=${(await hydrate(pa.id, "RB")).includes("沒有權限讀")}`)
+        check("SEC4-88 · peer 打開時成員 A 的公司 AI 仍沒有任何收據（自己的、B 的）；負責人照常", !cA.includes(MARK("RA")) && !cA.includes(MARK("RB")) && cO.includes(MARK("RA")) && cO.includes(MARK("RB")) && (await hydrate(pa.id, "RB")).includes("沒有權限讀"))
+      }
+
     /* (3) 關掉 --------------------------------------------------------------- */
     await seats.setSeatPeerAccess({ id: po.id, email: OWNER }, { seatId: idA, peerAccess: [] })
     await refresh()

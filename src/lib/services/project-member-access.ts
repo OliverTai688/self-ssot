@@ -142,7 +142,13 @@ export function canSeeAsset(input: {
   projectBound: boolean
   level: ProjectAccessLevel
   confidential: boolean
+  /** 讀取上算本人：真正的上傳者，或負責人打開的「看其他成員的…」（peer，第 26j／26l 輪）。 */
   isAuthor: boolean
+  /**
+   * 真正的上傳者本人（isOwnAuthor，不吃 peer）。金額那一層（歸進專案的收據、財務類資料夾）只認這個：
+   * peer 是「看得到其他成員的收據／上傳」，不是「看得到專案金額」（26k 安全複驗 SEC4-PEER）。沒給＝不是本人。
+   */
+  isOwnAuthor?: boolean
   /** 金流收件的收據照片（isReceiptAsset）。沒給＝不是。 */
   receipt?: boolean
   /** 在財務類資料夾裡（financeFolderIds，26k · Owner #86）。沒給＝不是。 */
@@ -152,9 +158,9 @@ export function canSeeAsset(input: {
   if (input.receipt && !input.projectBound) return input.isAuthor
   if (!input.projectBound) return !input.confidential
   if (input.confidential) return canSeeConfidential(input.level)
-  // 歸進專案的收據照片是金額的一部分（26h · Owner #84）：「檢視」成員看不到，上傳者本人照給
-  if (input.receipt) return canSeeProjectFinance(input.level) || input.isAuthor
-  // 財務類資料夾裡的檔（報價、合約、預算，26k · Owner #86）：與金額同一條，上傳者本人照給
-  if (input.financeFolder) return canSeeProjectFinance(input.level) || input.isAuthor
+  // 歸進專案的收據照片是金額的一部分（26h · Owner #84）：「檢視」成員看不到，上傳者本人照給（peer 不算本人）
+  if (input.receipt) return canSeeProjectFinance(input.level) || input.isOwnAuthor === true
+  // 財務類資料夾裡的檔（報價、合約、預算，26k · Owner #86）：與金額同一條，上傳者本人照給（peer 不算本人）
+  if (input.financeFolder) return canSeeProjectFinance(input.level) || input.isOwnAuthor === true
   return canViewProject(input.level) || input.isAuthor
 }

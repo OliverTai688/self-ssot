@@ -59,9 +59,15 @@ const text = (el: Element | null | undefined) => (el?.textContent || '').replace
   check('#84 檢視與沒加入的專案預算、獎金比例、上限都拿掉；編輯的預算照給', !('budget' in pj('P2')) && !('budget' in pj('P1')) && !('rate' in pj('P1')) && !('cap' in pj('P1')) && pj('P3').budget === 300)
   check('#84 檢視的專案本身照給（清單、成員設定）', !!pj('P1') && JSON.stringify(pj('P1').members) === JSON.stringify({ lily: 'view' }))
   check('#84 canSeeProjectFinance：負責人、帶領人、編輯；檢視與沒參與不行', canSeeProjectFinance('owner') && canSeeProjectFinance('lead') && canSeeProjectFinance('edit') && !canSeeProjectFinance('view') && !canSeeProjectFinance('none'))
-  const receipt = (level: Parameters<typeof canSeeAsset>[0]['level'], isAuthor = false) => canSeeAsset({ full: false, projectBound: true, level, confidential: false, isAuthor, receipt: true })
+  // 26k SEC4-PEER：本人＝真正的上傳者（isOwnAuthor）；負責人開的 peer（isAuthor 但不是本人）不放寬金額層
+  const receipt = (level: Parameters<typeof canSeeAsset>[0]['level'], isAuthor = false) => canSeeAsset({ full: false, projectBound: true, level, confidential: false, isAuthor, isOwnAuthor: isAuthor, receipt: true })
   const doc = (level: Parameters<typeof canSeeAsset>[0]['level']) => canSeeAsset({ full: false, projectBound: true, level, confidential: false, isAuthor: false })
   check('#84 歸進專案的收據照片：檢視看不到、編輯看得到、上傳者本人照給；專案一般文件檢視照看', !receipt('view') && receipt('edit') && receipt('lead') && receipt('view', true) && doc('view') && !doc('none'))
+  check('26k SEC4-PEER 歸進專案的收據與財務夾：peer 放寬的「本人」（不是真正的上傳者）檢視成員仍看不到',
+    !canSeeAsset({ full: false, projectBound: true, level: 'view', confidential: false, isAuthor: true, isOwnAuthor: false, receipt: true }) &&
+    !canSeeAsset({ full: false, projectBound: true, level: 'view', confidential: false, isAuthor: true, isOwnAuthor: false, financeFolder: true }) &&
+    canSeeAsset({ full: false, projectBound: true, level: 'view', confidential: false, isAuthor: true, isOwnAuthor: true, financeFolder: true }) &&
+    canSeeAsset({ full: false, projectBound: true, level: 'none', confidential: false, isAuthor: true, isOwnAuthor: false }))
 }
 
 /* 3. 畫面 */

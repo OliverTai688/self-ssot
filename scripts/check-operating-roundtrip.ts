@@ -2366,6 +2366,40 @@ async function main() {
             const redP = (await redactUnreadableAssets([pinMsg as never], { ...lilyAi } as never))[0]
             const keepP = (await redactUnreadableAssets([pinMsg as never], { ...yzAi } as never))[0]
             check("26k #88 · pins: a member's pinned receipt comes back as a hidden placeholder (no rid); a normal file and the owner keep theirs", JSON.stringify(redP.pins) === JSON.stringify([{ ty: "hidden", rid: "" }, { ty: "asset", rid: RK("N") }]) && JSON.stringify(keepP.pins) === JSON.stringify(pinMsg.pins), JSON.stringify({ red: redP.pins, keep: keepP.pins }))
+            // 26k 安全複驗 SEC4-PINS（驗證 agent 的探測碼）：成員釘選收據送出、讀回、稽核（端到端，示範模式）
+            {
+              const ai = await import("../src/lib/services/operating-ai.service")
+              const prevProv = process.env.JOURNAL_AI_PROVIDER
+              process.env.JOURNAL_AI_PROVIDER = "mock"
+              let sec4Session = ""
+              try {
+                const sess = await ai.createSession(lilyAi as never, "journal")
+                sec4Session = sess.id
+                const input = { text: "SEC4 這張是什麼？", pins: [{ ty: "asset", rid: RK("R") }, { ty: "asset", rid: RK("N") }] }
+                const prep = await ai.prepareTurn(lilyAi as never, sess.id, input).then((p) => p, (e) => e as Error)
+                const prepPins = prep instanceof Error ? `err:${(prep as { code?: string }).code ?? prep.message}` : JSON.stringify((prep as { user: { pins: unknown } }).user.pins)
+                const exec = prep instanceof Error ? null : await ai.executeTurn(lilyAi as never, prep as never, input as never, () => {}).catch((e) => e as Error)
+                const listed = await ai.listMessages(lilyAi as never, sess.id)
+                const userMsg = listed.messages.find((m) => m.role === "user")
+                const asst = listed.messages.find((m) => m.role === "assistant")
+                const raw = await db.operatingAiMessage.findFirst({ where: { sessionId: sess.id, role: "user" }, select: { pins: true, sentRefs: true } }).catch(() => null)
+                const audit = await db.operatingCommandLog.findFirst({ where: { workspaceId, actorKey: "lily", entity: "日誌 AI", label: { contains: sess.id.slice(0, 8) } }, select: { detail: true } })
+                const nm = `rt 26k88 R-${ts}`
+                const leakView = JSON.stringify(listed).includes(nm) || JSON.stringify(listed).includes(RK("R"))
+                const sent = JSON.stringify([userMsg?.sentRefs, asst?.sentRefs, raw?.sentRefs])
+                console.log(`SEC4-PINS prepPins=${prepPins} exec=${exec instanceof Error ? "err:" + exec.message : exec?.status} readbackPins=${JSON.stringify(userMsg?.pins)} viewHasReceipt=${leakView} sentRefsHaveReceipt=${sent.includes(RK("R"))} rawPins=${JSON.stringify(raw?.pins)} audit=${audit?.detail}`)
+                check("SEC4-PINS · 成員釘選收據：送出後回給畫面與讀回都是看不到的佔位、不帶名稱與代號；一般檔照常", !(prep instanceof Error) && !leakView && JSON.stringify(userMsg?.pins) === JSON.stringify([{ ty: "hidden", rid: "" }, { ty: "asset", rid: RK("N") }]) && prepPins === JSON.stringify([{ ty: "hidden", rid: "" }, { ty: "asset", rid: RK("N") }]), JSON.stringify({ prepPins, read: userMsg?.pins }))
+                check("SEC4-PINS · 收據沒有送進 AI（sentRefs 沒有它）；稽核紀錄只有數量、沒有檔名", !sent.includes(RK("R")) && !!audit && !String(audit.detail).includes(nm), JSON.stringify({ sent, audit }))
+              } finally {
+                if (prevProv === undefined) delete process.env.JOURNAL_AI_PROVIDER
+                else process.env.JOURNAL_AI_PROVIDER = prevProv
+                // 不留這位成員的對話與用量給之後的 roundtrip（member person keys 算本人的回答數）
+                if (sec4Session) {
+                  await db.operatingAiMessage.deleteMany({ where: { sessionId: sec4Session } }).catch(() => {})
+                  await db.operatingAiSession.deleteMany({ where: { id: sec4Session } }).catch(() => {})
+                }
+              }
+            }
           } finally {
             if (k88.length) await db.operatingAsset.deleteMany({ where: { id: { in: k88 } } }).catch(() => {})
           }

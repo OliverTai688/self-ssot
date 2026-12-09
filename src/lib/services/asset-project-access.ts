@@ -1,6 +1,6 @@
 import "server-only"
 
-import { type PeerAccessKind, readsAsAuthor } from "@/lib/auth/author-identity"
+import { isOwnAuthor, type PeerAccessKind, readsAsAuthor } from "@/lib/auth/author-identity"
 import { getYuanzhanSeats } from "@/lib/auth/yuanzhan-actor"
 import { db } from "@/lib/db"
 import { loadProjectAccessLevel } from "@/lib/services/project-access-level"
@@ -92,6 +92,8 @@ export function assetVisibleAtLevel(asset: ScopedAsset, level: ProjectAccessLeve
     confidential: asset.sensitivity === "confidential",
     // 第 26j 輪：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開的「看其他成員的…」只在讀取時算本人
     isAuthor: readsAsAuthor(asset, viewerAuthor(viewer), isReceiptAsset(asset) ? "receipts" : "uploads"),
+    // 金額那一層（歸進專案的收據、財務類資料夾）只認真正的上傳者，不吃 peer（26k · SEC4-PEER）
+    isOwnAuthor: isOwnAuthor(asset, viewerAuthor(viewer)),
     receipt: isReceiptAsset(asset),
     financeFolder: asset.financeFolder === true,
   })

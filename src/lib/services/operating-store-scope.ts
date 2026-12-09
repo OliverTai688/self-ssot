@@ -147,6 +147,8 @@ export function memberCanSeeAsset(asset: Row, levels: Map<string, ProjectAccessL
     confidential: str(asset.sensitivity) === "confidential",
     // 第 26j 輪（Owner #85）：本人以上傳者的 Profile 為準（舊列退回席位）；負責人打開的「看其他成員的…」只放寬讀取
     isAuthor: scopeReadsAsAuthor(scope, seatKeys, str(asset.author), scope?.authors?.assets.get(str(asset.id)), isReceiptAsset(asset) ? "receipts" : "uploads"),
+    // 金額那一層（歸進專案的收據、財務類資料夾）只認真正的上傳者，不吃 peer（26k · SEC4-PEER）
+    isOwnAuthor: !!str(asset.author) && isOwnAuthor({ authorKey: str(asset.author), authorProfileId: scope?.authors?.assets.get(str(asset.id)) ?? null }, { profileId: scope?.profileId ?? null, seatKeys }),
     receipt: isReceiptAsset(asset),
     // finFolder：伺服器照完整路徑（含已刪、看不到的上層夾）算好的旗標（安全驗證 B2：寧可多鎖，與下載判斷一致）
     financeFolder: asset.finFolder === true || (!!financeFolders && !!str(asset.folderId) && financeFolders.has(str(asset.folderId))),
